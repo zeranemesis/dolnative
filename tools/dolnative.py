@@ -1,0 +1,108 @@
+"""Run a GameCube game natively: python tools/dolnative.py game.iso --decomp <decomp checkout> [--no-run]
+
+First run: reads the DOL and RELs from the disc, translates them to C, compiles them with the runtime into
+an executable kept in %LOCALAPPDATA%\\dolnative\\games\\<game id>-<DOL hash>. Later runs start it at once.
+The decomp provides function names and boundaries (symbols.txt, config.yml); its version is chosen by the
+DOL's SHA-1 against config/*/build.sha1.
+"""
+import argparse
+import glob
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import disc  # noqa: E402
+
+
+def find_config(decomp, dol_sha1):
+    """The decomp config whose build.sha1 lists this exact main.dol."""
+    for sha_file in glob.glob(os.path.join(decomp, "config", "*", "build.sha1")):
+        for line in open(sha_file, encoding="utf-8"):
+            parts = line.split()
+            if len(parts) == 2 and parts[0].lower() == dol_sha1 and parts[1].endswith("main.dol"):
+                return os.path.dirname(sha_file)
+    return None
+
+
+def msvc_env():
+    """The environment vcvars64.bat sets up (Windows SDK headers and libraries), plus LLVM on PATH."""
+    installer = os.path.join(os.environ["ProgramFiles(x86)"], "Microsoft Visual Studio", "Installer")
+    vs = subprocess.run([os.path.join(installer, "vswhere.exe"), "-latest", "-property", "installationPath"],
+                        capture_output=True, text=True, check=True).stdout.strip()
+    env = dict(os.environ)
+    env["PATH"] = installer + os.pathsep + env["PATH"]
+    vcvars = os.path.join(vs, "VC", "Auxiliary", "Build", "vcvars64.bat")
+    out = subprocess.run(f'cmd /c ""{vcvars}" >nul && set"', capture_output=True, text=True, env=env,
+                         check=True).stdout
+    for line in out.splitlines():
+        if "=" in line:
+            k, v = line.split("=", 1)
+            env[k] = v
+    env["PATH"] = r"C:\Program Files\LLVM\bin" + os.pathsep + env["PATH"]
+    return env
+
+
+def step(title, cmd, env=None, log=None):
+    t = time.time()
+    print(f"{title}...", flush=True)
+    with open(log, "a", encoding="utf-8") if log else open(os.devnull, "w") as out:
+        r = subprocess.run(cmd, env=env, stdout=out, stderr=subprocess.STDOUT)
+    if r.returncode:
+        sys.exit(f"{title} failed (exit {r.returncode})" + (f": see {log}" if log else ""))
+    print(f"{title}: {time.time() - t:.0f} s", flush=True)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("iso")
+    ap.add_argument("--decomp", required=True, help="decomp-toolkit checkout of this game (symbols)")
+    ap.add_argument("--no-run", action="store_true")
+    ap.add_argument("--rebuild", action="store_true", help="translate and compile again")
+    args = ap.parse_args()
+
+    dol = disc.dol_bytes(args.iso)
+    sha1 = hashlib.sha1(dol).hexdigest()
+    with open(args.iso, "rb") as f:
+        game_id = f.read(6).decode("ascii", "replace")
+    config_dir = find_config(args.decomp, sha1)
+    if not config_dir:
+        sys.exit(f"no config in {args.decomp}/config lists this main.dol (SHA-1 {sha1})")
+
+    cache = os.path.join(os.environ["LOCALAPPDATA"], "dolnative")
+    game = os.path.join(cache, "games", f"{game_id}-{sha1[:12]}")
+    exe = os.path.join(game, "dolnative.exe")
+    if args.rebuild or not os.path.exists(exe):
+        os.makedirs(game, exist_ok=True)
+        log = os.path.join(game, "build.log")
+        open(log, "w").close()
+        with open(os.path.join(game, "main.dol"), "wb") as f:
+            f.write(dol)
+        symbols = os.path.join(config_dir, "symbols.txt")
+        step("function list", [sys.executable, os.path.join(ROOT, "tools", "symbols_to_map.py"), symbols,
+                               os.path.join(game, "main.map")], log=log)
+        gen = os.path.join(game, "gen")
+        shutil.rmtree(gen, ignore_errors=True)
+        step("translation", [sys.executable, os.path.join(ROOT, "tools", "recomp.py"), os.path.join(game, "main.dol"),
+                             os.path.join(game, "main.map"), gen, "--symbols", symbols,
+                             "--natives", os.path.join(ROOT, "runtime"), "--iso", args.iso,
+                             "--config", os.path.join(config_dir, "config.yml")], log=log)
+        env = msvc_env()
+        build = os.path.join(cache, "build")  # shared: Aurora and MusyX are compiled once for every game
+        step("configuration", ["cmake", "-S", ROOT, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
+                               "-DCMAKE_C_COMPILER=clang-cl", "-DCMAKE_CXX_COMPILER=clang-cl", f"-DGEN_DIR={gen}"],
+             env=env, log=log)
+        step("compilation", ["cmake", "--build", build], env=env, log=log)
+        for f in glob.glob(os.path.join(build, "*.exe")) + glob.glob(os.path.join(build, "*.dll")):
+            shutil.copy2(f, game)
+        print(f"ready: {exe}")
+    if not args.no_run:
+        sys.exit(subprocess.run([exe, os.path.abspath(args.iso)], cwd=game).returncode)
+
+
+if __name__ == "__main__":
+    main()

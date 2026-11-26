@@ -2,16 +2,42 @@
 
 Fait tourner un jeu GameCube nativement sur PC, sans émulateur. Le code
 PowerPC du jeu est traduit à l'avance en C, fonction par fonction, puis
-compilé. Les bibliothèques de Nintendo (GX, AX, DVD, PAD, CARD, OS) sont
-remplacées par du code natif, et le rendu passe par
-[Aurora](https://github.com/encounter/aurora).
+compilé. Les bibliothèques de Nintendo (GX, DVD, PAD, CARD, OS, AR, VI) sont
+remplacées par du code natif, le rendu passe par
+[Aurora](https://github.com/encounter/aurora) et le son par MusyX en natif.
 
 Ce dépôt ne contient rien d'un jeu. Chacun fournit sa propre image disque,
 et la traduction se fait sur sa machine.
 
-**État : le code de Mario Party 4 (GMPE01 Rev 1, `main.dol`) est traduit et
-se compile, mais ne tourne pas encore** (il manque le runtime). Voir
-[docs/PLAN.md](docs/PLAN.md).
+**État : Mario Party 4 (GMPE01 Rev 1) tourne sur Windows.** Il passe la
+vidéo d'ouverture, l'écran titre et les menus, sauvegarde sur la carte
+mémoire et entre dans l'histoire, avec image et son. Aucune partie complète
+n'a encore été jouée. Voir [docs/PLAN.md](docs/PLAN.md).
+
+## Lancer un jeu
+
+```powershell
+git clone --recursive <ce dépôt>
+python tools\dolnative.py "Mario Party 4.iso" --decomp <checkout de la décomp>
+```
+
+Au premier lancement, le jeu est traduit et compilé (environ 4 min, plus le
+téléchargement des dépendances d'Aurora la toute première fois), puis
+gardé dans `%LOCALAPPDATA%\dolnative\games\<id>-<empreinte>`. Les lancements
+suivants sont immédiats. `--rebuild` refait tout, `--no-run` s'arrête avant de
+lancer.
+
+Il faut aujourd'hui la décomp du jeu (decomp-toolkit) pour les noms et les
+limites des fonctions. Sa version est choisie d'après l'empreinte du
+`main.dol` (`config/*/build.sha1`).
+
+Clavier (port 1) : X = A, C = B, V = X, F = Y, Entrée = Start, Z = Z,
+Q = L, E = R, flèches = stick, I/J/K/L = croix. Les manettes sont reconnues
+par SDL. Carte mémoire : `%APPDATA%\dolnative\MemoryCardA.<région>.raw`
+(format Dolphin).
+
+Il faut Windows, Python 3, LLVM (clang-cl), Visual Studio (SDK Windows),
+CMake et Ninja.
 
 ## Principes
 
@@ -19,24 +45,29 @@ Même ordre que ctrnative :
 
 1. Les jeux doivent marcher.
 2. **Aucune émulation.** Pas d'interpréteur de secours, pas de compteur de
-   cycles, pas de lecture des commandes FIFO GX, pas de microcode DSP. Une
-   fonction du SDK qui touche le matériel est remplacée par une fonction
-   native qui fait le même travail.
+   cycles, pas de lecture des commandes FIFO GX de notre côté, pas de
+   microcode DSP. Une fonction du SDK qui touche le matériel est remplacée
+   par une fonction native qui fait le même travail.
 3. Le jeu d'origine par défaut : même rythme, même résolution, même logique.
 4. Les améliorations (résolution, écran large, mods) uniquement en options,
    désactivées par défaut.
 
-Un jeu décompilé (par exemple la décomp de Mario Party 4) se branche
-par-dessus, fonction par fonction, à la place du code traduit.
+Un jeu décompilé se branche par-dessus, fonction par fonction, à la place du
+code traduit.
 
-## Outils
+## Contenu
 
-- `tools/symbols_to_map.py` : convertit le `symbols.txt` d'une décomp
-  (decomp-toolkit) en liste « adresse taille nom » des fonctions.
-- `tools/recomp.py` : traduit un DOL en C, une fonction C par fonction du jeu.
-  Écrit aussi `report.txt`, la liste des fonctions à remplacer en natif.
-- `tools/build.ps1` : compile ce C avec clang-cl en `game.dll`.
+- `tools/dolnative.py` : le lanceur (ISO → traduction → compilation → cache).
+- `tools/recomp.py` : traduit le DOL et les REL en C. Écrit aussi
+  `report.txt`, la liste des fonctions qui touchent encore au matériel.
+- `runtime/` : le runtime (OS, threads, DVD, VI, PAD, CARD, AR, GX vers
+  Aurora, MusyX, REL) ; `runtime/games/` : ce qui est propre à une famille
+  de jeux (moteur Hudson).
+- `extern/aurora` : Aurora en sous-module, plus `patches/aurora.patch`
+  (appliqué par CMake).
+- `third_party/musyx` : MusyX avec son backend PC (voir `ORIGIN.md`).
 - `tests/run_tests.ps1` : tests de sémantique des instructions.
+- `tools/game.ps1`, `tools/build.ps1` : boucle de développement.
 
-Il faut Python 3, LLVM (clang-cl), Visual Studio (pour le SDK Windows),
-CMake et Ninja.
+Licence MIT (voir `LICENSE`). Aurora et MusyX ont leurs propres licences
+MIT.

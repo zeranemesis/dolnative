@@ -3,7 +3,7 @@
 # -Config also translates the game's RELs.
 param([Parameter(Mandatory)][string]$Iso, [Parameter(Mandatory)][string]$Symbols,
       [Parameter(Mandatory)][string]$Work, [string]$Config, [switch]$NoRun)
-$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Continue" # cmake writes progress to stderr: rely on exit codes
 $root = Split-Path $PSScriptRoot
 New-Item -ItemType Directory -Force $Work | Out-Null
 if (-not (Test-Path "$Work\disc\sys\main.dol")) {

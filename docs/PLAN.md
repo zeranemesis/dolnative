@@ -308,6 +308,30 @@ Pas encore :
 
 Reste : un plateau et un mini-jeu ; liens entre REL (aucun dans MP4).
 
+## Autonomie (fait le 2026-11-26)
+
+- **Aurora** : sous-module `extern/aurora` (encounter/aurora, commit
+  5143394), plus `patches/aurora.patch`, que CMake applique s'il ne l'est
+  pas encore. Le patch contient la taille des tableaux déduite des indices,
+  ainsi que les modifications de PartyBoard sur `pad.cpp` (clavier),
+  `gpu.cpp` et `window.cpp`. Elle est construite avec clang-cl (CMake
+  refuse de mélanger clang-cl et MSVC) ; ses dépendances sont téléchargées
+  par CMake à la première configuration.
+- **MusyX** : copié dans `third_party/musyx`, avec le backend PC de
+  PartyBoard, qui n'existait que dans un checkout local (voir `ORIGIN.md`).
+- **Le lanceur** `tools/dolnative.py` prend l'ISO et la décomp, choisit la
+  version de la décomp d'après le SHA-1 du DOL, traduit, compile avec
+  l'environnement de Visual Studio et range le résultat dans
+  `%LOCALAPPDATA%\dolnative\games\<id>-<sha>`. Aurora et MusyX sont
+  compilés une seule fois, dans `%LOCALAPPDATA%\dolnative\build`, pour
+  tous les jeux. MP4 : 4 min 22 s au premier lancement.
+- Plus aucune dépendance au dossier Marioparty4.
+
+Prochaines étapes de l'autonomie :
+- **lire les RVZ** : les jeux de `C:\GC` sont dans ce format ;
+- **un jeu sans décomp** : trouver les fonctions sans `symbols.txt`
+  (signatures du SDK, analyse des appels).
+
 Le jeu charge les REL à une adresse qu'il choisit à l'exécution (tas), et
 `OSLink` corrige alors les instructions (`lis`/`addi`, relocations
 `ADDR16_HA`/`LO`) et les données. Le code traduit ne peut donc pas garder
