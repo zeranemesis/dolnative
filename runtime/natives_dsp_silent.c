@@ -20,7 +20,10 @@ PPC_NATIVE(AIInit) { (void)c; }
 PPC_NATIVE(AIInitDMA) { (void)c; }
 PPC_NATIVE(AIStartDMA) { (void)c; }
 PPC_NATIVE(AIStopDMA) { (void)c; }
-PPC_NATIVE(AIRegisterDMACallback) { c->r[3] = 0; }
+/* Callers check that a sound system already took the AI callback (MP4's THP player does): with sound off
+   none did, so the first caller gets a sentinel back, which nothing calls while sound is off. */
+static uint32_t ai_cb = 1;
+PPC_NATIVE(AIRegisterDMACallback) { uint32_t old = ai_cb; ai_cb = c->r[3]; c->r[3] = old; }
 PPC_NATIVE(AIGetDMAStartAddr) { c->r[3] = 0; }
 PPC_NATIVE(AISetStreamPlayState) { (void)c; }
 PPC_NATIVE(AISetStreamVolLeft) { (void)c; }

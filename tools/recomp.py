@@ -8,10 +8,13 @@ Usage: python recomp.py main.dol functions.map out_dir [--symbols symbols.txt]
   symbols.txt  : decomp-toolkit symbols, used for jumptable_* objects
 """
 import argparse
+import collections
 import os
 import re
 import struct
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # disc.py
 from collections import defaultdict
 
 
@@ -78,17 +81,25 @@ class Func:
         self.native = False  # replaced by a PPC_NATIVE in the runtime; the translation is kept as <cname>_orig
         self.native_reasons = set()
         self.errors = []
+        self.module = 0    # REL module id (0: the DOL)
+        self.section = 0   # REL section holding the code
+        self.sec_vbase = 0 # virtual address of that section
+
+
+Reloc = collections.namedtuple("Reloc", "type module section addend target")
+R_ADDR32, R_ADDR16_LO, R_ADDR16_HI, R_ADDR16_HA, R_REL24 = 1, 4, 5, 6, 10
 
 
 class Recompiler:
-    def __init__(self, img, funcs, jumptables, setjmp_names=()):
+    def __init__(self, img, funcs, jumptables, setjmp_names=(), code_relocs=None):
+        """jumptables: lists of target addresses; code_relocs: {instruction address: Reloc} (RELs)."""
         self.img = img
         self.setjmp_names = set(setjmp_names)
+        self.code_relocs = code_relocs or {}
         self.funcs = funcs
         self.by_addr = {f.addr: f for f in funcs}
         self.add_entry_points(funcs)
-        for base, size in jumptables:
-            entries = [self.img.word(base + i) for i in range(0, size, 4)]
+        for entries in jumptables:
             for f in funcs:
                 if all(e is not None and f.addr <= e < f.end for e in entries):
                     f.jump_targets = sorted(set(f.jump_targets) | set(entries))
@@ -106,15 +117,9 @@ class Recompiler:
                 w = self.img.word(addr)
                 if w is None:
                     break
-                op = w >> 26
-                if op == 18:
-                    off = w & 0x03FFFFFC
-                    off = off - 0x04000000 if off & 0x02000000 else off
-                elif op == 16:
-                    off = s16(w & 0xFFFC)
-                else:
+                if w >> 26 not in (16, 18):
                     continue
-                t = (off if w & 2 else addr + off) & 0xFFFFFFFF
+                t = self.branch_target(addr, w)
                 inside_self = f.addr < t < f.end
                 if t in self.by_addr or (inside_self and not w & 1) or t == addr + 4:
                     continue
@@ -128,12 +133,23 @@ class Recompiler:
         funcs.sort(key=lambda f: f.addr)
 
     # ---- branches -------------------------------------------------------
+    def branch_target(self, addr, w):
+        rel = self.code_relocs.get(addr)
+        if rel and rel.type == R_REL24:
+            return rel.target
+        if w >> 26 == 18:
+            off = w & 0x03FFFFFC
+            off = off - 0x04000000 if off & 0x02000000 else off
+        else:
+            off = s16(w & 0xFFFC)
+        return (off if w & 2 else addr + off) & 0xFFFFFFFF
+
     def call(self, fn, target, addr):
         g = self.by_addr.get(target)
         if g and g.name in self.setjmp_names:
             # longjmp must come back here, in this C frame: a host setjmp at the call site (runtime/longjmp.c)
             return (f"c->lr = 0x{addr + 4:08X}u; {{ jmp_buf* hb = ppc_setjmp_slot(c, c->r[3]); "
-                    f"if (setjmp(*hb)) ppc_setjmp_resumed(c); else {g.cname}(c); }}")
+                    f"if (setjmp(*hb)) ppc_setjmp_resumed(c); else {{ PPC_SETJMP_TAKEN(hb); {g.cname}(c); }} }}")
         if g:
             return f"c->lr = 0x{addr + 4:08X}u; {g.cname}(c);"
         if target == addr + 4:  # bl $+4 / bcl 20,31,$+4: reads its own address
@@ -165,22 +181,47 @@ class Recompiler:
         return f"{pre}if ({cond}) {{ {body} }}" if cond else pre + body
 
     # ---- one instruction ------------------------------------------------
+    def reloc_field(self, addr, w):
+        """A REL relocation on this instruction's 16-bit field: against the DOL its value is known and
+        patched in now; against a REL it depends on where the game loaded it, so it becomes a C
+        expression on the section's base (RB, filled by the OSLink native)."""
+        rel = self.code_relocs.get(addr)
+        if not rel or rel.type == R_REL24:
+            return w, None
+        if rel.type not in (R_ADDR16_LO, R_ADDR16_HI, R_ADDR16_HA):
+            raise Unsupported(f"relocation type {rel.type} in code")
+        if rel.module == 0:
+            v = rel.addend
+            f = {R_ADDR16_LO: v & 0xFFFF, R_ADDR16_HI: v >> 16, R_ADDR16_HA: ((v + 0x8000) >> 16) & 0xFFFF}[rel.type]
+            return (w & 0xFFFF0000) | f, None
+        t = f"(RB({rel.module}, {rel.section}) + 0x{rel.addend:X}u)"
+        f = {R_ADDR16_LO: f"({t} & 0xFFFFu)", R_ADDR16_HI: f"({t} >> 16)",
+             R_ADDR16_HA: f"((({t}) + 0x8000u) >> 16)"}[rel.type]
+        return w, f
+
     def insn(self, fn, addr, w):
+        w, field = self.reloc_field(addr, w)
         op = w >> 26
         d, a, b, cc = (w >> 21) & 31, (w >> 16) & 31, (w >> 11) & 31, (w >> 6) & 31
         rc = w & 1
         imm, simm = w & 0xFFFF, s16(w & 0xFFFF)
         rec = lambda dst: f" cmp_s(c, 0, (int32_t){dst}, 0);" if rc else ""
+        if field:
+            lo = f"(uint32_t)(int16_t){field}"
+            if op == 14:
+                return f"{R(d)} = {RA0(a)} + {lo};"
+            if op == 15:
+                return f"{R(d)} = {RA0(a)} + ({field} << 16);"
+            if op == 24:
+                return f"{R(a)} = {R(d)} | {field};"
+            if op not in (32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 48, 49, 50, 51, 52, 53, 54, 55):
+                raise Unsupported(f"relocated field on opcode {op}")
 
         if op == 18:
-            li = w & 0x03FFFFFC
-            if li & 0x02000000:
-                li -= 0x04000000
-            target = (li if w & 2 else addr + li) & 0xFFFFFFFF
+            target = self.branch_target(addr, w)
             return self.call(fn, target, addr) if w & 1 else self.jump(fn, target)
         if op == 16:
-            bd = s16(w & 0xFFFC)
-            target = (bd if w & 2 else addr + bd) & 0xFFFFFFFF
+            target = self.branch_target(addr, w)
             pre, cnd = self.cond(d, a)
             body = self.call(fn, target, addr) if w & 1 else self.jump(fn, target)
             return self.wrap(pre, cnd, body)
@@ -197,6 +238,12 @@ class Recompiler:
                 pre, cnd = self.cond(d, a, allow_ctr=False)
                 if w & 1:
                     body = f"c->lr = 0x{addr + 4:08X}u; ppc_call_indirect(c, c->ctr);"
+                elif fn.jump_targets and fn.module:
+                    # a REL's jump table holds addresses where the game loaded it: switch on the offset
+                    cases = " ".join(f"case 0x{t - fn.sec_vbase:X}u: goto L_{t:08X};" for t in fn.jump_targets)
+                    fn.labels.update(fn.jump_targets)
+                    body = (f"switch (c->ctr - RB({fn.module}, {fn.section})) {{ {cases} "
+                            f"default: ppc_call_indirect(c, c->ctr); return; }}")
                 elif fn.jump_targets:
                     cases = " ".join(f"case 0x{t:08X}u: goto L_{t:08X};" for t in fn.jump_targets)
                     fn.labels.update(fn.jump_targets)
@@ -264,7 +311,8 @@ class Recompiler:
                52: ("stfs", 0), 53: ("stfs", 1), 54: ("stfd", 0), 55: ("stfd", 1)}
         if op in mem:
             kind, upd = mem[op]
-            ea = f"{RA0(a)} + (uint32_t){simm}" if not upd else f"{R(a)} + (uint32_t){simm}"
+            off = f"(uint32_t)(int16_t){field}" if field else f"(uint32_t){simm}"
+            ea = f"{RA0(a)} + {off}" if not upd else f"{R(a)} + {off}"
             return self.memop(kind, d, ea, a if upd else None)
         if op == 46:
             return f"{{ uint32_t ea = {RA0(a)} + (uint32_t){simm}; for (int i = {d}; i < 32; i++, ea += 4) c->r[i] = ld32(ea); }}"
@@ -574,6 +622,136 @@ class Recompiler:
         return "\n".join(out)
 
 
+# ---- REL modules --------------------------------------------------------
+REL_VBASE = 0x90000000  # module m is translated at REL_VBASE + m * REL_VSPAN (never a guest address)
+REL_VSPAN = 0x00800000
+
+
+def parse_rel(data):
+    h = struct.unpack_from(">12I4B3I", data, 0)
+    mid, nsec, secoff, imp_off, imp_size = h[0], h[3], h[4], h[10], h[11]
+    sections = []
+    for i in range(nsec):
+        off, size = struct.unpack_from(">2I", data, secoff + 8 * i)
+        sections.append((off & ~1, size, off & 1))
+    relocs = []  # (source section, offset in it, type, target module, target section, addend)
+    for i in range(imp_size // 8):
+        target_module, p = struct.unpack_from(">2I", data, imp_off + 8 * i)
+        sec = pos = 0
+        while True:
+            off, t, ts, addend = struct.unpack_from(">HBBI", data, p)
+            p += 8
+            pos += off
+            if t == 203:
+                break
+            if t == 202:
+                sec, pos = ts, 0
+                continue
+            if t != 201:
+                relocs.append((sec, pos, t, target_module, ts, addend))
+    return {"id": mid, "sections": sections, "relocs": relocs, "size": len(data)}
+
+
+def read_config_modules(config):
+    """RELs of a decomp-toolkit config.yml: object, symbols, splits (paths relative to the decomp)."""
+    mods, cur = [], None
+    for line in open(config, encoding="utf-8"):
+        m = re.match(r"\s*(-\s*)?(object|symbols|splits):\s*(\S+)", line)
+        if not m:
+            continue
+        if m.group(2) == "object" and m.group(1):
+            cur = {"object": m.group(3)}
+            mods.append(cur)
+        elif cur is not None:
+            cur[m.group(2)] = m.group(3)
+    return [m for m in mods if m["object"].endswith(".rel")]
+
+
+def split_sections(path):
+    names, inside = [], False
+    for line in open(path, encoding="utf-8"):
+        if line.startswith("Sections:"):
+            inside = True
+        elif inside and line.startswith("\t"):
+            names.append(line.split()[0])
+        elif inside:
+            break
+    return names
+
+
+def rel_symbols(path):
+    rx = re.compile(r"^(\S+) = (\.[\w.]+):0x([0-9A-Fa-f]+); // (.*)$")
+    for line in open(path, encoding="utf-8"):
+        m = rx.match(line.strip())
+        if m:
+            size = re.search(r"size:0x([0-9A-Fa-f]+)", m.group(4))
+            yield m.group(1), m.group(2), int(m.group(3), 16), int(size.group(1), 16) if size else 0, m.group(4)
+
+
+def load_rels(iso, config, img, funcs, used):
+    """Adds every REL of the decomp config: code at its virtual address, functions, relocations."""
+    import disc
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(config))))
+    files = disc.list_files(iso)
+    mods = []
+    for m in read_config_modules(config):
+        if m["object"] not in files:
+            continue
+        data = disc.read_file(iso, m["object"], files)
+        rel = parse_rel(data)
+        rel["name"] = os.path.splitext(os.path.basename(m["object"]))[0]
+        rel["conf"] = m
+        # module ids are not unique (MP4: almost every REL is module 1), so a REL is known by its index here
+        rel["index"] = len(mods) + 1
+        vb = REL_VBASE + rel["index"] * REL_VSPAN
+        rel["vbase"] = {i: vb + (off if off else (rel["size"] + 31) & ~31)
+                        for i, (off, size, ex) in enumerate(rel["sections"]) if size}
+        mods.append((rel, data))
+    code_relocs, data_relocs, jumptables, sections, modules = {}, {}, [], [], []
+    for rel, data in mods:
+        for sec, pos, t, tm, ts, addend in rel["relocs"]:
+            if sec not in rel["vbase"]:
+                continue
+            if tm not in (0, rel["id"]):
+                raise SystemExit(f"{rel['name']} imports from module {tm}: links between RELs are not supported yet")
+            target = addend if tm == 0 else (rel["vbase"][ts] + addend if ts in rel["vbase"] else None)
+            src = rel["vbase"][sec] + pos
+            r = Reloc(t, 0 if tm == 0 else rel["index"], ts, addend, target)
+            if rel["sections"][sec][2]:
+                code_relocs[src & ~3] = r  # ADDR16 relocations point at the immediate, 2 bytes in
+            else:
+                data_relocs[src] = r
+    for rel, data in mods:
+        mid = rel["index"]
+        text = next((size for off, size, ex in rel["sections"] if ex and size), 0)
+        bss = next((size for off, size, ex in rel["sections"] if size and not off), 0)
+        modules.append((mid, rel["id"], text, bss, rel["name"]))
+        for i, (off, size, ex) in enumerate(rel["sections"]):
+            if size and ex:
+                img.add(rel["vbase"][i], data[off:off + size])
+                sections.append((mid, i, rel["vbase"][i], size))
+        names = split_sections(os.path.join(root, rel["conf"]["splits"]))
+        index = [i for i, (off, size, ex) in enumerate(rel["sections"]) if size]
+        if len(names) != len(index):
+            raise SystemExit(f"{rel['name']}: {len(names)} sections in splits.txt, {len(index)} in the REL")
+        secmap = dict(zip(names, index))
+        for name, secname, off, size, rest in rel_symbols(os.path.join(root, rel["conf"]["symbols"])):
+            sec = secmap.get(secname)
+            if sec is None:
+                continue
+            va = rel["vbase"][sec] + off
+            if "type:function" in rest and size and rel["sections"][sec][2]:
+                f = Func(va, size, f"{rel['name']}:{name}", c_name(f"{rel['name']}_{name}", va, used))
+                f.module, f.section, f.sec_vbase = mid, sec, rel["vbase"][sec]
+                funcs.append(f)
+            elif name.startswith("jumptable_"):
+                entries = [data_relocs.get(va + k) for k in range(0, size, 4)]
+                if all(e is not None and e.target is not None for e in entries):
+                    jumptables.append([e.target for e in entries])
+    funcs.sort(key=lambda f: f.addr)
+    return code_relocs, jumptables, sections, modules
+
+
 def read_map(path):
     rows = []
     for line in open(path, encoding="utf-8"):
@@ -612,16 +790,25 @@ def main():
     ap.add_argument("--natives", help="directory of runtime sources declaring PPC_NATIVE(name)")
     ap.add_argument("--setjmp", default="gcsetjmp",
                     help="comma-separated setjmp-like functions (their longjmp returns to the call site)")
+    ap.add_argument("--iso", help="disc image, to translate the RELs that --config lists")
+    ap.add_argument("--config", help="decomp-toolkit config.yml (REL list, their symbols and splits)")
     ap.add_argument("--per-file", type=int, default=250)
     args = ap.parse_args()
 
     img = load_dol(args.dol)
     used = set()
     funcs = [Func(a, s, n, c_name(n, a, used)) for a, s, n in read_map(args.map)]
+    jumptables = []
+    for base, size in (read_jumptables(args.symbols) if args.symbols else []):
+        jumptables.append([img.word(base + i) for i in range(0, size, 4)])
+    code_relocs, rel_sections, rel_modules = {}, [], []
+    if args.iso and args.config:
+        code_relocs, rel_jt, rel_sections, rel_modules = load_rels(args.iso, args.config, img, funcs, used)
+        jumptables += rel_jt
     natives = read_natives(args.natives) if args.natives else set()
     for f in funcs:
         f.native = f.cname == "g_" + f.name and f.name in natives
-    rc = Recompiler(img, funcs, read_jumptables(args.symbols) if args.symbols else [], args.setjmp.split(","))
+    rc = Recompiler(img, funcs, jumptables, args.setjmp.split(","), code_relocs)
     os.makedirs(args.out, exist_ok=True)
 
     bodies = [rc.function(f) for f in funcs]
@@ -642,6 +829,15 @@ def main():
         for f in funcs:
             out.write(f'    {{0x{f.addr:08X}u, {f.cname}, "{f.name}"}},\n')
         out.write(f"}};\nconst unsigned ppc_func_count = {len(funcs)};\n")
+        out.write("\nconst PPCRelSection ppc_rel_sections[] = {\n")
+        for mid, sec, vb, size in rel_sections:
+            out.write(f"    {{{mid}, {sec}, 0x{vb:08X}u, 0x{size:X}u}},\n")
+        out.write(f"    {{0, 0, 0, 0}}\n}};\nconst unsigned ppc_rel_section_count = {len(rel_sections)};\n")
+        # how the runtime recognises a REL the game links: its id, code size and bss size
+        out.write("\nconst PPCRelModule ppc_rel_modules[] = {\n")
+        for index, mid, text, bss, name in rel_modules:
+            out.write(f'    {{{index}, {mid}, 0x{text:X}u, 0x{bss:X}u, "{name}"}},\n')
+        out.write(f'    {{0, 0, 0, 0, ""}}\n}};\nconst unsigned ppc_rel_module_count = {len(rel_modules)};\n')
 
     bad = [f for f in funcs if f.errors]
     native = [f for f in funcs if f.native_reasons and not f.native]

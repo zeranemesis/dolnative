@@ -82,8 +82,19 @@ static void finish_block(uint32_t block, int32_t result) {
 }
 
 PPC_NATIVE(DVDInit) { (void)c; load_fst(); }
-PPC_NATIVE(DVDConvertPathToEntrynum) { c->r[3] = (uint32_t)path_to_entry(guest_str(c->r[3])); }
-PPC_NATIVE(DVDFastOpen) { load_fst(); c->r[3] = fill_file_info(c->r[3], c->r[4]); }
+static int trace = -1;
+static int tracing(void) { if (trace < 0) trace = getenv("DOLN_TRACE_DVD") != NULL; return trace; }
+PPC_NATIVE(DVDConvertPathToEntrynum) {
+    const char* path = guest_str(c->r[3]);
+    c->r[3] = (uint32_t)path_to_entry(path);
+    if (tracing()) fprintf(stderr, "dvd: %s -> %d\n", path, (int)c->r[3]);
+}
+PPC_NATIVE(DVDFastOpen) {
+    load_fst();
+    uint32_t e = c->r[3];
+    c->r[3] = fill_file_info(e, c->r[4]);
+    if (tracing() || !c->r[3]) fprintf(stderr, "dvd: open entry %u (%s) -> %u\n", e, e < fst_count ? entry_name(e) : "?", c->r[3]);
+}
 PPC_NATIVE(DVDOpen) {
     int32_t e = path_to_entry(guest_str(c->r[3]));
     c->r[3] = e >= 0 && fill_file_info((uint32_t)e, c->r[4]);

@@ -62,9 +62,11 @@ static void wait_next_field(void) {
 
 /* Frame boundary for Aurora: present what was copied, read window events, open the next frame. */
 static void present(void) {
+    static unsigned frames;
     if (gx_frame_copied) {
         aurora_end_frame();
         gx_frame_copied = 0;
+        if (++frames == 1 || frames % 600 == 0) fprintf(stderr, "dolnative: frame %u presented\n", frames);
     }
     for (const AuroraEvent* e = aurora_update(); e && e->type != AURORA_NONE; e++)
         if (e->type == AURORA_EXIT) {
@@ -77,8 +79,16 @@ static void present(void) {
     }
 }
 
+/* Aurora's messages through this program's own stderr (its default printer may not reach it). */
+static void aurora_log(AuroraLogLevel level, const char* module, const char* msg, unsigned len) {
+    static const char* names[] = {"debug", "info", "warning", "error", "fatal"};
+    if (level == LOG_DEBUG) return;
+    fprintf(stderr, "[aurora %s] [%s] %.*s\n", level <= LOG_FATAL ? names[level] : "?", module, (int)len, msg);
+}
+
 void vi_start(void) {
     AuroraConfig config = {0};
+    config.logCallback = aurora_log;
     config.appName = "dolnative";
     config.windowPosX = -1;
     config.windowPosY = -1;

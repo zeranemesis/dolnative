@@ -91,6 +91,12 @@ def main(out):
 #include "ppc.h"
 const PPCFuncEntry ppc_funcs[1] = {{0}};
 const unsigned ppc_func_count = 0;
+const PPCRelSection ppc_rel_sections[1];
+const unsigned ppc_rel_section_count = 0;
+const PPCRelModule ppc_rel_modules[1];
+const unsigned ppc_rel_module_count = 0;
+uint32_t ppc_rel_bases[256 * PPC_REL_MAX_SECTIONS];
+uint32_t ppc_rel_virtual(uint32_t a) {{ (void)a; return 0; }}
 void ppc_gx_pipe(uint32_t a, uint64_t v, int size) {{ (void)v; (void)size; ppc_hardware_access(a); }}
 static int failed;
 static void check(int ok, const char* name) {{ printf("%s  %s\\n", ok ? "ok  " : "FAIL", name); failed += !ok; }}

@@ -1,5 +1,6 @@
 /* Native ARAM (the 16 MiB audio memory) and its DMA queue: a host buffer and memcpy. The audio natives
-   read their samples from it, as the DSP reads ARAM. */
+   read their samples from it, as the DSP reads ARAM. Transfers end before the call returns, and their
+   callbacks run right then. */
 #include <stdlib.h>
 #include "runtime.h"
 
@@ -46,7 +47,7 @@ PPC_NATIVE(ARFree) {
 /* ARStartDMA(type, main_addr, aram_addr, length): type 0 = main memory to ARAM */
 PPC_NATIVE(ARStartDMA) {
     copy(c->r[3] == 0, c->r[4], c->r[5], c->r[6]);
-    ppc_defer(dma_cb, 0, 0);
+    if (dma_cb) ppc_call_indirect(c, dma_cb);
 }
 
 /* ARQ: queued DMA with a callback per request. ARQRequest: next, owner, type, priority, source, dest, length, callback */
@@ -63,7 +64,12 @@ PPC_NATIVE(ARQPostRequest) {
     st32(req + 0x1C, cb);
     if (type == 0) copy(1, src, dst, len);
     else copy(0, dst, src, len);
-    ppc_defer(cb, req, 0);
+    /* The copy is over when this returns, so its completion callback runs now: games spin on the
+       counter it updates (MP4: while (HuARDMACheck());) and no interrupt can break into that loop. */
+    if (cb) {
+        c->r[3] = req;
+        ppc_call_indirect(c, cb);
+    }
 }
 PPC_NATIVE(ARQRemoveRequest) { (void)c; }
 PPC_NATIVE(ARQRemoveOwnerRequest) { c->r[3] = 0; }

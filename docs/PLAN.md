@@ -162,9 +162,52 @@ n'atteint jamais les registres matériels : un accès à `0xCC00xxxx` ou à
 
 Comparé image par image avec PartyBoard (même décomp).
 
-## Étape 5 : REL
+## Étape 5 : REL (en cours)
 
-`bootDll`, puis un plateau et un mini-jeu.
+Fait le 2026-11-26 :
+
+- `tools/recomp.py --iso --config` traduit tous les REL listés dans le
+  `config.yml` de la décomp : les fichiers sont lus dans l'ISO via le FST
+  (`tools/disc.py`), les symboles et le découpage viennent de la décomp.
+  Pour MP4 : 98 REL, 11 012 fonctions avec le DOL ; seules 2 fonctions du
+  débogueur sont intraduisibles. Compilation complète en ~90 s.
+- Chaque REL est traduit à une adresse virtuelle (0x90000000 + n° × 8 Mo).
+  Le numéro vient de l'ordre dans la configuration, car les id de module
+  ne sont pas uniques : presque tous les REL de MP4 ont l'id 1.
+- Relocations `ADDR16_*` vers le DOL : résolues à la traduction. Vers le
+  REL lui-même : `RB(module, section) + décalage`, calculé à l'exécution.
+  Une relocation `ADDR16` pointe sur l'immédiat, soit l'instruction + 2.
+  `REL24` : appel direct à la fonction traduite. Les tables de `switch`
+  d'un REL sont lues dans ses relocations de données ; le `switch` porte
+  sur `ctr - base de la section`.
+- `runtime/rel.c` : `OSLink` natif. Il appelle l'original traduit (qui ne
+  fait que corriger la mémoire), puis reconnaît le module (id, taille du
+  code, taille du bss) et note où ses sections ont été chargées.
+  `ppc_call_indirect` ramène une adresse d'un REL à sa fonction traduite.
+- Arène : la réserve native ne prend plus que 64 Ko en haut de la mémoire
+  (`OSAlloc` de MP4 échouait avec 1 Mo pris).
+- ARQ/AR : callbacks lancés à la fin de la copie (MP4 attend dans
+  `while (HuARDMACheck());`, qu'aucune interruption ne peut couper).
+- Cache verrouillé : `LCStoreBlocks`/`LCLoadBlocks` natifs (copies).
+- Diagnostics : nom du dernier natif appelé, pile de l'hôte sur `abort()`
+  (adresses à passer à `llvm-symbolizer`), journal d'Aurora sur la sortie
+  d'erreur, `DOLN_TRACE_DVD`, `DOLN_TRACE_JMP`.
+
+**Résultat : MP4 affiche le logo Nintendo puis le logo Hudson**, rendus par
+le code traduit à travers Aurora.
+
+Vers 20 s, Aurora s'arrête (`abort` dans `gfx::push`) : son tampon d'image
+déborde. Le raccourci de `GXSetArray` (taille = 65 536 × pas) lui fait
+copier des tableaux énormes à chaque dessin. La mémoire monte aussi de
+~125 Mo/s jusqu'à 1,7 Go. Il faut la vraie taille des tableaux, et deux
+options ne lisent pas les commandes GX de notre côté :
+
+1. modifier Aurora pour qu'elle déduise la taille de l'indice maximal
+   qu'elle lit déjà en décodant chaque dessin ;
+2. lire les listes d'affichage pour trouver cet indice, ce qui revient à
+   lire les commandes GX : contraire à la règle « zéro émulation ».
+
+Reste : un plateau et un mini-jeu ; liens entre REL (aucun dans MP4).
 
 Le jeu charge les REL à une adresse qu'il choisit à l'exécution (tas), et
 `OSLink` corrige alors les instructions (`lis`/`addi`, relocations

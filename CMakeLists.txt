@@ -24,6 +24,9 @@ target_include_directories(dolnative PRIVATE runtime "${GEN_DIR}" "${AURORA_DIR}
 target_compile_definitions(dolnative PRIVATE TARGET_PC AURORA AURORA_ENABLE_GX)
 # Generated code leaves unused labels: that warning is noise here.
 target_compile_options(dolnative PRIVATE -Wno-unused-label /fp:precise)
+# Debug info for the runtime only (the generated code is too big for it to be worth the build time).
+set_source_files_properties(${RUNTIME_SOURCES} PROPERTIES COMPILE_OPTIONS /Z7)
+target_link_options(dolnative PRIVATE /DEBUG)
 
 set(B "${AURORA_BUILD}")
 target_link_libraries(dolnative PRIVATE

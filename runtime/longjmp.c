@@ -85,6 +85,11 @@ static void WINAPI fresh_start(void* p) {
 
 void ppc_longjmp(PPCContext* c, uint32_t g, uint32_t status, uint32_t lr, uint32_t sp, PpcRestoreFn restore) {
     JmpRec* r = rec_for(g);
+    static int trace = -1;
+    if (trace < 0) trace = getenv("DOLN_TRACE_JMP") != NULL;
+    if (trace)
+        fprintf(stderr, "jmp: to %08X lr %08X sp %08X (saved %d lr %08X sp %08X) %s fiber, from lr %08X\n", g, lr, sp,
+                r->valid, r->lr, r->sp, r->fiber == GetCurrentFiber() ? "same" : "other", c->lr);
     resume_restore = restore;
     resume_status = status;
     if (r->valid && r->lr == lr && r->sp == sp) {

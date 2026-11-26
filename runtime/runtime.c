@@ -9,6 +9,7 @@
 
 uint8_t* ppc_mem;
 PPCContext* ppc_current; /* the guest thread running now (one at a time) */
+const char* ppc_last_native = "";
 
 static const PPCFuncEntry* find_func(uint32_t addr) {
     unsigned lo = 0, hi = ppc_func_count;
@@ -40,7 +41,12 @@ void ppc_call_name(PPCContext* ctx, const char* name) {
 
 /* Function pointers and computed branches: only real function entries are accepted, never an interpreter. */
 void ppc_call_indirect(PPCContext* ctx, uint32_t addr) {
+    extern uint32_t ppc_rel_virtual(uint32_t addr);
     const PPCFuncEntry* f = find_func(addr);
+    if (!f && addr < 0x90000000u) {
+        uint32_t v = ppc_rel_virtual(addr); /* code of a REL, where the game loaded it */
+        if (v) f = find_func(v);
+    }
     if (!f) ppc_fatal(ctx, addr, "indirect call to an address that is not a function");
     f->fn(ctx);
 }

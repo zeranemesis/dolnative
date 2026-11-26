@@ -57,7 +57,49 @@ static void setup_low_memory(void) {
     st32(0x800000FC, 486000000);                 /* CPU clock */
 }
 
+/* A host crash (bad pointer in a native, guest address out of range...): say where the game was. */
+static LONG WINAPI on_crash(EXCEPTION_POINTERS* e) {
+    PPCContext* c = ppc_current;
+    fprintf(stderr, "dolnative: host exception 0x%08lX at %p (data %p); game lr 0x%08X in %s, r1 0x%08X\n",
+            e->ExceptionRecord->ExceptionCode, e->ExceptionRecord->ExceptionAddress,
+            (void*)(e->ExceptionRecord->NumberParameters > 1 ? e->ExceptionRecord->ExceptionInformation[1] : 0),
+            c ? c->lr : 0, c ? ppc_func_name_at(c->lr) : "?", c ? c->r[1] : 0);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+/* abort() (ours after a message, or a library's) ends the process without a word: print the host stack. */
+#include <dbghelp.h>
+#include <signal.h>
+static void on_abort(int sig) {
+    (void)sig;
+    void* frames[48];
+    USHORT n = CaptureStackBackTrace(1, 48, frames, NULL);
+    PPCContext* c = ppc_current;
+    fprintf(stderr, "dolnative: abort in or after native %s; game lr 0x%08X in %s; %u host frames:\n", ppc_last_native,
+            c ? c->lr : 0, c ? ppc_func_name_at(c->lr) : "?", n);
+    for (USHORT i = 0; i < n; i++) {
+        HMODULE mod = NULL;
+        char name[MAX_PATH] = "?";
+        GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           (LPCSTR)frames[i], &mod);
+        if (mod) GetModuleFileNameA(mod, name, sizeof name);
+        fprintf(stderr, "  %s 0x%llx\n", strrchr(name, '\\') ? strrchr(name, '\\') + 1 : name,
+                (unsigned long long)((uintptr_t)frames[i] - (uintptr_t)mod));
+    }
+}
+
+/* The CRT fails fast on a bad argument (a format string, ...): name the game function first. */
+static void on_bad_parameter(const wchar_t* expr, const wchar_t* fn, const wchar_t* file, unsigned line, uintptr_t r) {
+    (void)expr; (void)fn; (void)file; (void)line; (void)r;
+    ppc_fatal(ppc_current, ppc_current ? ppc_current->lr : 0, "invalid argument to a C library call");
+}
+
 int main(int argc, char** argv) {
+    SetUnhandledExceptionFilter(on_crash);
+    _set_invalid_parameter_handler(on_bad_parameter);
+    signal(SIGABRT, on_abort);
+    setvbuf(stdout, NULL, _IONBF, 0); /* nothing lost when the process is stopped */
+    setvbuf(stderr, NULL, _IONBF, 0);
     if (argc < 2) {
         fprintf(stderr, "usage: %s game.iso\n", argv[0]);
         return 2;

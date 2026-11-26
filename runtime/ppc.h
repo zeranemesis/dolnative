@@ -22,6 +22,18 @@ typedef struct { uint32_t addr; PPCFunc fn; const char* name; } PPCFuncEntry;
 extern const PPCFuncEntry ppc_funcs[]; /* sorted by address, generated table.c */
 extern const unsigned ppc_func_count;
 
+/* RELs: code is translated at a virtual address per module; relocated constants use RB(module, section),
+   the address where the game loaded that section (filled when the game links it, runtime/rel.c). */
+typedef struct { uint32_t module, section, vbase, size; } PPCRelSection;
+typedef struct { uint32_t index, id, text_size, bss_size; const char* name; } PPCRelModule;
+extern const PPCRelSection ppc_rel_sections[];
+extern const unsigned ppc_rel_section_count;
+extern const PPCRelModule ppc_rel_modules[];
+extern const unsigned ppc_rel_module_count;
+#define PPC_REL_MAX_SECTIONS 32
+extern uint32_t ppc_rel_bases[];
+#define RB(m, s) ppc_rel_bases[(m) * PPC_REL_MAX_SECTIONS + (s)]
+
 /* Provided by the runtime. */
 extern uint8_t* ppc_mem;
 void ppc_call_indirect(PPCContext* ctx, uint32_t addr);
@@ -32,9 +44,20 @@ uint64_t ppc_timebase(PPCContext* ctx);
 /* setjmp-like guest functions (runtime/longjmp.c): the generated call site takes a host setjmp. */
 jmp_buf* ppc_setjmp_slot(PPCContext* ctx, uint32_t guest_buf);
 void ppc_setjmp_resumed(PPCContext* ctx);
+/* Windows' longjmp unwinds the stack when the buffer names a frame; a coroutine jump only needs the
+   registers back (like the guest's), so the frame is cleared once setjmp has filled the buffer. */
+#ifdef _WIN64
+#define PPC_SETJMP_TAKEN(hb) (((_JUMP_BUFFER*)(hb))->Frame = 0)
+#else
+#define PPC_SETJMP_TAKEN(hb) ((void)(hb))
+#endif
 
 /* A native replacement for the game function of the same name (picked up by tools/recomp.py --natives). */
-#define PPC_NATIVE(name) void g_##name(PPCContext* __restrict c)
+extern const char* ppc_last_native; /* for crash reports: the native that ran last */
+#define PPC_NATIVE(name)                                                         \
+    static void name##_native(PPCContext* __restrict c);                         \
+    void g_##name(PPCContext* __restrict c) { ppc_last_native = #name; name##_native(c); } \
+    static void name##_native(PPCContext* __restrict c)
 
 #if defined(_MSC_VER) && !defined(__clang__)
 #error "use clang-cl: the generated code relies on __builtin_bswap and __builtin_clz"
