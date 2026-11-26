@@ -51,7 +51,7 @@ static void setup_low_memory(void) {
     st32(0x80000028, 0x01800000);                /* physical memory size */
     st32(0x8000002C, 3);                         /* retail console */
     st32(0x80000034, NATIVE_AREA_LO);            /* arena high */
-    st32(0x800000CC, 0);                         /* video mode: NTSC */
+    st32(0x800000CC, memchr("PDFSIXYU", ld8(0x80000003), 8) ? 1 : 0); /* video mode of a console of the disc's region: PAL or NTSC */
     st32(0x800000F0, 0x01800000);                /* simulated memory size */
     st32(0x800000F8, 162000000);                 /* bus clock: OS_BUS_CLOCK, read inline by OSTicksTo* */
     st32(0x800000FC, 486000000);                 /* CPU clock */

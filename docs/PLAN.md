@@ -343,3 +343,27 @@ les constantes du fichier. Il faut :
   `ppc_call_indirect` ;
 - `_kerent` (table de sauts que les REL de MP4 importent) : ses cibles
   tombent hors des fonctions connues (rapport de l'étape 2), à comprendre.
+
+## Deuxième jeu : Mario Party 6 PAL (2026-11-26)
+
+Testé depuis `C:\GC\Mario Party 6 (Europe).rvz` avec la décomp `C:\marioparty6`
+(config GP6P01). Ce qu'il a fallu ajouter, rien de propre à MP6 :
+
+- RVZ/WIA/GCZ : conversion en ISO par DolphinTool (lanceur).
+- Noms : les symboles PAL sont presque tous `fn_`, donc les natifs ne se
+  branchaient pas. `tools/port_symbols.py` reprend les noms de GP6E01 par code
+  identique (adresses masquées), puis par distance au voisin déjà reconnu pour
+  les petites fonctions en double : 5 478 noms sur 5 914.
+- REL : chemins `orig/<version>/files/...` et noms de fichiers sans casse.
+- Tables de `switch` non nommées : repérées dans le code
+  (`lis/addi … lwzx; mtctr; bctr`, nombre de cas pris du `cmplwi`). Toutes
+  les tables du DOL de MP6 sont trouvées ; sur MP4, toutes sauf 2 des tables
+  nommées (qui restent lues depuis symbols.txt).
+- PAL : mode vidéo d'après la région du disque (0x800000CC), retrace à 50 Hz
+  pour VI_PAL, 59,94 Hz sinon (suivi de VIConfigure) ; carte mémoire
+  `MemoryCardA.EUR.raw`.
+
+Résultat : avertissement santé, logo Dolby, écran titre et livre du choix
+de fichier en 3D, sans plantage. Les 50 « sauts au milieu d'une fonction »
+restants sont des données prises pour du code (sauts vers .data/.sbss).
+Son pas vérifié, aucun plateau ni mini-jeu joué.

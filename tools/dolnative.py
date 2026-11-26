@@ -17,6 +17,7 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import disc  # noqa: E402
+import port_symbols  # noqa: E402
 
 
 def find_config(decomp, dol_sha1):
@@ -27,6 +28,28 @@ def find_config(decomp, dol_sha1):
             if len(parts) == 2 and parts[0].lower() == dol_sha1 and parts[1].endswith("main.dol"):
                 return os.path.dirname(sha_file)
     return None
+
+
+def named_symbols(decomp, config_dir, game):
+    """The config's symbols.txt, or, when its functions are mostly unnamed (a version not yet worked on), a copy
+    named from the best-named other version of the same decomp whose DOL is in orig/<version>/sys."""
+    symbols = os.path.join(config_dir, "symbols.txt")
+    def unnamed(path):
+        names = [l.split(" ", 1)[0] for l in open(path, encoding="utf-8") if "type:function" in l]
+        return sum(1 for n in names if port_symbols.UNNAMED.match(n)) / max(len(names), 1)
+    if unnamed(symbols) < 0.5:
+        return symbols
+    refs = [(unnamed(s), os.path.dirname(s)) for s in glob.glob(os.path.join(decomp, "config", "*", "symbols.txt"))
+            if os.path.dirname(s) != config_dir]
+    refs = [(u, d) for u, d in refs if u < 0.5 and os.path.exists(os.path.join(decomp, "orig", os.path.basename(d), "sys", "main.dol"))]
+    if not refs:
+        return symbols
+    ref = min(refs)[1]
+    ported = os.path.join(game, "symbols.txt")
+    step(f"names from {os.path.basename(ref)}", [sys.executable, os.path.join(ROOT, "tools", "port_symbols.py"),
+         os.path.join(decomp, "orig", os.path.basename(ref), "sys", "main.dol"), os.path.join(ref, "symbols.txt"),
+         os.path.join(game, "main.dol"), symbols, ported])
+    return ported
 
 
 def msvc_env():
@@ -47,6 +70,23 @@ def msvc_env():
     return env
 
 
+def plain_iso(path, cache):
+    """An ISO for a compressed disc (RVZ, WIA, GCZ), converted once by Dolphin's DolphinTool into the cache."""
+    if os.path.splitext(path)[1].lower() not in (".rvz", ".wia", ".gcz"):
+        return path
+    iso = os.path.join(cache, "discs", os.path.splitext(os.path.basename(path))[0] + ".iso")
+    if os.path.exists(iso) and os.path.getmtime(iso) >= os.path.getmtime(path):
+        return iso
+    tool = os.environ.get("DOLPHINTOOL") or shutil.which("DolphinTool") or next(iter(
+        glob.glob(os.path.join(os.environ.get("ProgramFiles", ""), "Dolphin*", "DolphinTool.exe"))), None)
+    if not tool:
+        sys.exit(f"{path} is compressed: install Dolphin or set DOLPHINTOOL to DolphinTool.exe to convert it")
+    os.makedirs(os.path.dirname(iso), exist_ok=True)
+    step("disc conversion", [tool, "convert", "-i", path, "-o", iso + ".part", "-f", "iso"])
+    os.replace(iso + ".part", iso)
+    return iso
+
+
 def step(title, cmd, env=None, log=None):
     t = time.time()
     print(f"{title}...", flush=True)
@@ -65,6 +105,8 @@ def main():
     ap.add_argument("--rebuild", action="store_true", help="translate and compile again")
     args = ap.parse_args()
 
+    cache = os.path.join(os.environ["LOCALAPPDATA"], "dolnative")
+    args.iso = plain_iso(os.path.abspath(args.iso), cache)
     dol = disc.dol_bytes(args.iso)
     sha1 = hashlib.sha1(dol).hexdigest()
     with open(args.iso, "rb") as f:
@@ -73,8 +115,7 @@ def main():
     if not config_dir:
         sys.exit(f"no config in {args.decomp}/config lists this main.dol (SHA-1 {sha1})")
 
-    cache = os.path.join(os.environ["LOCALAPPDATA"], "dolnative")
-    game = os.path.join(cache, "games", f"{game_id}-{sha1[:12]}")
+    game =os.path.join(cache, "games", f"{game_id}-{sha1[:12]}")
     exe = os.path.join(game, "dolnative.exe")
     if args.rebuild or not os.path.exists(exe):
         os.makedirs(game, exist_ok=True)
@@ -82,7 +123,7 @@ def main():
         open(log, "w").close()
         with open(os.path.join(game, "main.dol"), "wb") as f:
             f.write(dol)
-        symbols = os.path.join(config_dir, "symbols.txt")
+        symbols = named_symbols(args.decomp, config_dir, game)
         step("function list", [sys.executable, os.path.join(ROOT, "tools", "symbols_to_map.py"), symbols,
                                os.path.join(game, "main.map")], log=log)
         gen = os.path.join(game, "gen")

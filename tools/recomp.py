@@ -693,11 +693,15 @@ def load_rels(iso, config, img, funcs, used):
     import disc
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(config))))
     files = disc.list_files(iso)
+    on_disc = {f.lower(): f for f in files}
     mods = []
     for m in read_config_modules(config):
-        if m["object"] not in files:
+        # "files/dll/x.rel" or "orig/<version>/files/dll/x.rel"; disc names are case-insensitive like the DVD API
+        path = on_disc.get("files/" + m["object"].replace("\\", "/").split("files/", 1)[-1].lower())
+        if path is None:
+            print(f"warning: {m['object']} is not on the disc", file=sys.stderr)
             continue
-        data = disc.read_file(iso, m["object"], files)
+        data = disc.read_file(iso, path, files)
         rel = parse_rel(data)
         rel["name"] = os.path.splitext(os.path.basename(m["object"]))[0]
         rel["conf"] = m
@@ -750,6 +754,51 @@ def load_rels(iso, config, img, funcs, used):
                     jumptables.append([e.target for e in entries])
     funcs.sort(key=lambda f: f.addr)
     return code_relocs, jumptables, sections, modules
+
+
+def find_jumptables(img, funcs):
+    """Switch tables the symbols do not name, from CodeWarrior's pattern:
+    cmplwi rS, N; bgt default; lis rA, hi; addi rA, rA, lo; slwi rI, rS, 2; lwzx rY, rA, rI; mtctr rY; bctr."""
+    tables = []
+    for f in funcs:
+        if getattr(f, "module", 0):
+            continue  # REL tables come from their relocations
+        for addr in range(f.addr + 4, f.end, 4):
+            if img.word(addr) != 0x4E800420:
+                continue
+            prev = [img.word(addr - 4 * k) or 0 for k in range(1, 64) if addr - 4 * k >= f.addr]
+            if len(prev) < 4 or (prev[0] & 0xFC1FFFFF) != 0x7C0903A6:
+                continue
+            ry = (prev[0] >> 21) & 31
+            lwzx = prev[1]
+            if lwzx >> 26 != 31 or (lwzx >> 1) & 0x3FF != 23 or (lwzx >> 21) & 31 != ry:
+                continue
+            ra = (lwzx >> 16) & 31
+            lo = hi = count = None
+            for w in prev[2:]:
+                op = w >> 26
+                if op == 31 and (w >> 1) & 0x3FF == 444 and (w >> 16) & 31 == ra and (w >> 21) & 31 == (w >> 11) & 31:
+                    ra = (w >> 21) & 31  # mr ra, rs: the table address was built in rs
+                elif lo is None and op == 14 and (w >> 21) & 31 == ra and (w >> 16) & 31:
+                    lo = w & 0xFFFF
+                    lo -= 0x10000 if lo & 0x8000 else 0
+                    ra = (w >> 16) & 31  # addi ra, rb, lo: lis set rb
+                elif lo is not None and hi is None and op == 15 and (w >> 21) & 31 == ra and not (w >> 16) & 31:
+                    hi = w & 0xFFFF
+                elif op == 10 and count is None:  # cmplwi: the last case
+                    count = (w & 0xFFFF) + 1
+            if lo is None or hi is None:
+                continue
+            base = ((hi << 16) + lo) & 0xFFFFFFFF
+            entries = []
+            for i in range(count or 1024):
+                e = img.word(base + 4 * i)
+                if e is None or not f.addr <= e < f.end:
+                    break
+                entries.append(e)
+            if entries and (count is None or len(entries) == count):
+                tables.append(entries)
+    return tables
 
 
 def read_map(path):
@@ -805,6 +854,7 @@ def main():
     if args.iso and args.config:
         code_relocs, rel_jt, rel_sections, rel_modules = load_rels(args.iso, args.config, img, funcs, used)
         jumptables += rel_jt
+    jumptables += find_jumptables(img, funcs)
     natives = read_natives(args.natives) if args.natives else set()
     for f in funcs:
         f.native = f.cname == "g_" + f.name and f.name in natives

@@ -5,7 +5,8 @@
 #include <aurora/event.h>
 #include "gx_bridge.h"
 
-#define NTSC_FIELD_HZ 59.94005994
+void aurora_set_game_name(const char* id); /* aurora_region.cpp */
+
 
 static uint32_t retrace_count, pre_cb, post_cb, next_fb, current_fb;
 uint32_t vi_retrace_count(void) { return retrace_count; }
@@ -30,7 +31,12 @@ static GXRenderModeObj render_mode_from_guest(uint32_t a) {
 }
 
 PPC_NATIVE(VIInit) { (void)c; }
-PPC_NATIVE(VIConfigure) { GXRenderModeObj m = render_mode_from_guest(c->r[3]); VIConfigure(&m); }
+static void set_field_rate(uint32_t tv_format);
+PPC_NATIVE(VIConfigure) {
+    GXRenderModeObj m = render_mode_from_guest(c->r[3]);
+    set_field_rate((uint32_t)m.viTVmode >> 2);
+    VIConfigure(&m);
+}
 PPC_NATIVE(VIConfigurePan) { (void)c; }
 PPC_NATIVE(VIFlush) { (void)c; }
 PPC_NATIVE(VISetBlack) { black = (int)c->r[3]; }
@@ -39,19 +45,33 @@ PPC_NATIVE(VIGetNextFrameBuffer) { c->r[3] = next_fb; }
 PPC_NATIVE(VIGetCurrentFrameBuffer) { c->r[3] = current_fb; }
 PPC_NATIVE(VIGetRetraceCount) { c->r[3] = retrace_count; }
 PPC_NATIVE(VIGetNextField) { c->r[3] = (retrace_count + 1) & 1; }
-PPC_NATIVE(VIGetTvFormat) { c->r[3] = 0; }  /* VI_NTSC */
+static uint32_t tv_format = (uint32_t)-1;
+PPC_NATIVE(VIGetTvFormat) { c->r[3] = tv_format == (uint32_t)-1 ? ld32(0x800000CC) : tv_format; }
 PPC_NATIVE(VIGetDTVStatus) { c->r[3] = 0; } /* no progressive cable */
 PPC_NATIVE(VISetPreRetraceCallback) { uint32_t old = pre_cb; pre_cb = c->r[3]; c->r[3] = old; }
 PPC_NATIVE(VISetPostRetraceCallback) { uint32_t old = post_cb; post_cb = c->r[3]; c->r[3] = old; }
 
 /* The retrace is one clock shared by every thread: field n happens at start + n * period. */
 static LARGE_INTEGER freq, start;
-static LONGLONG field_time(uint32_t n) { return start.QuadPart + (LONGLONG)((double)n * freq.QuadPart / NTSC_FIELD_HZ); }
+static double field_hz;
+static uint32_t field_base; /* field number at `start` */
+static LONGLONG field_time(uint32_t n) { return start.QuadPart + (LONGLONG)((double)(n - field_base) * freq.QuadPart / field_hz); }
 static void clock_init(void) {
     if (!freq.QuadPart) {
         QueryPerformanceFrequency(&freq);
         QueryPerformanceCounter(&start);
+        field_hz = ld32(0x800000CC) == 1 ? 50.0 : 59.94005994;
     }
+}
+/* PAL fields are 50 Hz; NTSC, MPAL and EURGB60 are 59.94 Hz. The clock restarts from the current field. */
+static void set_field_rate(uint32_t format) {
+    double hz = format == 1 ? 50.0 : 59.94005994;
+    tv_format = format;
+    clock_init();
+    if (hz == field_hz) return;
+    start.QuadPart = field_time(retrace_count);
+    field_base = retrace_count;
+    field_hz = hz;
 }
 
 /* Frame boundary for Aurora: present what was copied, read window events, open the next frame. */
@@ -97,6 +117,7 @@ void vi_start(void) {
         CreateDirectoryA(user, NULL);
         config.userPath = user;
     }
+    aurora_set_game_name((const char*)ppc_host(0x80000000));
     aurora_initialize(0, NULL, &config);
     while (!aurora_begin_frame()) aurora_update();
 }

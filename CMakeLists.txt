@@ -49,7 +49,7 @@ target_link_libraries(musyx PRIVATE SDL3::SDL3)
 
 # ---- the game
 file(GLOB GEN_SOURCES "${GEN_DIR}/*.c")
-file(GLOB RUNTIME_SOURCES runtime/*.c runtime/games/*.c)
+file(GLOB RUNTIME_SOURCES runtime/*.c runtime/*.cpp runtime/games/*.c)
 add_executable(dolnative ${GEN_SOURCES} ${RUNTIME_SOURCES})
 target_include_directories(dolnative PRIVATE runtime "${GEN_DIR}")
 target_compile_definitions(dolnative PRIVATE TARGET_PC AURORA AURORA_ENABLE_GX)
