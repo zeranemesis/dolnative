@@ -44,20 +44,14 @@ PPC_NATIVE(VIGetDTVStatus) { c->r[3] = 0; } /* no progressive cable */
 PPC_NATIVE(VISetPreRetraceCallback) { uint32_t old = pre_cb; pre_cb = c->r[3]; c->r[3] = old; }
 PPC_NATIVE(VISetPostRetraceCallback) { uint32_t old = post_cb; post_cb = c->r[3]; c->r[3] = old; }
 
-/* The caller sleeps until the next field, as a thread does on the console: the game's other threads (THP
-   decoding...) run in the meantime. */
-static void wait_next_field(void) {
-    extern void thread_sleep_until(LONGLONG deadline);
-    static LARGE_INTEGER freq, next;
-    LARGE_INTEGER now;
+/* The retrace is one clock shared by every thread: field n happens at start + n * period. */
+static LARGE_INTEGER freq, start;
+static LONGLONG field_time(uint32_t n) { return start.QuadPart + (LONGLONG)((double)n * freq.QuadPart / NTSC_FIELD_HZ); }
+static void clock_init(void) {
     if (!freq.QuadPart) {
         QueryPerformanceFrequency(&freq);
-        QueryPerformanceCounter(&next);
+        QueryPerformanceCounter(&start);
     }
-    next.QuadPart += (LONGLONG)(freq.QuadPart / NTSC_FIELD_HZ);
-    thread_sleep_until(next.QuadPart);
-    QueryPerformanceCounter(&now);
-    if (now.QuadPart - next.QuadPart > freq.QuadPart / 10) next = now; /* far behind: do not race to catch up */
 }
 
 /* Frame boundary for Aurora: present what was copied, read window events, open the next frame. */
@@ -107,12 +101,33 @@ void vi_start(void) {
     while (!aurora_begin_frame()) aurora_update();
 }
 
-PPC_NATIVE(VIWaitForRetrace) {
-    wait_next_field(); /* lets go of the guest lock while idle (block in natives_thread.c) */
+/* What the retrace interrupt does, once per field whichever thread sees it pass. */
+static void retrace(PPCContext* c) {
     retrace_count++;
     current_fb = next_fb;
     if (gx_frame_copied) present();
+    uint32_t r3 = c->r[3];
     if (pre_cb) { c->r[3] = retrace_count; ppc_call_indirect(c, pre_cb); }
     ppc_run_deferred(c);
     if (post_cb) { c->r[3] = retrace_count; ppc_call_indirect(c, post_cb); }
+    c->r[3] = r3;
+}
+
+/* The caller sleeps until the next field, as a thread does on the console: the game's other threads (THP
+   decoding...) run in the meantime, and may wait for the same retrace. */
+PPC_NATIVE(VIWaitForRetrace) {
+    extern void thread_sleep_until(LONGLONG deadline);
+    clock_init();
+    uint32_t target = retrace_count + 1;
+    thread_sleep_until(field_time(target)); /* lets go of the guest lock while idle */
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    if (now.QuadPart - field_time(retrace_count + 1) > freq.QuadPart / 10) {
+        /* far behind (a long load): skip the missed fields instead of racing through them */
+        start.QuadPart = now.QuadPart - (field_time(retrace_count + 1) - start.QuadPart);
+    }
+    while (retrace_count < target || now.QuadPart >= field_time(retrace_count + 1)) {
+        retrace(c);
+        if (retrace_count >= target && now.QuadPart < field_time(retrace_count + 1)) break;
+    }
 }

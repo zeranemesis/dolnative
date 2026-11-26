@@ -288,11 +288,20 @@ Ajouts du 2026-11-26 :
   fichier juste après sa création). MP4 crée et écrit sa sauvegarde, puis
   entre dans la scène d'introduction de l'histoire.
 
+- **Vidéos THP**, réglées par trois corrections :
+  - les registres spéciaux du processeur (HID2, WPAR, DMA…) sont communs à
+    tous les threads (`ppc_sprs`). Le décodeur, dans un autre thread, ne
+    voyait pas le cache verrouillé activé par `LCEnable` ;
+  - le retrace est une horloge unique : chaque trame est traitée une seule
+    fois (compteur, callbacks, présentation), même si plusieurs threads
+    l'attendent. Le décodeur THP l'attend aussi ;
+  - le rappel AI du jeu tourne dès qu'il est enregistré : le lecteur THP ne
+    lance pas le DMA audio quand MusyX est là, et cale ses images sur le
+    son.
+
+  La vidéo d'ouverture se lit entièrement, avec son.
+
 Pas encore :
-- **l'image des vidéos THP** : la vidéo d'ouverture s'ouvre, mais l'écran
-  reste uni et elle se termine en 2 à 3 s. Décodage ou affichage à
-  examiner. Son mixage est en place, mais rien ne prouve encore qu'il
-  fonctionne ;
 - **`dsp_coef.bin`** (ROM de la console) : rééchantillonnage linéaire à la
   place ;
 - **les flux libérés** gardent leur emplacement.

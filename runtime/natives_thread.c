@@ -51,6 +51,9 @@ static int runnable(Thread* t) { return t->state == READY && t->suspend <= 0; }
 
 static void switch_to(Thread* t) {
     if (t == cur) return;
+    static int trace = -1;
+    if (trace < 0) trace = getenv("DOLN_TRACE_THREAD") != NULL;
+    if (trace) fprintf(stderr, "thread: %08X -> %08X\n", cur->guest, t->guest);
     Thread* from = cur;
     cur = t;
     ppc_current = t->ctx;
@@ -192,6 +195,8 @@ PPC_NATIVE(OSCreateThread) {
     st32(g + T_STACK_BASE, c->r[6]);
     st32(g + T_STACK_END, c->r[6] - c->r[7]);
     st32(c->r[6] - c->r[7], 0xDEADBABE); /* OS_THREAD_STACK_MAGIC */
+    if (getenv("DOLN_TRACE_THREAD"))
+        fprintf(stderr, "thread: create %08X func %s prio %u\n", g, ppc_func_name_at(t->func), prio);
     sync(t);
     c->r[3] = 1;
 }

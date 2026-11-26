@@ -10,6 +10,7 @@
 uint8_t* ppc_mem;
 PPCContext* ppc_current; /* the guest thread running now (one at a time) */
 const char* ppc_last_native = "";
+uint32_t ppc_sprs[1024];
 
 static const PPCFuncEntry* find_func(uint32_t addr) {
     unsigned lo = 0, hi = ppc_func_count;

@@ -385,10 +385,11 @@ static u32 stream_update(void* b1, u32 len1, void* b2, u32 len2, u32 idx) {
    handed over by AIInitDMA) and that buffer is added to MusyX's output. */
 extern uint32_t ai_callback, ai_dma_addr, ai_dma_len, ai_running;
 void HuTHPPCM16Mix(s16* dest, u32 frames) {
-    if (ai_callback == PPC_NOP_FUNC || !ai_running) return;
+    /* MusyX keeps the AI DMA running, as its DSP did: a game mixing on top (THP) never starts it itself */
+    if (ai_callback == PPC_NOP_FUNC) return;
     ppc_guest_enter();
     run_irq(ai_callback, 0, 0, 0, 0, 0);
-    uint32_t n = ai_dma_len / 4 < frames ? ai_dma_len / 4 : frames;
+    uint32_t n = !ai_dma_addr ? 0 : ai_dma_len / 4 < frames ? ai_dma_len / 4 : frames; /* set by the callback */
     for (uint32_t i = 0; i < 2 * n; i++) {
         int v = dest[i] + (s16)ld16(ai_dma_addr + 2 * i);
         dest[i] = (s16)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);

@@ -14,8 +14,12 @@ typedef struct PPCContext {
     uint32_t cr, lr, ctr, xer_ca, xer_so, fpscr, msr;
     uint32_t gqr[8];
     uint32_t sr[16];
-    uint32_t spr[1024]; /* SPRs with no meaning natively (HID, WPAR, DMA...): stored, never acted on */
+    uint32_t spr[2];    /* XER's low bits (byte count) only */
 } PPCContext;
+
+/* SPRs of the CPU itself (HID0/2, WPAR, DMA, L2CR...): shared by every thread, as on the console.
+   Stored, never acted on natively. */
+extern uint32_t ppc_sprs[1024];
 
 typedef void (*PPCFunc)(PPCContext* ctx);
 typedef struct { uint32_t addr; PPCFunc fn; const char* name; } PPCFuncEntry;

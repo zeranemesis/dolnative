@@ -110,6 +110,13 @@ static void destroy_tlut(void* o) { GXDestroyTlutObj((GXTlutObj*)o); }
 
 static void canon_tex(GXTexObj* obj, uint32_t image, uint32_t w, uint32_t h, uint32_t fmt, uint32_t mip) {
     if (!image) return;
+    static int trace = -1;
+    if (trace < 0) trace = getenv("DOLN_TRACE_TEX") != NULL;
+    if (trace && w * h >= 256 * 128) {
+        uint32_t nz = 0, n = w * h < 0x40000 ? w * h : 0x40000;
+        for (uint32_t i = 0; i < n; i++) nz += ld8(image + i) != 0;
+        fprintf(stderr, "tex: %08X %ux%u fmt %u nonzero %u/%u\n", image, w, h, fmt, nz, n);
+    }
     uint32_t lods = 1;
     if (mip) for (uint32_t m = w > h ? w : h; m > 1; m >>= 1) lods++;
     size_t size = GXGetTexBufferSize((u16)w, (u16)h, fmt, (GXBool)mip, (u8)lods);

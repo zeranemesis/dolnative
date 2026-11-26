@@ -476,7 +476,7 @@ class Recompiler:
         named = {8: "c->lr", 9: "c->ctr"}
         if xo == 371 or spr in (268, 269):
             if xo == 467:
-                return f"c->spr[{spr}] = {D}; /* timebase write ignored */"
+                return f"ppc_sprs[{spr}] = {D}; /* timebase write ignored */"
             tb = 269 if (xo == 371 and spr == 269) or (xo == 339 and spr == 269) else 268
             return f"{D} = (uint32_t)(ppc_timebase(c) >> {32 if tb == 269 else 0});"
         if spr == 1:
@@ -489,7 +489,7 @@ class Recompiler:
             reg = named[spr]
         else:
             fn.native_reasons.add(f"spr {spr}")
-            reg = f"c->spr[{spr}]"
+            reg = f"ppc_sprs[{spr}]"  # CPU-wide (HID, WPAR, DMA...), not part of a thread
         return f"{D} = {reg};" if xo == 339 else f"{reg} = {D};"
 
     def fp_rec(self, rc):
