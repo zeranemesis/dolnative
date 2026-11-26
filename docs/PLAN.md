@@ -231,8 +231,20 @@ animés.** Mémoire stable à 490 Mo, 3 000 images présentées en 60 s, sans
 plantage. Son coupé, aucune entrée : on ne peut pas encore passer « PRESS
 START ».
 
-Reste : entrées (clavier et manette) pour aller plus loin, puis un plateau
-et un mini-jeu ; liens entre REL (aucun dans MP4).
+Entrées (2026-11-26) : `PADRead` passe par celui d'Aurora (manettes SDL et
+clavier), converti au format big-endian du jeu. Sans disposition
+enregistrée, le port 1 reçoit celle-ci : X = A, C = B, V = X, F = Y,
+Entrée = Start, Z = Z, Q = L, E = R, flèches = stick, I/J/K/L = croix.
+`DOLN_PRESS="start@1300,a@1700"` appuie sur un bouton pendant 10 retraces à
+partir d'un numéro de retrace (pour les essais sans personne au clavier).
+
+Carte mémoire : « aucune carte » pour l'instant (`natives_card.c`, marqué
+`shortcut:`). MP4 passe l'écran titre, charge `modeseldll`, puis affiche
+« SELECT A FILE » / « No valid Memory Card » et propose de continuer sans
+sauvegarder.
+
+Reste : sauvegardes (la carte d'Aurora), son, puis un plateau et un
+mini-jeu ; liens entre REL (aucun dans MP4).
 
 Le jeu charge les REL à une adresse qu'il choisit à l'exécution (tas), et
 `OSLink` corrige alors les instructions (`lis`/`addi`, relocations

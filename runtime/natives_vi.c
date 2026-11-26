@@ -8,6 +8,7 @@
 #define NTSC_FIELD_HZ 59.94005994
 
 static uint32_t retrace_count, pre_cb, post_cb, next_fb, current_fb;
+uint32_t vi_retrace_count(void) { return retrace_count; }
 static int black = 1;
 
 static GXRenderModeObj render_mode_from_guest(uint32_t a) {

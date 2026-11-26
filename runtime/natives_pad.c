@@ -1,27 +1,101 @@
-/* Native controller library. Port 1 is connected; the others report no controller.
-   shortcut: no host input yet (nothing pressed); keyboard/gamepad come with the window. */
+/* Native controller library: Aurora's PAD (SDL gamepads and the keyboard), converted to the game's
+   big-endian PADStatus. With no saved keyboard layout, port 1 gets a default one (see below).
+   DOLN_PRESS="start@1500,a@1800" also presses a button for 10 retraces from a given retrace count:
+   a test can walk through menus with no one at the keyboard. */
+#include <SDL3/SDL_scancode.h>
+#include <dolphin/pad.h>
+#include <stdlib.h>
 #include "runtime.h"
 
-#define PAD_ERR_NONE 0
-#define PAD_ERR_NO_CONTROLLER (-1)
+extern uint32_t vi_retrace_count(void);
 
-static uint16_t buttons; /* set by the host input layer */
+typedef struct { uint32_t at; uint16_t button; } Press;
+static Press presses[64];
+static int npresses = -1;
 
-/* PADStatus: u16 button; s8 stickX, stickY, substickX, substickY; u8 triggerL, triggerR, analogA, analogB; s8 err */
+static void load_presses(void) {
+    static const struct { const char* name; uint16_t bit; } names[] = {
+        {"left", PAD_BUTTON_LEFT}, {"right", PAD_BUTTON_RIGHT}, {"down", PAD_BUTTON_DOWN}, {"up", PAD_BUTTON_UP},
+        {"z", PAD_TRIGGER_Z}, {"r", PAD_TRIGGER_R}, {"l", PAD_TRIGGER_L}, {"a", PAD_BUTTON_A},
+        {"b", PAD_BUTTON_B}, {"x", PAD_BUTTON_X}, {"y", PAD_BUTTON_Y}, {"start", PAD_BUTTON_START}};
+    npresses = 0;
+    const char* s = getenv("DOLN_PRESS");
+    while (s && *s && npresses < 64) {
+        char name[16] = {0};
+        unsigned at = 0;
+        if (sscanf(s, "%15[a-z]@%u", name, &at) == 2)
+            for (int i = 0; i < 12; i++)
+                if (!strcmp(name, names[i].name)) presses[npresses++] = (Press){at, names[i].bit};
+        s = strchr(s, ',');
+        if (s) s++;
+    }
+}
+
+static uint16_t scripted_buttons(void) {
+    if (npresses < 0) load_presses();
+    uint32_t now = vi_retrace_count();
+    uint16_t b = 0;
+    for (int i = 0; i < npresses; i++)
+        if (now >= presses[i].at && now < presses[i].at + 10) b |= presses[i].button;
+    return b;
+}
+
+/* Default keyboard for port 1 when nothing was saved: X = A, C = B, V = X, F = Y, Enter = Start,
+   Z = Z, Q = L, E = R, arrows = stick, I/J/K/L = D-pad. */
+static void default_keyboard(void) {
+    u32 n = 0;
+    PADKeyButtonBinding* cur = PADGetKeyButtonBindings(0, &n);
+    for (u32 i = 0; i < n; i++)
+        if (cur[i].scancode > PAD_KEY_INVALID) return; /* the user has a layout */
+    PADKeyButtonBinding keys[PAD_BUTTON_COUNT] = {
+        {SDL_SCANCODE_X, PAD_BUTTON_A},      {SDL_SCANCODE_C, PAD_BUTTON_B},     {SDL_SCANCODE_V, PAD_BUTTON_X},
+        {SDL_SCANCODE_F, PAD_BUTTON_Y},      {SDL_SCANCODE_RETURN, PAD_BUTTON_START},
+        {SDL_SCANCODE_Z, PAD_TRIGGER_Z},     {SDL_SCANCODE_Q, PAD_TRIGGER_L},    {SDL_SCANCODE_E, PAD_TRIGGER_R},
+        {SDL_SCANCODE_I, PAD_BUTTON_UP},     {SDL_SCANCODE_K, PAD_BUTTON_DOWN},
+        {SDL_SCANCODE_J, PAD_BUTTON_LEFT},   {SDL_SCANCODE_L, PAD_BUTTON_RIGHT}};
+    PADSetKeyButtonBindings(0, keys);
+    PADKeyAxisBinding axes[PAD_AXIS_COUNT > PAD_BUTTON_COUNT ? PAD_AXIS_COUNT : PAD_BUTTON_COUNT];
+    for (int i = 0; i < (int)(sizeof axes / sizeof axes[0]); i++) axes[i] = (PADKeyAxisBinding){PAD_KEY_INVALID, (PADAxis)i, 0};
+    axes[PAD_AXIS_LEFT_X_POS].scancode = SDL_SCANCODE_RIGHT;
+    axes[PAD_AXIS_LEFT_X_NEG].scancode = SDL_SCANCODE_LEFT;
+    axes[PAD_AXIS_LEFT_Y_POS].scancode = SDL_SCANCODE_UP;
+    axes[PAD_AXIS_LEFT_Y_NEG].scancode = SDL_SCANCODE_DOWN;
+    PADSetKeyAxisBindings(0, axes);
+}
+
+PPC_NATIVE(PADInit) {
+    PADInit();
+    default_keyboard();
+    c->r[3] = 1;
+}
+
+/* PADStatus on the console: u16 button; s8 stickX, stickY, substickX, substickY;
+   u8 triggerL, triggerR, analogA, analogB; s8 err (12 bytes) */
 PPC_NATIVE(PADRead) {
+    PADStatus st[PAD_MAX_CONTROLLERS];
+    memset(st, 0, sizeof st);
+    PADRead(st);
+    st[0].button |= scripted_buttons();
+    if (st[0].err != PAD_ERR_NONE && st[0].button) st[0].err = PAD_ERR_NONE; /* script without a pad */
     uint32_t s = c->r[3];
     for (int i = 0; i < 4; i++, s += 12) {
-        memset(ppc_host(s), 0, 12);
-        if (i == 0) st16(s, buttons);
-        st8(s + 10, (uint8_t)(i == 0 ? PAD_ERR_NONE : PAD_ERR_NO_CONTROLLER));
+        st16(s, st[i].button);
+        st8(s + 2, (uint8_t)st[i].stickX);
+        st8(s + 3, (uint8_t)st[i].stickY);
+        st8(s + 4, (uint8_t)st[i].substickX);
+        st8(s + 5, (uint8_t)st[i].substickY);
+        st8(s + 6, st[i].triggerLeft);
+        st8(s + 7, st[i].triggerRight);
+        st8(s + 8, st[i].analogA);
+        st8(s + 9, st[i].analogB);
+        st8(s + 10, (uint8_t)st[i].err);
     }
     c->r[3] = 0; /* motor bits */
 }
 
-PPC_NATIVE(PADInit) { c->r[3] = 1; }
 PPC_NATIVE(PADReset) { c->r[3] = 1; }
 PPC_NATIVE(PADRecalibrate) { c->r[3] = 1; }
 PPC_NATIVE(PADSetSpec) { (void)c; }
-PPC_NATIVE(PADControlMotor) { (void)c; }
+PPC_NATIVE(PADControlMotor) { PADControlMotor((s32)c->r[3], c->r[4]); }
 PPC_NATIVE(PADSetSamplingCallback) { c->r[3] = 0; }
 PPC_NATIVE(SISetSamplingRate) { (void)c; }
