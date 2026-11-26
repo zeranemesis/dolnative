@@ -1,42 +1,211 @@
-/* Memory card: for now, no card in either slot, which games handle (MP4 offers to play without saving).
-   shortcut: no saves; the next step is Aurora's CARD (aurora_card), with CARDStat/CARDFileInfo converted. */
+/* Memory card: Aurora's CARD (kabufuda), a card image in Aurora's user folder (%APPDATA%\dolnative,
+   MemoryCardA.<region>.raw, created and formatted on first use, same format as Dolphin). The game's structures are converted:
+   CARDFileInfo gets a host twin kept in step with the game's copy, CARDStat is converted both ways.
+   Async calls do the work at once; their callback runs at the next waiting point, like the EXI interrupt. */
+#include <dolphin/card.h>
+#include <stdlib.h>
 #include "runtime.h"
 
-#define CARD_RESULT_NOCARD (-3)
+static const char* guest_name(uint32_t a) { return a ? guest_str(a) : NULL; }
 
-PPC_NATIVE(CARDInit) { (void)c; }
-PPC_NATIVE(CARDProbe) { c->r[3] = 0; }
-PPC_NATIVE(CARDProbeEx) {
-    if (c->r[4]) st32(c->r[4], 0);
-    if (c->r[5]) st32(c->r[5], 0);
-    c->r[3] = (uint32_t)CARD_RESULT_NOCARD;
+static int tracing(void) { static int t = -1; if (t < 0) t = getenv("DOLN_TRACE_CARD") != NULL; return t; }
+#define TRACE_RESULT(name) do { if (tracing()) fprintf(stderr, "card: %s -> %d\n", name, (int)c->r[3]); } while (0)
+
+/* CARDFileInfo on the console: s32 chan, fileNo, offset, length; u16 iBlock (0x14 bytes) */
+typedef struct { uint32_t guest; CARDFileInfo host; } FileTwin;
+static FileTwin files[64];
+static CARDFileInfo* file_in(uint32_t g) {
+    FileTwin* t = NULL;
+    for (int i = 0; i < 64 && !t; i++) if (files[i].guest == g) t = &files[i];
+    for (int i = 0; i < 64 && !t; i++) if (!files[i].guest) { t = &files[i]; t->guest = g; }
+    if (!t) ppc_fatal(ppc_current, g, "too many open card files");
+    t->host.chan = (s32)ld32(g);
+    t->host.fileNo = (s32)ld32(g + 4);
+    t->host.offset = (s32)ld32(g + 8);
+    t->host.length = (s32)ld32(g + 0xC);
+    t->host.iBlock = ld16(g + 0x10);
+    return &t->host;
 }
-/* tools/recomp.py finds natives by their PPC_NATIVE(name) text, so no macro around it */
-PPC_NATIVE(CARDMount) { c->r[3] = (uint32_t)CARD_RESULT_NOCARD; }
-PPC_NATIVE(CARDMountAsync) { c->r[3] = (uint32_t)CARD_RESULT_NOCARD; }
-PPC_NATIVE(CARDUnmount) { c->r[3] = (uint32_t)CARD_RESULT_NOCARD; }
-PPC_NATIVE(CARDCheck) { c->r[3] = (uint32_t)CARD_RESULT_NOCARD; }
-PPC_NATIVE(CARDCheckAsync) { c->r[3] = (uint32_t)CARD_RESULT_NOCARD; }
-PPC_NATIVE(CARDCheckEx) { c->r[3] = (uint32_t)CARD_RESULT_NOCARD; }
-PPC_NATIVE(CARDFreeBlocks) { c->r[3] = (uint32_t)CARD_RESULT_NOCARD; }
-PPC_NATIVE(CARDOpen) { c->r[3] = (uint32_t)CARD_RESULT_NOCARD; }
-PPC_NATIVE(CARDFastOpen) { c->r[3] = (uint32_t)CARD_RESULT_NOCARD; }
-PPC_NATIVE(CARDCreate) { c->r[3] = (uint32_t)CARD_RESULT_NOCARD; }
-PPC_NATIVE(CARDCreateAsync) { c->r[3] = (uint32_t)CARD_RESULT_NOCARD; }
-PPC_NATIVE(CARDRead) { c->r[3] = (uint32_t)CARD_RESULT_NOCARD; }
-PPC_NATIVE(CARDReadAsync) { c->r[3] = (uint32_t)CARD_RESULT_NOCARD; }
-PPC_NATIVE(CARDWrite) { c->r[3] = (uint32_t)CARD_RESULT_NOCARD; }
-PPC_NATIVE(CARDWriteAsync) { c->r[3] = (uint32_t)CARD_RESULT_NOCARD; }
-PPC_NATIVE(CARDDelete) { c->r[3] = (uint32_t)CARD_RESULT_NOCARD; }
-PPC_NATIVE(CARDDeleteAsync) { c->r[3] = (uint32_t)CARD_RESULT_NOCARD; }
-PPC_NATIVE(CARDFormat) { c->r[3] = (uint32_t)CARD_RESULT_NOCARD; }
-PPC_NATIVE(CARDFormatAsync) { c->r[3] = (uint32_t)CARD_RESULT_NOCARD; }
-PPC_NATIVE(CARDGetStatus) { c->r[3] = (uint32_t)CARD_RESULT_NOCARD; }
-PPC_NATIVE(CARDSetStatus) { c->r[3] = (uint32_t)CARD_RESULT_NOCARD; }
-PPC_NATIVE(CARDSetStatusAsync) { c->r[3] = (uint32_t)CARD_RESULT_NOCARD; }
-PPC_NATIVE(CARDGetSectorSize) { c->r[3] = (uint32_t)CARD_RESULT_NOCARD; }
-PPC_NATIVE(CARDGetSerialNo) { c->r[3] = (uint32_t)CARD_RESULT_NOCARD; }
-PPC_NATIVE(CARDClose) { c->r[3] = (uint32_t)CARD_RESULT_NOCARD; }
-PPC_NATIVE(CARDGetResultCode) { c->r[3] = (uint32_t)CARD_RESULT_NOCARD; }
+static void file_out(uint32_t g, const CARDFileInfo* f) {
+    st32(g, (uint32_t)f->chan);
+    st32(g + 4, (uint32_t)f->fileNo);
+    st32(g + 8, (uint32_t)f->offset);
+    st32(g + 0xC, (uint32_t)f->length);
+    st16(g + 0x10, f->iBlock);
+}
+
+/* CARDStat: offsets in the console's layout (same as Aurora's struct, big-endian there) */
+static void stat_out(uint32_t g, const CARDStat* s) {
+    memcpy(ppc_host(g), s->fileName, CARD_FILENAME_MAX);
+    st32(g + 0x20, s->length);
+    st32(g + 0x24, s->time);
+    memcpy(ppc_host(g + 0x28), s->gameName, 4);
+    memcpy(ppc_host(g + 0x2C), s->company, 2);
+    st8(g + 0x2E, s->bannerFormat);
+    st32(g + 0x30, s->iconAddr);
+    st16(g + 0x34, s->iconFormat);
+    st16(g + 0x36, s->iconSpeed);
+    st32(g + 0x38, s->commentAddr);
+    st32(g + 0x3C, s->offsetBanner);
+    st32(g + 0x40, s->offsetBannerTlut);
+    for (int i = 0; i < CARD_ICON_MAX; i++) st32(g + 0x44 + 4 * i, s->offsetIcon[i]);
+    st32(g + 0x64, s->offsetIconTlut);
+    st32(g + 0x68, s->offsetData);
+}
+static void stat_in(uint32_t g, CARDStat* s) {
+    memset(s, 0, sizeof *s);
+    memcpy(s->fileName, ppc_host(g), CARD_FILENAME_MAX);
+    s->length = ld32(g + 0x20);
+    s->time = ld32(g + 0x24);
+    memcpy(s->gameName, ppc_host(g + 0x28), 4);
+    memcpy(s->company, ppc_host(g + 0x2C), 2);
+    s->bannerFormat = ld8(g + 0x2E);
+    s->iconAddr = ld32(g + 0x30);
+    s->iconFormat = ld16(g + 0x34);
+    s->iconSpeed = ld16(g + 0x36);
+    s->commentAddr = ld32(g + 0x38);
+    s->offsetBanner = ld32(g + 0x3C);
+    s->offsetBannerTlut = ld32(g + 0x40);
+    for (int i = 0; i < CARD_ICON_MAX; i++) s->offsetIcon[i] = ld32(g + 0x44 + 4 * i);
+    s->offsetIconTlut = ld32(g + 0x64);
+    s->offsetData = ld32(g + 0x68);
+}
+
+static void done(uint32_t cb, uint32_t chan, s32 result) { ppc_defer(cb, chan, (uint32_t)result); }
+
+PPC_NATIVE(CARDInit) {
+    (void)c;
+    char game[5] = {0}, maker[3] = {0};
+    memcpy(game, ppc_host(0x80000000), 4);  /* boot info: game code and maker */
+    memcpy(maker, ppc_host(0x80000004), 2);
+    /* a raw card image, the format Dolphin uses too (Aurora's GCI folder loses a file right after creating it) */
+    CARDSetLoadType(CARD_RAWIMAGE);
+    CARDInit(game, maker);
+    TRACE_RESULT("CARDInit");
+}
+PPC_NATIVE(CARDProbe) { s32 m, s; c->r[3] = CARDProbeEx((s32)c->r[3], &m, &s) >= 0; TRACE_RESULT("CARDProbe"); }
+PPC_NATIVE(CARDProbeEx) {
+    s32 m = 0, s = 0;
+    s32 r = CARDProbeEx((s32)c->r[3], &m, &s);
+    if (c->r[4]) st32(c->r[4], (uint32_t)m);
+    if (c->r[5]) st32(c->r[5], (uint32_t)s);
+    c->r[3] = (uint32_t)r;
+    if (tracing()) fprintf(stderr, "card: probe memSize %d sectorSize %d\n", m, s);
+    TRACE_RESULT("CARDProbeEx");
+}
+PPC_NATIVE(CARDMount) { c->r[3] = (uint32_t)CARDMount((s32)c->r[3], (c->r[4] ? ppc_host(c->r[4]) : NULL), NULL); TRACE_RESULT("CARDMount"); }
+/* CARDMountAsync(chan, workArea, detachCallback, attachCallback) */
+PPC_NATIVE(CARDMountAsync) {
+    s32 r = CARDMount((s32)c->r[3], NULL, NULL);
+    done(c->r[6], c->r[3], r);
+    c->r[3] = (uint32_t)r;
+    TRACE_RESULT("CARDMountAsync");
+}
+PPC_NATIVE(CARDUnmount) { c->r[3] = (uint32_t)CARDUnmount((s32)c->r[3]); TRACE_RESULT("CARDUnmount"); }
+PPC_NATIVE(CARDCheck) { c->r[3] = (uint32_t)CARDCheck((s32)c->r[3]); TRACE_RESULT("CARDCheck"); }
+PPC_NATIVE(CARDCheckAsync) { s32 r = CARDCheck((s32)c->r[3]); done(c->r[4], c->r[3], r); c->r[3] = (uint32_t)r; TRACE_RESULT("CARDCheckAsync"); }
+PPC_NATIVE(CARDCheckEx) {
+    s32 x = 0, r = CARDCheckEx((s32)c->r[3], &x);
+    if (c->r[4]) st32(c->r[4], (uint32_t)x);
+    c->r[3] = (uint32_t)r;
+    TRACE_RESULT("CARDCheckEx");
+}
+PPC_NATIVE(CARDFreeBlocks) {
+    s32 b = 0, f = 0, r = CARDFreeBlocks((s32)c->r[3], &b, &f);
+    if (c->r[4]) st32(c->r[4], (uint32_t)b);
+    if (c->r[5]) st32(c->r[5], (uint32_t)f);
+    c->r[3] = (uint32_t)r;
+    TRACE_RESULT("CARDFreeBlocks");
+}
+PPC_NATIVE(CARDGetSectorSize) {
+    u32 s = 0;
+    s32 r = CARDGetSectorSize((s32)c->r[3], &s);
+    if (c->r[4]) st32(c->r[4], s);
+    c->r[3] = (uint32_t)r;
+    TRACE_RESULT("CARDGetSectorSize");
+}
+PPC_NATIVE(CARDGetSerialNo) {
+    u64 n = 0;
+    s32 r = CARDGetSerialNo((s32)c->r[3], &n);
+    if (c->r[4]) st64(c->r[4], n);
+    c->r[3] = (uint32_t)r;
+    TRACE_RESULT("CARDGetSerialNo");
+}
+PPC_NATIVE(CARDGetResultCode) { c->r[3] = (uint32_t)CARDGetResultCode((s32)c->r[3]); TRACE_RESULT("CARDGetResultCode"); }
+PPC_NATIVE(CARDFormat) { c->r[3] = (uint32_t)CARDFormat((s32)c->r[3]); TRACE_RESULT("CARDFormat"); }
+PPC_NATIVE(CARDFormatAsync) { s32 r = CARDFormat((s32)c->r[3]); done(c->r[4], c->r[3], r); c->r[3] = (uint32_t)r; TRACE_RESULT("CARDFormatAsync"); }
+
+/* CARDOpen(chan, fileName, fileInfo) / CARDFastOpen(chan, fileNo, fileInfo) */
+PPC_NATIVE(CARDOpen) {
+    CARDFileInfo* f = file_in(c->r[5]);
+    s32 r = CARDOpen((s32)c->r[3], guest_name(c->r[4]), f);
+    /* Aurora (GCI folder) answers NOCARD for a missing file on a present card; the SDK says NOFILE,
+       which is what makes games create their save. */
+    s32 m, s;
+    if (r == CARD_RESULT_NOCARD && CARDProbeEx((s32)c->r[3], &m, &s) == CARD_RESULT_READY) r = CARD_RESULT_NOFILE;
+    file_out(c->r[5], f);
+    c->r[3] = (uint32_t)r;
+    TRACE_RESULT("CARDOpen");
+}
+PPC_NATIVE(CARDFastOpen) {
+    CARDFileInfo* f = file_in(c->r[5]);
+    s32 r = CARDFastOpen((s32)c->r[3], (s32)c->r[4], f);
+    file_out(c->r[5], f);
+    c->r[3] = (uint32_t)r;
+    TRACE_RESULT("CARDFastOpen");
+}
+PPC_NATIVE(CARDClose) {
+    CARDFileInfo* f = file_in(c->r[3]);
+    s32 r = CARDClose(f);
+    file_out(c->r[3], f);
+    c->r[3] = (uint32_t)r;
+    TRACE_RESULT("CARDClose");
+}
+/* CARDCreate(chan, fileName, size, fileInfo) [, callback] */
+static s32 create(PPCContext* c) {
+    CARDFileInfo* f = file_in(c->r[6]);
+    s32 r = CARDCreate((s32)c->r[3], guest_name(c->r[4]), c->r[5], f);
+    file_out(c->r[6], f);
+    return r;
+}
+PPC_NATIVE(CARDCreate) { c->r[3] = (uint32_t)create(c); TRACE_RESULT("CARDCreate"); }
+PPC_NATIVE(CARDCreateAsync) { uint32_t cb = c->r[7], ch = c->r[3]; s32 r = create(c); done(cb, ch, r); c->r[3] = (uint32_t)r; TRACE_RESULT("CARDCreateAsync"); }
+/* CARDRead / CARDWrite(fileInfo, addr, length, offset) [, callback] */
+static s32 rw(PPCContext* c, int write) {
+    CARDFileInfo* f = file_in(c->r[3]);
+    s32 r = write ? CARDWrite(f, ppc_host(c->r[4]), (s32)c->r[5], (s32)c->r[6])
+                  : CARDRead(f, ppc_host(c->r[4]), (s32)c->r[5], (s32)c->r[6]);
+    file_out(c->r[3], f);
+    return r;
+}
+PPC_NATIVE(CARDRead) { c->r[3] = (uint32_t)rw(c, 0); TRACE_RESULT("CARDRead"); }
+PPC_NATIVE(CARDWrite) { c->r[3] = (uint32_t)rw(c, 1); TRACE_RESULT("CARDWrite"); }
+PPC_NATIVE(CARDReadAsync) { uint32_t cb = c->r[7], ch = ld32(c->r[3]); s32 r = rw(c, 0); done(cb, ch, r); c->r[3] = (uint32_t)r; TRACE_RESULT("CARDReadAsync"); }
+PPC_NATIVE(CARDWriteAsync) { uint32_t cb = c->r[7], ch = ld32(c->r[3]); s32 r = rw(c, 1); done(cb, ch, r); c->r[3] = (uint32_t)r; TRACE_RESULT("CARDWriteAsync"); }
+PPC_NATIVE(CARDDelete) { c->r[3] = (uint32_t)CARDDelete((s32)c->r[3], guest_name(c->r[4])); TRACE_RESULT("CARDDelete"); }
+PPC_NATIVE(CARDDeleteAsync) {
+    s32 r = CARDDelete((s32)c->r[3], guest_name(c->r[4]));
+    done(c->r[5], c->r[3], r);
+    c->r[3] = (uint32_t)r;
+    TRACE_RESULT("CARDDeleteAsync");
+}
+/* CARDGetStatus / CARDSetStatus(chan, fileNo, stat) [, callback] */
+PPC_NATIVE(CARDGetStatus) {
+    CARDStat s;
+    memset(&s, 0, sizeof s);
+    s32 r = CARDGetStatus((s32)c->r[3], (s32)c->r[4], &s);
+    if (r >= 0) stat_out(c->r[5], &s);
+    c->r[3] = (uint32_t)r;
+    TRACE_RESULT("CARDGetStatus");
+}
+PPC_NATIVE(CARDSetStatus) { CARDStat s; stat_in(c->r[5], &s); c->r[3] = (uint32_t)CARDSetStatus((s32)c->r[3], (s32)c->r[4], &s); TRACE_RESULT("CARDSetStatus"); }
+PPC_NATIVE(CARDSetStatusAsync) {
+    CARDStat s;
+    stat_in(c->r[5], &s);
+    s32 r = CARDSetStatus((s32)c->r[3], (s32)c->r[4], &s);
+    done(c->r[6], c->r[3], r);
+    c->r[3] = (uint32_t)r;
+    TRACE_RESULT("CARDSetStatusAsync");
+}
 PPC_NATIVE(EXIProbe) { c->r[3] = 0; }
 PPC_NATIVE(EXIProbeEx) { c->r[3] = (uint32_t)-1; }

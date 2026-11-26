@@ -4,8 +4,8 @@
    - sndPushGroup: the PC build byte-swaps project, sample directory and pool in place and copies the
      samples. The game reads each group fresh from the disc before pushing it, so that is safe.
    - songs: the PC build reads them native-endian, so a copy is swapped (as PartyBoard's msm does).
-   shortcut: no 3D emitters, no aux effects (reverb/chorus) and no streams yet: they need the game's
-   structures or callbacks on the audio thread. The calls succeed and do nothing. */
+   - effect settings, emitters and listeners: host twins of the game's objects.
+   - streams: the game's fill callback runs from MusyX's audio thread under the guest lock. */
 #include <stdlib.h>
 #include <musyx/musyx.h>
 #include <musyx/seq.h>
@@ -228,25 +228,125 @@ PPC_NATIVE(sndSeqMute) { MXV(sndSeqMute(c->r[3], c->r[4], c->r[5])); }
 PPC_NATIVE(sndSeqGetValid) { c->r[3] = MX(sndSeqGetValid(c->r[3])); }
 PPC_NATIVE(sndSeqGetMidiCtrl) { c->r[3] = MX(sndSeqGetMidiCtrl(c->r[3], (u8)c->r[4], (u8)c->r[5])); }
 
-/* ---- not yet: aux effects, 3D, streams (see the shortcut above) */
-PPC_NATIVE(sndSetAuxProcessingCallbacks) { (void)c; }
-PPC_NATIVE(sndAuxCallbackPrepareReverbSTD) { c->r[3] = 1; }
-PPC_NATIVE(sndAuxCallbackPrepareReverbHI) { c->r[3] = 1; }
-PPC_NATIVE(sndAuxCallbackPrepareChorus) { c->r[3] = 1; }
-PPC_NATIVE(sndAuxCallbackPrepareDelay) { c->r[3] = 1; }
-PPC_NATIVE(sndAuxCallbackShutdownReverbSTD) { c->r[3] = 1; }
-PPC_NATIVE(sndAuxCallbackShutdownReverbHI) { c->r[3] = 1; }
-PPC_NATIVE(sndAuxCallbackShutdownChorus) { c->r[3] = 1; }
-PPC_NATIVE(sndAuxCallbackShutdownDelay) { c->r[3] = 1; }
-PPC_NATIVE(sndAuxCallbackUpdateSettingsDelay) { c->r[3] = 1; }
-PPC_NATIVE(sndAddEmitterParaEx) { c->r[3] = SND_ID_ERROR; }
-PPC_NATIVE(sndUpdateEmitter) { c->r[3] = 0; }
-PPC_NATIVE(sndRemoveEmitter) { c->r[3] = 1; }
-PPC_NATIVE(sndCheckEmitter) { c->r[3] = 0; }
-PPC_NATIVE(sndEmitterVoiceID) { c->r[3] = SND_ID_ERROR; }
-PPC_NATIVE(sndAddListenerEx) { c->r[3] = 1; }
-PPC_NATIVE(sndUpdateListener) { c->r[3] = 1; }
-PPC_NATIVE(sndRemoveListener) { c->r[3] = 1; }
+/* ---- objects the game hands to MusyX (effect settings, emitters, listeners): MusyX keeps host pointers
+   in them, so each guest object gets a host twin, found by its guest address. */
+typedef struct { uint32_t guest; void* host; } Twin;
+static Twin twins[512];
+static void* twin(uint32_t g, size_t size) {
+    for (int i = 0; i < 512; i++) if (twins[i].guest == g) return twins[i].host;
+    for (int i = 0; i < 512; i++)
+        if (!twins[i].guest) { twins[i].guest = g; return twins[i].host = calloc(1, size); }
+    ppc_fatal(ppc_current, g, "too many MusyX objects");
+    return NULL;
+}
+static float ldf(uint32_t a) { return u2f(ld32(a)); }
+
+/* Effect settings sit after the effect's work area, whose size on the console (32-bit pointers) is:
+   ReverbSTD 0x13C, ReverbHI 0x1C4, Chorus 0x90, Delay 0x3C. */
+static SND_AUX_REVERBSTD* rev_std(uint32_t g) {
+    SND_AUX_REVERBSTD* r = twin(g, sizeof *r);
+    r->tempDisableFX = ld8(g + 0x13C);
+    r->coloration = ldf(g + 0x140); r->mix = ldf(g + 0x144); r->time = ldf(g + 0x148);
+    r->damping = ldf(g + 0x14C); r->preDelay = ldf(g + 0x150);
+    return r;
+}
+static SND_AUX_REVERBHI* rev_hi(uint32_t g) {
+    SND_AUX_REVERBHI* r = twin(g, sizeof *r);
+    r->tempDisableFX = ld8(g + 0x1C4);
+    r->coloration = ldf(g + 0x1C8); r->mix = ldf(g + 0x1CC); r->time = ldf(g + 0x1D0);
+    r->damping = ldf(g + 0x1D4); r->preDelay = ldf(g + 0x1D8); r->crosstalk = ldf(g + 0x1DC);
+    return r;
+}
+static SND_AUX_CHORUS* chorus(uint32_t g) {
+    SND_AUX_CHORUS* r = twin(g, sizeof *r);
+    r->baseDelay = ld32(g + 0x90); r->variation = ld32(g + 0x94); r->period = ld32(g + 0x98);
+    return r;
+}
+static SND_AUX_DELAY* delay(uint32_t g) {
+    SND_AUX_DELAY* r = twin(g, sizeof *r);
+    for (int i = 0; i < 3; i++) {
+        r->delay[i] = ld32(g + 0x3C + 4 * i);
+        r->feedback[i] = ld32(g + 0x48 + 4 * i);
+        r->output[i] = ld32(g + 0x54 + 4 * i);
+    }
+    return r;
+}
+PPC_NATIVE(sndAuxCallbackPrepareReverbSTD) { SND_AUX_REVERBSTD* r = rev_std(c->r[3]); c->r[3] = MX(sndAuxCallbackPrepareReverbSTD(r)); }
+PPC_NATIVE(sndAuxCallbackPrepareReverbHI) { SND_AUX_REVERBHI* r = rev_hi(c->r[3]); c->r[3] = MX(sndAuxCallbackPrepareReverbHI(r)); }
+PPC_NATIVE(sndAuxCallbackPrepareChorus) { SND_AUX_CHORUS* r = chorus(c->r[3]); c->r[3] = MX(sndAuxCallbackPrepareChorus(r)); }
+PPC_NATIVE(sndAuxCallbackPrepareDelay) { SND_AUX_DELAY* r = delay(c->r[3]); c->r[3] = MX(sndAuxCallbackPrepareDelay(r)); }
+PPC_NATIVE(sndAuxCallbackShutdownReverbSTD) { SND_AUX_REVERBSTD* r = rev_std(c->r[3]); c->r[3] = MX(sndAuxCallbackShutdownReverbSTD(r)); }
+PPC_NATIVE(sndAuxCallbackShutdownReverbHI) { SND_AUX_REVERBHI* r = rev_hi(c->r[3]); c->r[3] = MX(sndAuxCallbackShutdownReverbHI(r)); }
+PPC_NATIVE(sndAuxCallbackShutdownChorus) { SND_AUX_CHORUS* r = chorus(c->r[3]); c->r[3] = MX(sndAuxCallbackShutdownChorus(r)); }
+PPC_NATIVE(sndAuxCallbackShutdownDelay) { SND_AUX_DELAY* r = delay(c->r[3]); c->r[3] = MX(sndAuxCallbackShutdownDelay(r)); }
+PPC_NATIVE(sndAuxCallbackUpdateSettingsDelay) { SND_AUX_DELAY* r = delay(c->r[3]); c->r[3] = MX(sndAuxCallbackUpdateSettingsDelay(r)); }
+
+/* The game passes MusyX's own effect callbacks (guest addresses): use the native ones, on the twins. */
+static SND_AUX_CALLBACK aux_callback(uint32_t g, uint32_t user, void** host_user) {
+    static const struct { const char* name; SND_AUX_CALLBACK fn; } known[] = {
+        {"sndAuxCallbackReverbSTD", sndAuxCallbackReverbSTD}, {"sndAuxCallbackReverbHI", sndAuxCallbackReverbHI},
+        {"sndAuxCallbackChorus", sndAuxCallbackChorus}, {"sndAuxCallbackDelay", sndAuxCallbackDelay}};
+    *host_user = NULL;
+    if (!g) return NULL;
+    for (int i = 0; i < 4; i++)
+        if (ppc_func_addr(known[i].name) == g) {
+            *host_user = twin(user, 0); /* made by the Prepare call before */
+            return known[i].fn;
+        }
+    fprintf(stderr, "dolnative: game aux callback 0x%08X is not one of MusyX's: effect left out\n", g);
+    return NULL;
+}
+/* sndSetAuxProcessingCallbacks(studio, auxA, userA, midiA, seqIDA, auxB, userB, midiB, seqIDB) */
+PPC_NATIVE(sndSetAuxProcessingCallbacks) {
+    void *ua, *ub;
+    SND_AUX_CALLBACK a = aux_callback(c->r[4], c->r[5], &ua), b = aux_callback(c->r[8], c->r[9], &ub);
+    MXV(sndSetAuxProcessingCallbacks((u8)c->r[3], a, ua, (u8)c->r[6], c->r[7], b, ub, (u8)c->r[10],
+                                     ld32(c->r[1] + 8)));
+}
+
+/* ---- 3D: emitters and listeners, with their parameter list kept next to the twin */
+typedef struct { SND_EMITTER em; SND_PARAMETER_INFO info; SND_PARAMETER arr[32]; } Emitter;
+static SND_FVECTOR* vec(uint32_t g, SND_FVECTOR* v) {
+    if (!g) return NULL;
+    v->x = ldf(g); v->y = ldf(g + 4); v->z = ldf(g + 8);
+    return v;
+}
+/* sndAddEmitterParaEx(em, pos, dir, maxDis, comp, flags, fxid, groupid, maxVol, minVol | stack: room, para) */
+PPC_NATIVE(sndAddEmitterParaEx) {
+    Emitter* e = twin(c->r[3], sizeof(Emitter));
+    SND_FVECTOR p, d;
+    SND_PARAMETER_INFO* pi = para_info(ld32(c->r[1] + 12), &e->info, e->arr, 32);
+    SND_FVECTOR *pp = vec(c->r[4], &p), *dp = vec(c->r[5], &d);
+    c->r[3] = MX(sndAddEmitterParaEx(&e->em, pp, dp, (f32)c->f[1].d, (f32)c->f[2].d, c->r[6], (SND_FXID)c->r[7],
+                                     (u16)c->r[8], (u8)c->r[9], (u8)c->r[10], NULL, pi));
+}
+/* sndUpdateEmitter(em, pos, dir, maxVol, room) */
+PPC_NATIVE(sndUpdateEmitter) {
+    Emitter* e = twin(c->r[3], sizeof(Emitter));
+    SND_FVECTOR p, d;
+    SND_FVECTOR *pp = vec(c->r[4], &p), *dp = vec(c->r[5], &d);
+    c->r[3] = MX(sndUpdateEmitter(&e->em, pp, dp, (u8)c->r[6], NULL));
+}
+PPC_NATIVE(sndRemoveEmitter) { Emitter* e = twin(c->r[3], sizeof(Emitter)); c->r[3] = MX(sndRemoveEmitter(&e->em)); }
+PPC_NATIVE(sndCheckEmitter) { Emitter* e = twin(c->r[3], sizeof(Emitter)); c->r[3] = MX(sndCheckEmitter(&e->em)); }
+PPC_NATIVE(sndEmitterVoiceID) { Emitter* e = twin(c->r[3], sizeof(Emitter)); c->r[3] = MX(sndEmitterVoiceID(&e->em)); }
+
+/* sndAddListenerEx(li, pos, dir, heading, up, front_sur, back_sur, soundSpeed, volPosOffset, flags, vol, room) */
+PPC_NATIVE(sndAddListenerEx) {
+    SND_LISTENER* li = twin(c->r[3], sizeof(SND_LISTENER));
+    SND_FVECTOR p, d, h, u;
+    SND_FVECTOR *pp = vec(c->r[4], &p), *dp = vec(c->r[5], &d), *hp = vec(c->r[6], &h), *up = vec(c->r[7], &u);
+    c->r[3] = MX(sndAddListenerEx(li, pp, dp, hp, up, (f32)c->f[1].d, (f32)c->f[2].d, (f32)c->f[3].d,
+                                  (f32)c->f[4].d, c->r[8], (u8)c->r[9], NULL));
+}
+/* sndUpdateListener(li, pos, dir, heading, up, vol, room) */
+PPC_NATIVE(sndUpdateListener) {
+    SND_LISTENER* li = twin(c->r[3], sizeof(SND_LISTENER));
+    SND_FVECTOR p, d, h, u;
+    SND_FVECTOR *pp = vec(c->r[4], &p), *dp = vec(c->r[5], &d), *hp = vec(c->r[6], &h), *up = vec(c->r[7], &u);
+    c->r[3] = MX(sndUpdateListener(li, pp, dp, hp, up, (u8)c->r[8], NULL));
+}
+PPC_NATIVE(sndRemoveListener) { SND_LISTENER* li = twin(c->r[3], sizeof(SND_LISTENER)); c->r[3] = MX(sndRemoveListener(li)); }
 /* ---- streams. MusyX asks for more data from its audio thread; the game's callback runs there, on an
    interrupt context of its own (a separate guest stack), holding the guest lock: as on the console, where
    it runs from the audio interrupt between two instructions of the game. */
@@ -255,26 +355,45 @@ static Stream streams[64];
 static PPCContext irq_ctx;
 static uint32_t irq_stack;
 
+/* Run a guest function as the audio interrupt would, from MusyX's audio thread; the guest lock must be
+   held. Returns r3. */
+static uint32_t run_irq(uint32_t func, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4) {
+    if (!irq_stack) irq_stack = native_alloc(0x8000) + 0x8000 - 0x40;
+    PPCContext* saved = ppc_current;
+    irq_ctx.r[1] = irq_stack;
+    irq_ctx.r[2] = saved->r[2]; /* small-data bases */
+    irq_ctx.r[13] = saved->r[13];
+    memcpy(irq_ctx.gqr, saved->gqr, sizeof irq_ctx.gqr);
+    irq_ctx.r[3] = a0; irq_ctx.r[4] = a1; irq_ctx.r[5] = a2; irq_ctx.r[6] = a3; irq_ctx.r[7] = a4;
+    ppc_current = &irq_ctx;
+    ppc_call_indirect(&irq_ctx, func);
+    ppc_current = saved;
+    return irq_ctx.r[3];
+}
+
 static u32 stream_update(void* b1, u32 len1, void* b2, u32 len2, u32 idx) {
     Stream* s = &streams[idx];
     ppc_guest_enter();
-    PPCContext* saved = ppc_current;
-    PPCContext* main = saved;
-    irq_ctx.r[1] = irq_stack;
-    irq_ctx.r[2] = main->r[2];   /* small-data bases */
-    irq_ctx.r[13] = main->r[13];
-    memcpy(irq_ctx.gqr, main->gqr, sizeof irq_ctx.gqr);
-    irq_ctx.r[3] = b1 ? s->guest_buf + (uint32_t)((uint8_t*)b1 - s->host_buf) : 0;
-    irq_ctx.r[4] = len1;
-    irq_ctx.r[5] = b2 ? s->guest_buf + (uint32_t)((uint8_t*)b2 - s->host_buf) : 0;
-    irq_ctx.r[6] = len2;
-    irq_ctx.r[7] = s->user;
-    ppc_current = &irq_ctx;
-    ppc_call_indirect(&irq_ctx, s->func);
-    ppc_current = saved;
-    u32 r = irq_ctx.r[3];
+    u32 r = run_irq(s->func, b1 ? s->guest_buf + (uint32_t)((uint8_t*)b1 - s->host_buf) : 0, len1,
+                    b2 ? s->guest_buf + (uint32_t)((uint8_t*)b2 - s->host_buf) : 0, len2, s->user);
     ppc_guest_leave();
     return r;
+}
+
+/* Called by MusyX's PC mixer after each 5 ms frame (hw_pc.c): the AI interrupt of the console. If the game
+   took the AI callback (MP4's THP player), it runs, fills its next AI buffer (big-endian 16-bit stereo,
+   handed over by AIInitDMA) and that buffer is added to MusyX's output. */
+extern uint32_t ai_callback, ai_dma_addr, ai_dma_len, ai_running;
+void HuTHPPCM16Mix(s16* dest, u32 frames) {
+    if (ai_callback == PPC_NOP_FUNC || !ai_running) return;
+    ppc_guest_enter();
+    run_irq(ai_callback, 0, 0, 0, 0, 0);
+    uint32_t n = ai_dma_len / 4 < frames ? ai_dma_len / 4 : frames;
+    for (uint32_t i = 0; i < 2 * n; i++) {
+        int v = dest[i] + (s16)ld16(ai_dma_addr + 2 * i);
+        dest[i] = (s16)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+    }
+    ppc_guest_leave();
 }
 
 /* sndStreamAllocEx(prio, buffer, samples, frq, vol, pan, span, auxa | stack: auxb, studio, flags,

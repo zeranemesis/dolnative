@@ -29,6 +29,7 @@ typedef struct Thread {
     int state, suspend, prio;
     uint32_t wait_queue; /* guest OSThreadQueue it sleeps on */
     uint32_t func, param;
+    LONGLONG wake_at;    /* timed wait (the retrace), in QueryPerformanceCounter ticks; 0 = none */
 } Thread;
 
 static Thread* threads[256];
@@ -74,18 +75,55 @@ static Thread* pick(Thread* after) {
     return best;
 }
 
-/* The current thread can no longer run: give the CPU to another one, waiting for callbacks if none can. */
+/* Timed waits whose time has come become ready; returns the earliest one still pending (0 if none). */
+static LONGLONG wake_timers(void) {
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    LONGLONG next = 0;
+    for (int i = 0; i < nthreads; i++) {
+        Thread* t = threads[i];
+        if (!t->wake_at || t->state != WAITING) continue;
+        if (now.QuadPart >= t->wake_at) {
+            t->wake_at = 0;
+            t->state = READY;
+            sync(t);
+        } else if (!next || t->wake_at < next) {
+            next = t->wake_at;
+        }
+    }
+    return next;
+}
+
+/* The current thread can no longer run: give the CPU to another one; with none ready, wait for a timer or
+   a callback, as the console idles until its next interrupt. */
 static void block(void) {
+    static LARGE_INTEGER freq;
+    if (!freq.QuadPart) QueryPerformanceFrequency(&freq);
     for (int spins = 0;; spins++) {
+        LONGLONG next = wake_timers();
         Thread* t = pick(cur);
-        if (t) { switch_to(t); return; }
+        if (t) {
+            if (t != cur) switch_to(t);
+            return;
+        }
         ppc_run_deferred(cur->ctx); /* a DVD or GX callback may wake someone, as an interrupt would */
         if (runnable(cur)) return;
-        if (spins > 1000) ppc_fatal(cur->ctx, cur->guest, "every thread is waiting: deadlock");
+        if (!next && spins > 1000) ppc_fatal(cur->ctx, cur->guest, "every thread is waiting: deadlock");
+        LARGE_INTEGER now;
+        QueryPerformanceCounter(&now);
         ppc_park();
-        Sleep(1);
+        if (!next || (next - now.QuadPart) * 1000 / freq.QuadPart > 2) Sleep(1); /* else spin: Sleep is coarse */
         ppc_unpark();
     }
+}
+
+/* The current thread sleeps until a host time (VIWaitForRetrace): the other threads run meanwhile. */
+void thread_sleep_until(LONGLONG deadline) {
+    cur->state = WAITING;
+    cur->wait_queue = 0;
+    cur->wake_at = deadline;
+    sync(cur);
+    block();
 }
 
 /* After a thread became runnable or changed priority: preempt if it now outranks the current one. */

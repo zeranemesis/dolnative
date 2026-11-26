@@ -267,15 +267,37 @@ Résultat : musique de l'écran titre (flux), musique du menu (séquence) et
 effets sonores produits. Ce n'est vérifié que par l'enregistrement : je
 n'ai rien écouté moi-même.
 
-Pas encore (marqué `shortcut:`) :
-- son 3D (émetteurs, auditeurs) et effets d'ambiance (réverbération,
-  chorus) ;
-- son des vidéos THP ;
-- `dsp_coef.bin` absent, d'où un rééchantillonnage linéaire ;
-- les flux libérés gardent leur emplacement.
+Ajouts du 2026-11-26 :
 
-Reste : sauvegardes (la carte d'Aurora), un plateau et un mini-jeu ; liens
-entre REL (aucun dans MP4).
+- **Effets d'ambiance** (réverbération STD/HI, chorus, écho) : les réglages
+  sont lus dans la structure du jeu, aux décalages de la console
+  (0x13C/0x1C4/0x90/0x3C après la zone de travail). Les rappels du jeu, qui
+  sont ceux de MusyX, sont remplacés par leurs versions natives.
+- **Son 3D** : émetteurs et auditeurs doublés côté hôte.
+- **Son THP** : `HuTHPPCM16Mix` (appelé par `hw_pc.c` toutes les 5 ms)
+  exécute le rappel AI du jeu sur le contexte d'interruption, puis ajoute
+  son tampon à la sortie de MusyX. `PPC_NOP_FUNC` remplace le rappel AI de
+  MusyX attendu par le lecteur THP.
+- **Attente du retrace** : c'est une vraie attente de thread
+  (`thread_sleep_until`), donc les threads de priorité plus basse tournent
+  pendant ce temps, comme sur la console. Le décodeur THP est l'un d'eux.
+- **Carte mémoire** : la carte d'Aurora en image brute
+  (`%APPDATA%\dolnative\MemoryCardA.USA.raw`, même format que Dolphin).
+  `CARDFileInfo` est doublé, `CARDStat` converti, et « fichier absent » est
+  rétabli (le dossier GCI d'Aurora répondait « pas de carte » et perdait le
+  fichier juste après sa création). MP4 crée et écrit sa sauvegarde, puis
+  entre dans la scène d'introduction de l'histoire.
+
+Pas encore :
+- **l'image des vidéos THP** : la vidéo d'ouverture s'ouvre, mais l'écran
+  reste uni et elle se termine en 2 à 3 s. Décodage ou affichage à
+  examiner. Son mixage est en place, mais rien ne prouve encore qu'il
+  fonctionne ;
+- **`dsp_coef.bin`** (ROM de la console) : rééchantillonnage linéaire à la
+  place ;
+- **les flux libérés** gardent leur emplacement.
+
+Reste : un plateau et un mini-jeu ; liens entre REL (aucun dans MP4).
 
 Le jeu charge les REL à une adresse qu'il choisit à l'exécution (tas), et
 `OSLink` corrige alors les instructions (`lis`/`addi`, relocations

@@ -97,6 +97,7 @@ PPC_NATIVE(DVDFastOpen) {
 }
 PPC_NATIVE(DVDOpen) {
     int32_t e = path_to_entry(guest_str(c->r[3]));
+    if (tracing()) fprintf(stderr, "dvd: open %s -> %d\n", guest_str(c->r[3]), e);
     c->r[3] = e >= 0 && fill_file_info((uint32_t)e, c->r[4]);
 }
 PPC_NATIVE(DVDClose) { c->r[3] = 1; }

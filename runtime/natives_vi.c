@@ -44,7 +44,10 @@ PPC_NATIVE(VIGetDTVStatus) { c->r[3] = 0; } /* no progressive cable */
 PPC_NATIVE(VISetPreRetraceCallback) { uint32_t old = pre_cb; pre_cb = c->r[3]; c->r[3] = old; }
 PPC_NATIVE(VISetPostRetraceCallback) { uint32_t old = post_cb; post_cb = c->r[3]; c->r[3] = old; }
 
+/* The caller sleeps until the next field, as a thread does on the console: the game's other threads (THP
+   decoding...) run in the meantime. */
 static void wait_next_field(void) {
+    extern void thread_sleep_until(LONGLONG deadline);
     static LARGE_INTEGER freq, next;
     LARGE_INTEGER now;
     if (!freq.QuadPart) {
@@ -52,12 +55,8 @@ static void wait_next_field(void) {
         QueryPerformanceCounter(&next);
     }
     next.QuadPart += (LONGLONG)(freq.QuadPart / NTSC_FIELD_HZ);
-    for (;;) {
-        QueryPerformanceCounter(&now);
-        LONGLONG left = next.QuadPart - now.QuadPart;
-        if (left <= 0) break;
-        if (left * 1000 / freq.QuadPart > 2) Sleep(1);
-    }
+    thread_sleep_until(next.QuadPart);
+    QueryPerformanceCounter(&now);
     if (now.QuadPart - next.QuadPart > freq.QuadPart / 10) next = now; /* far behind: do not race to catch up */
 }
 
@@ -96,14 +95,20 @@ void vi_start(void) {
     config.windowWidth = 1280;
     config.windowHeight = 960;
     config.vsync = false; /* the game is paced by the retrace clock above */
+    /* Aurora's user folder: settings, shader caches, memory card images */
+    static char user[MAX_PATH];
+    const char* appdata = getenv("APPDATA");
+    if (appdata) {
+        snprintf(user, sizeof user, "%s\\dolnative", appdata);
+        CreateDirectoryA(user, NULL);
+        config.userPath = user;
+    }
     aurora_initialize(0, NULL, &config);
     while (!aurora_begin_frame()) aurora_update();
 }
 
 PPC_NATIVE(VIWaitForRetrace) {
-    ppc_park(); /* the console takes its interrupts while the game waits */
-    wait_next_field();
-    ppc_unpark();
+    wait_next_field(); /* lets go of the guest lock while idle (block in natives_thread.c) */
     retrace_count++;
     current_fb = next_fb;
     if (gx_frame_copied) present();

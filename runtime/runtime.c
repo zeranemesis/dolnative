@@ -42,6 +42,7 @@ void ppc_call_name(PPCContext* ctx, const char* name) {
 /* Function pointers and computed branches: only real function entries are accepted, never an interpreter. */
 void ppc_call_indirect(PPCContext* ctx, uint32_t addr) {
     extern uint32_t ppc_rel_virtual(uint32_t addr);
+    if (addr == PPC_NOP_FUNC) return;
     const PPCFuncEntry* f = find_func(addr);
     if (!f && addr < 0x90000000u) {
         uint32_t v = ppc_rel_virtual(addr); /* code of a REL, where the game loaded it */

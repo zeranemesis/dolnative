@@ -1,5 +1,5 @@
 /* What MusyX's PC backend expects from its host (PartyBoard), with nothing behind it: diagnostic hooks
-   (include/port/audio_lifetime.h) and the THP movie audio mixer. */
+   (include/port/audio_lifetime.h) The THP mixer hook (HuTHPPCM16Mix) is in musyx.c. */
 #include <stddef.h>
 #include <stdint.h>
 #include <stdbool.h>
@@ -22,6 +22,4 @@ void PartyBoard_AudioVoiceStopped(uint32_t voice, const char* why) { (void)voice
 void PartyBoard_AudioIrqTick(void) {}
 void PartyBoard_AudioNoteSampleRead(uint32_t voice, const void* addr) { (void)voice; (void)addr; }
 
-/* shortcut: THP movie sound is not mixed in yet (the game's THP player feeds AI, which is silent). */
-void HuTHPPCM16Mix(int16_t* destination, uint32_t frames) { (void)destination; (void)frames; }
 

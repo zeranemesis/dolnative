@@ -37,6 +37,7 @@ extern uint32_t ppc_rel_bases[];
 /* Provided by the runtime. */
 extern uint8_t* ppc_mem;
 void ppc_call_indirect(PPCContext* ctx, uint32_t addr);
+#define PPC_NOP_FUNC 0x00000004u /* a guest function pointer the runtime hands out that does nothing */
 void ppc_fatal(PPCContext* ctx, uint32_t addr, const char* what);
 void ppc_hardware_access(uint32_t addr);
 uint64_t ppc_timebase(PPCContext* ctx);
