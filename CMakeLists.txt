@@ -28,6 +28,26 @@ target_compile_options(dolnative PRIVATE -Wno-unused-label /fp:precise)
 set_source_files_properties(${RUNTIME_SOURCES} PROPERTIES COMPILE_OPTIONS /Z7)
 target_link_options(dolnative PRIVATE /DEBUG)
 
+# MusyX (the sound engine most GameCube games link) in native code: AxioDL's decompilation with its PC
+# backend (hw_pc.c), which mixes in software where the console used its DSP. Taken from the Marioparty4
+# checkout; runtime/musyx.c bridges the game's calls to it.
+set(MUSYX_DIR "$ENV{USERPROFILE}/Documents/Marioparty4/extern/musyx" CACHE PATH "MusyX sources (PC backend)")
+set(MUSYX_PORT_INCLUDE "$ENV{USERPROFILE}/Documents/Marioparty4/include" CACHE PATH "port/audio_lifetime.h")
+set(MUSYX_SOURCES "")
+foreach(f seq synth seq_api snd_synthapi stream synthdata synthmacros synthvoice synth_ac synth_adsr synth_vsamples
+          synth_dbtab s_data hw_dspctrl hw_volconv snd3d snd_init snd_math snd_midictrl snd_service hardware
+          hw_aramdma dsp_import hw_dolphin hw_pc hw_memory hw_lib_dolphin CheapReverb/creverb_fx CheapReverb/creverb
+          StdReverb/reverb_fx StdReverb/reverb Delay/delay_fx Chorus/chorus_fx)
+  list(APPEND MUSYX_SOURCES "${MUSYX_DIR}/src/musyx/runtime/${f}.c") # same list as its own CMakeLists.txt
+endforeach()
+add_library(musyx STATIC ${MUSYX_SOURCES})
+target_include_directories(musyx PUBLIC "${MUSYX_DIR}/include" PRIVATE "${AURORA_DIR}/include"
+  "${AURORA_BUILD}/_deps/sdl3_prebuilt-src/include" "${MUSYX_PORT_INCLUDE}")
+target_compile_definitions(musyx PUBLIC MUSY_TARGET=MUSY_TARGET_PC MUSY_VERSION_MAJOR=1 MUSY_VERSION_MINOR=5
+  MUSY_VERSION_PATCH=4 PRIVATE TARGET_PC NDEBUG)
+target_compile_options(musyx PRIVATE /std:clatest -Wno-everything)
+target_link_libraries(dolnative PRIVATE musyx)
+
 # Link what partyboard.exe links in that build (its build.ninja), minus the game itself, so this follows
 # however that build was configured (abseil static or DLL, libpng static or DLL...).
 set(B "${AURORA_BUILD}")

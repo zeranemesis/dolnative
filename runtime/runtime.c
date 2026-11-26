@@ -51,6 +51,19 @@ void ppc_call_indirect(PPCContext* ctx, uint32_t addr) {
     f->fn(ctx);
 }
 
+static CRITICAL_SECTION guest_lock;
+static DWORD game_thread;
+
+void ppc_guest_lock_init(void) {
+    InitializeCriticalSection(&guest_lock);
+    EnterCriticalSection(&guest_lock);
+    game_thread = GetCurrentThreadId();
+}
+void ppc_park(void) { if (GetCurrentThreadId() == game_thread) LeaveCriticalSection(&guest_lock); }
+void ppc_unpark(void) { if (GetCurrentThreadId() == game_thread) EnterCriticalSection(&guest_lock); }
+void ppc_guest_enter(void) { EnterCriticalSection(&guest_lock); }
+void ppc_guest_leave(void) { LeaveCriticalSection(&guest_lock); }
+
 static struct { uint32_t fn, a0, a1; } deferred[256];
 static unsigned deferred_head, deferred_tail;
 

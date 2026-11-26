@@ -117,6 +117,7 @@ int main(int argc, char** argv) {
     }
     setup_low_memory();
     extern void vi_start(void);
+    ppc_guest_lock_init(); /* this thread runs the game */
     vi_start();
 
     static PPCContext main_ctx;

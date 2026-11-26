@@ -101,7 +101,9 @@ void vi_start(void) {
 }
 
 PPC_NATIVE(VIWaitForRetrace) {
+    ppc_park(); /* the console takes its interrupts while the game waits */
     wait_next_field();
+    ppc_unpark();
     retrace_count++;
     current_fb = next_fb;
     if (gx_frame_copied) present();

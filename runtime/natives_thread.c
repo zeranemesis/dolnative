@@ -82,7 +82,9 @@ static void block(void) {
         ppc_run_deferred(cur->ctx); /* a DVD or GX callback may wake someone, as an interrupt would */
         if (runnable(cur)) return;
         if (spins > 1000) ppc_fatal(cur->ctx, cur->guest, "every thread is waiting: deadlock");
+        ppc_park();
         Sleep(1);
+        ppc_unpark();
     }
 }
 

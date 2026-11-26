@@ -243,8 +243,39 @@ Carte mémoire : « aucune carte » pour l'instant (`natives_card.c`, marqué
 « SELECT A FILE » / « No valid Memory Card » et propose de continuer sans
 sauvegarder.
 
-Reste : sauvegardes (la carte d'Aurora), son, puis un plateau et un
-mini-jeu ; liens entre REL (aucun dans MP4).
+Son (2026-11-26) : MusyX en natif.
+
+- MusyX vient de la décompilation d'AxioDL avec le backend PC de PartyBoard
+  (`hw_pc.c`, qui mixe en logiciel vers SDL), compilé depuis
+  `Marioparty4\extern\musyx`. Les accroches de diagnostic de PartyBoard
+  sont vides (`runtime/musyx_host.c`).
+- La bibliothèque msm du jeu reste traduite et appelle l'API MusyX, que
+  `runtime/musyx.c` relaie :
+  - groupes : la conversion sur place est sans risque, parce que msm relit
+    les données sur le disque avant chaque `sndPushGroup` ;
+  - morceaux : convertis sur une copie (code de PartyBoard) ;
+  - paramètres : convertis à chaque appel.
+- Flux : MusyX appelle le rappel du jeu (`msmStreamUpdateFunc`) depuis son
+  fil audio. Un verrou de code invité garantit qu'un seul fil exécute du
+  code du jeu. Le fil du jeu le relâche pendant les attentes et pendant
+  chaque appel à MusyX, comme une interruption de la console. Le rappel
+  tourne sur un contexte d'interruption avec sa propre pile invitée.
+- `DOLN_TRACE_SND` trace msm et MusyX ; `PARTYBOARD_AUDIO_DUMP=fichier`
+  enregistre la sortie (PCM 16 bits stéréo, 32 kHz).
+
+Résultat : musique de l'écran titre (flux), musique du menu (séquence) et
+effets sonores produits. Ce n'est vérifié que par l'enregistrement : je
+n'ai rien écouté moi-même.
+
+Pas encore (marqué `shortcut:`) :
+- son 3D (émetteurs, auditeurs) et effets d'ambiance (réverbération,
+  chorus) ;
+- son des vidéos THP ;
+- `dsp_coef.bin` absent, d'où un rééchantillonnage linéaire ;
+- les flux libérés gardent leur emplacement.
+
+Reste : sauvegardes (la carte d'Aurora), un plateau et un mini-jeu ; liens
+entre REL (aucun dans MP4).
 
 Le jeu charge les REL à une adresse qu'il choisit à l'exécution (tas), et
 `OSLink` corrige alors les instructions (`lis`/`addi`, relocations

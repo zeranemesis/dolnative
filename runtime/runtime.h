@@ -26,6 +26,16 @@ void ppc_setjmp_saved(uint32_t guest_buf, uint32_t lr, uint32_t sp);
 void ppc_longjmp(PPCContext* c, uint32_t guest_buf, uint32_t status, uint32_t lr, uint32_t sp, PpcRestoreFn restore);
 void ppc_fiber_resumed(void);
 
+/* Guest code runs under one lock. The game thread holds it, and lets go only where the console could
+   take an interrupt: while it waits (retrace, idle) and while it is inside a sound-engine call. Another
+   host thread that must run guest code (MusyX's audio thread calling a stream callback) takes it.
+   ppc_park/ppc_unpark do nothing outside the game thread. */
+void ppc_guest_lock_init(void);
+void ppc_park(void);
+void ppc_unpark(void);
+void ppc_guest_enter(void); /* another thread: wait for the guest */
+void ppc_guest_leave(void);
+
 /* Guest memory helpers for natives. */
 static inline char* guest_str(uint32_t a) { return (char*)ppc_host(a); }
 
