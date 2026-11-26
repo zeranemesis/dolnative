@@ -91,6 +91,7 @@ def main(out):
 #include "ppc.h"
 const PPCFuncEntry ppc_funcs[1] = {{0}};
 const unsigned ppc_func_count = 0;
+void ppc_gx_pipe(uint32_t a, uint64_t v, int size) {{ (void)v; (void)size; ppc_hardware_access(a); }}
 static int failed;
 static void check(int ok, const char* name) {{ printf("%s  %s\\n", ok ? "ok  " : "FAIL", name); failed += !ok; }}
 

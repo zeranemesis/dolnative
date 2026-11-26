@@ -1,15 +1,35 @@
-/* Native video interface: the retrace is a host clock at the console's field rate.
-   shortcut: no window yet; the frame buffer is not shown (GX through Aurora comes next). */
+/* Native video interface: the retrace is a host clock at the console's field rate, and a frame that the
+   game copied out (GXCopyDisp) is presented by Aurora at the retrace that follows, like the VI shows it. */
 #include <windows.h>
-#include "runtime.h"
+#include <aurora/aurora.h>
+#include <aurora/event.h>
+#include "gx_bridge.h"
 
 #define NTSC_FIELD_HZ 59.94005994
 
 static uint32_t retrace_count, pre_cb, post_cb, next_fb, current_fb;
 static int black = 1;
 
+static GXRenderModeObj render_mode_from_guest(uint32_t a) {
+    GXRenderModeObj m;
+    m.viTVmode = (VITVMode)ld32(a);
+    m.fbWidth = ld16(a + 4);
+    m.efbHeight = ld16(a + 6);
+    m.xfbHeight = ld16(a + 8);
+    m.viXOrigin = ld16(a + 0x0A);
+    m.viYOrigin = ld16(a + 0x0C);
+    m.viWidth = ld16(a + 0x0E);
+    m.viHeight = ld16(a + 0x10);
+    m.xFBmode = (VIXFBMode)ld32(a + 0x14);
+    m.field_rendering = ld8(a + 0x18);
+    m.aa = ld8(a + 0x19);
+    memcpy(m.sample_pattern, ppc_host(a + 0x1A), sizeof m.sample_pattern);
+    memcpy(m.vfilter, ppc_host(a + 0x32), sizeof m.vfilter);
+    return m;
+}
+
 PPC_NATIVE(VIInit) { (void)c; }
-PPC_NATIVE(VIConfigure) { (void)c; }
+PPC_NATIVE(VIConfigure) { GXRenderModeObj m = render_mode_from_guest(c->r[3]); VIConfigure(&m); }
 PPC_NATIVE(VIConfigurePan) { (void)c; }
 PPC_NATIVE(VIFlush) { (void)c; }
 PPC_NATIVE(VISetBlack) { black = (int)c->r[3]; }
@@ -40,10 +60,40 @@ static void wait_next_field(void) {
     if (now.QuadPart - next.QuadPart > freq.QuadPart / 10) next = now; /* far behind: do not race to catch up */
 }
 
+/* Frame boundary for Aurora: present what was copied, read window events, open the next frame. */
+static void present(void) {
+    if (gx_frame_copied) {
+        aurora_end_frame();
+        gx_frame_copied = 0;
+    }
+    for (const AuroraEvent* e = aurora_update(); e && e->type != AURORA_NONE; e++)
+        if (e->type == AURORA_EXIT) {
+            aurora_shutdown();
+            ExitProcess(0);
+        }
+    while (!aurora_begin_frame()) {
+        for (const AuroraEvent* e = aurora_update(); e && e->type != AURORA_NONE; e++)
+            if (e->type == AURORA_EXIT) ExitProcess(0);
+    }
+}
+
+void vi_start(void) {
+    AuroraConfig config = {0};
+    config.appName = "dolnative";
+    config.windowPosX = -1;
+    config.windowPosY = -1;
+    config.windowWidth = 1280;
+    config.windowHeight = 960;
+    config.vsync = false; /* the game is paced by the retrace clock above */
+    aurora_initialize(0, NULL, &config);
+    while (!aurora_begin_frame()) aurora_update();
+}
+
 PPC_NATIVE(VIWaitForRetrace) {
     wait_next_field();
     retrace_count++;
     current_fb = next_fb;
+    if (gx_frame_copied) present();
     if (pre_cb) { c->r[3] = retrace_count; ppc_call_indirect(c, pre_cb); }
     ppc_run_deferred(c);
     if (post_cb) { c->r[3] = retrace_count; ppc_call_indirect(c, post_cb); }

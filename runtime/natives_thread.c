@@ -1,0 +1,260 @@
+/* Native threads of the Dolphin OS: one host fiber per guest thread, all on one host thread, so exactly
+   one guest thread runs at a time and switches happen only where the console's scheduler would switch
+   (blocking, waking a higher-priority thread, yielding). Same rules as the SDK: priority 0 is highest,
+   created threads start suspended, a woken thread with a higher priority preempts at once.
+   Message queues, mutexes and conditions stay translated: they are built on OSSleepThread/OSWakeupThread.
+   shortcut: no preemption by interrupts (alarms, retrace) inside a running thread; add it if a game
+   spins waiting for a lower-priority thread. */
+#include <stdlib.h>
+#include <windows.h>
+#include "runtime.h"
+
+enum { READY = 1, RUNNING = 2, WAITING = 4, MORIBUND = 8 };
+/* OSThread offsets */
+#define T_STATE 0x2C8
+#define T_ATTR 0x2CA
+#define T_SUSPEND 0x2CC
+#define T_PRIO 0x2D0
+#define T_BASE 0x2D4
+#define T_VAL 0x2D8
+#define T_JOIN 0x2E8
+#define T_STACK_BASE 0x304
+#define T_STACK_END 0x308
+#define ATTR_DETACH 1
+
+typedef struct Thread {
+    uint32_t guest;
+    PPCContext* ctx;
+    void* fiber;
+    int state, suspend, prio;
+    uint32_t wait_queue; /* guest OSThreadQueue it sleeps on */
+    uint32_t func, param;
+} Thread;
+
+static Thread* threads[256];
+static int nthreads, sched_disabled;
+static Thread* cur;
+
+static void sync(Thread* t) {
+    st16(t->guest + T_STATE, (uint16_t)(t == cur && t->state == READY ? RUNNING : t->state));
+    st32(t->guest + T_SUSPEND, (uint32_t)t->suspend);
+    st32(t->guest + T_PRIO, (uint32_t)t->prio);
+}
+
+static Thread* find(uint32_t guest) {
+    for (int i = 0; i < nthreads; i++) if (threads[i]->guest == guest) return threads[i];
+    return NULL;
+}
+
+static int runnable(Thread* t) { return t->state == READY && t->suspend <= 0; }
+
+static void switch_to(Thread* t) {
+    if (t == cur) return;
+    Thread* from = cur;
+    cur = t;
+    ppc_current = t->ctx;
+    sync(from);
+    sync(t);
+    SwitchToFiber(t->fiber);
+    ppc_fiber_resumed(); /* a longjmp may have been waiting for this fiber */
+}
+
+/* Coroutines inside a guest thread (longjmp.c) move the thread to another fiber. */
+void thread_set_fiber(void* f) { cur->fiber = f; }
+
+/* Highest priority runnable thread; among equals, the first after `after` (round robin for yield). */
+static Thread* pick(Thread* after) {
+    Thread* best = NULL;
+    int start = 0;
+    for (int i = 0; i < nthreads; i++) if (threads[i] == after) start = i + 1;
+    for (int k = 0; k < nthreads; k++) {
+        Thread* t = threads[(start + k) % nthreads];
+        if (runnable(t) && (!best || t->prio < best->prio)) best = t;
+    }
+    return best;
+}
+
+/* The current thread can no longer run: give the CPU to another one, waiting for callbacks if none can. */
+static void block(void) {
+    for (int spins = 0;; spins++) {
+        Thread* t = pick(cur);
+        if (t) { switch_to(t); return; }
+        ppc_run_deferred(cur->ctx); /* a DVD or GX callback may wake someone, as an interrupt would */
+        if (runnable(cur)) return;
+        if (spins > 1000) ppc_fatal(cur->ctx, cur->guest, "every thread is waiting: deadlock");
+        Sleep(1);
+    }
+}
+
+/* After a thread became runnable or changed priority: preempt if it now outranks the current one. */
+static void reschedule(void) {
+    if (sched_disabled || !runnable(cur)) return;
+    Thread* t = pick(cur);
+    if (t && t->prio < cur->prio) switch_to(t);
+}
+
+static void WINAPI thread_start(void* arg) {
+    Thread* t = arg;
+    PPCContext* c = t->ctx;
+    c->r[3] = t->param;
+    c->lr = 0;
+    ppc_call_indirect(c, t->func);
+    /* returning from the thread function exits the thread with its result */
+    uint32_t val = c->r[3];
+    c->r[3] = val;
+    ppc_call_name(c, "OSExitThread");
+    ppc_fatal(c, t->func, "thread came back from OSExitThread");
+}
+
+void threads_init(PPCContext* main_ctx) {
+    static Thread main_thread;
+    main_thread.guest = ld32(0x800000E4); /* OSGetCurrentThread() after __OSThreadInit: DefaultThread */
+    main_thread.ctx = main_ctx;
+    main_thread.fiber = ConvertThreadToFiber(NULL);
+    main_thread.state = READY;
+    main_thread.prio = (int)ld32(main_thread.guest + T_PRIO);
+    threads[nthreads++] = &main_thread;
+    cur = &main_thread;
+}
+
+PPC_NATIVE(OSGetCurrentThread) { c->r[3] = cur->guest; }
+
+/* OSCreateThread(thread, func, param, stack_top, stack_size, priority, attr) */
+PPC_NATIVE(OSCreateThread) {
+    uint32_t g = c->r[3], prio = c->r[8];
+    if (prio > 31 || nthreads == 256) { c->r[3] = 0; return; }
+    Thread* t = find(g);
+    if (!t) {
+        t = calloc(1, sizeof *t);
+        t->ctx = calloc(1, sizeof *t->ctx);
+        threads[nthreads++] = t;
+    } else if (t->fiber) {
+        DeleteFiber(t->fiber); /* the old thread on this struct is over */
+    }
+    memset(ppc_host(g), 0, 0x318);
+    t->guest = g;
+    t->func = c->r[4];
+    t->param = c->r[5];
+    t->prio = (int)prio;
+    t->state = READY;
+    t->suspend = 1;
+    t->wait_queue = 0;
+    memset(t->ctx, 0, sizeof *t->ctx);
+    t->ctx->r[1] = (c->r[6] - 8) & ~7u; /* stack grows down from the top the game gives */
+    t->ctx->r[2] = c->r[2];             /* small-data bases are global */
+    t->ctx->r[13] = c->r[13];
+    memcpy(t->ctx->gqr, c->gqr, sizeof c->gqr);
+    t->ctx->msr = c->msr;
+    st32(t->ctx->r[1], 0);              /* end of the back chain */
+    t->fiber = CreateFiber(1u << 20, thread_start, t);
+    st16(g + T_ATTR, (uint16_t)c->r[9]);
+    st32(g + T_BASE, prio);
+    st32(g + T_STACK_BASE, c->r[6]);
+    st32(g + T_STACK_END, c->r[6] - c->r[7]);
+    st32(c->r[6] - c->r[7], 0xDEADBABE); /* OS_THREAD_STACK_MAGIC */
+    sync(t);
+    c->r[3] = 1;
+}
+
+PPC_NATIVE(OSResumeThread) {
+    Thread* t = find(c->r[3]);
+    if (!t) ppc_fatal(c, c->r[3], "OSResumeThread on an unknown thread");
+    int old = t->suspend;
+    if (t->suspend > 0) t->suspend--;
+    sync(t);
+    reschedule();
+    c->r[3] = (uint32_t)old;
+}
+
+PPC_NATIVE(OSSuspendThread) {
+    Thread* t = find(c->r[3]);
+    if (!t) ppc_fatal(c, c->r[3], "OSSuspendThread on an unknown thread");
+    int old = t->suspend++;
+    sync(t);
+    if (t == cur) block();
+    c->r[3] = (uint32_t)old;
+}
+
+PPC_NATIVE(OSSleepThread) {
+    cur->state = WAITING;
+    cur->wait_queue = c->r[3];
+    sync(cur);
+    block();
+}
+
+PPC_NATIVE(OSWakeupThread) {
+    for (int i = 0; i < nthreads; i++) {
+        Thread* t = threads[i];
+        if (t->state == WAITING && t->wait_queue == c->r[3]) {
+            t->state = READY;
+            t->wait_queue = 0;
+            sync(t);
+        }
+    }
+    reschedule();
+}
+
+PPC_NATIVE(OSYieldThread) {
+    (void)c;
+    Thread* t = pick(cur);
+    if (t && t != cur && t->prio <= cur->prio) switch_to(t);
+}
+
+PPC_NATIVE(OSExitThread) {
+    cur->state = MORIBUND;
+    st32(cur->guest + T_VAL, c->r[3]);
+    sync(cur);
+    c->r[3] = cur->guest + T_JOIN;
+    g_OSWakeupThread(c);
+    block();
+    ppc_fatal(c, cur->guest, "a finished thread was scheduled again");
+}
+
+PPC_NATIVE(OSCancelThread) {
+    Thread* t = find(c->r[3]);
+    if (!t) return;
+    if (t == cur) { c->r[3] = 0; g_OSExitThread(c); return; }
+    t->state = MORIBUND;
+    sync(t);
+    c->r[3] = t->guest + T_JOIN;
+    g_OSWakeupThread(c);
+}
+
+/* OSJoinThread(thread, &val) */
+PPC_NATIVE(OSJoinThread) {
+    Thread* t = find(c->r[3]);
+    uint32_t out = c->r[4];
+    if (!t) { c->r[3] = 0; return; }
+    while (t->state != MORIBUND) {
+        c->r[3] = t->guest + T_JOIN;
+        g_OSSleepThread(c);
+    }
+    if (out) st32(out, ld32(t->guest + T_VAL));
+    c->r[3] = 1;
+}
+
+PPC_NATIVE(OSSetThreadPriority) {
+    Thread* t = find(c->r[3]);
+    if (!t || c->r[4] > 31) { c->r[3] = 0; return; }
+    t->prio = (int)c->r[4];
+    sync(t);
+    if (t == cur) {
+        Thread* o = pick(cur);
+        if (o && o->prio < cur->prio && !sched_disabled) switch_to(o);
+    } else {
+        reschedule();
+    }
+    c->r[3] = 1;
+}
+
+PPC_NATIVE(OSGetThreadPriority) {
+    Thread* t = find(c->r[3]);
+    c->r[3] = t ? (uint32_t)t->prio : 31;
+}
+
+PPC_NATIVE(OSDisableScheduler) { c->r[3] = (uint32_t)sched_disabled++; }
+PPC_NATIVE(OSEnableScheduler) { c->r[3] = (uint32_t)sched_disabled; if (sched_disabled > 0) sched_disabled--; }
+PPC_NATIVE(__OSReschedule) { (void)c; reschedule(); }
+PPC_NATIVE(OSIsThreadTerminated) { Thread* t = find(c->r[3]); c->r[3] = !t || t->state == MORIBUND; }
+PPC_NATIVE(OSIsThreadSuspended) { Thread* t = find(c->r[3]); c->r[3] = t && t->suspend > 0; }
+PPC_NATIVE(OSDetachThread) { (void)c; }

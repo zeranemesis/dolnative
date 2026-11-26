@@ -74,6 +74,8 @@ int main(int argc, char** argv) {
         return 1;
     }
     setup_low_memory();
+    extern void vi_start(void);
+    vi_start();
 
     static PPCContext main_ctx;
     ppc_current = &main_ctx;

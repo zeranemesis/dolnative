@@ -81,8 +81,9 @@ class Func:
 
 
 class Recompiler:
-    def __init__(self, img, funcs, jumptables):
+    def __init__(self, img, funcs, jumptables, setjmp_names=()):
         self.img = img
+        self.setjmp_names = set(setjmp_names)
         self.funcs = funcs
         self.by_addr = {f.addr: f for f in funcs}
         self.add_entry_points(funcs)
@@ -129,6 +130,10 @@ class Recompiler:
     # ---- branches -------------------------------------------------------
     def call(self, fn, target, addr):
         g = self.by_addr.get(target)
+        if g and g.name in self.setjmp_names:
+            # longjmp must come back here, in this C frame: a host setjmp at the call site (runtime/longjmp.c)
+            return (f"c->lr = 0x{addr + 4:08X}u; {{ jmp_buf* hb = ppc_setjmp_slot(c, c->r[3]); "
+                    f"if (setjmp(*hb)) ppc_setjmp_resumed(c); else {g.cname}(c); }}")
         if g:
             return f"c->lr = 0x{addr + 4:08X}u; {g.cname}(c);"
         if target == addr + 4:  # bl $+4 / bcl 20,31,$+4: reads its own address
@@ -250,9 +255,8 @@ class Recompiler:
             return out + rec(R(a))
         if op == 3:
             return self.trap(fn, addr, d, R(a), f"{simm}")
-        if op == 17:
-            fn.native_reasons.add("sc")
-            return f'ppc_fatal(c, 0x{addr:08X}u, "sc"); return;'
+        if op == 17:  # the SDK's only system call (__OSSystemCall) syncs the pipeline: nothing to do here
+            return "/* sc */"
 
         mem = {32: ("lwz", 0), 33: ("lwz", 1), 34: ("lbz", 0), 35: ("lbz", 1), 40: ("lhz", 0), 41: ("lhz", 1),
                42: ("lha", 0), 43: ("lha", 1), 36: ("stw", 0), 37: ("stw", 1), 38: ("stb", 0), 39: ("stb", 1),
@@ -606,6 +610,8 @@ def main():
     ap.add_argument("out")
     ap.add_argument("--symbols")
     ap.add_argument("--natives", help="directory of runtime sources declaring PPC_NATIVE(name)")
+    ap.add_argument("--setjmp", default="gcsetjmp",
+                    help="comma-separated setjmp-like functions (their longjmp returns to the call site)")
     ap.add_argument("--per-file", type=int, default=250)
     args = ap.parse_args()
 
@@ -615,7 +621,7 @@ def main():
     natives = read_natives(args.natives) if args.natives else set()
     for f in funcs:
         f.native = f.cname == "g_" + f.name and f.name in natives
-    rc = Recompiler(img, funcs, read_jumptables(args.symbols) if args.symbols else [])
+    rc = Recompiler(img, funcs, read_jumptables(args.symbols) if args.symbols else [], args.setjmp.split(","))
     os.makedirs(args.out, exist_ok=True)
 
     bodies = [rc.function(f) for f in funcs]

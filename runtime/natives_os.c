@@ -95,6 +95,8 @@ PPC_NATIVE(OSInit) {
     ppc_call_name(c, "OSInitAlarm");
     ppc_call_name(c, "__OSModuleInit");
     ppc_call_name(c, "__OSThreadInit");
+    extern void threads_init(PPCContext* main_ctx);
+    threads_init(c);
     ppc_call_name(c, "OSEnableInterrupts");
     ppc_call_name(c, "OSGetArenaLo");
     uint32_t lo = c->r[3];
@@ -104,3 +106,16 @@ PPC_NATIVE(OSInit) {
 
 PPC_NATIVE(DBInit) { (void)c; }
 PPC_NATIVE(OSGetConsoleType) { c->r[3] = 3; } /* retail */
+
+/* Reset button and SRAM settings: what a console fresh out of the box answers. Writes to SRAM go
+   through EXI on the console, so the setters keep the value here instead. */
+static uint32_t progressive_mode, sound_mode = 1; /* stereo */
+PPC_NATIVE(OSGetResetButtonState) { c->r[3] = 0; }
+PPC_NATIVE(OSGetResetSwitchState) { c->r[3] = 0; }
+PPC_NATIVE(OSGetResetCode) { c->r[3] = 0; }
+PPC_NATIVE(OSResetSystem) { (void)c; fprintf(stderr, "dolnative: OSResetSystem\n"); exit(0); }
+PPC_NATIVE(OSGetProgressiveMode) { c->r[3] = progressive_mode; }
+PPC_NATIVE(OSSetProgressiveMode) { progressive_mode = c->r[3]; }
+PPC_NATIVE(OSGetSoundMode) { c->r[3] = sound_mode; }
+PPC_NATIVE(OSSetSoundMode) { sound_mode = c->r[3]; }
+PPC_NATIVE(OSGetLanguage) { c->r[3] = 0; } /* English */

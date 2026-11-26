@@ -1,0 +1,110 @@
+/* setjmp/longjmp of the guest, for coroutine schedulers built on them (Hudson's processes, ...).
+   The generated code takes a host setjmp at every call to a setjmp-like guest function, so a longjmp
+   returns into that C frame, as the guest's returns into its caller. A jump buffer whose saved lr/sp
+   were rewritten by the game (a fresh coroutine: new stack, entry function) starts a new host fiber.
+   Jumping to a buffer saved on another fiber switches to that fiber, which then does the host longjmp. */
+#include <windows.h>
+#include "runtime.h"
+
+typedef struct {
+    uint32_t guest;   /* guest jump buffer */
+    void* fiber;      /* fiber that took the setjmp */
+    jmp_buf hb;       /* host setjmp in the guest caller's C frame */
+    int hb_taken;     /* the generated call site took hb */
+    int valid;        /* hb matches the guest buffer's lr/sp below */
+    uint32_t lr, sp;
+    void* owned;      /* fiber created for a fresh coroutine on this buffer */
+} JmpRec;
+
+static JmpRec recs[1024];
+static int nrecs;
+
+static JmpRec* rec_for(uint32_t g) {
+    for (int i = 0; i < nrecs; i++) if (recs[i].guest == g) return &recs[i];
+    if (nrecs == 1024) ppc_fatal(ppc_current, g, "too many jump buffers");
+    JmpRec* r = &recs[nrecs++];
+    memset(r, 0, sizeof *r);
+    r->guest = g;
+    return r;
+}
+
+jmp_buf* ppc_setjmp_slot(PPCContext* c, uint32_t g) {
+    (void)c;
+    JmpRec* r = rec_for(g);
+    r->fiber = GetCurrentFiber();
+    r->hb_taken = 1;
+    r->valid = 0;
+    return &r->hb;
+}
+
+void ppc_setjmp_saved(uint32_t g, uint32_t lr, uint32_t sp) {
+    JmpRec* r = rec_for(g);
+    r->valid = r->hb_taken;
+    r->hb_taken = 0;
+    r->lr = lr;
+    r->sp = sp;
+}
+
+static JmpRec* resuming;
+static uint32_t resume_status;
+static PpcRestoreFn resume_restore;
+
+void ppc_setjmp_resumed(PPCContext* c) {
+    resume_restore(c, resuming->guest);
+    c->r[3] = resume_status ? resume_status : 1;
+}
+
+/* A fiber that is switched to with a pending jump does it as soon as it runs. */
+static void* pending_fiber;
+void ppc_fiber_resumed(void) {
+    if (pending_fiber && pending_fiber == GetCurrentFiber()) {
+        pending_fiber = NULL;
+        longjmp(resuming->hb, 1);
+    }
+}
+
+extern void thread_set_fiber(void* f);
+
+static void switch_fiber(void* f) {
+    thread_set_fiber(f);
+    SwitchToFiber(f);
+    ppc_fiber_resumed();
+}
+
+typedef struct { PPCContext* c; uint32_t buf, status; PpcRestoreFn restore; } Fresh;
+static Fresh fresh_args;
+
+static void WINAPI fresh_start(void* p) {
+    (void)p;
+    Fresh a = fresh_args;
+    a.restore(a.c, a.buf);
+    a.c->r[3] = a.status ? a.status : 1;
+    ppc_call_indirect(a.c, a.c->lr);
+    ppc_fatal(a.c, a.buf, "a coroutine's entry function returned");
+}
+
+void ppc_longjmp(PPCContext* c, uint32_t g, uint32_t status, uint32_t lr, uint32_t sp, PpcRestoreFn restore) {
+    JmpRec* r = rec_for(g);
+    resume_restore = restore;
+    resume_status = status;
+    if (r->valid && r->lr == lr && r->sp == sp) {
+        resuming = r;
+        if (r->fiber == GetCurrentFiber()) longjmp(r->hb, 1);
+        pending_fiber = r->fiber;
+        switch_fiber(r->fiber);
+        ppc_fatal(c, g, "returned into a longjmp");
+    }
+    /* fresh coroutine: entry point and stack written into the buffer by the game */
+    if (r->owned && r->owned != GetCurrentFiber()) DeleteFiber(r->owned);
+    fresh_args.c = c;
+    fresh_args.buf = g;
+    fresh_args.status = status;
+    fresh_args.restore = restore;
+    r->owned = CreateFiber(1u << 20, fresh_start, NULL);
+    r->fiber = r->owned;
+    r->valid = 0;
+    r->lr = lr;
+    r->sp = sp;
+    switch_fiber(r->owned);
+    ppc_fatal(c, g, "returned into a longjmp");
+}

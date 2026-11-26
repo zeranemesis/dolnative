@@ -113,16 +113,44 @@ Fait le 2026-11-26 :
   - PAD : port 1 branché, rien d'appuyé.
 - `tools/game.ps1` enchaîne traduction, compilation et lancement.
 
-MP4 passe `__start`, `OSInit`, `DVDInit`, `VIInit` et `PADInit`, puis
-s'arrête dans `GXSetCPUFifo` (`HuSysInit`).
+Suite du 2026-11-26 :
 
-Reste à faire :
+- **GX → Aurora** (l'Aurora de Marioparty4 et sa build MSVC, liées
+  telles quelles) :
+  - `tools/gen_gx_bridge.py` génère 137 ponts pour les fonctions à
+    arguments scalaires (arguments sur la pile compris), et seulement pour
+    celles qu'Aurora implémente ;
+  - `runtime/gx_bridge.c` contient les ponts écrits à la main : objets
+    texture et palette doublés côté hôte (une étiquette dans l'objet du jeu
+    les retrouve, même après une copie), matrices converties, listes
+    d'affichage et tableaux passés tels quels (format de la console) ;
+  - les écritures du jeu dans `0xCC008000` vont dans le tampon de commandes
+    d'Aurora par `GXCmd1u*`, comme ses propres fonctions `GXPosition*` ;
+  - fenêtre ouverte au démarrage, image présentée au retrace qui suit
+    `GXCopyDisp`.
+- **Threads** (`natives_thread.c`) : une fibre par thread du jeu, un seul
+  thread hôte, règles de priorité du SDK. Les files de messages, mutex et
+  conditions restent traduits.
+- **setjmp/longjmp du jeu** (`longjmp.c` + `games/hudson_jmp.c`) : le
+  traducteur pose un `setjmp` de l'hôte à chaque appel de `gcsetjmp`
+  (`--setjmp`), donc `gclongjmp` revient dans le bon cadre C. Un tampon
+  réécrit par le jeu (nouveau processus) démarre une fibre.
+- **ARAM** (`natives_ar.c`) : tampon de 16 Mo côté hôte, DMA par memcpy,
+  file ARQ.
+- `sc` est traduit en instruction vide : l'appel système du SDK ne fait que
+  synchroniser le pipeline.
 
-- GX → Aurora, avec une fenêtre ;
-- threads (`OSCreateThread`) et `gcsetjmp`/`gclongjmp` sur des fibres ;
-- audio (AI, AR, DSP et la bibliothèque msm de MP4) ;
-- CARD ;
-- entrées clavier et manette.
+Provisoire, marqué `shortcut:` : son coupé (`games/hudson_msm_silent.c`,
+`natives_dsp_silent.c`). La vraie solution est MusyX en natif, qui mixe en
+logiciel ce que la console mixait sur son DSP.
+
+MP4 passe maintenant `HuSysInit`, `HuPrcInit`, `HuPadInit`, `Hu3DInit`,
+etc., puis s'arrête dans `omDLLLink`. Il charge `bootDll.rel` et appelle son
+code (0x8040F278), qui n'est pas traduit : c'est l'étape 5. Aucune image
+n'a encore été dessinée, donc les ponts GX ne sont pas encore vérifiés.
+
+Reste aussi : CARD, entrées clavier et manette, taille exacte des tableaux
+de sommets (pour l'instant 65 536 × pas).
 
 Mémoire, threads de l'OS (`OSCreateThread`… sur de vrais threads ou des
 fibres), et remplacement des fonctions du SDK par leur nom : GX → Aurora,
@@ -137,3 +165,15 @@ Comparé image par image avec PartyBoard (même décomp).
 ## Étape 5 : REL
 
 `bootDll`, puis un plateau et un mini-jeu.
+
+Le jeu charge les REL à une adresse qu'il choisit à l'exécution (tas), et
+`OSLink` corrige alors les instructions (`lis`/`addi`, relocations
+`ADDR16_HA`/`LO`) et les données. Le code traduit ne peut donc pas garder
+les constantes du fichier. Il faut :
+
+- traduire chaque REL avec ses relocations : une constante corrigée devient
+  « base de la section à l'exécution + décalage » ;
+- un `OSLink` natif qui enregistre la base du module pour
+  `ppc_call_indirect` ;
+- `_kerent` (table de sauts que les REL de MP4 importent) : ses cibles
+  tombent hors des fonctions connues (rapport de l'étape 2), à comprendre.

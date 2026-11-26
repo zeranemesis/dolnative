@@ -1,6 +1,7 @@
 /* State and helpers used by the C that tools/recomp.py generates. Same header for every game. */
 #pragma once
 #include <math.h>
+#include <setjmp.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -28,6 +29,10 @@ void ppc_fatal(PPCContext* ctx, uint32_t addr, const char* what);
 void ppc_hardware_access(uint32_t addr);
 uint64_t ppc_timebase(PPCContext* ctx);
 
+/* setjmp-like guest functions (runtime/longjmp.c): the generated call site takes a host setjmp. */
+jmp_buf* ppc_setjmp_slot(PPCContext* ctx, uint32_t guest_buf);
+void ppc_setjmp_resumed(PPCContext* ctx);
+
 /* A native replacement for the game function of the same name (picked up by tools/recomp.py --natives). */
 #define PPC_NATIVE(name) void g_##name(PPCContext* __restrict c)
 
@@ -45,10 +50,14 @@ static inline uint8_t  ld8(uint32_t a)  { return *ppc_host(a); }
 static inline uint16_t ld16(uint32_t a) { uint16_t v; memcpy(&v, ppc_host(a), 2); return __builtin_bswap16(v); }
 static inline uint32_t ld32(uint32_t a) { uint32_t v; memcpy(&v, ppc_host(a), 4); return __builtin_bswap32(v); }
 static inline uint64_t ld64(uint32_t a) { uint64_t v; memcpy(&v, ppc_host(a), 8); return __builtin_bswap64(v); }
-static inline void st8(uint32_t a, uint8_t v)   { *ppc_host(a) = v; }
-static inline void st16(uint32_t a, uint16_t v) { v = __builtin_bswap16(v); memcpy(ppc_host(a), &v, 2); }
-static inline void st32(uint32_t a, uint32_t v) { v = __builtin_bswap32(v); memcpy(ppc_host(a), &v, 4); }
-static inline void st64(uint32_t a, uint64_t v) { v = __builtin_bswap64(v); memcpy(ppc_host(a), &v, 8); }
+/* Stores to 0xCC008000 are the game's own GX calls inlined by the SDK headers (GXPosition3f32...):
+   they go to the renderer's command buffer, like the SDK functions do. */
+void ppc_gx_pipe(uint32_t a, uint64_t v, int size);
+#define PPC_PIPE(a) __builtin_expect((a >> 24) == 0xCC, 0)
+static inline void st8(uint32_t a, uint8_t v)   { if (PPC_PIPE(a)) { ppc_gx_pipe(a, v, 1); return; } *ppc_host(a) = v; }
+static inline void st16(uint32_t a, uint16_t v) { if (PPC_PIPE(a)) { ppc_gx_pipe(a, v, 2); return; } v = __builtin_bswap16(v); memcpy(ppc_host(a), &v, 2); }
+static inline void st32(uint32_t a, uint32_t v) { if (PPC_PIPE(a)) { ppc_gx_pipe(a, v, 4); return; } v = __builtin_bswap32(v); memcpy(ppc_host(a), &v, 4); }
+static inline void st64(uint32_t a, uint64_t v) { if (PPC_PIPE(a)) { ppc_gx_pipe(a, v, 8); return; } v = __builtin_bswap64(v); memcpy(ppc_host(a), &v, 8); }
 
 static inline float    u2f(uint32_t u) { float f; memcpy(&f, &u, 4); return f; }
 static inline uint32_t f2u(float f)    { uint32_t u; memcpy(&u, &f, 4); return u; }
