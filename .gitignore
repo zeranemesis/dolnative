@@ -1,0 +1,8 @@
+build/
+build-*/
+*.iso
+*.rvz
+*.gcm
+*.dol
+*.rel
+__pycache__/

@@ -1,0 +1,637 @@
+"""Static recompiler: GameCube (Gekko) PowerPC -> C, one C function per guest function, direct calls.
+
+No interpreter and no cycle counting: anything the translator cannot express natively is reported
+here (and becomes ppc_fatal in the output) so the game function can be replaced by native code.
+
+Usage: python recomp.py main.dol functions.map out_dir [--symbols symbols.txt]
+  functions.map: "address size name" lines (tools/symbols_to_map.py)
+  symbols.txt  : decomp-toolkit symbols, used for jumptable_* objects
+"""
+import argparse
+import os
+import re
+import struct
+import sys
+from collections import defaultdict
+
+
+def s16(v):
+    return v - 0x10000 if v & 0x8000 else v
+
+
+def mask(mb, me):
+    if mb <= me:
+        return (0xFFFFFFFF >> mb) & (0xFFFFFFFF << (31 - me)) & 0xFFFFFFFF
+    return ((0xFFFFFFFF >> mb) | (0xFFFFFFFF << (31 - me))) & 0xFFFFFFFF
+
+
+class Image:
+    def __init__(self):
+        self.segs = []  # (addr, bytes)
+
+    def add(self, addr, data):
+        self.segs.append((addr, data))
+
+    def word(self, addr):
+        for base, data in self.segs:
+            if base <= addr < base + len(data) - 3:
+                return struct.unpack_from(">I", data, addr - base)[0]
+        return None
+
+
+def load_dol(path):
+    data = open(path, "rb").read()
+    img = Image()
+    offs = struct.unpack_from(">18I", data, 0)
+    addrs = struct.unpack_from(">18I", data, 0x48)
+    sizes = struct.unpack_from(">18I", data, 0x90)
+    for i in range(18):
+        if sizes[i]:
+            img.add(addrs[i], data[offs[i]:offs[i] + sizes[i]])
+    return img
+
+
+def c_name(name, addr, used):
+    n = "g_" + re.sub(r"[^A-Za-z0-9_]", "_", name)
+    if n in used:
+        n = f"{n}_{addr:08X}"
+    used.add(n)
+    return n
+
+
+R = lambda n: f"c->r[{n}]"
+RA0 = lambda n: "0" if n == 0 else f"c->r[{n}]"
+F = lambda n: f"c->f[{n}].d"
+FU = lambda n: f"c->f[{n}].u"
+P1 = lambda n: f"c->ps1[{n}]"
+
+
+class Unsupported(Exception):
+    pass
+
+
+class Func:
+    def __init__(self, addr, size, name, cname):
+        self.addr, self.end, self.name, self.cname = addr, addr + size, name, cname
+        self.jump_targets = []
+        self.labels = set()
+        self.native_reasons = set()
+        self.errors = []
+
+
+class Recompiler:
+    def __init__(self, img, funcs, jumptables):
+        self.img = img
+        self.funcs = funcs
+        self.by_addr = {f.addr: f for f in funcs}
+        self.add_entry_points(funcs)
+        for base, size in jumptables:
+            entries = [self.img.word(base + i) for i in range(0, size, 4)]
+            for f in funcs:
+                if all(e is not None and f.addr <= e < f.end for e in entries):
+                    f.jump_targets = sorted(set(f.jump_targets) | set(entries))
+                    break
+
+    def add_entry_points(self, funcs):
+        """Code entered in the middle from another function (CodeWarrior's _savegpr_N / _restgpr_N,
+        hand-written assembly) gets one extra C function per entry, translated from there to the end."""
+        starts = sorted(self.by_addr)
+        import bisect
+        used = {f.cname for f in funcs}
+        new = set()
+        for f in funcs:
+            for addr in range(f.addr, f.end, 4):
+                w = self.img.word(addr)
+                if w is None:
+                    break
+                op = w >> 26
+                if op == 18:
+                    off = w & 0x03FFFFFC
+                    off = off - 0x04000000 if off & 0x02000000 else off
+                elif op == 16:
+                    off = s16(w & 0xFFFC)
+                else:
+                    continue
+                t = (off if w & 2 else addr + off) & 0xFFFFFFFF
+                inside_self = f.addr < t < f.end
+                if t in self.by_addr or (inside_self and not w & 1) or t == addr + 4:
+                    continue
+                i = bisect.bisect_right(starts, t) - 1
+                if i >= 0 and t < self.by_addr[starts[i]].end:
+                    new.add((t, self.by_addr[starts[i]]))
+        for t, host in sorted(new, key=lambda x: x[0]):
+            e = Func(t, host.end - t, f"{host.name}+0x{t - host.addr:X}", c_name(f"{host.name}_{t:08X}", t, used))
+            funcs.append(e)
+            self.by_addr[t] = e
+        funcs.sort(key=lambda f: f.addr)
+
+    # ---- branches -------------------------------------------------------
+    def call(self, fn, target, addr):
+        g = self.by_addr.get(target)
+        if g:
+            return f"c->lr = 0x{addr + 4:08X}u; {g.cname}(c);"
+        if target == addr + 4:  # bl $+4 / bcl 20,31,$+4: reads its own address
+            return f"c->lr = 0x{addr + 4:08X}u;"
+        raise Unsupported(f"call into the middle of a function 0x{target:08X}")
+
+    def jump(self, fn, target):
+        if fn.addr <= target < fn.end:
+            fn.labels.add(target)
+            return f"goto L_{target:08X};"
+        g = self.by_addr.get(target)
+        if g:
+            return f"{g.cname}(c); return;"
+        raise Unsupported(f"jump into the middle of a function 0x{target:08X}")
+
+    @staticmethod
+    def cond(bo, bi, allow_ctr=True):
+        pre, parts = "", []
+        if not bo & 4:
+            if not allow_ctr:
+                raise Unsupported("bcctr with CTR decrement")
+            pre = "c->ctr--; "
+            parts.append("c->ctr == 0" if bo & 2 else "c->ctr != 0")
+        if not bo & 0x10:
+            parts.append(f"cr_bit(c, {bi})" if bo & 8 else f"!cr_bit(c, {bi})")
+        return pre, " && ".join(parts)
+
+    def wrap(self, pre, cond, body):
+        return f"{pre}if ({cond}) {{ {body} }}" if cond else pre + body
+
+    # ---- one instruction ------------------------------------------------
+    def insn(self, fn, addr, w):
+        op = w >> 26
+        d, a, b, cc = (w >> 21) & 31, (w >> 16) & 31, (w >> 11) & 31, (w >> 6) & 31
+        rc = w & 1
+        imm, simm = w & 0xFFFF, s16(w & 0xFFFF)
+        rec = lambda dst: f" cmp_s(c, 0, (int32_t){dst}, 0);" if rc else ""
+
+        if op == 18:
+            li = w & 0x03FFFFFC
+            if li & 0x02000000:
+                li -= 0x04000000
+            target = (li if w & 2 else addr + li) & 0xFFFFFFFF
+            return self.call(fn, target, addr) if w & 1 else self.jump(fn, target)
+        if op == 16:
+            bd = s16(w & 0xFFFC)
+            target = (bd if w & 2 else addr + bd) & 0xFFFFFFFF
+            pre, cnd = self.cond(d, a)
+            body = self.call(fn, target, addr) if w & 1 else self.jump(fn, target)
+            return self.wrap(pre, cnd, body)
+        if op == 19:
+            xo = (w >> 1) & 0x3FF
+            if xo == 16:  # bclr
+                pre, cnd = self.cond(d, a)
+                if w & 1:
+                    body = f"{{ uint32_t t = c->lr; c->lr = 0x{addr + 4:08X}u; ppc_call_indirect(c, t); }}"
+                else:
+                    body = "return;"
+                return self.wrap(pre, cnd, body)
+            if xo == 528:  # bcctr
+                pre, cnd = self.cond(d, a, allow_ctr=False)
+                if w & 1:
+                    body = f"c->lr = 0x{addr + 4:08X}u; ppc_call_indirect(c, c->ctr);"
+                elif fn.jump_targets:
+                    cases = " ".join(f"case 0x{t:08X}u: goto L_{t:08X};" for t in fn.jump_targets)
+                    fn.labels.update(fn.jump_targets)
+                    body = f"switch (c->ctr) {{ {cases} default: ppc_call_indirect(c, c->ctr); return; }}"
+                else:
+                    body = "ppc_call_indirect(c, c->ctr); return;"
+                return self.wrap(pre, cnd, body)
+            crops = {257: "{A} & {B}", 129: "{A} & ~{B}", 289: "~({A} ^ {B})", 225: "~({A} & {B})",
+                     33: "~({A} | {B})", 449: "{A} | {B}", 417: "{A} | ~{B}", 193: "{A} ^ {B}"}
+            if xo in crops:
+                e = crops[xo].format(A=f"cr_bit(c, {a})", B=f"cr_bit(c, {b})")
+                return f"cr_put(c, {d}, {e});"
+            if xo == 0:
+                return f"cr_set(c, {d >> 2}, (c->cr >> {28 - 4 * (a >> 2)}) & 0xF);"
+            if xo in (150,):
+                return "/* isync */"
+            if xo == 50:
+                fn.native_reasons.add("rfi")
+                return f'ppc_fatal(c, 0x{addr:08X}u, "rfi"); return;'
+            raise Unsupported(f"op19 xo {xo}")
+
+        if op == 14:
+            return f"{R(d)} = {RA0(a)} + {simm}u;" if simm >= 0 else f"{R(d)} = {RA0(a)} - {-simm}u;"
+        if op == 15:
+            if imm in (0xCC00, 0xCC01, 0xCD00, 0xCD80, 0xCC00):
+                fn.native_reasons.add("hardware register")
+            return f"{R(d)} = {RA0(a)} + 0x{(imm << 16) & 0xFFFFFFFF:08X}u;"
+        if op == 12 or op == 13:
+            out = f"{{ uint32_t s = {R(a)}; {R(d)} = s + (uint32_t){simm}; c->xer_ca = {R(d)} < s; }}"
+            return out + (f" cmp_s(c, 0, (int32_t){R(d)}, 0);" if op == 13 else "")
+        if op == 8:
+            return f"{{ uint32_t s = {R(a)}; {R(d)} = (uint32_t){simm} - s; c->xer_ca = (uint32_t){simm} >= s; }}"
+        if op == 7:
+            return f"{R(d)} = {R(a)} * (uint32_t){simm};"
+        if op == 11:
+            return f"cmp_s(c, {d >> 2}, (int32_t){R(a)}, {simm});"
+        if op == 10:
+            return f"cmp_u(c, {d >> 2}, {R(a)}, 0x{imm:X}u);"
+        if op in (24, 25, 26, 27, 28, 29):
+            sh = 16 if op in (25, 27, 29) else 0
+            k = (imm << sh) & 0xFFFFFFFF
+            o = {24: "|", 25: "|", 26: "^", 27: "^", 28: "&", 29: "&"}[op]
+            if op in (24, 25) and k == 0 and d == a:
+                return "/* nop */"
+            out = f"{R(a)} = {R(d)} {o} 0x{k:08X}u;"
+            return out + (f" cmp_s(c, 0, (int32_t){R(a)}, 0);" if op in (28, 29) else "")
+        if op in (20, 21, 23):
+            mb, me = (w >> 6) & 31, (w >> 1) & 31
+            m = mask(mb, me)
+            n = b if op != 23 else f"{R(b)}"
+            rot = f"rotl32({R(d)}, {n})"
+            if op == 20:
+                out = f"{R(a)} = ({rot} & 0x{m:08X}u) | ({R(a)} & 0x{(~m) & 0xFFFFFFFF:08X}u);"
+            else:
+                out = f"{R(a)} = {rot} & 0x{m:08X}u;"
+            return out + rec(R(a))
+        if op == 3:
+            return self.trap(fn, addr, d, R(a), f"{simm}")
+        if op == 17:
+            fn.native_reasons.add("sc")
+            return f'ppc_fatal(c, 0x{addr:08X}u, "sc"); return;'
+
+        mem = {32: ("lwz", 0), 33: ("lwz", 1), 34: ("lbz", 0), 35: ("lbz", 1), 40: ("lhz", 0), 41: ("lhz", 1),
+               42: ("lha", 0), 43: ("lha", 1), 36: ("stw", 0), 37: ("stw", 1), 38: ("stb", 0), 39: ("stb", 1),
+               44: ("sth", 0), 45: ("sth", 1), 48: ("lfs", 0), 49: ("lfs", 1), 50: ("lfd", 0), 51: ("lfd", 1),
+               52: ("stfs", 0), 53: ("stfs", 1), 54: ("stfd", 0), 55: ("stfd", 1)}
+        if op in mem:
+            kind, upd = mem[op]
+            ea = f"{RA0(a)} + (uint32_t){simm}" if not upd else f"{R(a)} + (uint32_t){simm}"
+            return self.memop(kind, d, ea, a if upd else None)
+        if op == 46:
+            return f"{{ uint32_t ea = {RA0(a)} + (uint32_t){simm}; for (int i = {d}; i < 32; i++, ea += 4) c->r[i] = ld32(ea); }}"
+        if op == 47:
+            return f"{{ uint32_t ea = {RA0(a)} + (uint32_t){simm}; for (int i = {d}; i < 32; i++, ea += 4) st32(ea, c->r[i]); }}"
+        if op in (56, 57, 60, 61):
+            off = w & 0xFFF
+            off = off - 0x1000 if off & 0x800 else off
+            wbit, i = (w >> 15) & 1, (w >> 12) & 7
+            base = RA0(a) if op in (56, 60) else R(a)
+            fnc = "psq_l" if op in (56, 57) else "psq_st"
+            out = f"{{ uint32_t ea = {base} + (uint32_t){off}; {fnc}(c, {d}, ea, {wbit}, {i});"
+            return out + (f" {R(a)} = ea; }}" if op in (57, 61) else " }")
+        if op == 31:
+            return self.op31(fn, addr, w, d, a, b, rc, rec)
+        if op == 59:
+            return self.op59(w, d, a, b, cc, rc)
+        if op == 63:
+            return self.op63(fn, w, d, a, b, cc, rc)
+        if op == 4:
+            return self.op4(w, d, a, b, cc, rc)
+        if w == 0:
+            return f'ppc_fatal(c, 0x{addr:08X}u, "zero word"); return;'
+        raise Unsupported(f"opcode {op}")
+
+    def trap(self, fn, addr, to, ra, rb):
+        if to == 31:
+            return f'ppc_fatal(c, 0x{addr:08X}u, "trap"); return;'
+        conds = []
+        if to & 16: conds.append(f"(int32_t){ra} < (int32_t)({rb})")
+        if to & 8: conds.append(f"(int32_t){ra} > (int32_t)({rb})")
+        if to & 4: conds.append(f"{ra} == (uint32_t)({rb})")
+        if to & 2: conds.append(f"{ra} < (uint32_t)({rb})")
+        if to & 1: conds.append(f"{ra} > (uint32_t)({rb})")
+        if not conds:
+            return "/* trap never */"
+        return f'if ({" || ".join(conds)}) {{ ppc_fatal(c, 0x{addr:08X}u, "trap"); return; }}'
+
+    def memop(self, kind, d, ea, upd):
+        loads = {"lwz": f"{R(d)} = ld32(ea);", "lbz": f"{R(d)} = ld8(ea);", "lhz": f"{R(d)} = ld16(ea);",
+                 "lha": f"{R(d)} = (uint32_t)(int16_t)ld16(ea);",
+                 "lfs": f"{F(d)} = u2f(ld32(ea)); {P1(d)} = {F(d)};", "lfd": f"{FU(d)} = ld64(ea);",
+                 "stw": f"st32(ea, {R(d)});", "stb": f"st8(ea, (uint8_t){R(d)});",
+                 "sth": f"st16(ea, (uint16_t){R(d)});", "stfs": f"st32(ea, f2u((float){F(d)}));",
+                 "stfd": f"st64(ea, {FU(d)});", "stfiwx": f"st32(ea, (uint32_t){FU(d)});",
+                 "lwbrx": f"{R(d)} = __builtin_bswap32(ld32(ea));", "lhbrx": f"{R(d)} = __builtin_bswap16(ld16(ea));",
+                 "stwbrx": f"st32(ea, __builtin_bswap32({R(d)}));", "sthbrx": f"st16(ea, __builtin_bswap16((uint16_t){R(d)}));"}
+        # store with update where d == a must store the old base: compute everything from ea first
+        return f"{{ uint32_t ea = {ea}; {loads[kind]}" + (f" {R(upd)} = ea; }}" if upd is not None else " }")
+
+    def op31(self, fn, addr, w, d, a, b, rc, rec):
+        xo = (w >> 1) & 0x3FF
+        xo9 = (w >> 1) & 0x1FF
+        A, B, D = R(a), R(b), R(d)
+        idx = {23: ("lwz", 0), 55: ("lwz", 1), 87: ("lbz", 0), 119: ("lbz", 1), 279: ("lhz", 0), 311: ("lhz", 1),
+               343: ("lha", 0), 375: ("lha", 1), 151: ("stw", 0), 183: ("stw", 1), 215: ("stb", 0), 247: ("stb", 1),
+               407: ("sth", 0), 439: ("sth", 1), 535: ("lfs", 0), 567: ("lfs", 1), 599: ("lfd", 0), 631: ("lfd", 1),
+               663: ("stfs", 0), 695: ("stfs", 1), 727: ("stfd", 0), 759: ("stfd", 1), 983: ("stfiwx", 0),
+               534: ("lwbrx", 0), 790: ("lhbrx", 0), 662: ("stwbrx", 0), 918: ("sthbrx", 0)}
+        if xo in idx:
+            kind, upd = idx[xo]
+            return self.memop(kind, d, f"{RA0(a) if not upd else A} + {B}", a if upd else None)
+        if xo == 20:
+            return f"{D} = ld32({RA0(a)} + {B});"
+        if xo == 150:  # stwcx.: no other CPU can break the reservation
+            return f"st32({RA0(a)} + {B}, {D}); cr_set(c, 0, 2u | c->xer_so);"
+        logic = {28: "{S} & {B}", 60: "{S} & ~{B}", 124: "~({S} | {B})", 284: "~({S} ^ {B})", 316: "{S} ^ {B}",
+                 412: "{S} | ~{B}", 444: "{S} | {B}", 476: "~({S} & {B})"}
+        if xo in logic:
+            if xo == 444 and d == b and not rc:
+                return f"{A} = {D};" if a != d else "/* mr */"
+            return f"{A} = {logic[xo].format(S=D, B=B)};" + rec(A)
+        if xo == 24:
+            return f"{{ uint32_t n = {B} & 63; {A} = n > 31 ? 0 : {D} << n; }}" + rec(A)
+        if xo == 536:
+            return f"{{ uint32_t n = {B} & 63; {A} = n > 31 ? 0 : {D} >> n; }}" + rec(A)
+        if xo == 792:
+            return (f"{{ uint32_t n = {B} & 63; int32_t s = (int32_t){D}; "
+                    f"if (n > 31) {{ {A} = (uint32_t)(s >> 31); c->xer_ca = s < 0; }} "
+                    f"else {{ {A} = (uint32_t)(s >> n); c->xer_ca = s < 0 && n && (s & ((1u << n) - 1)); }} }}") + rec(A)
+        if xo == 824:
+            m = (1 << b) - 1
+            return (f"{{ int32_t s = (int32_t){D}; {A} = (uint32_t)(s >> {b}); "
+                    f"c->xer_ca = s < 0 && (s & 0x{m:X}); }}") + rec(A)
+        if xo == 26:
+            return f"{A} = {D} ? (uint32_t)__builtin_clz({D}) : 32;" + rec(A)
+        if xo == 922:
+            return f"{A} = (uint32_t)(int16_t){D};" + rec(A)
+        if xo == 954:
+            return f"{A} = (uint32_t)(int8_t){D};" + rec(A)
+        if xo == 0:
+            return f"cmp_s(c, {d >> 2}, (int32_t){A}, (int32_t){B});"
+        if xo == 32:
+            return f"cmp_u(c, {d >> 2}, {A}, {B});"
+        if xo == 4:
+            return self.trap(fn, addr, d, A, B)
+        if xo == 19:
+            return f"{D} = c->cr;"
+        if xo == 144:
+            crm = (w >> 12) & 0xFF
+            m = 0
+            for i in range(8):
+                if crm & (0x80 >> i):
+                    m |= 0xF << (28 - 4 * i)
+            return f"c->cr = (c->cr & 0x{(~m) & 0xFFFFFFFF:08X}u) | ({D} & 0x{m:08X}u);"
+        if xo == 512:
+            return f"cr_set(c, {d >> 2}, (c->xer_so << 3) | (c->xer_ca << 1)); c->xer_so = 0; c->xer_ca = 0;"
+        if xo in (339, 467, 371):
+            spr = a | (b << 5)
+            return self.spr(fn, addr, xo, spr, d)
+        if xo == 83:
+            fn.native_reasons.add("msr")
+            return f"{D} = c->msr;"
+        if xo == 146:
+            fn.native_reasons.add("msr")
+            return f"c->msr = {D};"
+        if xo == 595:
+            return f"{D} = c->sr[{a & 15}];"
+        if xo == 210:
+            return f"c->sr[{a & 15}] = {D};"
+        if xo in (54, 86, 470, 982, 278, 246, 598, 854, 306):
+            return "/* cache/sync: no meaning natively */"
+        if xo == 1014:
+            return f"memset(ppc_host(({RA0(a)} + {B}) & ~31u), 0, 32);"
+        if xo == 597:  # lswi
+            n = b or 32
+            return (f"{{ uint32_t ea = {RA0(a)}; int r = {d}; for (int i = 0; i < {n}; i++) {{ "
+                    f"if ((i & 3) == 0) c->r[r] = 0; c->r[r] |= (uint32_t)ld8(ea + i) << (24 - 8 * (i & 3)); "
+                    f"if ((i & 3) == 3) r = (r + 1) & 31; }} }}")
+        if xo == 725:  # stswi
+            n = b or 32
+            return (f"{{ uint32_t ea = {RA0(a)}; int r = {d}; for (int i = 0; i < {n}; i++) {{ "
+                    f"st8(ea + i, (uint8_t)(c->r[r] >> (24 - 8 * (i & 3)))); if ((i & 3) == 3) r = (r + 1) & 31; }} }}")
+        if (w >> 10) & 1 and xo9 in (266, 10, 138, 234, 202, 491, 459, 235, 104, 40, 8, 136, 232, 200):
+            raise Unsupported(f"overflow form xo {xo9}")
+        arith = {
+            266: f"{D} = {A} + {B};",
+            40: f"{D} = {B} - {A};",
+            104: f"{D} = 0u - {A};",
+            235: f"{D} = {A} * {B};",
+            75: f"{D} = (uint32_t)(((int64_t)(int32_t){A} * (int32_t){B}) >> 32);",
+            11: f"{D} = (uint32_t)(((uint64_t){A} * {B}) >> 32);",
+            491: (f"{{ int32_t x = (int32_t){A}, y = (int32_t){B}; "
+                  f"{D} = (y == 0 || (x == INT32_MIN && y == -1)) ? (x < 0 ? 0xFFFFFFFFu : 0u) : (uint32_t)(x / y); }}"),
+            459: f"{{ uint32_t y = {B}; {D} = y ? {A} / y : 0; }}",
+            10: f"{{ uint64_t t = (uint64_t){A} + {B}; {D} = (uint32_t)t; c->xer_ca = (uint32_t)(t >> 32); }}",
+            138: f"{{ uint64_t t = (uint64_t){A} + {B} + c->xer_ca; {D} = (uint32_t)t; c->xer_ca = (uint32_t)(t >> 32); }}",
+            8: f"{{ uint64_t t = (uint64_t)(uint32_t)~{A} + {B} + 1; {D} = (uint32_t)t; c->xer_ca = (uint32_t)(t >> 32); }}",
+            136: f"{{ uint64_t t = (uint64_t)(uint32_t)~{A} + {B} + c->xer_ca; {D} = (uint32_t)t; c->xer_ca = (uint32_t)(t >> 32); }}",
+            202: f"{{ uint64_t t = (uint64_t){A} + c->xer_ca; {D} = (uint32_t)t; c->xer_ca = (uint32_t)(t >> 32); }}",
+            234: f"{{ uint64_t t = (uint64_t){A} + c->xer_ca + 0xFFFFFFFFu; {D} = (uint32_t)t; c->xer_ca = (uint32_t)(t >> 32); }}",
+            200: f"{{ uint64_t t = (uint64_t)(uint32_t)~{A} + c->xer_ca; {D} = (uint32_t)t; c->xer_ca = (uint32_t)(t >> 32); }}",
+            232: f"{{ uint64_t t = (uint64_t)(uint32_t)~{A} + c->xer_ca + 0xFFFFFFFFu; {D} = (uint32_t)t; c->xer_ca = (uint32_t)(t >> 32); }}",
+        }
+        if xo9 in arith and not (w >> 10) & 1:
+            return arith[xo9] + rec(D)
+        raise Unsupported(f"op31 xo {xo}")
+
+    def spr(self, fn, addr, xo, spr, d):
+        D = R(d)
+        named = {8: "c->lr", 9: "c->ctr"}
+        if xo == 371 or spr in (268, 269):
+            if xo == 467:
+                return f"c->spr[{spr}] = {D}; /* timebase write ignored */"
+            tb = 269 if (xo == 371 and spr == 269) or (xo == 339 and spr == 269) else 268
+            return f"{D} = (uint32_t)(ppc_timebase(c) >> {32 if tb == 269 else 0});"
+        if spr == 1:
+            if xo == 339:
+                return f"{D} = (c->xer_so << 31) | (c->xer_ca << 29) | (c->spr[1] & 0x7F);"
+            return f"c->xer_so = {D} >> 31; c->xer_ca = ({D} >> 29) & 1; c->spr[1] = {D} & 0x7F;"
+        if 912 <= spr <= 919:
+            reg = f"c->gqr[{spr - 912}]"
+        elif spr in named:
+            reg = named[spr]
+        else:
+            fn.native_reasons.add(f"spr {spr}")
+            reg = f"c->spr[{spr}]"
+        return f"{D} = {reg};" if xo == 339 else f"{reg} = {D};"
+
+    def fp_rec(self, rc):
+        return " cr_set(c, 1, (c->fpscr >> 28) & 0xF);" if rc else ""
+
+    def op59(self, w, d, a, b, cc, rc):
+        xo = (w >> 1) & 31
+        A, B, C = F(a), F(b), F(cc)
+        e = {18: f"{A} / {B}", 20: f"{A} - {B}", 21: f"{A} + {B}", 24: f"1.0 / {B}", 25: f"{A} * {C}",
+             28: f"fma({A}, {C}, -{B})", 29: f"fma({A}, {C}, {B})",
+             30: f"-fma({A}, {C}, -{B})", 31: f"-fma({A}, {C}, {B})"}.get(xo)
+        if e is None:
+            raise Unsupported(f"op59 xo {xo}")
+        return f"{F(d)} = rs({e}); {P1(d)} = {F(d)};" + self.fp_rec(rc)
+
+    def op63(self, fn, w, d, a, b, cc, rc):
+        xo5 = (w >> 1) & 31
+        A, B, C, D = F(a), F(b), F(cc), F(d)
+        if xo5 >= 18:
+            e = {18: f"{A} / {B}", 20: f"{A} - {B}", 21: f"{A} + {B}", 23: f"fsel({A}, {C}, {B})",
+                 25: f"{A} * {C}", 26: f"1.0 / sqrt({B})", 28: f"fma({A}, {C}, -{B})", 29: f"fma({A}, {C}, {B})",
+                 30: f"-fma({A}, {C}, -{B})", 31: f"-fma({A}, {C}, {B})"}.get(xo5)
+            if e is None:
+                raise Unsupported(f"op63 xo5 {xo5}")
+            return f"{D} = {e};" + self.fp_rec(rc)
+        xo = (w >> 1) & 0x3FF
+        if xo in (0, 32):
+            return f"cmp_f(c, {d >> 2}, {A}, {B});"
+        simple = {12: f"{D} = rs({B}); {P1(d)} = {D};", 14: f"{FU(d)} = fctiw({B}, 0);",
+                  15: f"{FU(d)} = fctiw({B}, 1);", 40: f"{D} = -{B};", 72: f"{FU(d)} = {FU(b)};",
+                  136: f"{D} = -fabs({B});", 264: f"{D} = fabs({B});", 583: f"{FU(d)} = c->fpscr;"}
+        if xo in simple:
+            return simple[xo] + self.fp_rec(rc)
+        # FPSCR writes: rounding mode / exception enables are not applied to the host (shortcut: default rounding only)
+        if xo == 711:
+            fm = (w >> 17) & 0xFF
+            m = 0
+            for i in range(8):
+                if fm & (0x80 >> i):
+                    m |= 0xF << (28 - 4 * i)
+            return f"c->fpscr = (c->fpscr & 0x{(~m) & 0xFFFFFFFF:08X}u) | ((uint32_t){FU(b)} & 0x{m:08X}u);"
+        if xo == 38:
+            return f"c->fpscr |= 1u << {31 - d};"
+        if xo == 70:
+            return f"c->fpscr &= ~(1u << {31 - d});"
+        if xo == 134:
+            u = (w >> 12) & 15
+            sh = 28 - 4 * (d >> 2)
+            return f"c->fpscr = (c->fpscr & ~(0xFu << {sh})) | ({u}u << {sh});"
+        if xo == 64:
+            sh = 28 - 4 * (a >> 2)
+            return f"cr_set(c, {d >> 2}, (c->fpscr >> {sh}) & 0xF);"
+        raise Unsupported(f"op63 xo {xo}")
+
+    def op4(self, w, d, a, b, cc, rc):
+        xo5 = (w >> 1) & 31
+        A0, B0, C0 = F(a), F(b), F(cc)
+        A1, B1, C1 = P1(a), P1(b), P1(cc)
+
+        def pair(e0, e1, single=True):
+            r = "rs" if single else ""
+            return f"{{ double t0 = {r}({e0}), t1 = {r}({e1}); {F(d)} = t0; {P1(d)} = t1; }}"
+
+        if xo5 >= 10 and xo5 not in (16, 17, 19, 22, 27):
+            e = {
+                10: (f"{A0} + {B1}", C1, "s0"), 11: (C0, f"{A0} + {B1}", "s1"),
+                12: (f"{A0} * {C0}", f"{A1} * {C0}", ""), 13: (f"{A0} * {C1}", f"{A1} * {C1}", ""),
+                14: (f"fma({A0}, {C0}, {B0})", f"fma({A1}, {C0}, {B1})", ""),
+                15: (f"fma({A0}, {C1}, {B0})", f"fma({A1}, {C1}, {B1})", ""),
+                18: (f"{A0} / {B0}", f"{A1} / {B1}", ""), 20: (f"{A0} - {B0}", f"{A1} - {B1}", ""),
+                21: (f"{A0} + {B0}", f"{A1} + {B1}", ""), 23: (f"fsel({A0}, {C0}, {B0})", f"fsel({A1}, {C1}, {B1})", "x"),
+                24: (f"1.0 / {B0}", f"1.0 / {B1}", ""), 25: (f"{A0} * {C0}", f"{A1} * {C1}", ""),
+                26: (f"1.0 / sqrt({B0})", f"1.0 / sqrt({B1})", ""),
+                28: (f"fma({A0}, {C0}, -{B0})", f"fma({A1}, {C1}, -{B1})", ""),
+                29: (f"fma({A0}, {C0}, {B0})", f"fma({A1}, {C1}, {B1})", ""),
+                30: (f"-fma({A0}, {C0}, -{B0})", f"-fma({A1}, {C1}, -{B1})", ""),
+                31: (f"-fma({A0}, {C0}, {B0})", f"-fma({A1}, {C1}, {B1})", ""),
+            }[xo5]
+            if e[2] == "s0":
+                return f"{{ double t0 = rs({e[0]}), t1 = {e[1]}; {F(d)} = t0; {P1(d)} = t1; }}" + self.fp_rec(rc)
+            if e[2] == "s1":
+                return f"{{ double t0 = {e[0]}, t1 = rs({e[1]}); {F(d)} = t0; {P1(d)} = t1; }}" + self.fp_rec(rc)
+            return pair(e[0], e[1], e[2] != "x") + self.fp_rec(rc)
+        xo = (w >> 1) & 0x3FF
+        moves = {40: (f"-{B0}", f"-{B1}"), 72: (B0, B1), 136: (f"-fabs({B0})", f"-fabs({B1})"),
+                 264: (f"fabs({B0})", f"fabs({B1})"), 528: (A0, B0), 560: (A0, B1), 592: (A1, B0), 624: (A1, B1)}
+        if xo in moves:
+            return pair(*moves[xo], single=False) + self.fp_rec(rc)
+        if xo in (0, 32):
+            return f"cmp_f(c, {d >> 2}, {A0}, {B0});"
+        if xo in (64, 96):
+            return f"cmp_f(c, {d >> 2}, {A1}, {B1});"
+        if xo == 1014:
+            return f"memset(ppc_host(({RA0(a)} + {R(b)}) & ~31u), 0, 32);"
+        xo6 = (w >> 1) & 0x3F
+        if xo6 in (6, 7, 38, 39):
+            wbit, i = (w >> 10) & 1, (w >> 7) & 7
+            base = RA0(a) if xo6 in (6, 7) else R(a)
+            fnc = "psq_l" if xo6 in (6, 38) else "psq_st"
+            out = f"{{ uint32_t ea = {base} + {R(b)}; {fnc}(c, {d}, ea, {wbit}, {i});"
+            return out + (f" {R(a)} = ea; }}" if xo6 in (38, 39) else " }")
+        raise Unsupported(f"op4 xo {xo}")
+
+    # ---- one function ---------------------------------------------------
+    def function(self, fn):
+        lines = []
+        for addr in range(fn.addr, fn.end, 4):
+            w = self.img.word(addr)
+            if w is None:
+                fn.errors.append(f"0x{addr:08X}: outside the DOL")
+                break
+            try:
+                lines.append((addr, self.insn(fn, addr, w)))
+            except Unsupported as e:
+                fn.errors.append(f"0x{addr:08X} ({w:08X}): {e}")
+                lines.append((addr, f'ppc_fatal(c, 0x{addr:08X}u, "untranslated: {e}"); return;'))
+        out = [f"/* {fn.name} */", f"void {fn.cname}(PPCContext* __restrict c) {{"]
+        if fn.errors:  # never half-translated: the whole function must be replaced by native code
+            fn.native_reasons.add("untranslatable: " + fn.errors[0])
+            return "\n".join(out + [f'    ppc_fatal(c, 0x{fn.addr:08X}u, "untranslatable, needs native code");', "}"])
+        for addr, code in lines:
+            if addr in fn.labels:
+                out.append(f"L_{addr:08X}:")
+            out.append(f"    /*{addr:08X}*/ {code}")
+        nxt = self.by_addr.get(fn.end)
+        out.append(f"    {nxt.cname}(c); /* falls through */" if nxt else
+                   f'    ppc_fatal(c, 0x{fn.end:08X}u, "fell off the end");')
+        out.append("}")
+        return "\n".join(out)
+
+
+def read_map(path):
+    rows = []
+    for line in open(path, encoding="utf-8"):
+        p = line.split()
+        if len(p) >= 3:
+            rows.append((int(p[0], 16), int(p[1], 16), p[2]))
+    return sorted(set(rows))
+
+
+def read_jumptables(path):
+    rx = re.compile(r"^jumptable_\w+ = \.[\w.]+:0x([0-9A-Fa-f]+); // .*size:0x([0-9A-Fa-f]+)")
+    out = []
+    for line in open(path, encoding="utf-8"):
+        m = rx.match(line)
+        if m:
+            out.append((int(m.group(1), 16), int(m.group(2), 16)))
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("dol")
+    ap.add_argument("map")
+    ap.add_argument("out")
+    ap.add_argument("--symbols")
+    ap.add_argument("--per-file", type=int, default=250)
+    args = ap.parse_args()
+
+    img = load_dol(args.dol)
+    used = set()
+    funcs = [Func(a, s, n, c_name(n, a, used)) for a, s, n in read_map(args.map)]
+    rc = Recompiler(img, funcs, read_jumptables(args.symbols) if args.symbols else [])
+    os.makedirs(args.out, exist_ok=True)
+
+    bodies = [rc.function(f) for f in funcs]
+    head = '#include "ppc.h"\n#include "funcs.h"\n\n'
+    files = 0
+    for i in range(0, len(funcs), args.per_file):
+        with open(os.path.join(args.out, f"code_{i // args.per_file:03d}.c"), "w", encoding="utf-8") as out:
+            out.write(head + "\n\n".join(bodies[i:i + args.per_file]) + "\n")
+        files += 1
+    with open(os.path.join(args.out, "funcs.h"), "w", encoding="utf-8") as out:
+        out.write("#pragma once\n#include \"ppc.h\"\n")
+        for f in funcs:
+            out.write(f"void {f.cname}(PPCContext* __restrict c); /* 0x{f.addr:08X} {f.name} */\n")
+    with open(os.path.join(args.out, "table.c"), "w", encoding="utf-8") as out:
+        out.write('#include "funcs.h"\n\nconst PPCFuncEntry ppc_funcs[] = {\n')
+        for f in funcs:
+            out.write(f'    {{0x{f.addr:08X}u, {f.cname}, "{f.name}"}},\n')
+        out.write(f"}};\nconst unsigned ppc_func_count = {len(funcs)};\n")
+
+    bad = [f for f in funcs if f.errors]
+    native = [f for f in funcs if f.native_reasons]
+    with open(os.path.join(args.out, "report.txt"), "w", encoding="utf-8") as out:
+        out.write(f"functions: {len(funcs)}\nuntranslatable functions: {len(bad)}\n")
+        for f in bad:
+            for e in f.errors:
+                out.write(f"  {f.name}: {e}\n")
+        out.write(f"\nneed a native replacement (touch hardware or privileged state): {len(native)}\n")
+        for f in native:
+            out.write(f"  0x{f.addr:08X} {f.name}: {', '.join(sorted(f.native_reasons))}\n")
+    print(f"{len(funcs)} functions, {files} files, {len(bad)} untranslatable, {len(native)} need native code")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,122 @@
+/* State and helpers used by the C that tools/recomp.py generates. Same header for every game. */
+#pragma once
+#include <math.h>
+#include <stdint.h>
+#include <string.h>
+
+typedef union { double d; uint64_t u; } PPCFReg;
+
+typedef struct PPCContext {
+    uint32_t r[32];
+    PPCFReg f[32];   /* ps0 */
+    double ps1[32];
+    uint32_t cr, lr, ctr, xer_ca, xer_so, fpscr, msr;
+    uint32_t gqr[8];
+    uint32_t sr[16];
+    uint32_t spr[1024]; /* SPRs with no meaning natively (HID, WPAR, DMA...): stored, never acted on */
+} PPCContext;
+
+typedef void (*PPCFunc)(PPCContext* ctx);
+typedef struct { uint32_t addr; PPCFunc fn; const char* name; } PPCFuncEntry;
+extern const PPCFuncEntry ppc_funcs[]; /* sorted by address, generated table.c */
+extern const unsigned ppc_func_count;
+
+/* Provided by the runtime. */
+extern uint8_t* ppc_mem;
+void ppc_call_indirect(PPCContext* ctx, uint32_t addr);
+void ppc_fatal(PPCContext* ctx, uint32_t addr, const char* what);
+uint64_t ppc_timebase(PPCContext* ctx);
+
+#if defined(_MSC_VER) && !defined(__clang__)
+#error "use clang-cl: the generated code relies on __builtin_bswap and __builtin_clz"
+#endif
+
+/* MEM1 (24 MiB) at 0x8/0xC, locked cache (16 KiB) at 0xE0000000 placed after it.
+   shortcut: hardware addresses (0xCC/0xCD) alias RAM silently; add a checked build before step 3 ends. */
+static inline uint8_t* ppc_host(uint32_t a) {
+    return ppc_mem + (a & 0x01FFFFFF) + ((a >> 28) == 0xE ? 0x01800000u : 0u);
+}
+static inline uint8_t  ld8(uint32_t a)  { return *ppc_host(a); }
+static inline uint16_t ld16(uint32_t a) { uint16_t v; memcpy(&v, ppc_host(a), 2); return __builtin_bswap16(v); }
+static inline uint32_t ld32(uint32_t a) { uint32_t v; memcpy(&v, ppc_host(a), 4); return __builtin_bswap32(v); }
+static inline uint64_t ld64(uint32_t a) { uint64_t v; memcpy(&v, ppc_host(a), 8); return __builtin_bswap64(v); }
+static inline void st8(uint32_t a, uint8_t v)   { *ppc_host(a) = v; }
+static inline void st16(uint32_t a, uint16_t v) { v = __builtin_bswap16(v); memcpy(ppc_host(a), &v, 2); }
+static inline void st32(uint32_t a, uint32_t v) { v = __builtin_bswap32(v); memcpy(ppc_host(a), &v, 4); }
+static inline void st64(uint32_t a, uint64_t v) { v = __builtin_bswap64(v); memcpy(ppc_host(a), &v, 8); }
+
+static inline float    u2f(uint32_t u) { float f; memcpy(&f, &u, 4); return f; }
+static inline uint32_t f2u(float f)    { uint32_t u; memcpy(&u, &f, 4); return u; }
+static inline double   u2d(uint64_t u) { double d; memcpy(&d, &u, 8); return d; }
+
+/* Condition register: field n holds LT GT EQ SO in bits 31-4n .. 28-4n. */
+static inline void cr_set(PPCContext* c, int n, uint32_t bits) {
+    int sh = 28 - 4 * n;
+    c->cr = (c->cr & ~(0xFu << sh)) | (bits << sh);
+}
+static inline void cmp_s(PPCContext* c, int n, int32_t a, int32_t b) {
+    cr_set(c, n, (a < b ? 8u : a > b ? 4u : 2u) | c->xer_so);
+}
+static inline void cmp_u(PPCContext* c, int n, uint32_t a, uint32_t b) {
+    cr_set(c, n, (a < b ? 8u : a > b ? 4u : 2u) | c->xer_so);
+}
+static inline void cmp_f(PPCContext* c, int n, double a, double b) {
+    uint32_t bits = a < b ? 8u : a > b ? 4u : a == b ? 2u : 1u;
+    cr_set(c, n, bits);
+    c->fpscr = (c->fpscr & ~0xF000u) | (bits << 12);
+}
+static inline uint32_t cr_bit(PPCContext* c, int bi) { return (c->cr >> (31 - bi)) & 1u; }
+static inline void cr_put(PPCContext* c, int bi, uint32_t v) {
+    c->cr = (c->cr & ~(1u << (31 - bi))) | ((v & 1u) << (31 - bi));
+}
+
+static inline uint32_t rotl32(uint32_t v, uint32_t n) { n &= 31; return n ? (v << n) | (v >> (32 - n)) : v; }
+
+/* Floating point. Gekko computes single ops in double and rounds once to single.
+   shortcut: fres/frsqrte return exact values, not Gekko's table estimates; compare against the decomp if a game diverges. */
+static inline double rs(double x) { return (double)(float)x; }
+static inline uint64_t fctiw(double x, int trunc) {
+    int32_t v;
+    if (x != x) v = INT32_MIN;
+    else if (x >= 2147483647.0) v = INT32_MAX;
+    else if (x <= -2147483648.0) v = INT32_MIN;
+    else v = (int32_t)(trunc ? x : nearbyint(x));
+    return 0xFFF8000000000000ull | (uint32_t)v;
+}
+static inline double fsel(double a, double b, double c) { return a >= 0.0 ? b : c; }
+
+/* Paired-single quantized load/store, GQR layout: ld scale 29-24, ld type 18-16, st scale 13-8, st type 2-0. */
+static inline double psq_scale(uint32_t s) { return ldexp(1.0, (int32_t)(s << 26) >> 26); }
+static inline int psq_size(uint32_t type) { return type == 4 || type == 6 ? 1 : type == 5 || type == 7 ? 2 : 4; }
+static inline double psq_ld1(uint32_t a, uint32_t type, uint32_t scale) {
+    switch (type) {
+    case 4: return ld8(a) / psq_scale(scale);
+    case 5: return ld16(a) / psq_scale(scale);
+    case 6: return (int8_t)ld8(a) / psq_scale(scale);
+    case 7: return (int16_t)ld16(a) / psq_scale(scale);
+    default: return u2f(ld32(a));
+    }
+}
+static inline double psq_clamp(double v, double lo, double hi) { return v < lo ? lo : v > hi ? hi : v; }
+static inline void psq_st1(uint32_t a, double v, uint32_t type, uint32_t scale) {
+    double q = v * psq_scale(scale);
+    switch (type) {
+    case 4: st8(a, (uint8_t)psq_clamp(q, 0, 255)); break;
+    case 5: st16(a, (uint16_t)psq_clamp(q, 0, 65535)); break;
+    case 6: st8(a, (uint8_t)(int8_t)psq_clamp(q, -128, 127)); break;
+    case 7: st16(a, (uint16_t)(int16_t)psq_clamp(q, -32768, 32767)); break;
+    default: st32(a, f2u((float)v)); break;
+    }
+}
+static inline void psq_l(PPCContext* c, int fd, uint32_t a, int w, int i) {
+    uint32_t g = c->gqr[i], type = (g >> 16) & 7, scale = (g >> 24) & 0x3F;
+    double p0 = psq_ld1(a, type, scale);
+    double p1 = w ? 1.0 : psq_ld1(a + psq_size(type), type, scale);
+    c->f[fd].d = p0;
+    c->ps1[fd] = p1;
+}
+static inline void psq_st(PPCContext* c, int fs, uint32_t a, int w, int i) {
+    uint32_t g = c->gqr[i], type = g & 7, scale = (g >> 8) & 0x3F;
+    psq_st1(a, c->f[fs].d, type, scale);
+    if (!w) psq_st1(a + psq_size(type), c->ps1[fs], type, scale);
+}
