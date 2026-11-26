@@ -11,8 +11,8 @@ if(NOT CMAKE_C_COMPILER_ID STREQUAL "Clang")
 endif()
 
 file(GLOB GEN_SOURCES "${GEN_DIR}/*.c")
-add_library(game SHARED ${GEN_SOURCES} runtime/runtime.c)
-target_include_directories(game PRIVATE runtime "${GEN_DIR}")
-# Guest code reads uninitialised registers and leaves unused labels: those warnings are noise here.
-target_compile_options(game PRIVATE -Wno-unused-label -Wno-unused-variable /fp:precise)
-set_target_properties(game PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+file(GLOB RUNTIME_SOURCES runtime/*.c)
+add_executable(dolnative ${GEN_SOURCES} ${RUNTIME_SOURCES})
+target_include_directories(dolnative PRIVATE runtime "${GEN_DIR}")
+# Generated code leaves unused labels: that warning is noise here.
+target_compile_options(dolnative PRIVATE -Wno-unused-label /fp:precise)

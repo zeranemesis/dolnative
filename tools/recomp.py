@@ -75,6 +75,7 @@ class Func:
         self.addr, self.end, self.name, self.cname = addr, addr + size, name, cname
         self.jump_targets = []
         self.labels = set()
+        self.native = False  # replaced by a PPC_NATIVE in the runtime; the translation is kept as <cname>_orig
         self.native_reasons = set()
         self.errors = []
 
@@ -553,7 +554,8 @@ class Recompiler:
             except Unsupported as e:
                 fn.errors.append(f"0x{addr:08X} ({w:08X}): {e}")
                 lines.append((addr, f'ppc_fatal(c, 0x{addr:08X}u, "untranslated: {e}"); return;'))
-        out = [f"/* {fn.name} */", f"void {fn.cname}(PPCContext* __restrict c) {{"]
+        suffix = "_orig" if fn.native else ""
+        out = [f"/* {fn.name} */", f"void {fn.cname}{suffix}(PPCContext* __restrict c) {{"]
         if fn.errors:  # never half-translated: the whole function must be replaced by native code
             fn.native_reasons.add("untranslatable: " + fn.errors[0])
             return "\n".join(out + [f'    ppc_fatal(c, 0x{fn.addr:08X}u, "untranslatable, needs native code");', "}"])
@@ -577,6 +579,16 @@ def read_map(path):
     return sorted(set(rows))
 
 
+def read_natives(directory):
+    names = set()
+    for root, _, files in os.walk(directory):
+        for name in files:
+            if name.endswith((".c", ".cpp")):
+                text = open(os.path.join(root, name), encoding="utf-8").read()
+                names.update(re.findall(r"PPC_NATIVE\((\w+)\)", text))
+    return names
+
+
 def read_jumptables(path):
     rx = re.compile(r"^jumptable_\w+ = \.[\w.]+:0x([0-9A-Fa-f]+); // .*size:0x([0-9A-Fa-f]+)")
     out = []
@@ -593,12 +605,16 @@ def main():
     ap.add_argument("map")
     ap.add_argument("out")
     ap.add_argument("--symbols")
+    ap.add_argument("--natives", help="directory of runtime sources declaring PPC_NATIVE(name)")
     ap.add_argument("--per-file", type=int, default=250)
     args = ap.parse_args()
 
     img = load_dol(args.dol)
     used = set()
     funcs = [Func(a, s, n, c_name(n, a, used)) for a, s, n in read_map(args.map)]
+    natives = read_natives(args.natives) if args.natives else set()
+    for f in funcs:
+        f.native = f.cname == "g_" + f.name and f.name in natives
     rc = Recompiler(img, funcs, read_jumptables(args.symbols) if args.symbols else [])
     os.makedirs(args.out, exist_ok=True)
 
@@ -613,6 +629,8 @@ def main():
         out.write("#pragma once\n#include \"ppc.h\"\n")
         for f in funcs:
             out.write(f"void {f.cname}(PPCContext* __restrict c); /* 0x{f.addr:08X} {f.name} */\n")
+            if f.native:
+                out.write(f"void {f.cname}_orig(PPCContext* __restrict c);\n")
     with open(os.path.join(args.out, "table.c"), "w", encoding="utf-8") as out:
         out.write('#include "funcs.h"\n\nconst PPCFuncEntry ppc_funcs[] = {\n')
         for f in funcs:
@@ -620,13 +638,14 @@ def main():
         out.write(f"}};\nconst unsigned ppc_func_count = {len(funcs)};\n")
 
     bad = [f for f in funcs if f.errors]
-    native = [f for f in funcs if f.native_reasons]
+    native = [f for f in funcs if f.native_reasons and not f.native]
     with open(os.path.join(args.out, "report.txt"), "w", encoding="utf-8") as out:
-        out.write(f"functions: {len(funcs)}\nuntranslatable functions: {len(bad)}\n")
+        out.write(f"functions: {len(funcs)}\nreplaced by natives: {sum(f.native for f in funcs)}\n")
+        out.write(f"untranslatable functions: {len(bad)}\n")
         for f in bad:
             for e in f.errors:
                 out.write(f"  {f.name}: {e}\n")
-        out.write(f"\nneed a native replacement (touch hardware or privileged state): {len(native)}\n")
+        out.write(f"\nstill need a native replacement (touch hardware or privileged state): {len(native)}\n")
         for f in native:
             out.write(f"  0x{f.addr:08X} {f.name}: {', '.join(sorted(f.native_reasons))}\n")
     print(f"{len(funcs)} functions, {files} files, {len(bad)} untranslatable, {len(native)} need native code")

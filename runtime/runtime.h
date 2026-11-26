@@ -1,0 +1,31 @@
+/* Shared by the runtime and its natives (not by generated code). */
+#pragma once
+#include <stdio.h>
+#include "ppc.h"
+
+extern PPCContext* ppc_current;
+
+const char* ppc_func_name_at(uint32_t addr);
+uint32_t ppc_func_addr(const char* name);
+void ppc_call_name(PPCContext* ctx, const char* name);
+static inline uint32_t ppc_call1(PPCContext* c, const char* name, uint32_t a0) {
+    c->r[3] = a0;
+    ppc_call_name(c, name);
+    return c->r[3];
+}
+
+/* Callbacks the console would run from an interrupt (DVD done, DMA done...): queued, then run at the
+   next point where the game waits (vertical blank, status polling), on the running guest thread. */
+void ppc_defer(uint32_t fn, uint32_t a0, uint32_t a1);
+void ppc_run_deferred(PPCContext* c);
+
+/* Guest memory helpers for natives. */
+static inline char* guest_str(uint32_t a) { return (char*)ppc_host(a); }
+
+/* Disc image (host.c). */
+int disc_read(void* dst, uint64_t offset, uint32_t size);
+
+/* Guest memory the runtime keeps for objects it creates itself (thread structs, stacks): above the arena. */
+#define NATIVE_AREA_LO 0x81700000u
+#define NATIVE_AREA_HI 0x81800000u
+uint32_t native_alloc(uint32_t size);

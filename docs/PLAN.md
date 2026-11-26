@@ -93,7 +93,36 @@ python tools\recomp.py <disque>\sys\main.dol main.map <out> --symbols <decomp>\c
 .\tools\build.ps1 <out>
 ```
 
-## Étape 3 : runtime natif
+## Étape 3 : runtime natif (en cours)
+
+Fait le 2026-11-26 :
+
+- `runtime/host.c` charge le DOL depuis l'ISO, prépare la mémoire basse comme
+  l'IPL et l'apploader (bloc d'amorçage, horloges, taille mémoire), puis
+  lance `__start`.
+- `PPC_NATIVE(nom)` remplace la fonction du même nom :
+  `tools/recomp.py --natives runtime` renomme la traduction en `<nom>_orig`.
+- Un accès à `0xCC00xxxx` arrête le jeu en nommant la fonction appelante :
+  c'est ainsi qu'on trouve la fonction suivante à remplacer.
+- Natifs écrits :
+  - OS : `OSInit` sans le matériel, `OSReport`/`OSPanic` avec les arguments
+    du jeu ;
+  - DVD : FST, lectures directes dans l'ISO, callbacks différés jusqu'au
+    point d'attente suivant ;
+  - VI : retrace à 59,94 Hz, callbacks avant et après le retrace ;
+  - PAD : port 1 branché, rien d'appuyé.
+- `tools/game.ps1` enchaîne traduction, compilation et lancement.
+
+MP4 passe `__start`, `OSInit`, `DVDInit`, `VIInit` et `PADInit`, puis
+s'arrête dans `GXSetCPUFifo` (`HuSysInit`).
+
+Reste à faire :
+
+- GX → Aurora, avec une fenêtre ;
+- threads (`OSCreateThread`) et `gcsetjmp`/`gclongjmp` sur des fibres ;
+- audio (AI, AR, DSP et la bibliothèque msm de MP4) ;
+- CARD ;
+- entrées clavier et manette.
 
 Mémoire, threads de l'OS (`OSCreateThread`… sur de vrais threads ou des
 fibres), et remplacement des fonctions du SDK par leur nom : GX → Aurora,

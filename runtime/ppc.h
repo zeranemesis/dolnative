@@ -25,15 +25,20 @@ extern const unsigned ppc_func_count;
 extern uint8_t* ppc_mem;
 void ppc_call_indirect(PPCContext* ctx, uint32_t addr);
 void ppc_fatal(PPCContext* ctx, uint32_t addr, const char* what);
+void ppc_hardware_access(uint32_t addr);
 uint64_t ppc_timebase(PPCContext* ctx);
+
+/* A native replacement for the game function of the same name (picked up by tools/recomp.py --natives). */
+#define PPC_NATIVE(name) void g_##name(PPCContext* __restrict c)
 
 #if defined(_MSC_VER) && !defined(__clang__)
 #error "use clang-cl: the generated code relies on __builtin_bswap and __builtin_clz"
 #endif
 
 /* MEM1 (24 MiB) at 0x8/0xC, locked cache (16 KiB) at 0xE0000000 placed after it.
-   shortcut: hardware addresses (0xCC/0xCD) alias RAM silently; add a checked build before step 3 ends. */
+   Hardware registers (0xCC00xxxx) are never emulated: touching them names the guilty function. */
 static inline uint8_t* ppc_host(uint32_t a) {
+    if (__builtin_expect((a >> 24) == 0xCC, 0)) ppc_hardware_access(a);
     return ppc_mem + (a & 0x01FFFFFF) + ((a >> 28) == 0xE ? 0x01800000u : 0u);
 }
 static inline uint8_t  ld8(uint32_t a)  { return *ppc_host(a); }

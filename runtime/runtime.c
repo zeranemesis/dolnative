@@ -1,13 +1,14 @@
 /* Runtime pieces the generated code calls. */
 #include <stdio.h>
 #include <stdlib.h>
-#include "ppc.h"
+#include "runtime.h"
 
 #ifdef _WIN32
 #include <windows.h>
 #endif
 
 uint8_t* ppc_mem;
+PPCContext* ppc_current; /* the guest thread running now (one at a time) */
 
 static const PPCFuncEntry* find_func(uint32_t addr) {
     unsigned lo = 0, hi = ppc_func_count;
@@ -19,6 +20,24 @@ static const PPCFuncEntry* find_func(uint32_t addr) {
     return lo < ppc_func_count && ppc_funcs[lo].addr == addr ? &ppc_funcs[lo] : NULL;
 }
 
+const char* ppc_func_name_at(uint32_t addr) {
+    const char* best = "?";
+    for (unsigned i = 0; i < ppc_func_count && ppc_funcs[i].addr <= addr; i++) best = ppc_funcs[i].name;
+    return best;
+}
+
+uint32_t ppc_func_addr(const char* name) {
+    for (unsigned i = 0; i < ppc_func_count; i++)
+        if (!strcmp(ppc_funcs[i].name, name)) return ppc_funcs[i].addr;
+    return 0;
+}
+
+void ppc_call_name(PPCContext* ctx, const char* name) {
+    uint32_t addr = ppc_func_addr(name);
+    if (!addr) ppc_fatal(ctx, 0, name);
+    ppc_call_indirect(ctx, addr);
+}
+
 /* Function pointers and computed branches: only real function entries are accepted, never an interpreter. */
 void ppc_call_indirect(PPCContext* ctx, uint32_t addr) {
     const PPCFuncEntry* f = find_func(addr);
@@ -26,8 +45,43 @@ void ppc_call_indirect(PPCContext* ctx, uint32_t addr) {
     f->fn(ctx);
 }
 
+static struct { uint32_t fn, a0, a1; } deferred[256];
+static unsigned deferred_head, deferred_tail;
+
+void ppc_defer(uint32_t fn, uint32_t a0, uint32_t a1) {
+    if (!fn) return;
+    if (deferred_tail - deferred_head == 256) ppc_fatal(ppc_current, fn, "too many deferred callbacks");
+    deferred[deferred_tail % 256].fn = fn;
+    deferred[deferred_tail % 256].a0 = a0;
+    deferred[deferred_tail % 256].a1 = a1;
+    deferred_tail++;
+}
+
+void ppc_run_deferred(PPCContext* c) {
+    uint32_t r3 = c->r[3], r4 = c->r[4], lr = c->lr;
+    while (deferred_head != deferred_tail) {
+        unsigned i = deferred_head++ % 256;
+        c->r[3] = deferred[i].a0;
+        c->r[4] = deferred[i].a1;
+        ppc_call_indirect(c, deferred[i].fn);
+    }
+    c->r[3] = r3;
+    c->r[4] = r4;
+    c->lr = lr;
+}
+
 void ppc_fatal(PPCContext* ctx, uint32_t addr, const char* what) {
-    fprintf(stderr, "dolnative: %s at 0x%08X (lr 0x%08X)\n", what, addr, ctx->lr);
+    fprintf(stderr, "dolnative: %s at 0x%08X (lr 0x%08X in %s)\n", what, addr, ctx->lr, ppc_func_name_at(ctx->lr));
+    fflush(stderr);
+    abort();
+}
+
+void ppc_hardware_access(uint32_t addr) {
+    PPCContext* c = ppc_current;
+    fprintf(stderr, "dolnative: hardware register 0x%08X touched, called from %s (lr 0x%08X): "
+                    "that SDK function needs a native replacement\n",
+            addr, c ? ppc_func_name_at(c->lr) : "?", c ? c->lr : 0);
+    fflush(stderr);
     abort();
 }
 
@@ -35,11 +89,14 @@ void ppc_fatal(PPCContext* ctx, uint32_t addr, const char* what) {
 uint64_t ppc_timebase(PPCContext* ctx) {
     (void)ctx;
 #ifdef _WIN32
-    static LARGE_INTEGER freq;
+    static LARGE_INTEGER freq, start;
     LARGE_INTEGER now;
-    if (!freq.QuadPart) QueryPerformanceFrequency(&freq);
+    if (!freq.QuadPart) {
+        QueryPerformanceFrequency(&freq);
+        QueryPerformanceCounter(&start);
+    }
     QueryPerformanceCounter(&now);
-    return (uint64_t)((double)now.QuadPart * 40500000.0 / (double)freq.QuadPart);
+    return (uint64_t)((double)(now.QuadPart - start.QuadPart) * 40500000.0 / (double)freq.QuadPart);
 #else
 #error "ppc_timebase: add a clock for this platform"
 #endif
