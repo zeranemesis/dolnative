@@ -48,16 +48,92 @@ static void* twin_get(TwinPool* p, uint32_t guest) {
 
 static void* host_or_null(uint32_t a) { return a ? ppc_host(a) : NULL; }
 
+/* ---- one texture per content, not per init
+   Aurora gives every GXInitTexObj a new id and caches the GPU texture by id, but the console's games
+   init their (often stack) texture objects before every draw: left alone, each draw makes a texture that
+   is never freed. So an init whose image (address, size, format and bytes) is already known takes the
+   id of the first one, and Aurora finds its texture; when the bytes at an address change (a movie frame),
+   the old texture is destroyed. Same for TLUTs.
+   Field offsets of Aurora's GXTexObj_/GXTlutObj_ (lib/gfx/texture.hpp), for this Aurora version. */
+#define TEXOBJ_ID 48
+#define TEXOBJ_VERSION 52
+#define TLUTOBJ_ID 28
+#define TLUTOBJ_VERSION 32
+
+static uint64_t hash_bytes(const uint8_t* p, size_t n) {
+    uint64_t h = 0x9E3779B97F4A7C15ull ^ n, v;
+    size_t i = 0;
+    for (; i + 8 <= n; i += 8) {
+        memcpy(&v, p + i, 8);
+        h = (h ^ v) * 0xFF51AFD7ED558CCDull;
+        h ^= h >> 32;
+    }
+    for (; i < n; i++) h = (h ^ p[i]) * 0x100000001B3ull;
+    return h;
+}
+
+typedef struct { uint64_t key, hash; uint32_t id, version; } Canon;
+static Canon canon[1 << 16];
+
+static uint32_t* field(void* obj, int off) { return (uint32_t*)((uint8_t*)obj + off); }
+
+/* key: what identifies an image apart from its bytes */
+static void canonicalize(void* obj, uint64_t key, const uint8_t* bytes, size_t size, int id_off, int ver_off,
+                         void (*destroy)(void*), size_t obj_size) {
+    if (!bytes) return;
+    uint64_t hash = hash_bytes(bytes, size);
+    uint32_t slot = (uint32_t)(key * 0x9E3779B97F4A7C15ull >> 48);
+    for (int probe = 0; probe < 64; probe++, slot = (slot + 1) & 0xFFFF) {
+        Canon* e = &canon[slot];
+        if (e->key && e->key != key) continue;
+        if (e->key == key && e->hash == hash) {
+            *field(obj, id_off) = e->id;      /* same image: Aurora's cached texture */
+            *field(obj, ver_off) = e->version;
+            return;
+        }
+        if (e->key == key) {                  /* same place, new bytes: free the old texture */
+            uint8_t old[128];
+            memcpy(old, obj, obj_size);
+            *field(old, id_off) = e->id;
+            destroy(old);
+        }
+        e->key = key;
+        e->hash = hash;
+        e->id = *field(obj, id_off);
+        e->version = *field(obj, ver_off);
+        return;
+    }
+}
+
+static void destroy_tex(void* o) { GXDestroyTexObj((GXTexObj*)o); }
+static void destroy_tlut(void* o) { GXDestroyTlutObj((GXTlutObj*)o); }
+
+static void canon_tex(GXTexObj* obj, uint32_t image, uint32_t w, uint32_t h, uint32_t fmt, uint32_t mip) {
+    if (!image) return;
+    uint32_t lods = 1;
+    if (mip) for (uint32_t m = w > h ? w : h; m > 1; m >>= 1) lods++;
+    size_t size = GXGetTexBufferSize((u16)w, (u16)h, fmt, (GXBool)mip, (u8)lods);
+    uint32_t phys = image & 0x01FFFFFF;
+    if (phys >= 0x01800000) return;
+    if (size > 0x01800000 - phys) size = 0x01800000 - phys;
+    uint64_t key = (uint64_t)image << 32 ^ (uint64_t)w << 20 ^ (uint64_t)h << 8 ^ fmt << 1 ^ mip;
+    canonicalize(obj, key, ppc_host(image), size, TEXOBJ_ID, TEXOBJ_VERSION, destroy_tex, sizeof(GXTexObj));
+}
+
 /* GXInitTexObj(obj, image, w, h, fmt, wrap_s, wrap_t, mipmap) */
 PPC_NATIVE(GXInitTexObj) {
-    GXInitTexObj(twin_init(&tex_pool, c->r[3]), host_or_null(c->r[4]), (u16)c->r[5], (u16)c->r[6],
+    GXTexObj* t = twin_init(&tex_pool, c->r[3]);
+    GXInitTexObj(t, host_or_null(c->r[4]), (u16)c->r[5], (u16)c->r[6],
                  (GXTexFmt)c->r[7], (GXTexWrapMode)c->r[8], (GXTexWrapMode)c->r[9], (GXBool)c->r[10]);
+    canon_tex(t, c->r[4], c->r[5] & 0xFFFF, c->r[6] & 0xFFFF, c->r[7], c->r[10] & 0xFF);
 }
 /* GXInitTexObjCI(obj, image, w, h, fmt, wrap_s, wrap_t, mipmap, tlut_name): the 9th argument is on the stack */
 PPC_NATIVE(GXInitTexObjCI) {
-    GXInitTexObjCI(twin_init(&tex_pool, c->r[3]), host_or_null(c->r[4]), (u16)c->r[5], (u16)c->r[6],
+    GXTexObj* t = twin_init(&tex_pool, c->r[3]);
+    GXInitTexObjCI(t, host_or_null(c->r[4]), (u16)c->r[5], (u16)c->r[6],
                    (GXCITexFmt)c->r[7], (GXTexWrapMode)c->r[8], (GXTexWrapMode)c->r[9], (GXBool)c->r[10],
                    ld32(c->r[1] + 8));
+    canon_tex(t, c->r[4], c->r[5] & 0xFFFF, c->r[6] & 0xFFFF, c->r[7], c->r[10] & 0xFF);
 }
 /* GXInitTexObjLOD(obj, min, mag, min_lod, max_lod, lod_bias, bias_clamp, edge_lod, aniso) */
 PPC_NATIVE(GXInitTexObjLOD) {
@@ -77,7 +153,13 @@ PPC_NATIVE(GXLoadTexObjPreLoaded) { GXLoadTexObj(twin_get(&tex_pool, c->r[3]), (
 
 /* GXInitTlutObj(obj, lut, fmt, n_entries) */
 PPC_NATIVE(GXInitTlutObj) {
-    GXInitTlutObj(twin_init(&tlut_pool, c->r[3]), host_or_null(c->r[4]), (GXTlutFmt)c->r[5], (u16)c->r[6]);
+    GXTlutObj* t = twin_init(&tlut_pool, c->r[3]);
+    uint32_t lut = c->r[4], n = c->r[6] & 0xFFFF;
+    GXInitTlutObj(t, host_or_null(lut), (GXTlutFmt)c->r[5], (u16)n);
+    if (lut && (lut & 0x01FFFFFF) + 2 * n <= 0x01800000) {
+        uint64_t key = (uint64_t)lut << 32 ^ (uint64_t)n << 4 ^ c->r[5] ^ 0x8000000000000000ull;
+        canonicalize(t, key, ppc_host(lut), 2 * n, TLUTOBJ_ID, TLUTOBJ_VERSION, destroy_tlut, sizeof(GXTlutObj));
+    }
 }
 PPC_NATIVE(GXLoadTlut) { GXLoadTlut(twin_get(&tlut_pool, c->r[3]), c->r[4]); }
 
@@ -128,15 +210,10 @@ PPC_NATIVE(GXGetProjectionv) { float p[7]; GXGetProjectionv(p); put_f32s(c->r[3]
 PPC_NATIVE(GXGetViewportv) { float v[6]; GXGetViewportv(v); put_f32s(c->r[3], v, 6); }
 
 /* ---- geometry from guest memory, in the console's format */
-/* GXSetArray(attr, base, stride): Aurora uploads [base, base+size) when an indexed draw uses it, and the
-   game never says how big the array is.
-   shortcut: size = what a 16-bit index can reach (65536 * stride), clipped to the end of RAM; exact but
-   uploads more than needed. Measure the cost in game, then size from the draws if it matters. */
+/* GXSetArray(attr, base, stride): the game never says how big the array is. Size 0 asks Aurora (patched
+   for this, lib/gx/command_processor.cpp) to size it from the highest index the draws read. */
 PPC_NATIVE(GXSetArray) {
-    uint32_t base = c->r[4], stride = c->r[5] & 0xFF;
-    uint32_t phys = base & 0x01FFFFFF, room = phys < 0x01800000 ? 0x01800000 - phys : 0;
-    uint32_t size = stride * 65536u < room ? stride * 65536u : room;
-    GXSetArray((GXAttr)c->r[3], host_or_null(base), size, (u8)stride, false);
+    GXSetArray((GXAttr)c->r[3], host_or_null(c->r[4]), 0, (u8)c->r[5], false);
 }
 PPC_NATIVE(GXCallDisplayList) { GXCallDisplayList(ppc_host(c->r[3]), c->r[4]); }
 PPC_NATIVE(GXBeginDisplayList) { GXBeginDisplayList(ppc_host(c->r[3]), c->r[4]); }

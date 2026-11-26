@@ -28,23 +28,39 @@ target_compile_options(dolnative PRIVATE -Wno-unused-label /fp:precise)
 set_source_files_properties(${RUNTIME_SOURCES} PROPERTIES COMPILE_OPTIONS /Z7)
 target_link_options(dolnative PRIVATE /DEBUG)
 
+# Link what partyboard.exe links in that build (its build.ninja), minus the game itself, so this follows
+# however that build was configured (abseil static or DLL, libpng static or DLL...).
 set(B "${AURORA_BUILD}")
-target_link_libraries(dolnative PRIVATE
-  ${B}/extern/aurora/aurora_card.lib ${B}/extern/aurora/aurora_dvd.lib ${B}/_deps/nod_prebuilt-src/lib/nod.lib
-  ${B}/extern/aurora/aurora_gx.lib ${B}/_deps/png-build/libpng16_static.lib ${B}/extern/aurora/aurora_mtx.lib
-  ${B}/extern/aurora/aurora_os.lib ${B}/extern/aurora/aurora_vi.lib ${B}/extern/aurora/aurora_pad.lib
-  ${B}/extern/aurora/aurora_si.lib ${B}/extern/aurora/aurora_core.lib ${B}/_deps/xxhash-build/xxhash.lib
-  ${B}/extern/aurora/extern/sqlite3.lib ${B}/_deps/tracy-build/TracyClient.lib ${B}/_deps/zstd-build/lib/zstd_static.lib
-  ${B}/extern/aurora/extern/imgui.lib ${B}/extern/aurora/extern/imgui_backends.lib
-  ${B}/extern/aurora/extern/rmlui_backends.lib ${B}/_deps/dawn_prebuilt-src/lib/webgpu_dawn.lib
-  ${B}/_deps/abseil-cpp-build/absl/abseil_dll.lib ${B}/_deps/fmt-build/fmt.lib ${B}/rmlui_debugger.lib ${B}/rmlui.lib
-  ${B}/_deps/freetype-build/freetype.lib ${B}/_deps/zlib-build/zlib.lib ${B}/_deps/sdl3_prebuilt-src/lib/SDL3.lib
-  wbemuuid comsuppw ntdll DXGI ws2_32 dbghelp)
-
-# Runtime DLLs of that build next to the executable.
-foreach(dll SDL3 dxcompiler dxil fmt freetype nod rmlui rmlui_debugger webgpu_dawn zlib1)
-  add_custom_command(TARGET dolnative POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
-    "${B}/${dll}.dll" "$<TARGET_FILE_DIR:dolnative>")
+file(STRINGS "${B}/build.ninja" NINJA_LINES)
+set(IN_PB OFF)
+set(AURORA_LIBS "")
+foreach(line IN LISTS NINJA_LINES)
+  if(line MATCHES "^build partyboard\\.exe:")
+    set(IN_PB ON)
+  elseif(IN_PB AND line MATCHES "^  LINK_LIBRARIES = (.*)$")
+    separate_arguments(items WINDOWS_COMMAND "${CMAKE_MATCH_1}")
+    foreach(item IN LISTS items)
+      if(item MATCHES "\\.lib$" AND NOT item MATCHES "^(dol|aurora_main|musyx|extern\\\\musyx|extern\\\\aurora\\\\aurora_main)")
+        if(EXISTS "${B}/${item}")
+          list(APPEND AURORA_LIBS "${B}/${item}")
+        else()
+          list(APPEND AURORA_LIBS "${item}")
+        endif()
+      endif()
+    endforeach()
+    break()
+  endif()
 endforeach()
-add_custom_command(TARGET dolnative POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
-  "${B}/bin/abseil_dll.dll" "$<TARGET_FILE_DIR:dolnative>")
+list(FILTER AURORA_LIBS EXCLUDE REGEX "(dol\\.lib|aurora_main\\.lib|musyx[^/]*\\.lib)$")
+if(NOT AURORA_LIBS)
+  message(FATAL_ERROR "no partyboard.exe link line in ${B}/build.ninja")
+endif()
+target_link_libraries(dolnative PRIVATE ${AURORA_LIBS} dbghelp)
+
+# Runtime DLLs of that build next to the executable (not the game's own: *Dll.dll, dol.dll).
+file(GLOB AURORA_DLLS "${B}/*.dll" "${B}/bin/*.dll" "${B}/_deps/png-build/libpng16.dll")
+list(FILTER AURORA_DLLS EXCLUDE REGEX "([Dd][Ll][Ll]|/dol)\\.dll$")
+foreach(dll IN LISTS AURORA_DLLS)
+  add_custom_command(TARGET dolnative POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    "${dll}" "$<TARGET_FILE_DIR:dolnative>")
+endforeach()

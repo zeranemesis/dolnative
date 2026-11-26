@@ -207,7 +207,32 @@ options ne lisent pas les commandes GX de notre côté :
 2. lire les listes d'affichage pour trouver cet indice, ce qui revient à
    lire les commandes GX : contraire à la règle « zéro émulation ».
 
-Reste : un plateau et un mini-jeu ; liens entre REL (aucun dans MP4).
+Suite du 2026-11-26 :
+
+- **Aurora modifiée** (choix de l'utilisateur), patch dans
+  `patches/aurora-array-size-from-draws.patch`, appliqué à
+  `Marioparty4\extern\aurora` mais non commité. Un `GXSetArray` de taille 0
+  dit « taille inconnue », et `draw_prim` agrandit alors le tableau jusqu'à
+  l'indice maximal du dessin, avant la décision de fusion. Une taille
+  donnée (PartyBoard) garde l'ancien comportement.
+- **Textures** : Aurora donne un nouvel identifiant à chaque
+  `GXInitTexObj` et met en cache par identifiant, alors que MP4 réinitialise
+  ses objets texture avant chaque dessin : une texture GPU par dessin,
+  jamais libérée (+1 Go/s). `gx_bridge.c` reprend l'identifiant d'une image
+  déjà vue (même adresse, taille, format et octets) et libère l'ancienne
+  quand les octets changent (`GXDestroyTexObj`). Même chose pour les
+  palettes. Décalages des champs d'Aurora codés en dur (`TEXOBJ_ID`...) :
+  à revoir si Aurora change.
+- `CMakeLists.txt` lit les bibliothèques de `partyboard.exe` dans le
+  `build.ninja` de la build Aurora et copie ses DLL.
+
+**Résultat : l'écran titre de MP4 s'affiche, avec les personnages 3D
+animés.** Mémoire stable à 490 Mo, 3 000 images présentées en 60 s, sans
+plantage. Son coupé, aucune entrée : on ne peut pas encore passer « PRESS
+START ».
+
+Reste : entrées (clavier et manette) pour aller plus loin, puis un plateau
+et un mini-jeu ; liens entre REL (aucun dans MP4).
 
 Le jeu charge les REL à une adresse qu'il choisit à l'exécution (tas), et
 `OSLink` corrige alors les instructions (`lis`/`addi`, relocations
