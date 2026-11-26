@@ -1,7 +1,10 @@
 /* Native controller library: Aurora's PAD (SDL gamepads and the keyboard), converted to the game's
    big-endian PADStatus. With no saved keyboard layout, port 1 gets a default one (see below).
    DOLN_PRESS="start@1500,a@1800" also presses a button for 10 retraces from a given retrace count:
-   a test can walk through menus with no one at the keyboard. */
+   a test can walk through menus with no one at the keyboard.
+   DOLN_INPUT=<file> drives port 1 live: lines appended to the file are played in order, one per line,
+   "a", "start", "a+b 30", "sleft 20" (stick: sleft/sright/sup/sdown), "wait 60" (retraces; default 8),
+   each followed by 8 retraces released. */
 #include <SDL3/SDL_scancode.h>
 #include <dolphin/pad.h>
 #include <stdlib.h>
@@ -40,6 +43,76 @@ static uint16_t scripted_buttons(void) {
     return b;
 }
 
+typedef struct { uint16_t buttons; int8_t sx, sy; uint32_t frames; } Step;
+static Step queue[256];
+static int q_head, q_tail;
+static uint32_t step_left, gap_left;
+static long input_pos;
+
+static void read_input_file(void) {
+    static const char* path;
+    static int checked;
+    if (!checked) {
+        path = getenv("DOLN_INPUT");
+        checked = 1;
+        if (path) fprintf(stderr, "dolnative: live input from %s\n", path);
+    }
+    if (!path) return;
+    FILE* f = fopen(path, "rb");
+    if (!f) return;
+    fseek(f, input_pos, SEEK_SET);
+    char line[128];
+    while (fgets(line, sizeof line, f)) {
+        if (!strchr(line, '\n')) break; /* the line is still being written */
+        input_pos = ftell(f);
+        Step st = {0, 0, 0, 8};
+        char what[64] = {0};
+        unsigned n = 0;
+        int got = sscanf(line, "%63s %u", what, &n);
+        if (got < 1 || (q_tail + 1) % 256 == q_head) continue;
+        if (got == 2) st.frames = n;
+        for (char* tok = strtok(what, "+"); tok; tok = strtok(NULL, "+")) {
+            static const struct { const char* name; uint16_t bit; } names[] = {
+                {"left", PAD_BUTTON_LEFT}, {"right", PAD_BUTTON_RIGHT}, {"down", PAD_BUTTON_DOWN}, {"up", PAD_BUTTON_UP},
+                {"z", PAD_TRIGGER_Z}, {"r", PAD_TRIGGER_R}, {"l", PAD_TRIGGER_L}, {"a", PAD_BUTTON_A},
+                {"b", PAD_BUTTON_B}, {"x", PAD_BUTTON_X}, {"y", PAD_BUTTON_Y}, {"start", PAD_BUTTON_START}};
+            for (int i = 0; i < 12; i++)
+                if (!strcmp(tok, names[i].name)) st.buttons |= names[i].bit;
+            if (!strcmp(tok, "sleft")) st.sx = -100;
+            if (!strcmp(tok, "sright")) st.sx = 100;
+            if (!strcmp(tok, "sup")) st.sy = 100;
+            if (!strcmp(tok, "sdown")) st.sy = -100;
+        }
+        queue[q_tail] = st;
+        q_tail = (q_tail + 1) % 256;
+    }
+    fclose(f);
+}
+
+/* The live input for this read: the current step, then a release gap, then the next step. */
+static Step live_input(void) {
+    static uint32_t last;
+    uint32_t now = vi_retrace_count();
+    Step none = {0};
+    if (now == last && step_left) return queue[q_head]; /* several reads in one field */
+    int advanced = now != last;
+    last = now;
+    if (!advanced) return step_left ? queue[q_head] : none;
+    if (step_left && --step_left == 0) {
+        q_head = (q_head + 1) % 256;
+        gap_left = 8;
+        return none;
+    }
+    if (step_left) return queue[q_head];
+    if (gap_left && --gap_left) return none;
+    read_input_file();
+    if (q_head == q_tail) return none;
+    step_left = queue[q_head].frames;
+    fprintf(stderr, "dolnative: input %04X stick %d,%d for %u retraces (retrace %u)\n", queue[q_head].buttons,
+            queue[q_head].sx, queue[q_head].sy, step_left, now);
+    return queue[q_head];
+}
+
 /* Default keyboard for port 1 when nothing was saved: X = A, C = B, V = X, F = Y, Enter = Start,
    Z = Z, Q = L, E = R, arrows = stick, I/J/K/L = D-pad. */
 static void default_keyboard(void) {
@@ -76,7 +149,11 @@ PPC_NATIVE(PADRead) {
     memset(st, 0, sizeof st);
     PADRead(st);
     st[0].button |= scripted_buttons();
-    if (st[0].err != PAD_ERR_NONE && st[0].button) st[0].err = PAD_ERR_NONE; /* script without a pad */
+    Step live = live_input();
+    st[0].button |= live.buttons;
+    if (live.sx) st[0].stickX = live.sx;
+    if (live.sy) st[0].stickY = live.sy;
+    if (st[0].err != PAD_ERR_NONE && (getenv("DOLN_INPUT") || st[0].button)) st[0].err = PAD_ERR_NONE; /* script without a pad */
     uint32_t s = c->r[3];
     for (int i = 0; i < 4; i++, s += 12) {
         st16(s, st[i].button);

@@ -78,6 +78,14 @@ static void set_field_rate(uint32_t format) {
 static void present(void) {
     static unsigned frames;
     if (gx_frame_copied) {
+        extern size_t gx_pipe_bytes;
+        static int trace = -1;
+        static uint32_t last_present;
+        if (trace < 0) trace = getenv("DOLN_TRACE_GX") != NULL;
+        if (trace && gx_pipe_bytes > 256 * 1024)
+            fprintf(stderr, "gx: %zu KB through the pipe over %u retraces\n",gx_pipe_bytes / 1024, retrace_count - last_present);
+        gx_pipe_bytes = 0;
+        last_present = retrace_count;
         aurora_end_frame();
         gx_frame_copied = 0;
         if (++frames == 1 || frames % 600 == 0) fprintf(stderr, "dolnative: frame %u presented\n", frames);

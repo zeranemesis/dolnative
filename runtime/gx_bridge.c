@@ -220,9 +220,18 @@ PPC_NATIVE(GXGetViewportv) { float v[6]; GXGetViewportv(v); put_f32s(c->r[3], v,
 /* GXSetArray(attr, base, stride): the game never says how big the array is. Size 0 asks Aurora (patched
    for this, lib/gx/command_processor.cpp) to size it from the highest index the draws read. */
 PPC_NATIVE(GXSetArray) {
-    GXSetArray((GXAttr)c->r[3], host_or_null(c->r[4]), 0, (u8)c->r[5], false);
+    /* bit 31: size unknown, but no more than the bytes left in main memory from there */
+    uint32_t off = c->r[4] & 0x01FFFFFF;
+    uint32_t size = off < 0x01800000 ? 0x80000000u | (0x01800000 - off) : 0;
+    GXSetArray((GXAttr)c->r[3], host_or_null(c->r[4]), size, (u8)c->r[5], false);
 }
-PPC_NATIVE(GXCallDisplayList) { GXCallDisplayList(ppc_host(c->r[3]), c->r[4]); }
+extern size_t gx_pipe_bytes;
+PPC_NATIVE(GXCallDisplayList) {
+    gx_pipe_bytes += c->r[4];
+    if (c->r[4] > 256 * 1024)
+        fprintf(stderr, "gx: display list of %u KB at 0x%08X (lr 0x%08X)\n", c->r[4] / 1024, c->r[3], c->lr);
+    GXCallDisplayList(ppc_host(c->r[3]), c->r[4]);
+}
 PPC_NATIVE(GXBeginDisplayList) { GXBeginDisplayList(ppc_host(c->r[3]), c->r[4]); }
 
 /* ---- frame buffer copies */
@@ -286,7 +295,9 @@ PPC_NATIVE(GXReadMemMetric) {
 PPC_NATIVE(GXReadPixMetric) { for (int i = 3; i <= 8; i++) st32(c->r[i], 0); }
 
 /* ---- the write-gather pipe: only 0xCC008000 is a GX entry point; any other register is a bug here */
+size_t gx_pipe_bytes; /* written to the pipe since the last present */
 void ppc_gx_pipe(uint32_t a, uint64_t v, int size) {
+    gx_pipe_bytes += size;
     if ((a & 0xFFFFF000u) != 0xCC008000u) ppc_hardware_access(a);
     switch (size) {
     case 1: GXCmd1u8((u8)v); break;

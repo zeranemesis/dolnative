@@ -70,8 +70,43 @@ def msvc_env():
     return env
 
 
+DISC_EXTS = (".iso", ".gcm", ".rvz", ".wia", ".gcz")
+
+
+def unpack(path, cache):
+    """The disc image inside a .zip or .7z, extracted once into the cache (the archive is left as it is)."""
+    out = os.path.join(cache, "discs")
+    os.makedirs(out, exist_ok=True)
+    if path.lower().endswith(".zip"):
+        import zipfile
+        with zipfile.ZipFile(path) as z:
+            names = [n for n in z.namelist() if n.lower().endswith(DISC_EXTS)]
+            if not names:
+                sys.exit(f"no disc image in {path}")
+            dest = os.path.join(out, os.path.basename(names[0]))
+            if not os.path.exists(dest):
+                print(f"extracting {names[0]}...", flush=True)
+                with z.open(names[0]) as src, open(dest + ".part", "wb") as dst:
+                    shutil.copyfileobj(src, dst, 1 << 22)
+                os.replace(dest + ".part", dest)
+            return dest
+    seven = shutil.which("7z") or os.path.join(os.environ.get("ProgramFiles", ""), "7-Zip", "7z.exe")
+    if not os.path.exists(seven):
+        sys.exit(f"{path}: 7-Zip is needed to open it")
+    listing = subprocess.run([seven, "l", "-slt", path], capture_output=True, text=True, check=True).stdout
+    names = [l[7:] for l in listing.splitlines() if l.startswith("Path = ") and l.lower().endswith(DISC_EXTS)]
+    if not names:
+        sys.exit(f"no disc image in {path}")
+    dest = os.path.join(out, os.path.basename(names[0]))
+    if not os.path.exists(dest):
+        step(f"extracting {names[0]}", [seven, "e", "-y", f"-o{out}", path, names[0]])
+    return dest
+
+
 def plain_iso(path, cache):
     """An ISO for a compressed disc (RVZ, WIA, GCZ), converted once by Dolphin's DolphinTool into the cache."""
+    if path.lower().endswith((".zip", ".7z")):
+        path = unpack(path, cache)
     if os.path.splitext(path)[1].lower() not in (".rvz", ".wia", ".gcz"):
         return path
     iso = os.path.join(cache, "discs", os.path.splitext(os.path.basename(path))[0] + ".iso")
