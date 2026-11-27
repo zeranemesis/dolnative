@@ -11,10 +11,10 @@ index e81b621..18a3bc5 100644
          lib/gx/pipeline.cpp
          lib/gx/shader.cpp
 diff --git a/include/dolphin/gx/GXGeometry.h b/include/dolphin/gx/GXGeometry.h
-index 4d9d6c0..fade676 100644
+index 4d9d6c0..ff11168 100644
 --- a/include/dolphin/gx/GXGeometry.h
 +++ b/include/dolphin/gx/GXGeometry.h
-@@ -23,6 +23,9 @@ void GXBegin(GXPrimitive type, GXVtxFmt vtxfmt, u16 nverts);
+@@ -23,11 +23,16 @@ void GXBegin(GXPrimitive type, GXVtxFmt vtxfmt, u16 nverts);
  #endif
  void GXSetTexCoordGen2(GXTexCoordID dst_coord, GXTexGenType func, GXTexGenSrc src_param, u32 mtx, GXBool normalize,
                         u32 postmtx);
@@ -24,6 +24,30 @@ index 4d9d6c0..fade676 100644
  void GXSetLineWidth(u8 width, GXTexOffset texOffsets);
  void GXSetPointSize(u8 pointSize, GXTexOffset texOffsets);
  void GXEnableTexOffsets(GXTexCoordID coord, GXBool line_enable, GXBool point_enable);
+ #ifdef TARGET_PC
+ void GXSetArray(GXAttr attr, const void* data, u32 size, u8 stride, bool le);
++/* dolnative: the array's address alone, its stride left as it is */
++void GXSetArrayBase(GXAttr attr, const void* data, u32 size, bool le);
+ #define GXSETARRAY(attr, data, size, stride, le) GXSetArray((attr), (data), (size), (stride), (le))
+ #else
+ void GXSetArray(GXAttr attr, const void* data, u8 stride);
+diff --git a/include/dolphin/gx/GXTransform.h b/include/dolphin/gx/GXTransform.h
+index c902931..e6940d3 100644
+--- a/include/dolphin/gx/GXTransform.h
++++ b/include/dolphin/gx/GXTransform.h
+@@ -23,6 +23,12 @@ void GXLoadPosMtxImm(f32 mtx[3][4], u32 id);
+ void GXLoadNrmMtxImm(f32 mtx[3][4], u32 id);
+ void GXLoadTexMtxImm(f32 mtx[][4], u32 id, GXTexMtxType type);
+ #endif
++void GXLoadNrmMtxImm3x3(const f32 mtx[3][3], u32 id);
++void GXLoadPosMtxIndx(u16 mtx_indx, u32 id);
++void GXLoadNrmMtxIndx3x3(u16 mtx_indx, u32 id);
++/* dolnative: the current position matrix and the eight texture coordinates' matrices at once (as a
++   list sets the matrix index registers), without the texgens */
++void GXSetCurrentMtxIndices(u32 pn, const u8 tex[8]);
+ void GXSetViewport(f32 left, f32 top, f32 wd, f32 ht, f32 nearz, f32 farz);
+ void GXSetCurrentMtx(u32 id);
+ void GXSetViewportJitter(f32 left, f32 top, f32 wd, f32 ht, f32 nearz, f32 farz, u32 field);
 diff --git a/lib/aurora.cpp b/lib/aurora.cpp
 index dc5ae5b..3f488b1 100644
 --- a/lib/aurora.cpp
@@ -427,18 +451,27 @@ index 0611778..c9a3ae3 100644
  }
  }
 diff --git a/lib/dolphin/gx/GXDispList.cpp b/lib/dolphin/gx/GXDispList.cpp
-index e165cd1..c997d61 100644
+index e165cd1..e22008d 100644
 --- a/lib/dolphin/gx/GXDispList.cpp
 +++ b/lib/dolphin/gx/GXDispList.cpp
-@@ -3,6 +3,7 @@
+@@ -3,8 +3,16 @@
  
  #include "../../gx/command_processor.hpp"
  #include "../../gx/fifo.hpp"
 +#include "../../gx/direct.hpp"
  
++#include <cstdio>
++#include <cstdlib>
  #include <cstring>
++#include <vector>
++
++namespace aurora::gx {
++extern const u8* g_guestMemBase;
++}
  
-@@ -29,6 +30,7 @@ void GXBeginDisplayList(void* list, u32 size) {
+ static __GXData_struct sSavedGXData;
+ 
+@@ -29,6 +37,7 @@ void GXBeginDisplayList(void* list, u32 size) {
  }
  
  u32 GXEndDisplayList() {
@@ -446,7 +479,7 @@ index e165cd1..c997d61 100644
    // Flush any pending dirty state into the display list
    if (__gx->dirtyState != 0) {
      __GXSetDirtyState();
-@@ -48,22 +50,25 @@ u32 GXEndDisplayList() {
+@@ -48,22 +57,35 @@ u32 GXEndDisplayList() {
  }
  
  void GXCallDisplayList(const void* data, u32 nbytes) {
@@ -474,6 +507,16 @@ index e165cd1..c997d61 100644
 -  // aurora::gx::fifo::process(static_cast<const u8*>(data), nbytes, true);
 +  if (aurora::gx::dl::replay(data) || aurora::gx::mesh::draw(data, nbytes)) {
 +    return;
++  }
++  if (std::getenv("AURORA_DECODE_STATS") != nullptr) { // dolnative: which lists still reach the command processor
++    static std::vector<std::pair<const void*, u32>> seen;
++    bool known = false;
++    for (const auto& e : seen) known |= e.first == data;
++    if (!known && seen.size() < 60) {
++      seen.emplace_back(data, nbytes);
++      fprintf(stderr, "dl: raw list 0x%08X, %u bytes\n",
++              static_cast<unsigned>(static_cast<const u8*>(data) - aurora::gx::g_guestMemBase) | 0x80000000u, nbytes);
++    }
 +  }
 +  // shortcut: a list the game did not build through GX (model files, J3D's GD lists) is still read by the
 +  // command processor, at once and in order, until the engines that make them are native
@@ -607,7 +650,7 @@ index c196cf6..5ca10d0 100644
    const auto clearAlpha = clear && g_gxState.alphaUpdate;
    const auto clearDepth = clear && g_gxState.depthUpdate;
 diff --git a/lib/dolphin/gx/GXGeometry.cpp b/lib/dolphin/gx/GXGeometry.cpp
-index 4e3f698..5cad42a 100644
+index 4e3f698..028fdb7 100644
 --- a/lib/dolphin/gx/GXGeometry.cpp
 +++ b/lib/dolphin/gx/GXGeometry.cpp
 @@ -1,5 +1,9 @@
@@ -620,7 +663,7 @@ index 4e3f698..5cad42a 100644
  #include "dolphin/gd/GDGeometry.h"
  
  static inline void SETVCDATTR(GXAttr attr, GXAttrType type) {
-@@ -152,90 +156,152 @@ static inline void SETVAT(u32* va, u32* vb, u32* vc, GXAttr attr, GXCompCnt cnt,
+@@ -152,90 +156,158 @@ static inline void SETVAT(u32* va, u32* vb, u32* vc, GXAttr attr, GXCompCnt cnt,
    }
  }
  
@@ -745,8 +788,13 @@ index 4e3f698..5cad42a 100644
 +    g_gxState.stateDirty = true;
    }
 -  u32 cpIdx = cpAttr - GX_VA_POS;
--
++}
+ 
 -  assert((cpIdx & ~0xF) == 0);
++// dolnative: an array's address alone (as a list sets the array base register), its stride left as it is
++void GXSetArrayBase(GXAttr attr, const void* data, u32 size, bool le) {
++  GX_DIRECT(GXSetArrayBase(attr, data, size, le));
++  aurora::gx::set_array(attr == GX_VA_NBT ? GX_VA_NRM : attr, data, size, le);
 +}
  
 -  // Write array base
@@ -809,7 +857,7 @@ index 4e3f698..5cad42a 100644
  
    u32 reg = 0;
    u32 row = 5;
-@@ -328,70 +394,71 @@ void GXSetTexCoordGen2(GXTexCoordID dst, GXTexGenType type, GXTexGenSrc src, u32
+@@ -328,70 +400,71 @@ void GXSetTexCoordGen2(GXTexCoordID dst, GXTexGenType type, GXTexGenSrc src, u32
      break;
    }
  
@@ -2136,7 +2184,7 @@ index 1564911..a194ea5 100644
  }
  }
 diff --git a/lib/dolphin/gx/GXTransform.cpp b/lib/dolphin/gx/GXTransform.cpp
-index 5f97ad8..17c1f20 100644
+index 5f97ad8..9355172 100644
 --- a/lib/dolphin/gx/GXTransform.cpp
 +++ b/lib/dolphin/gx/GXTransform.cpp
 @@ -1,5 +1,9 @@
@@ -2149,7 +2197,7 @@ index 5f97ad8..17c1f20 100644
  #include "dolphin/mtx/GeoTypes.h"
  
  static inline void CacheProjectionVector(const f32* ptr, GXProjectionType type) {
-@@ -22,68 +26,62 @@ void GXSetProjection(const void* mtx_, GXProjectionType type) {
+@@ -22,68 +26,126 @@ void GXSetProjection(const void* mtx_, GXProjectionType type) {
        mtx[2][2],
        mtx[2][3],
    };
@@ -2209,20 +2257,34 @@ index 5f97ad8..17c1f20 100644
  void GXLoadPosMtxImm(const void* mtx_, u32 id) {
    CHECK(id >= GX_PNMTX0 && id <= GX_PNMTX9, "invalid pn mtx {}", static_cast<int>(id));
 -  const auto* mtx = reinterpret_cast<const f32*>(mtx_);
--
--  GX_WRITE_U8(0x10);
--  GX_WRITE_U32((id * 4) | 0xB0000);
--  for (int i = 0; i < 12; i++) {
--    GX_WRITE_F32(mtx[i]);
--  }
 +  std::array<f32, 12> m;
 +  std::memcpy(m.data(), mtx_, sizeof(m));
 +  GX_DIRECT(GXLoadPosMtxImm(m.data(), id));
 +  std::memcpy(&g_gxState.pnMtx[id / 3].pos, m.data(), sizeof(m));
 +  g_gxState.stateDirty = true;
++}
+ 
+-  GX_WRITE_U8(0x10);
+-  GX_WRITE_U32((id * 4) | 0xB0000);
+-  for (int i = 0; i < 12; i++) {
+-    GX_WRITE_F32(mtx[i]);
++void GXLoadNrmMtxImm(const void* mtx_, u32 id) {
++  CHECK(id >= GX_PNMTX0 && id <= GX_PNMTX9, "invalid pn mtx {}", static_cast<int>(id));
++  std::array<f32, 12> m;
++  std::memcpy(m.data(), mtx_, sizeof(m));
++  GX_DIRECT(GXLoadNrmMtxImm(m.data(), id));
++  // the 3x3 part, kept in rows of four
++  auto* flat = reinterpret_cast<f32*>(&g_gxState.pnMtx[id / 3].nrm);
++  for (int row = 0; row < 3; ++row) {
++    for (int col = 0; col < 3; ++col) {
++      flat[row * 4 + col] = m[row * 4 + col];
++    }
+   }
++  g_gxState.stateDirty = true;
  }
  
- void GXLoadNrmMtxImm(const void* mtx_, u32 id) {
+-void GXLoadNrmMtxImm(const void* mtx_, u32 id) {
++void GXLoadNrmMtxImm3x3(const f32 mtx_[3][3], u32 id) {
    CHECK(id >= GX_PNMTX0 && id <= GX_PNMTX9, "invalid pn mtx {}", static_cast<int>(id));
 -  const auto* mtx = reinterpret_cast<const f32*>(mtx_);
 -
@@ -2238,17 +2300,66 @@ index 5f97ad8..17c1f20 100644
 -  GX_WRITE_F32(mtx[8]);
 -  GX_WRITE_F32(mtx[9]);
 -  GX_WRITE_F32(mtx[10]);
-+  std::array<f32, 12> m;
++  std::array<f32, 9> m;
 +  std::memcpy(m.data(), mtx_, sizeof(m));
-+  GX_DIRECT(GXLoadNrmMtxImm(m.data(), id));
-+  // the 3x3 part, kept in rows of four
++  GX_DIRECT(GXLoadNrmMtxImm3x3(reinterpret_cast<const f32(*)[3]>(m.data()), id));
 +  auto* flat = reinterpret_cast<f32*>(&g_gxState.pnMtx[id / 3].nrm);
 +  for (int row = 0; row < 3; ++row) {
 +    for (int col = 0; col < 3; ++col) {
-+      flat[row * 4 + col] = m[row * 4 + col];
++      flat[row * 4 + col] = m[row * 3 + col];
 +    }
 +  }
 +  g_gxState.stateDirty = true;
++}
++
++// dolnative: the matrix the array set by GXSetArray(GX_POS_MTX_ARRAY / GX_NRM_MTX_ARRAY) holds at an index, read
++// when the load runs (as the console reads memory then)
++static void read_array_mtx(u32 arrayAttr, u16 idx, f32* out, u32 count) {
++  const auto& array = g_gxState.arrays[arrayAttr];
++  CHECK(array.data != nullptr, "indexed matrix load without array {}", arrayAttr);
++  const u8* src = static_cast<const u8*>(array.data) + static_cast<size_t>(idx) * array.stride;
++  for (u32 i = 0; i < count; ++i) {
++    u32 v;
++    std::memcpy(&v, src + 4 * i, 4);
++    if (!array.le) {
++      v = bswap(v);
++    }
++    std::memcpy(&out[i], &v, 4);
++  }
++}
++
++void GXLoadPosMtxIndx(u16 mtx_indx, u32 id) {
++  GX_DIRECT(GXLoadPosMtxIndx(mtx_indx, id));
++  f32 m[12];
++  read_array_mtx(GX_POS_MTX_ARRAY, mtx_indx, m, 12);
++  std::memcpy(&g_gxState.pnMtx[id / 3].pos, m, sizeof(m));
++  g_gxState.stateDirty = true;
++}
++
++void GXLoadNrmMtxIndx3x3(u16 mtx_indx, u32 id) {
++  GX_DIRECT(GXLoadNrmMtxIndx3x3(mtx_indx, id));
++  f32 m[9];
++  read_array_mtx(GX_NRM_MTX_ARRAY, mtx_indx, m, 9);
++  auto* flat = reinterpret_cast<f32*>(&g_gxState.pnMtx[id / 3].nrm);
++  for (int row = 0; row < 3; ++row) {
++    for (int col = 0; col < 3; ++col) {
++      flat[row * 4 + col] = m[row * 3 + col];
++    }
++  }
++  g_gxState.stateDirty = true;
++}
++
++void GXSetCurrentMtxIndices(u32 pn, const u8 tex_[8]) {
++  std::array<u8, 8> tex;
++  std::memcpy(tex.data(), tex_, sizeof(tex));
++  GX_DIRECT(GXSetCurrentMtxIndices(pn, tex.data()));
++  SET_REG_FIELD(0, __gx->matIdxA, 6, 0, pn);
++  for (u32 i = 0; i < 4; ++i) {
++    SET_REG_FIELD(0, __gx->matIdxA, 6, 6 + i * 6, tex[i]);
++    SET_REG_FIELD(0, __gx->matIdxB, 6, i * 6, tex[i + 4]);
++  }
++  __GXSetMatrixIndex(GX_VA_PNMTXIDX);
++  __GXSetMatrixIndex(GX_VA_TEX4MTXIDX);
  }
  
  void GXSetCurrentMtx(u32 id) {
@@ -2257,7 +2368,7 @@ index 5f97ad8..17c1f20 100644
    SET_REG_FIELD(0, __gx->matIdxA, 6, 0, id);
    __GXSetMatrixIndex(GX_VA_PNMTXIDX);
  }
-@@ -91,25 +89,22 @@ void GXSetCurrentMtx(u32 id) {
+@@ -91,25 +153,22 @@ void GXSetCurrentMtx(u32 id) {
  void GXLoadTexMtxImm(const void* mtx_, u32 id, GXTexMtxType type) {
    CHECK((id >= GX_TEXMTX0 && id <= GX_IDENTITY) || (id >= GX_PTTEXMTX0 && id <= GX_PTIDENTITY), "invalid tex mtx {}",
          id);
@@ -2295,7 +2406,7 @@ index 5f97ad8..17c1f20 100644
  }
  
  void GXSetViewport(float left, float top, float width, float height, float nearZ, float farZ) {
-@@ -117,44 +112,28 @@ void GXSetViewport(float left, float top, float width, float height, float nearZ
+@@ -117,44 +176,28 @@ void GXSetViewport(float left, float top, float width, float height, float nearZ
  }
  
  void GXSetViewportJitter(float left, float top, float width, float height, float nearZ, float farZ, u32 field) {
@@ -2353,6 +2464,16 @@ index 5f97ad8..17c1f20 100644
  }
  
  void GXProject(f32 x, f32 y, f32 z, const f32 mtx[3][4], const f32* pm, const f32* vp, f32* sx,
+@@ -184,9 +227,6 @@ void GXProject(f32 x, f32 y, f32 z, const f32 mtx[3][4], const f32* pm, const f3
+   *sz = vp[5] + (wc * (zc * (vp[5] - vp[4])));
+ }
+ 
+-// TODO GXLoadPosMtxIndx
+-// TODO GXLoadNrmMtxImm3x3
+-// TODO GXLoadNrmMtxIndx3x3
+ // TODO GXLoadTexMtxIndx
+ // TODO GXSetZScaleOffset
+ }
 diff --git a/lib/dolphin/gx/GXVert.cpp b/lib/dolphin/gx/GXVert.cpp
 index a604388..3e092c9 100644
 --- a/lib/dolphin/gx/GXVert.cpp
@@ -2827,7 +2948,7 @@ index d1ed04c..839cb0d 100644
      converted = DecodeTiled<TextureDecoderIA4>(width, height, mips, data);
      break;
 diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
-index 9748556..bedf3c9 100644
+index 9748556..7b60232 100644
 --- a/lib/gx/command_processor.cpp
 +++ b/lib/gx/command_processor.cpp
 @@ -1,4 +1,5 @@
@@ -2895,7 +3016,58 @@ index 9748556..bedf3c9 100644
  // Helper to convert packed RGBA8 to Vec4<float>
  static Vec4<float> unpack_color(u32 packed) {
    return {
-@@ -422,9 +465,8 @@ void process(const u8* data, u32 size, bool bigEndian) {
+@@ -372,6 +415,40 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian);
+ static void handle_draw(u8 cmd, const u8* data, u32& pos, u32 size, bool bigEndian);
+ static void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian);
+ 
++// dolnative: AURORA_DECODE_STATS counts what still reaches the command processor (to remove it)
++static void decode_stat(u8 opcode, const u8* p, u32 left) {
++  static const bool on = std::getenv("AURORA_DECODE_STATS") != nullptr;
++  if (!on) {
++    return;
++  }
++  static std::array<u64, 0x600> counts{};
++  static u64 total = 0;
++  u32 key = opcode;
++  if (opcode == CP_CMD_LOAD_BP_REG && left >= 1) {
++    key = 0x100 + p[0];
++  } else if (opcode == CP_CMD_LOAD_CP_REG && left >= 1) {
++    key = 0x200 + p[0];
++  } else if (opcode == CP_CMD_LOAD_XF_REG && left >= 4) {
++    const u32 addr = static_cast<u32>(p[2]) << 8 | p[3];
++    key = 0x300 + (addr >= 0x1000 ? 0x100 + (addr & 0xFF) : std::min<u32>(addr >> 4, 0xFF));
++  } else if (opcode >= 0x80) {
++    key = 0x80;
++  }
++  ++counts[key];
++  if ((++total & (total - 1)) == 0 && total >= 4096) {
++    std::string line;
++    for (u32 k = 0; k < counts.size(); ++k) {
++      if (counts[k] == 0) continue;
++      if (k >= 0x400) line += fmt::format(" xf{:04X}:{}", 0x1000 + (k - 0x400), counts[k]);
++      else if (k >= 0x300) line += fmt::format(" xfmem{:04X}:{}", (k - 0x300) << 4, counts[k]);
++      else if (k >= 0x200) line += fmt::format(" cp{:02X}:{}", k - 0x200, counts[k]);
++      else if (k >= 0x100) line += fmt::format(" bp{:02X}:{}", k - 0x100, counts[k]);
++      else line += fmt::format(" op{:02X}:{}", k, counts[k]);
++    }
++    Log.info("decoded {} commands:{}", total, line);
++  }
++}
++
+ void process(const u8* data, u32 size, bool bigEndian) {
+   ZoneScoped;
+   u32 pos = 0;
+@@ -379,6 +456,9 @@ void process(const u8* data, u32 size, bool bigEndian) {
+   while (pos < size) {
+     u8 cmd = data[pos++];
+     u8 opcode = cmd & CP_OPCODE_MASK;
++    if (opcode != CP_CMD_NOP) {
++      decode_stat(opcode, data + pos, size - pos);
++    }
+     // Log.warn("Processing opcode {:02x} at pos {} (size {})", opcode, pos - 1, size);
+ 
+     switch (opcode) {
+@@ -422,9 +502,8 @@ void process(const u8* data, u32 size, bool bigEndian) {
        u16 len = (addrLen >> 12) + 1;
        u16 dstAddr = addrLen & 0x0FFF;
        if (!copy_xf_data(dstAddr, srcData, len, bigEndian)) {
@@ -2907,7 +3079,7 @@ index 9748556..bedf3c9 100644
        }
        pos += 4;
        break;
-@@ -433,8 +475,30 @@ void process(const u8* data, u32 size, bool bigEndian) {
+@@ -433,8 +512,30 @@ void process(const u8* data, u32 size, bool bigEndian) {
      case CP_CMD_CALL_DL: {
        // Call display list: 8 bytes (address + size)
        CHECK(pos + 8 <= size, "call DL read overrun");
@@ -2939,7 +3111,7 @@ index 9748556..bedf3c9 100644
        break;
      }
  
-@@ -502,8 +566,7 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -502,8 +603,7 @@ static void handle_bp(u32 value, bool bigEndian) {
      g_gxState.bpRegCache[0xFE] = 0x00FFFFFF;
      const u32 merged = (g_gxState.bpRegCache[regId] & ~ssMask) | (value & ssMask);
      value = (regId << 24) | (merged & 0x00FFFFFF);
@@ -2949,7 +3121,7 @@ index 9748556..bedf3c9 100644
      g_gxState.bpRegCache[regId] = value;
    }
  
-@@ -795,9 +858,34 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -795,9 +895,34 @@ static void handle_bp(u32 value, bool bigEndian) {
        slot.loadTlut0 = g_gxState.bpRegCache[0x64];
        slot.numEntries = static_cast<u16>(bp_get(value, 10, 10) + 1);
      }
@@ -2984,7 +3156,7 @@ index 9748556..bedf3c9 100644
    // Alpha compare (0xF3)
    case 0xF3: {
      g_gxState.alphaCompare.ref0 = bp_get(value, 8, 0);
-@@ -1101,9 +1189,13 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -1101,9 +1226,13 @@ static void handle_bp(u32 value, bool bigEndian) {
          break;
        case TexBpRegMapping::Kind::Image3:
          slot.image3 = value;
@@ -2999,7 +3171,7 @@ index 9748556..bedf3c9 100644
          break;
        case TexBpRegMapping::Kind::Image1:
        case TexBpRegMapping::Kind::Image2:
-@@ -1112,9 +1204,8 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -1112,9 +1241,8 @@ static void handle_bp(u32 value, bool bigEndian) {
        }
        g_gxState.stateDirty = true;
      } else {
@@ -3011,7 +3183,7 @@ index 9748556..bedf3c9 100644
      }
      break;
    }
-@@ -1241,7 +1332,25 @@ static void handle_cp(u8 addr, u32 value, bool bigEndian) {
+@@ -1241,7 +1369,25 @@ static void handle_cp(u8 addr, u32 value, bool bigEndian) {
      }
      // Array base addresses (0xA0-0xAF)
      else if (addr >= 0xA0 && addr <= 0xAF) {
@@ -3038,7 +3210,7 @@ index 9748556..bedf3c9 100644
      }
      // Array strides (0xB0-0xBF)
      else if (addr >= 0xB0 && addr <= 0xBF) {
-@@ -1282,9 +1391,7 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1282,9 +1428,7 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
        u32 reg = xfAddr + i;
        u32 val = read_u32(xfData + i * 4, bigEndian);
  
@@ -3049,7 +3221,7 @@ index 9748556..bedf3c9 100644
        if (reg <= 0x19)
          g_gxState.xfRegCache[reg] = val;
  
-@@ -1480,9 +1587,8 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1480,9 +1624,8 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
              g_gxState.stateDirty = true;
            }
          } else {
@@ -3061,7 +3233,7 @@ index 9748556..bedf3c9 100644
          }
          break;
        }
-@@ -1542,6 +1648,45 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
+@@ -1542,6 +1685,45 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
  // Draw command handler - parses vertices inline and caches results
  static ByteBuffer handle_draw_idx_buf;
  
@@ -3107,7 +3279,7 @@ index 9748556..bedf3c9 100644
  static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* data, u32& pos, u32 size) {
    ZoneScoped;
    u32 vtxSize;
-@@ -1554,6 +1699,8 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
+@@ -1554,6 +1736,8 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
    if (pos + totalVtxBytes > size)
      UNLIKELY { handle_draw_overrun(totalVtxBytes, data, pos, size); }
  
@@ -3116,7 +3288,7 @@ index 9748556..bedf3c9 100644
    auto* lastDraw = !g_gxState.stateDirty ? gfx::get_last_draw_command<DrawData>() : nullptr;
    const bool canMerge = lastDraw != nullptr && prim != GX_LINES && prim != GX_LINESTRIP && prim != GX_POINTS &&
                          lastDraw->instanceCount == 1;
-@@ -1732,16 +1879,7 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1732,16 +1916,7 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
      bool le = data[pos] == 1;
      pos += 1;
  
@@ -3134,7 +3306,7 @@ index 9748556..bedf3c9 100644
    } else if (subCmd == GX_LOAD_AURORA_TEXOBJ) {
      CHECK(pos + 34 <= size, "GX_LOAD_AURORA_TEXOBJ read overrun");
      const auto texMapId = data[pos];
-@@ -1850,3 +1988,52 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1850,3 +2025,52 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
  }
  
  } // namespace aurora::gx::fifo

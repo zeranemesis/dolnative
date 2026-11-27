@@ -932,6 +932,20 @@ def main():
                     text = open(os.path.join(root, name), encoding="utf-8").read()
                     wanted.update(re.findall(r"\b(g_\w+)_orig\b", text))
         wanted.update("g_" + n for n in natives)  # a native made by a macro names its translation with ##
+        # global variables the natives ask for by name (ppc_var("name")), from the symbols file when it names them
+        var_names, var_addrs = set(), {}
+        for root, _, names in os.walk(args.natives) if args.natives else []:
+            for name in names:
+                if name.endswith((".c", ".cpp")):
+                    var_names.update(re.findall(r'ppc_var\("(\w+)"\)', open(os.path.join(root, name), encoding="utf-8").read()))
+        for line in open(args.symbols, encoding="utf-8") if args.symbols and var_names else []:
+            m = re.match(r"^(\w+) = \.\w+:0x([0-9A-Fa-f]+);", line)
+            if m and m.group(1) in var_names:
+                var_addrs[m.group(1)] = int(m.group(2), 16)
+        out.write("\nconst PPCVar ppc_vars[] = {\n")
+        for n in sorted(var_addrs):
+            out.write(f'    {{"{n}", 0x{var_addrs[n]:08X}u}},\n')
+        out.write(f'    {{"", 0}}\n}};\nconst unsigned ppc_var_count = {len(var_addrs)};\n')
         for cname in sorted(wanted - have):
             out.write(f'\nvoid {cname}_orig(PPCContext* __restrict c) '
                       f'{{ ppc_fatal(c, 0, "{cname[2:]} is not in this game"); }}\n')

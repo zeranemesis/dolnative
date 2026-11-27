@@ -717,3 +717,160 @@ PPC_NATIVE(J3DGDSetGenMode_3Param__FUcUcUc) {
     GXSetNumIndStages((uint8_t)c->r[5]);
     drop_num_tex_gens = 1;
 }
+
+/* ---- Drawing a J3D shape: matrices, matrix indices, vertex arrays and formats, as GX calls (they were the
+   game's own writes to the GPU pipe, J3DFifo.h and J3DShape.cpp) */
+static void mtx34_at(uint32_t a, float m[3][4]) { for (int k = 0; k < 12; k++) m[k / 4][k % 4] = f32_at(a + 4 * k); }
+static void mtx33_at(uint32_t a, float m[3][3]) { for (int k = 0; k < 9; k++) m[k / 3][k % 3] = f32_at(a + 4 * k); }
+
+PPC_NATIVE(J3DFifoLoadPosMtxImm__FPA4_fUl) {
+    float m[3][4];
+    mtx34_at(c->r[3], m);
+    GXLoadPosMtxImm(m, c->r[4]);
+}
+PPC_NATIVE(J3DFifoLoadNrmMtxImm__FPA4_fUl) {
+    float m[3][4];
+    mtx34_at(c->r[3], m);
+    GXLoadNrmMtxImm(m, c->r[4]);
+}
+PPC_NATIVE(J3DFifoLoadNrmMtxImm3x3__FPA3_fUl) {
+    float m[3][3];
+    mtx33_at(c->r[3], m);
+    GXLoadNrmMtxImm3x3(m, c->r[4]);
+}
+/* a normal matrix into a texture matrix, without translation */
+PPC_NATIVE(J3DFifoLoadNrmMtxToTexMtx__FPA4_fUl) {
+    float m[3][4];
+    mtx34_at(c->r[3], m);
+    m[0][3] = m[1][3] = m[2][3] = 0.0f;
+    GXLoadTexMtxImm(m, c->r[4], GX_MTX3x4);
+}
+PPC_NATIVE(J3DFifoLoadNrmMtxToTexMtx3x3__FPA3_fUl) {
+    float n[3][3], m[3][4];
+    mtx33_at(c->r[3], n);
+    for (int r = 0; r < 3; r++) { m[r][0] = n[r][0]; m[r][1] = n[r][1]; m[r][2] = n[r][2]; m[r][3] = 0.0f; }
+    GXLoadTexMtxImm(m, c->r[4], GX_MTX3x4);
+}
+/* texture cache regions: the PC has no texture memory to divide */
+PPC_NATIVE(J3DFifoLoadTexCached__F11_GXTexMapIDUl15_GXTexCacheSizeUl15_GXTexCacheSize) { (void)c; }
+
+/* matrices the arrays set by J3DSys::setModelDrawMtx / setModelNrmMtx hold (r4 slot, r5 index) */
+PPC_NATIVE(loadPosMtxIndx__6J3DSysCFiUs) { GXLoadPosMtxIndx((uint16_t)c->r[5], c->r[4] * 3); }
+PPC_NATIVE(loadNrmMtxIndx__6J3DSysCFiUs) { GXLoadNrmMtxIndx3x3((uint16_t)c->r[5], c->r[4] * 3); }
+PPC_NATIVE(loadMtxIndx_PNGP__11J3DShapeMtxCFiUs) {
+    GXLoadPosMtxIndx((uint16_t)c->r[5], c->r[4] * 3);
+    GXLoadNrmMtxIndx3x3((uint16_t)c->r[5], c->r[4] * 3);
+}
+
+/* J3DCurrentMtx::load: J3DCurrentMtxInfo { mMtxIdxRegA, mMtxIdxRegB }, 6-bit matrix numbers (setCurrentTexMtx) */
+static void current_mtx_load(uint32_t a) {
+    uint32_t ra = ld32(a), rb = ld32(a + 4);
+    uint8_t tex[8];
+    for (int i = 0; i < 4; i++) {
+        tex[i] = (ra >> (6 + 6 * i)) & 0x3F;
+        tex[i + 4] = (rb >> (6 * i)) & 0x3F;
+    }
+    GXSetCurrentMtxIndices(ra & 0x3F, tex);
+}
+
+/* J3DShape { ...; u8* mVcdVatCmd @0x2C; GXVtxDescList* mVtxDesc @0x30; bool mHasNBT @0x34; ...;
+   J3DCurrentMtx mCurrentMtx @0x40; bool mHasPNMTXIdx @0x48; J3DVertexData* mVertexData @0x4C } */
+#define VCD_VAT_SIZE 0xC0 /* J3DShape::kVcdVatDLSize */
+PPC_NATIVE(loadPreDrawSetting__8J3DShapeCFv) {
+    uint32_t self = c->r[3], old = ppc_var("sOldVcdVatCmd__8J3DShape"), cmd = ld32(self + 0x2C);
+    if (!old) { extern void g_loadPreDrawSetting__8J3DShapeCFv_orig(PPCContext*); g_loadPreDrawSetting__8J3DShapeCFv_orig(c); return; }
+    if (ld32(old) != cmd) {
+        GXCallDisplayList(ppc_host(cmd), VCD_VAT_SIZE);
+        st32(old, cmd);
+    }
+    current_mtx_load(self + 0x40);
+}
+/* drawFast / simpleDrawCache load the current matrices first when the shape before had matrix indices per
+   vertex (sEnvelopeFlag): done here, the translated code then sees the flag cleared and does the rest */
+#define ENVELOPE_WRAP(name)                                                                     \
+    extern void g_##name##_orig(PPCContext* c);                                                 \
+    PPC_NATIVE(name) {                                                                          \
+        uint32_t self = c->r[3], env = ppc_var("sEnvelopeFlag__8J3DShape");                     \
+        if (env && ld8(env) && !ld8(self + 0x48)) {                                             \
+            uint32_t old = ppc_var("sOldVcdVatCmd__8J3DShape"), cmd = ld32(self + 0x2C);        \
+            if (old && ld32(old) != cmd) { /* the vertex format first, as there */              \
+                GXCallDisplayList(ppc_host(cmd), VCD_VAT_SIZE);                                 \
+                st32(old, cmd);                                                                 \
+            }                                                                                   \
+            current_mtx_load(self + 0x40);                                                      \
+            st8(env, 0);                                                                        \
+        }                                                                                       \
+        g_##name##_orig(c);                                                                     \
+    }
+/* PPC_NATIVE(drawFast__8J3DShapeCFv) PPC_NATIVE(simpleDrawCache__8J3DShapeCFv) */
+ENVELOPE_WRAP(drawFast__8J3DShapeCFv)
+ENVELOPE_WRAP(simpleDrawCache__8J3DShapeCFv)
+
+/* An array's guest address: the size is not known, the draws grow it (as gx_bridge's GXSetArray) */
+static uint32_t array_size(uint32_t a) {
+    uint32_t off = a & 0x01FFFFFF;
+    return off < 0x01800000 ? 0x80000000u | (0x01800000 - off) : 0;
+}
+/* J3DShape::loadVtxArray: the arrays of the model being drawn (j3dSys.mVtxPos/Nrm/Col, deformed or not) */
+PPC_NATIVE(loadVtxArray__8J3DShapeCFv) {
+    uint32_t self = c->r[3], pos = ld32(j3dsys + 0x10C), nrm = ld32(j3dsys + 0x110), col = ld32(j3dsys + 0x114);
+    GXSetArrayBase(GX_VA_POS, pos ? ppc_host(pos) : NULL, array_size(pos), false);
+    if (!ld8(self + 0x34)) GXSetArrayBase(GX_VA_NRM, nrm ? ppc_host(nrm) : NULL, array_size(nrm), false);
+    GXSetArrayBase(GX_VA_CLR0, col ? ppc_host(col) : NULL, array_size(col), false);
+}
+
+/* J3DShape::makeVcdVatCmd: the shape's vertex descriptor, arrays and format, kept as a list of GX calls
+   (the translated code runs first for what it sets in the shape and vertex data; its bytes are replaced) */
+extern void g_makeVcdVatCmd__8J3DShapeFv_orig(PPCContext* c);
+PPC_NATIVE(makeVcdVatCmd__8J3DShapeFv) {
+    uint32_t self = c->r[3];
+    g_makeVcdVatCmd__8J3DShapeFv_orig(c);
+    if (j3d_off() || j3d_gd_session) return;
+    uint32_t cmd = ld32(self + 0x2C), desc = ld32(self + 0x30), vd = ld32(self + 0x4C);
+    uint32_t fmts = ld32(vd + 0x14); /* J3DVertexData::mVtxAttrFmtList { attr, cnt, type, u8 frac } (16 bytes) */
+    dolnative_gd_begin(ppc_host(cmd), VCD_VAT_SIZE);
+    /* GDSetVtxDescv: the whole descriptor */
+    GXClearVtxDesc();
+    int nbt = 0;
+    for (uint32_t d = desc; ld32(d) != GX_VA_NULL; d += 8) {
+        GXSetVtxDesc((GXAttr)ld32(d), (GXAttrType)ld32(d + 4));
+        if (ld32(d) == GX_VA_NBT && ld32(d + 4) != GX_NONE) nbt = 1;
+    }
+    /* makeVtxArrayCmd: each attribute's array and stride */
+    uint32_t array[12] = {0};
+    uint8_t stride[12] = {0};
+    for (uint32_t f = fmts; ld32(f) != GX_VA_NULL; f += 16) {
+        uint32_t attr = ld32(f), type = ld32(f + 8);
+        if (attr < GX_VA_POS || attr > GX_VA_TEX7) continue;
+        uint32_t i = attr - GX_VA_POS;
+        if (attr == GX_VA_POS || attr == GX_VA_NRM) {
+            stride[i] = type == GX_F32 ? 12 : 6;
+            array[i] = ld32(vd + (attr == GX_VA_POS ? 0x18 : 0x1C));
+        } else if (attr == GX_VA_CLR0 || attr == GX_VA_CLR1) {
+            stride[i] = 4;
+            array[i] = ld32(vd + 0x24 + 4 * (attr - GX_VA_CLR0));
+        } else {
+            stride[i] = type == GX_F32 ? 8 : 4;
+            array[i] = ld32(vd + 0x2C + 4 * (attr - GX_VA_TEX0));
+        }
+    }
+    if (nbt) {
+        stride[GX_VA_NRM - GX_VA_POS] *= 3;
+        array[GX_VA_NRM - GX_VA_POS] = ld32(vd + 0x20);
+    }
+    for (uint32_t i = 0; i < 12; i++)
+        GXSetArray((GXAttr)(GX_VA_POS + i), array[i] ? ppc_host(array[i]) : NULL, array[i] ? array_size(array[i]) : 0,
+                   stride[i], false);
+    /* J3DGDSetVtxAttrFmtv: format 0, normals as NBT when the shape has them */
+    for (uint32_t f = fmts; ld32(f) != GX_VA_NULL; f += 16) {
+        uint32_t attr = ld32(f), cnt = ld32(f + 4), type = ld32(f + 8);
+        uint8_t frac = ld8(f + 12);
+        if (attr == GX_VA_NRM || attr == GX_VA_NBT) {
+            if (cnt == GX_NRM_NBT3) GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_NBT, GX_NRM_NBT3, (GXCompType)type, frac);
+            else GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_NRM, ld8(self + 0x34) ? GX_NRM_NBT : (GXCompCnt)cnt, (GXCompType)type, frac);
+        } else {
+            GXSetVtxAttrFmt(GX_VTXFMT0, (GXAttr)attr, (GXCompCnt)cnt, (GXCompType)type, frac);
+        }
+    }
+    dolnative_gd_end();
+}

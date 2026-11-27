@@ -25,6 +25,11 @@ typedef void (*PPCFunc)(PPCContext* ctx);
 typedef struct { uint32_t addr; PPCFunc fn; const char* name; } PPCFuncEntry;
 extern const PPCFuncEntry ppc_funcs[]; /* sorted by address, generated table.c */
 extern const unsigned ppc_func_count;
+/* Global variables of the game named by its symbols, for natives (generated table.c; 0 when unnamed) */
+typedef struct { const char* name; uint32_t addr; } PPCVar;
+extern const PPCVar ppc_vars[];
+extern const unsigned ppc_var_count;
+uint32_t ppc_var(const char* name);
 
 /* RELs: code is translated at a virtual address per module; relocated constants use RB(module, section),
    the address where the game loaded that section (filled when the game links it, runtime/rel.c). */

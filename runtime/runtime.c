@@ -12,6 +12,12 @@ PPCContext* ppc_current; /* the guest thread running now (one at a time) */
 const char* ppc_last_native = "";
 uint32_t ppc_sprs[1024];
 
+uint32_t ppc_var(const char* name) {
+    for (unsigned i = 0; i < ppc_var_count; i++)
+        if (!strcmp(ppc_vars[i].name, name)) return ppc_vars[i].addr;
+    return 0;
+}
+
 static const PPCFuncEntry* find_func(uint32_t addr) {
     unsigned lo = 0, hi = ppc_func_count;
     while (lo < hi) {
