@@ -10,6 +10,20 @@ index e81b621..18a3bc5 100644
          lib/gx/gx.cpp
          lib/gx/pipeline.cpp
          lib/gx/shader.cpp
+diff --git a/include/dolphin/gx/GXGeometry.h b/include/dolphin/gx/GXGeometry.h
+index 4d9d6c0..fade676 100644
+--- a/include/dolphin/gx/GXGeometry.h
++++ b/include/dolphin/gx/GXGeometry.h
+@@ -23,6 +23,9 @@ void GXBegin(GXPrimitive type, GXVtxFmt vtxfmt, u16 nverts);
+ #endif
+ void GXSetTexCoordGen2(GXTexCoordID dst_coord, GXTexGenType func, GXTexGenSrc src_param, u32 mtx, GXBool normalize,
+                        u32 postmtx);
++/* dolnative: the texgen register alone (as a display list writes it), the matrix index left as it is */
++void GXSetTexCoordGenReg(GXTexCoordID dst_coord, GXTexGenType func, GXTexGenSrc src_param, GXBool normalize,
++                         u32 postmtx);
+ void GXSetLineWidth(u8 width, GXTexOffset texOffsets);
+ void GXSetPointSize(u8 pointSize, GXTexOffset texOffsets);
+ void GXEnableTexOffsets(GXTexCoordID coord, GXBool line_enable, GXBool point_enable);
 diff --git a/lib/aurora.cpp b/lib/aurora.cpp
 index dc5ae5b..3f488b1 100644
 --- a/lib/aurora.cpp
@@ -593,7 +607,7 @@ index c196cf6..5ca10d0 100644
    const auto clearAlpha = clear && g_gxState.alphaUpdate;
    const auto clearDepth = clear && g_gxState.depthUpdate;
 diff --git a/lib/dolphin/gx/GXGeometry.cpp b/lib/dolphin/gx/GXGeometry.cpp
-index 4e3f698..5d5cd8c 100644
+index 4e3f698..5cad42a 100644
 --- a/lib/dolphin/gx/GXGeometry.cpp
 +++ b/lib/dolphin/gx/GXGeometry.cpp
 @@ -1,5 +1,9 @@
@@ -606,7 +620,7 @@ index 4e3f698..5d5cd8c 100644
  #include "dolphin/gd/GDGeometry.h"
  
  static inline void SETVCDATTR(GXAttr attr, GXAttrType type) {
-@@ -152,90 +156,108 @@ static inline void SETVAT(u32* va, u32* vb, u32* vc, GXAttr attr, GXCompCnt cnt,
+@@ -152,90 +156,152 @@ static inline void SETVAT(u32* va, u32* vb, u32* vc, GXAttr attr, GXCompCnt cnt,
    }
  }
  
@@ -733,15 +747,23 @@ index 4e3f698..5d5cd8c 100644
 -  u32 cpIdx = cpAttr - GX_VA_POS;
 -
 -  assert((cpIdx & ~0xF) == 0);
--
++}
+ 
 -  // Write array base
 -  GX_WRITE_AURORA(GX_LOAD_AURORA_ARRAYBASE | cpIdx);
 -  GX_WRITE_U64(reinterpret_cast<u64>(data));
 -  GX_WRITE_U32(size);
 -  GX_WRITE_U8(le ? 1 : 0);
--
++// dolnative: the transform unit's texgen register alone (what a list writes), the matrix index left as it is
++static void set_tex_gen_reg(GXTexCoordID dst, GXTexGenType type, GXTexGenSrc src, GXBool normalize, u32 postMtx);
+ 
 -  // Write array stride
 -  GX_WRITE_CP_REG(CP_REG_ARRAYSTRIDE_ID | cpIdx, stride);
++void GXSetTexCoordGenReg(GXTexCoordID dst, GXTexGenType type, GXTexGenSrc src, GXBool normalize, u32 postMtx) {
++  GX_DIRECT(GXSetTexCoordGenReg(dst, type, src, normalize, postMtx));
++  if (dst <= GX_TEXCOORD7) {
++    set_tex_gen_reg(dst, type, src, normalize, postMtx);
++  }
  }
  
  void GXSetTexCoordGen2(GXTexCoordID dst, GXTexGenType type, GXTexGenSrc src, u32 mtx, GXBool normalize, u32 postMtx) {
@@ -750,10 +772,44 @@ index 4e3f698..5d5cd8c 100644
 +  if (dst > GX_TEXCOORD7) { // GX_TEXCOORD_NULL: the console's register write goes nowhere
 +    return;
 +  }
++  set_tex_gen_reg(dst, type, src, normalize, postMtx);
++  g_gxState.tcgs[dst].mtx = static_cast<GXTexMtx>(mtx);
++
++  // Update matrix index shadows
++  switch (dst) {
++  case GX_TEXCOORD0:
++    SET_REG_FIELD(0, __gx->matIdxA, 6, 6, mtx);
++    break;
++  case GX_TEXCOORD1:
++    SET_REG_FIELD(0, __gx->matIdxA, 6, 12, mtx);
++    break;
++  case GX_TEXCOORD2:
++    SET_REG_FIELD(0, __gx->matIdxA, 6, 18, mtx);
++    break;
++  case GX_TEXCOORD3:
++    SET_REG_FIELD(0, __gx->matIdxA, 6, 24, mtx);
++    break;
++  case GX_TEXCOORD4:
++    SET_REG_FIELD(0, __gx->matIdxB, 6, 0, mtx);
++    break;
++  case GX_TEXCOORD5:
++    SET_REG_FIELD(0, __gx->matIdxB, 6, 6, mtx);
++    break;
++  case GX_TEXCOORD6:
++    SET_REG_FIELD(0, __gx->matIdxB, 6, 12, mtx);
++    break;
++  default:
++    SET_REG_FIELD(0, __gx->matIdxB, 6, 18, mtx);
++    break;
++  }
++  __GXSetMatrixIndex(static_cast<GXAttr>(dst + 1));
++}
++
++static void set_tex_gen_reg(GXTexCoordID dst, GXTexGenType type, GXTexGenSrc src, GXBool normalize, u32 postMtx) {
  
    u32 reg = 0;
    u32 row = 5;
-@@ -328,13 +350,23 @@ void GXSetTexCoordGen2(GXTexCoordID dst, GXTexGenType type, GXTexGenSrc src, u32
+@@ -328,70 +394,71 @@ void GXSetTexCoordGen2(GXTexCoordID dst, GXTexGenType type, GXTexGenSrc src, u32
      break;
    }
  
@@ -764,6 +820,33 @@ index 4e3f698..5d5cd8c 100644
 -  SET_REG_FIELD(0, postReg, 6, 0, postMtx - 64);
 -  SET_REG_FIELD(0, postReg, 1, 8, normalize);
 -  GX_WRITE_XF_REG(dst + 0x50, postReg);
+-
+-  // Update matrix index shadows
+-  switch (dst) {
+-  case GX_TEXCOORD0:
+-    SET_REG_FIELD(0, __gx->matIdxA, 6, 6, mtx);
+-    break;
+-  case GX_TEXCOORD1:
+-    SET_REG_FIELD(0, __gx->matIdxA, 6, 12, mtx);
+-    break;
+-  case GX_TEXCOORD2:
+-    SET_REG_FIELD(0, __gx->matIdxA, 6, 18, mtx);
+-    break;
+-  case GX_TEXCOORD3:
+-    SET_REG_FIELD(0, __gx->matIdxA, 6, 24, mtx);
+-    break;
+-  case GX_TEXCOORD4:
+-    SET_REG_FIELD(0, __gx->matIdxB, 6, 0, mtx);
+-    break;
+-  case GX_TEXCOORD5:
+-    SET_REG_FIELD(0, __gx->matIdxB, 6, 6, mtx);
+-    break;
+-  case GX_TEXCOORD6:
+-    SET_REG_FIELD(0, __gx->matIdxB, 6, 12, mtx);
+-    break;
+-  default:
+-    SET_REG_FIELD(0, __gx->matIdxB, 6, 18, mtx);
+-    break;
 +  // as the transform unit reads its register: the source row names the input, colours share one row
 +  static const GXTexGenSrc rowToSrc[] = {GX_TG_POS,  GX_TG_NRM,  GX_TG_COLOR0, GX_TG_BINRM, GX_TG_TANGENT,
 +                                         GX_TG_TEX0, GX_TG_TEX1, GX_TG_TEX2,   GX_TG_TEX3,  GX_TG_TEX4,
@@ -776,15 +859,11 @@ index 4e3f698..5d5cd8c 100644
 +  tcg.embossSrc = static_cast<u8>(GET_REG_FIELD(reg, 3, 12));
 +  if (GET_REG_FIELD(reg, 5, 7) < 13) {
 +    tcg.src = rowToSrc[GET_REG_FIELD(reg, 5, 7)];
-+  }
+   }
+-  __GXSetMatrixIndex(static_cast<GXAttr>(dst + 1));
 +  tcg.postMtx = static_cast<GXPTTexMtx>(((postMtx - 64) & 0x3F) + 64);
 +  tcg.normalize = normalize;
-+  tcg.mtx = static_cast<GXTexMtx>(mtx);
 +  g_gxState.stateDirty = true;
- 
-   // Update matrix index shadows
-   switch (dst) {
-@@ -367,31 +399,52 @@ void GXSetTexCoordGen2(GXTexCoordID dst, GXTexGenType type, GXTexGenSrc src, u32
  }
  
  void GXSetNumTexGens(u8 num) {
@@ -3110,10 +3189,10 @@ index 9748556..bedf3c9 100644
 +} // namespace aurora::gx
 diff --git a/lib/gx/direct.cpp b/lib/gx/direct.cpp
 new file mode 100644
-index 0000000..b0d08a7
+index 0000000..8899516
 --- /dev/null
 +++ b/lib/gx/direct.cpp
-@@ -0,0 +1,273 @@
+@@ -0,0 +1,302 @@
 +#include "direct.hpp"
 +
 +#include "command_processor.hpp"
@@ -3122,6 +3201,8 @@ index 0000000..b0d08a7
 +#include <absl/container/flat_hash_map.h>
 +#include <cstring>
 +#include <vector>
++
++extern "C" const char* ppc_last_native;
 +
 +namespace aurora::gx::vtx {
 +void flush();
@@ -3156,7 +3237,14 @@ index 0000000..b0d08a7
 +static int sReplaying = 0;
 +bool replaying() noexcept { return sReplaying != 0; }
 +
-+void record(std::function<void()> fn) { sCurrent->steps.push_back(Step{std::move(fn), {}}); }
++bool sGdList = false;
++void record(std::function<void()> fn) {
++  if (sGdList) {
++    static int n;
++    if (n++ < 20) Log.warn("GX call {} while a GD list is written", ppc_last_native ? ppc_last_native : "?");
++  }
++  sCurrent->steps.push_back(Step{std::move(fn), {}});
++}
 +
 +void record_bytes(const void* data, u32 length) {
 +  if (sCurrent->steps.empty() || sCurrent->steps.back().call) {
@@ -3387,6 +3475,26 @@ index 0000000..b0d08a7
 +  return true;
 +}
 +} // namespace aurora::gx::mesh
++
++// dolnative: bytes a game engine wrote into a list it is building (J3D's GD writes not converted yet): they
++// join the list being recorded, in order; outside a list they run at once
++extern "C" void dolnative_gd_bytes(const void* data, u32 length) {
++  if (length == 0) {
++    return;
++  }
++  if (aurora::gx::dl::recording()) {
++    aurora::gx::dl::record_bytes(data, length);
++    return;
++  }
++  aurora::gx::fifo::drain();
++  aurora::gx::fifo::process(static_cast<const u8*>(data), length, true);
++}
++
++// dolnative: a list written through GD (the SDK's list library, J3D) is recorded without what
++// GXBeginDisplayList adds (SDK state pending, saved context): on the console GD writes only its own bytes
++namespace aurora::gx::dl { extern bool sGdList; }
++extern "C" void dolnative_gd_begin(void* list, u32 size) { aurora::gx::fifo::begin_display_list(static_cast<u8*>(list), size); aurora::gx::dl::sGdList = true; }
++extern "C" u32 dolnative_gd_end() { aurora::gx::dl::sGdList = false; return aurora::gx::fifo::end_display_list(); }
 diff --git a/lib/gx/direct.hpp b/lib/gx/direct.hpp
 new file mode 100644
 index 0000000..4457bde
@@ -3994,10 +4102,260 @@ index 3671ed5..17d7dee 100644
    return shaderSource;
  }
 diff --git a/lib/gx/shader_info.cpp b/lib/gx/shader_info.cpp
-index bb9ddec..7ce01f7 100644
+index bb9ddec..3f56435 100644
 --- a/lib/gx/shader_info.cpp
 +++ b/lib/gx/shader_info.cpp
-@@ -327,6 +327,14 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -27,44 +27,46 @@ Vec4<float> texture_size_bias(const gfx::TextureBind& tex) {
+   return {width, height, tex.texObj.lod_bias() + vpBias, 0.0f};
+ }
+ 
++// dolnative: an index out of a bitset names itself instead of throwing
++#define SETCHK(bs, v) do { const auto vv_ = static_cast<size_t>(v); if (vv_ >= (bs).size()) Log.fatal("shader_info line {}: {} out of range ({})", __LINE__, vv_, #bs); (bs).set(vv_); } while (0)
+ void color_arg_reg_info(GXTevColorArg arg, const TevStage& stage, ShaderInfo& info) {
+   switch (arg) {
+   case GX_CC_CPREV:
+   case GX_CC_APREV:
+     if (!info.writesTevReg.test(GX_TEVPREV)) {
+-      info.loadsTevReg.set(GX_TEVPREV);
++      SETCHK(info.loadsTevReg, GX_TEVPREV);
+     }
+     break;
+   case GX_CC_C0:
+   case GX_CC_A0:
+     if (!info.writesTevReg.test(GX_TEVREG0)) {
+-      info.loadsTevReg.set(GX_TEVREG0);
++      SETCHK(info.loadsTevReg, GX_TEVREG0);
+     }
+     break;
+   case GX_CC_C1:
+   case GX_CC_A1:
+     if (!info.writesTevReg.test(GX_TEVREG1)) {
+-      info.loadsTevReg.set(GX_TEVREG1);
++      SETCHK(info.loadsTevReg, GX_TEVREG1);
+     }
+     break;
+   case GX_CC_C2:
+   case GX_CC_A2:
+     if (!info.writesTevReg.test(GX_TEVREG2)) {
+-      info.loadsTevReg.set(GX_TEVREG2);
++      SETCHK(info.loadsTevReg, GX_TEVREG2);
+     }
+     break;
+   case GX_CC_TEXC:
+   case GX_CC_TEXA:
+     CHECK(stage.texCoordId != GX_TEXCOORD_NULL, "tex coord not bound");
+     CHECK(stage.texMapId != GX_TEXMAP_NULL, "tex map not bound");
+-    info.sampledTexCoords.set(stage.texCoordId);
+-    info.sampledTextures.set(stage.texMapId);
++    SETCHK(info.sampledTexCoords, stage.texCoordId);
++    SETCHK(info.sampledTextures, stage.texMapId);
+     break;
+   case GX_CC_RASC:
+   case GX_CC_RASA:
+     if (stage.channelId != GX_COLOR_NULL && stage.channelId != GX_COLOR_ZERO &&
+         !is_alpha_bump_channel(stage.channelId)) {
+-      info.sampledColorChannels.set(color_channel(stage.channelId));
++      SETCHK(info.sampledColorChannels, color_channel(stage.channelId));
+     }
+     break;
+   case GX_CC_KONST:
+@@ -74,28 +76,28 @@ void color_arg_reg_info(GXTevColorArg arg, const TevStage& stage, ShaderInfo& in
+     case GX_TEV_KCSEL_K0_G:
+     case GX_TEV_KCSEL_K0_B:
+     case GX_TEV_KCSEL_K0_A:
+-      info.sampledKColors.set(0);
++      SETCHK(info.sampledKColors, 0);
+       break;
+     case GX_TEV_KCSEL_K1:
+     case GX_TEV_KCSEL_K1_R:
+     case GX_TEV_KCSEL_K1_G:
+     case GX_TEV_KCSEL_K1_B:
+     case GX_TEV_KCSEL_K1_A:
+-      info.sampledKColors.set(1);
++      SETCHK(info.sampledKColors, 1);
+       break;
+     case GX_TEV_KCSEL_K2:
+     case GX_TEV_KCSEL_K2_R:
+     case GX_TEV_KCSEL_K2_G:
+     case GX_TEV_KCSEL_K2_B:
+     case GX_TEV_KCSEL_K2_A:
+-      info.sampledKColors.set(2);
++      SETCHK(info.sampledKColors, 2);
+       break;
+     case GX_TEV_KCSEL_K3:
+     case GX_TEV_KCSEL_K3_R:
+     case GX_TEV_KCSEL_K3_G:
+     case GX_TEV_KCSEL_K3_B:
+     case GX_TEV_KCSEL_K3_A:
+-      info.sampledKColors.set(3);
++      SETCHK(info.sampledKColors, 3);
+       break;
+     default:
+       break;
+@@ -110,34 +112,34 @@ void alpha_arg_reg_info(GXTevAlphaArg arg, const TevStage& stage, ShaderInfo& in
+   switch (arg) {
+   case GX_CA_APREV:
+     if (!info.writesTevReg.test(GX_TEVPREV)) {
+-      info.loadsTevReg.set(GX_TEVPREV);
++      SETCHK(info.loadsTevReg, GX_TEVPREV);
+     }
+     break;
+   case GX_CA_A0:
+     if (!info.writesTevReg.test(GX_TEVREG0)) {
+-      info.loadsTevReg.set(GX_TEVREG0);
++      SETCHK(info.loadsTevReg, GX_TEVREG0);
+     }
+     break;
+   case GX_CA_A1:
+     if (!info.writesTevReg.test(GX_TEVREG1)) {
+-      info.loadsTevReg.set(GX_TEVREG1);
++      SETCHK(info.loadsTevReg, GX_TEVREG1);
+     }
+     break;
+   case GX_CA_A2:
+     if (!info.writesTevReg.test(GX_TEVREG2)) {
+-      info.loadsTevReg.set(GX_TEVREG2);
++      SETCHK(info.loadsTevReg, GX_TEVREG2);
+     }
+     break;
+   case GX_CA_TEXA:
+     CHECK(stage.texCoordId != GX_TEXCOORD_NULL, "tex coord not bound");
+     CHECK(stage.texMapId != GX_TEXMAP_NULL, "tex map not bound");
+-    info.sampledTexCoords.set(stage.texCoordId);
+-    info.sampledTextures.set(stage.texMapId);
++    SETCHK(info.sampledTexCoords, stage.texCoordId);
++    SETCHK(info.sampledTextures, stage.texMapId);
+     break;
+   case GX_CA_RASA:
+     if (stage.channelId != GX_COLOR_NULL && stage.channelId != GX_COLOR_ZERO &&
+         !is_alpha_bump_channel(stage.channelId)) {
+-      info.sampledColorChannels.set(color_channel(stage.channelId));
++      SETCHK(info.sampledColorChannels, color_channel(stage.channelId));
+     }
+     break;
+   case GX_CA_KONST:
+@@ -146,25 +148,25 @@ void alpha_arg_reg_info(GXTevAlphaArg arg, const TevStage& stage, ShaderInfo& in
+     case GX_TEV_KASEL_K0_G:
+     case GX_TEV_KASEL_K0_B:
+     case GX_TEV_KASEL_K0_A:
+-      info.sampledKColors.set(0);
++      SETCHK(info.sampledKColors, 0);
+       break;
+     case GX_TEV_KASEL_K1_R:
+     case GX_TEV_KASEL_K1_G:
+     case GX_TEV_KASEL_K1_B:
+     case GX_TEV_KASEL_K1_A:
+-      info.sampledKColors.set(1);
++      SETCHK(info.sampledKColors, 1);
+       break;
+     case GX_TEV_KASEL_K2_R:
+     case GX_TEV_KASEL_K2_G:
+     case GX_TEV_KASEL_K2_B:
+     case GX_TEV_KASEL_K2_A:
+-      info.sampledKColors.set(2);
++      SETCHK(info.sampledKColors, 2);
+       break;
+     case GX_TEV_KASEL_K3_R:
+     case GX_TEV_KASEL_K3_G:
+     case GX_TEV_KASEL_K3_B:
+     case GX_TEV_KASEL_K3_A:
+-      info.sampledKColors.set(3);
++      SETCHK(info.sampledKColors, 3);
+       break;
+     default:
+       break;
+@@ -192,9 +194,9 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+   for (int attr = 0; attr < config.attrs.size(); attr++) {
+     const auto attrType = config.attrs[attr].attrType;
+     if ((attr == GX_VA_PNMTXIDX || (attr >= GX_VA_TEX0MTXIDX && attr <= GX_VA_TEX7MTXIDX)) && attrType == GX_DIRECT) {
+-      info.indexAttr.set(attr);
++      SETCHK(info.indexAttr, attr);
+     } else if (attrType == GX_INDEX8 || attrType == GX_INDEX16) {
+-      info.indexAttr.set(attr);
++      SETCHK(info.indexAttr, attr);
+     }
+   }
+ 
+@@ -209,7 +211,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+     color_arg_reg_info(stage.colorPass.b, stage, info);
+     color_arg_reg_info(stage.colorPass.c, stage, info);
+     color_arg_reg_info(stage.colorPass.d, stage, info);
+-    info.writesTevReg.set(stage.colorOp.outReg);
++    SETCHK(info.writesTevReg, stage.colorOp.outReg);
+ 
+     // Alpha pass
+     alpha_arg_reg_info(stage.alphaPass.a, stage, info);
+@@ -219,8 +221,8 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+     if (!info.writesTevReg.test(stage.alphaOp.outReg)) {
+       // If we're writing alpha to a register that's not been
+       // written to in the shader, load from uniform buffer
+-      info.loadsTevReg.set(stage.alphaOp.outReg);
+-      info.writesTevReg.set(stage.alphaOp.outReg);
++      SETCHK(info.loadsTevReg, stage.alphaOp.outReg);
++      SETCHK(info.writesTevReg, stage.alphaOp.outReg);
+     }
+   }
+   for (int i = 0; i < config.tevStageCount; ++i) {
+@@ -233,27 +235,31 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+     const bool usesTevTexCoord = stage.indTexMtxId != GX_ITM_OFF || stage.indTexWrapS != GX_ITW_OFF ||
+                                  stage.indTexWrapT != GX_ITW_OFF || stage.indTexAddPrev;
+     if (usesTevTexCoord && stage.texCoordId != GX_TEXCOORD_NULL) {
+-      info.sampledTexCoords.set(stage.texCoordId);
++      SETCHK(info.sampledTexCoords, stage.texCoordId);
+     }
+     if (usesTevTexCoord && stage.texMapId != GX_TEXMAP_NULL &&
+         (stage.indTexMtxId != GX_ITM_OFF || stage.indTexAddPrev)) {
+-      info.sampledTextures.set(stage.texMapId);
++      SETCHK(info.sampledTextures, stage.texMapId);
+     }
+     if (!usesIndStage) {
+       continue;
+     }
+-    info.usedIndStages.set(stage.indTexStage);
++    SETCHK(info.usedIndStages, stage.indTexStage);
+     const auto& indStage = config.indStages[stage.indTexStage];
+-    info.sampledTextures.set(indStage.texMapId);
+-    info.sampledTexCoords.set(indStage.texCoordId);
+-    info.sampledIndTextures.set(indStage.texMapId);
++    CHECK(indStage.texMapId < MaxTextures && indStage.texCoordId < MaxTexCoord,
++          "indirect stage {} of {} (tev stage {}, mtx {}) has tex map {} coord {}", stage.indTexStage,
++          config.numIndStages, i, static_cast<int>(stage.indTexMtxId),
++          static_cast<int>(indStage.texMapId), static_cast<int>(indStage.texCoordId));
++    SETCHK(info.sampledTextures, indStage.texMapId);
++    SETCHK(info.sampledTexCoords, indStage.texCoordId);
++    SETCHK(info.sampledIndTextures, indStage.texMapId);
+     // Track which indirect matrix is used
+     if (stage.indTexMtxId >= GX_ITM_0 && stage.indTexMtxId <= GX_ITM_2) {
+-      info.usedIndTexMtxs.set(stage.indTexMtxId - GX_ITM_0);
++      SETCHK(info.usedIndTexMtxs, stage.indTexMtxId - GX_ITM_0);
+     } else if (stage.indTexMtxId >= GX_ITM_S0 && stage.indTexMtxId <= GX_ITM_S2) {
+-      info.usedIndTexMtxs.set(stage.indTexMtxId - GX_ITM_S0);
++      SETCHK(info.usedIndTexMtxs, stage.indTexMtxId - GX_ITM_S0);
+     } else if (stage.indTexMtxId >= GX_ITM_T0 && stage.indTexMtxId <= GX_ITM_T2) {
+-      info.usedIndTexMtxs.set(stage.indTexMtxId - GX_ITM_T0);
++      SETCHK(info.usedIndTexMtxs, stage.indTexMtxId - GX_ITM_T0);
+     }
+   }
+ 
+@@ -264,7 +270,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+     }
+     const auto& tcg = config.tcgs[i];
+     if (tcg.type >= GX_TG_BUMP0 && tcg.type <= GX_TG_BUMP7) {
+-      info.sampledTexCoords.set(tcg.embossSrc);
++      SETCHK(info.sampledTexCoords, tcg.embossSrc);
+       info.lightingEnabled = true;
+     }
+   }
+@@ -309,7 +315,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+     const auto& tcg = config.tcgs[i];
+     if (tcg.postMtx != GX_PTIDENTITY) {
+       u32 postMtxIdx = (tcg.postMtx - GX_PTTEXMTX0) / 3;
+-      info.usesPTTexMtx.set(postMtxIdx);
++      SETCHK(info.usesPTTexMtx, postMtxIdx);
+     }
+   }
+   if (info.usesPTTexMtx.any())
+@@ -327,6 +333,14 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
    if (info.uniformSize > MaxUniformSize) {
      Log.fatal("Uniform size exceeds maximum: {} > {}", info.uniformSize, MaxUniformSize);
    }
@@ -4005,8 +4363,8 @@ index bb9ddec..7ce01f7 100644
 +  if ((config.zTexture & 3) != GX_ZT_DISABLE && config.tevStageCount != 0) {
 +    const auto& last = config.tevStages[config.tevStageCount - 1];
 +    if (last.texMapId != GX_TEXMAP_NULL && last.texCoordId != GX_TEXCOORD_NULL) {
-+      info.sampledTexCoords.set(last.texCoordId);
-+      info.sampledTextures.set(last.texMapId);
++      SETCHK(info.sampledTexCoords, last.texCoordId);
++      SETCHK(info.sampledTextures, last.texMapId);
 +    }
 +  }
    return info;

@@ -931,6 +931,7 @@ def main():
                 if name.endswith((".c", ".cpp")):
                     text = open(os.path.join(root, name), encoding="utf-8").read()
                     wanted.update(re.findall(r"\b(g_\w+)_orig\b", text))
+        wanted.update("g_" + n for n in natives)  # a native made by a macro names its translation with ##
         for cname in sorted(wanted - have):
             out.write(f'\nvoid {cname}_orig(PPCContext* __restrict c) '
                       f'{{ ppc_fatal(c, 0, "{cname[2:]} is not in this game"); }}\n')

@@ -1,0 +1,719 @@
+/* J3D (JSystem's 3D engine, Twilight Princess and later) made native: the lists J3D builds for its
+   materials (J3DDisplayListObj::beginDL ... endDL) are recorded as GX calls, like the game's own
+   GXBeginDisplayList lists (extern/aurora/lib/gx/direct.hpp), and J3DDisplayListObj::callDL runs them.
+   The functions that write a list (J3DGD*, the material blocks) are replaced here one by one by GX calls;
+   bytes still written by translated code join the recording in order (gd_flush) and are counted
+   (DOLN_J3D_STATS) until none is left. Layouts: libs/JSystem in the TP decomp. */
+#include <stdlib.h>
+#include <string.h>
+#include "../gx_bridge.h"
+
+void dolnative_gd_bytes(const void* data, uint32_t length);
+void dolnative_gd_begin(void* list, uint32_t size);
+uint32_t dolnative_gd_end(void);
+extern void g_GDInitGDLObj_orig(PPCContext* c);
+extern void g_beginDL__17J3DDisplayListObjFv_orig(PPCContext* c);
+extern void g_endPatch__17J3DDisplayListObjFv_orig(PPCContext* c);
+extern void g_endDL__17J3DDisplayListObjFv_orig(PPCContext* c);
+extern void g_makeDisplayList_private__11J3DMaterialFP17J3DDisplayListObj_orig(PPCContext* c);
+
+/* GDLObj { u8* start; u32 length; u8* ptr; u8* top; } (the SDK's GD library) */
+static uint32_t gd_current;
+
+/* A translated function of the game, by name (0 when this game does not have it). */
+static uint32_t func(const char* name) {
+    for (unsigned i = 0; i < ppc_func_count; i++)
+        if (!strcmp(ppc_funcs[i].name, name)) return ppc_funcs[i].addr;
+    return 0;
+}
+
+static uint64_t raw_bytes, raw_bp[256], raw_xf[0x1100 / 16 + 1], raw_cp[256];
+static int stats_on(void) { static int s = -1; if (s < 0) s = getenv("DOLN_J3D_STATS") != NULL; return s; }
+
+static void count_raw(const uint8_t* p, uint32_t n) {
+    raw_bytes += n;
+    for (uint32_t i = 0; i < n;) {
+        uint8_t op = p[i];
+        if (op == 0x61 && i + 5 <= n) { raw_bp[p[i + 1]]++; i += 5; }
+        else if (op == 0x10 && i + 5 <= n) {
+            uint32_t len = (p[i + 1] << 8 | p[i + 2]) + 1, addr = p[i + 3] << 8 | p[i + 4];
+            raw_xf[(addr < 0x1100 ? addr : 0x1100) / 16]++;
+            i += 5 + 4 * len;
+        } else if (op == 0x08 && i + 6 <= n) { raw_cp[p[i + 1]]++; i += 6; }
+        else i++;
+    }
+}
+
+static void print_stats(void) {
+    fprintf(stderr, "j3d: %llu raw bytes left;", (unsigned long long)raw_bytes);
+    for (int r = 0; r < 256; r++) if (raw_bp[r]) fprintf(stderr, " bp%02X:%llu", r, (unsigned long long)raw_bp[r]);
+    for (int r = 0; r <= 0x1100 / 16; r++) if (raw_xf[r]) fprintf(stderr, " xf%04X:%llu", r * 16, (unsigned long long)raw_xf[r]);
+    for (int r = 0; r < 256; r++) if (raw_cp[r]) fprintf(stderr, " cp%02X:%llu", r, (unsigned long long)raw_cp[r]);
+    fprintf(stderr, "\n");
+}
+
+/* The material each list was made from (J3DMaterial::makeDisplayList_private), to make it again when the
+   game patches it. Open addressing on the list's address. */
+typedef struct { uint32_t list, material, dlobj; } Made;
+static Made* made;
+static uint32_t made_cap, made_n;
+
+static Made* made_find(uint32_t list, int add) {
+    if (add && made_n * 2 >= made_cap) {
+        Made* old = made;
+        uint32_t old_cap = made_cap;
+        made_cap = made_cap ? made_cap * 2 : 4096;
+        made = calloc(made_cap, sizeof *made);
+        made_n = 0;
+        for (uint32_t i = 0; i < old_cap; i++)
+            if (old[i].list) *made_find(old[i].list, 1) = old[i];
+        free(old);
+    }
+    if (!made_cap) return NULL;
+    for (uint32_t i = (list >> 5) * 2654435761u & (made_cap - 1);; i = (i + 1) & (made_cap - 1)) {
+        if (made[i].list == list) return &made[i];
+        if (!made[i].list) {
+            if (!add) return NULL;
+            made[i].list = list;
+            made_n++;
+            return &made[i];
+        }
+    }
+}
+
+/* The J3D list being written: recorded (j3d_gd_session 1), or patched (2: its bytes are dropped and the list is
+   made again from its material). GDSetCurrent is inline: lists are found through J3DDisplayListObj, the
+   GD object through GDInitGDLObj. */
+int j3d_gd_session;
+static uint32_t gd_last_init, session_list, making_material, making_dlobj;
+
+static int env_flag(const char* name) { return getenv(name) != NULL; }
+static int j3d_skip(const char* name);
+static int j3d_off(void) { static int o = -1; if (o < 0) o = env_flag("DOLN_J3D_OFF"); return o; }
+
+static int drop_num_tex_gens; /* J3DMaterial::diff's J3DGDSetNumTexGens (9 bytes) after J3DGDSetGenMode_3Param */
+
+/* Bytes the translated code wrote into the current GD list since the last call: into the recording */
+static void gd_flush(void) {
+    if (!gd_current) return;
+    uint32_t start = ld32(gd_current), ptr = ld32(gd_current + 8);
+    int drop = drop_num_tex_gens;
+    drop_num_tex_gens = 0;
+    if (ptr <= start) return;
+    if (drop && ptr - start == 9) { st32(gd_current + 8, start); return; }
+    if (j3d_gd_session == 1) {
+        if (stats_on()) count_raw(ppc_host(start), ptr - start);
+        dolnative_gd_bytes(ppc_host(start), ptr - start);
+    }
+    st32(gd_current + 8, start);
+}
+
+static void remake(PPCContext* c, uint32_t list);
+
+PPC_NATIVE(GDInitGDLObj) {
+    gd_last_init = c->r[3];
+    g_GDInitGDLObj_orig(c);
+}
+
+/* J3DDisplayListObj { void* mpDisplayList[2]; u32 mSize; u32 mMaxSize; }: a recorded list is its tag */
+PPC_NATIVE(beginDL__17J3DDisplayListObjFv) {
+    uint32_t obj = c->r[3];
+    g_beginDL__17J3DDisplayListObjFv_orig(c); /* swaps the halves, GD writes go to the new one */
+    if (j3d_off()) return;
+    gd_current = gd_last_init;
+    session_list = ld32(obj);
+    j3d_gd_session = 1;
+    dolnative_gd_begin(ppc_host(session_list), ld32(obj + 12));
+}
+
+PPC_NATIVE(endDL__17J3DDisplayListObjFv) {
+    uint32_t obj = c->r[3];
+    if (j3d_gd_session != 1) { g_endDL__17J3DDisplayListObjFv_orig(c); return; }
+    if (making_material && gd_current && ld32(gd_current + 8) - ld32(gd_current) == 18 && !j3d_skip("drop")) {
+        /* J3DGDSetNumChans + J3DGDSetNumTexGens (two one-word XF writes) after the colour block: they repeat
+           the counts J3DGDSetGenMode set */
+        st32(gd_current + 8, ld32(gd_current));
+    }
+    gd_flush();
+    g_endDL__17J3DDisplayListObjFv_orig(c); /* pads, restores interrupts, ends GD */
+    dolnative_gd_end();                     /* the list now holds the tag of its recording */
+    j3d_gd_session = 0;
+    gd_current = 0;
+    if (making_material) {
+        Made* m = made_find(session_list, 1);
+        m->material = making_material;
+        m->dlobj = making_dlobj;
+    }
+    st32(obj + 8, 32);
+    c->r[3] = 32;
+    static uint32_t lists;
+    if (stats_on() && (++lists & 0x3FFF) == 0) print_stats();
+}
+
+PPC_NATIVE(beginPatch__17J3DDisplayListObjFv) {
+    uint32_t obj = c->r[3];
+    g_beginDL__17J3DDisplayListObjFv_orig(c);
+    if (j3d_off()) return;
+    gd_current = gd_last_init;
+    session_list = ld32(obj);
+    j3d_gd_session = 2;
+}
+
+/* The end of a patch (after beginPatch, or beginDL as some game code does): the list made again */
+PPC_NATIVE(endPatch__17J3DDisplayListObjFv) {
+    int was = j3d_gd_session;
+    if (was) {
+        if (gd_current) st32(gd_current + 8, ld32(gd_current)); /* the patch's bytes: dropped */
+        if (was == 1) dolnative_gd_end();
+        j3d_gd_session = 0;
+        gd_current = 0;
+    }
+    g_endPatch__17J3DDisplayListObjFv_orig(c);
+    if (was) {
+        uint32_t r3 = c->r[3];
+        remake(c, session_list);
+        c->r[3] = r3;
+    }
+}
+
+PPC_NATIVE(makeDisplayList_private__11J3DMaterialFP17J3DDisplayListObj) {
+    uint32_t saved_m = making_material, saved_d = making_dlobj;
+    making_material = c->r[3];
+    making_dlobj = c->r[4];
+    g_makeDisplayList_private__11J3DMaterialFP17J3DDisplayListObj_orig(c);
+    making_material = saved_m;
+    making_dlobj = saved_d;
+}
+
+/* TP patches the texture numbers of a model's shared lists itself (GD at the list's start, no J3D call):
+   mDoExt_modelTexturePatch, and mDoExt_setupShareTexture / mDoExt_setupStageTexture when a model takes its
+   textures from another model or from the stage. Their lists are made again. */
+static uint32_t j3dsys;
+static void remake_shared(PPCContext* c, uint32_t data) {
+    /* J3DModelData::mMaterialTable { vtbl; u16 mMaterialNum; ...; J3DMaterial** @8; ...; J3DTexture* @0x14 } */
+    uint32_t n = ld16(data + 0x58 + 4), table = ld32(data + 0x58 + 8), texture = ld32(data + 0x58 + 0x14);
+    uint32_t was = ld32(j3dsys + 0x58);
+    st32(j3dsys + 0x58, texture); /* the lists load this model's textures (j3dSys.mTexture) */
+    for (uint32_t i = 0; i < n; i++) {
+        uint32_t dlobj = ld32(ld32(table + 4 * i) + 0x48); /* J3DMaterial::mSharedDLObj */
+        if (dlobj) remake(c, ld32(dlobj));
+    }
+    st32(j3dsys + 0x58, was);
+}
+#define SHARED_PATCH(name)                      \
+    extern void g_##name##_orig(PPCContext* c); \
+    PPC_NATIVE(name) {                          \
+        uint32_t data = c->r[3];                \
+        g_##name##_orig(c);                     \
+        if (!j3d_off()) remake_shared(c, data); \
+    }
+/* PPC_NATIVE(mDoExt_modelTexturePatch__FP12J3DModelData) PPC_NATIVE(mDoExt_setupStageTexture__FP12J3DModelData)
+   PPC_NATIVE(mDoExt_setupShareTexture__FP12J3DModelDataP12J3DModelData) */
+SHARED_PATCH(mDoExt_modelTexturePatch__FP12J3DModelData)
+SHARED_PATCH(mDoExt_setupStageTexture__FP12J3DModelData)
+SHARED_PATCH(mDoExt_setupShareTexture__FP12J3DModelDataP12J3DModelData)
+
+/* shortcut: a patch (new texture numbers, colours...) makes the whole list again from the material, which
+   also brings in anything else changed in it since; a patch of only some parts is needed if a game relies
+   on the rest staying as it was. */
+static void remake(PPCContext* c, uint32_t list) {
+    Made* found = made_find(list, 0);
+    if (!found || !found->material) {
+        static int n;
+        if (n++ < 5) fprintf(stderr, "j3d: patch of list 0x%08X, made from no known material\n", list);
+        return;
+    }
+    Made m = *found;
+    static uint32_t make;
+    if (!make) make = func("makeDisplayList_private__11J3DMaterialFP17J3DDisplayListObj");
+    uint32_t b0 = ld32(m.dlobj), b1 = ld32(m.dlobj + 4), size = ld32(m.dlobj + 8);
+    st32(m.dlobj, list); /* beginDL swaps: both halves name the patched list */
+    st32(m.dlobj + 4, list);
+    uint32_t lr = c->lr, r3 = c->r[3], r4 = c->r[4];
+    c->r[3] = m.material;
+    c->r[4] = m.dlobj;
+    ppc_call_indirect(c, make);
+    c->lr = lr;
+    c->r[3] = r3;
+    c->r[4] = r4;
+    st32(m.dlobj, b0);
+    st32(m.dlobj + 4, b1);
+    st32(m.dlobj + 8, size);
+}
+
+/* ---- The material blocks, as GX calls. Each reads its J3D object (layouts from J3DMatBlock.h) and sets
+   what its translated code would have written into the list. Outside a recording (the game writing a
+   list by itself) the translated code runs; inside a patch, nothing (the list is made again). */
+/* j3dsys: the J3DSys object (j3dSys), declared above */
+
+extern void g___ct__6J3DSysFv_orig(PPCContext* c);
+PPC_NATIVE(__ct__6J3DSysFv) {
+    j3dsys = c->r[3];
+    g___ct__6J3DSysFv_orig(c);
+}
+
+/* DOLN_J3D_SKIP=prefix: natives whose name starts with it run the translated code (to find a faulty one) */
+static int j3d_skip(const char* name) {
+    static const char* skip;
+    static int checked;
+    if (!checked) { skip = getenv("DOLN_J3D_SKIP"); checked = 1; }
+    for (const char* p = skip; p && *p;) { /* comma-separated prefixes */
+        size_t n = strcspn(p, ",");
+        if (n && strncmp(name, p, n) == 0) return 1;
+        p += n + (p[n] == ',');
+    }
+    return 0;
+}
+
+#define J3D_BLOCK(name)                                                         \
+    extern void g_##name##_orig(PPCContext* c);                                 \
+    static void name##_gx(PPCContext* c, uint32_t self);                        \
+    PPC_NATIVE(name) {                                                          \
+        if (j3d_gd_session != 1 || j3d_off() || j3d_skip(#name)) {              \
+            if (j3d_gd_session != 2) g_##name##_orig(c);                        \
+            return;                                                             \
+        }                                                                       \
+        gd_flush();                                                             \
+        name##_gx(c, c->r[3]);                                                  \
+    }                                                                           \
+    static void name##_gx(PPCContext* c, uint32_t self)
+
+
+/* tools/recomp.py finds natives by their PPC_NATIVE(name) text:
+   PPC_NATIVE(load__21J3DColorBlockLightOffFv) PPC_NATIVE(load__22J3DColorBlockAmbientOnFv)
+   PPC_NATIVE(load__20J3DColorBlockLightOnFv) PPC_NATIVE(load__15J3DTexGenBlock4Fv)
+   PPC_NATIVE(load__19J3DTexGenBlockBasicFv) PPC_NATIVE(load__12J3DTevBlock1Fv) PPC_NATIVE(load__12J3DTevBlock2Fv)
+   PPC_NATIVE(load__12J3DTevBlock4Fv) PPC_NATIVE(load__13J3DTevBlock16Fv) PPC_NATIVE(load__15J3DIndBlockFullFv)
+   PPC_NATIVE(load__13J3DPEBlockOpaFv) PPC_NATIVE(load__17J3DPEBlockTexEdgeFv) PPC_NATIVE(load__13J3DPEBlockXluFv)
+   PPC_NATIVE(load__16J3DPEBlockFogOffFv) PPC_NATIVE(load__14J3DPEBlockFullFv)
+   PPC_NATIVE(diffMatColor__21J3DColorBlockLightOffFv) PPC_NATIVE(diffColorChan__21J3DColorBlockLightOffFv)
+   PPC_NATIVE(diffMatColor__20J3DColorBlockLightOnFv) PPC_NATIVE(diffAmbColor__20J3DColorBlockLightOnFv)
+   PPC_NATIVE(diffColorChan__20J3DColorBlockLightOnFv) PPC_NATIVE(diffLightObj__20J3DColorBlockLightOnFUl)
+   PPC_NATIVE(diffTexMtx__21J3DTexGenBlockPatchedFv) PPC_NATIVE(diffTexGen__21J3DTexGenBlockPatchedFv)
+   PPC_NATIVE(diff__15J3DIndBlockFullFUl) PPC_NATIVE(diffFog__14J3DPEBlockFullFv)
+   PPC_NATIVE(diffBlend__14J3DPEBlockFullFv) PPC_NATIVE(diffBlend__16J3DPEBlockFogOffFv)
+   PPC_NATIVE(diffTexNo__18J3DTevBlockPatchedFv) PPC_NATIVE(diffTevStage__18J3DTevBlockPatchedFv)
+   PPC_NATIVE(diffTevStageIndirect__18J3DTevBlockPatchedFv) PPC_NATIVE(diffTevReg__18J3DTevBlockPatchedFv)
+   PPC_NATIVE(diffTexCoordScale__18J3DTevBlockPatchedFv) PPC_NATIVE(diffTexNo__12J3DTevBlock1Fv)
+   PPC_NATIVE(diffTevStage__12J3DTevBlock1Fv) PPC_NATIVE(diffTevStageIndirect__12J3DTevBlock1Fv)
+   PPC_NATIVE(diffTevReg__12J3DTevBlock1Fv) PPC_NATIVE(diffTexCoordScale__12J3DTevBlock1Fv)
+   PPC_NATIVE(diffTexNo__12J3DTevBlock2Fv) PPC_NATIVE(diffTevStage__12J3DTevBlock2Fv)
+   PPC_NATIVE(diffTevStageIndirect__12J3DTevBlock2Fv) PPC_NATIVE(diffTevReg__12J3DTevBlock2Fv)
+   PPC_NATIVE(diffTexCoordScale__12J3DTevBlock2Fv) PPC_NATIVE(diffTexNo__12J3DTevBlock4Fv)
+   PPC_NATIVE(diffTevStage__12J3DTevBlock4Fv) PPC_NATIVE(diffTevStageIndirect__12J3DTevBlock4Fv)
+   PPC_NATIVE(diffTevReg__12J3DTevBlock4Fv) PPC_NATIVE(diffTexCoordScale__12J3DTevBlock4Fv)
+   PPC_NATIVE(diffTexNo__13J3DTevBlock16Fv) PPC_NATIVE(diffTevStage__13J3DTevBlock16Fv)
+   PPC_NATIVE(diffTevStageIndirect__13J3DTevBlock16Fv) PPC_NATIVE(diffTevReg__13J3DTevBlock16Fv)
+   PPC_NATIVE(diffTexCoordScale__13J3DTevBlock16Fv) */
+
+static GXColor color_at(uint32_t a) { GXColor k = {ld8(a), ld8(a + 1), ld8(a + 2), ld8(a + 3)}; return k; }
+static GXColorS10 color_s10_at(uint32_t a) {
+    GXColorS10 k = {(int16_t)ld16(a), (int16_t)ld16(a + 2), (int16_t)ld16(a + 4), (int16_t)ld16(a + 6)};
+    return k;
+}
+static float f32_at(uint32_t a) { return u2f(ld32(a)); }
+static int post_tex_mtx(void) { return j3dsys && (ld32(j3dsys + 0x34) & 0x40000000u); }
+
+/* J3DColorChan: the XF channel register's fields (calcColorChanID) */
+static void color_chan(GXChannelID id, uint16_t v) {
+    static const uint8_t attn[4] = {GX_AF_NONE, GX_AF_SPEC, GX_AF_NONE, GX_AF_SPOT};
+    GXSetChanCtrl(id, (v >> 1) & 1, (GXColorSrc)((v >> 6) & 1), (GXColorSrc)(v & 1),
+                  ((v >> 2) & 0xF) | ((v >> 11) & 0xF) << 4, (GXDiffuseFn)((v >> 7) & 3), (GXAttnFn)attn[(v >> 9) & 3]);
+}
+/* mColorChan[0..3] are written in the order 0, 2, 1, 3 to COLOR0, COLOR1, ALPHA0, ALPHA1 */
+static void color_chans(uint32_t a) {
+    color_chan(GX_COLOR0, ld16(a));
+    color_chan(GX_COLOR1, ld16(a + 4));
+    color_chan(GX_ALPHA0, ld16(a + 2));
+    color_chan(GX_ALPHA1, ld16(a + 6));
+}
+/* J3DLightObj::load: J3DLightInfo { pos, dir, color, cosAtten, distAtten } */
+static void light_load(uint32_t l, uint32_t i) {
+    GXLightObj o;
+    memset(&o, 0, sizeof o);
+    GXInitLightPos(&o, f32_at(l), f32_at(l + 4), f32_at(l + 8));
+    GXInitLightDir(&o, -f32_at(l + 0xC), -f32_at(l + 0x10), -f32_at(l + 0x14)); /* J3D writes it as given */
+    GXInitLightColor(&o, color_at(l + 0x18));
+    GXInitLightAttn(&o, f32_at(l + 0x1C), f32_at(l + 0x20), f32_at(l + 0x24), f32_at(l + 0x28), f32_at(l + 0x2C),
+                    f32_at(l + 0x30));
+    GXLoadLightObjImm(&o, (GXLightID)(1u << i));
+}
+
+J3D_BLOCK(load__21J3DColorBlockLightOffFv) {
+    (void)c;
+    GXSetChanMatColor(GX_COLOR0A0, color_at(self + 4));
+    GXSetChanMatColor(GX_COLOR1A1, color_at(self + 8));
+    color_chans(self + 0xE);
+}
+J3D_BLOCK(load__22J3DColorBlockAmbientOnFv) {
+    (void)c;
+    GXSetChanMatColor(GX_COLOR0A0, color_at(self + 4));
+    GXSetChanMatColor(GX_COLOR1A1, color_at(self + 8));
+    GXSetChanAmbColor(GX_COLOR0A0, color_at(self + 0x20));
+    GXSetChanAmbColor(GX_COLOR1A1, color_at(self + 0x24));
+    color_chans(self + 0xE);
+}
+J3D_BLOCK(load__20J3DColorBlockLightOnFv) {
+    (void)c;
+    GXSetChanMatColor(GX_COLOR0A0, color_at(self + 4));
+    GXSetChanMatColor(GX_COLOR1A1, color_at(self + 8));
+    GXSetChanAmbColor(GX_COLOR0A0, color_at(self + 0xC));
+    GXSetChanAmbColor(GX_COLOR1A1, color_at(self + 0x10));
+    color_chans(self + 0x16);
+    for (uint32_t i = 0; i < 8; i++) {
+        uint32_t l = ld32(self + 0x20 + 4 * i);
+        if (l) light_load(l, i);
+    }
+}
+
+/* J3DTexGenBlockPatched { u32 mTexGenNum @4; J3DTexCoord mTexCoord[8] @8 (6 bytes); J3DTexMtx* mTexMtx[8] @0x38 } */
+static void tex_mtx_load(uint32_t m, uint32_t i) {
+    float mtx[3][4];
+    for (int k = 0; k < 12; k++) mtx[k / 4][k % 4] = f32_at(m + 0x64 + 4 * k);
+    if (post_tex_mtx()) GXLoadTexMtxImm(mtx, GX_PTTEXMTX0 + i * 3, GX_MTX3x4);
+    else GXLoadTexMtxImm(mtx, GX_TEXMTX0 + i * 3, (GXTexMtxType)ld8(m)); /* mTexMtxInfo.mProjection */
+}
+static void tex_gen_block(uint32_t self, uint32_t count) {
+    for (uint32_t i = 0; i < count; i++) {
+        uint32_t m = ld32(self + 0x38 + 4 * i);
+        if (m && ld8(self + 8 + 6 * i + 2) != GX_IDENTITY) tex_mtx_load(m, i);
+    }
+    uint32_t n = ld32(self + 4);
+    for (uint32_t i = 0; i < n; i++) {
+        uint32_t tc = self + 8 + 6 * i;
+        uint32_t post = post_tex_mtx() && ld8(tc + 2) != GX_IDENTITY ? GX_PTTEXMTX0 + i * 3 : GX_PTIDENTITY;
+        GXSetTexCoordGenReg((GXTexCoordID)i, (GXTexGenType)ld8(tc), (GXTexGenSrc)ld8(tc + 1), GX_FALSE, post);
+    }
+}
+J3D_BLOCK(load__15J3DTexGenBlock4Fv) { (void)c; tex_gen_block(self, 4); }
+J3D_BLOCK(load__19J3DTexGenBlockBasicFv) { (void)c; tex_gen_block(self, 8); }
+
+/* loadTexNo: texture texNo of the J3DTexture J3D draws with (j3dSys.mTexture) on map `map` */
+static void tex_no_load(uint32_t map, uint16_t no) {
+    uint32_t tex = ld32(j3dsys + 0x58);
+    if (!tex || no >= ld16(tex)) return;
+    uint32_t timg = ld32(tex + 4) + 0x20u * no; /* J3DTexture { u16 mNum; ResTIMG* mpRes } */
+    if (ld32(timg + 0x1C) == 0) return; /* a texture the stage or another model gives later (mDoExt_setup*Texture) */
+    uint8_t fmt = ld8(timg) & 0x0F, wrap_s = ld8(timg + 6), wrap_t = ld8(timg + 7), mip = ld8(timg + 0x10);
+    uint16_t w = ld16(timg + 2), h = ld16(timg + 4);
+    void* image = ppc_host(timg + ld32(timg + 0x1C));
+    GXTexObj obj;
+    memset(&obj, 0, sizeof obj);
+    if (ld8(timg + 8)) { /* colour-indexed: its palette goes to the TLUT named after the map */
+        GXTlutObj tlut;
+        memset(&tlut, 0, sizeof tlut);
+        GXInitTexObjCI(&obj, image, w, h, (GXCITexFmt)fmt, (GXTexWrapMode)wrap_s, (GXTexWrapMode)wrap_t, mip, map);
+        GXInitTlutObj(&tlut, ppc_host(timg + ld32(timg + 0xC)), (GXTlutFmt)ld8(timg + 9), ld16(timg + 0xA));
+        GXLoadTlut(&tlut, map);
+    } else {
+        GXInitTexObj(&obj, image, w, h, (GXTexFmt)fmt, (GXTexWrapMode)wrap_s, (GXTexWrapMode)wrap_t, mip);
+    }
+    GXInitTexObjLOD(&obj, (GXTexFilter)ld8(timg + 0x14), (GXTexFilter)ld8(timg + 0x15), (int8_t)ld8(timg + 0x16) * 0.125f,
+                    (int8_t)ld8(timg + 0x17) * 0.125f, (int16_t)ld16(timg + 0x1A) * 0.01f, ld8(timg + 0x12),
+                    ld8(timg + 0x11), (GXAnisotropy)ld8(timg + 0x13));
+    GXLoadTexObj(&obj, (GXTexMapID)map);
+}
+/* J3DTevOrderInfo { coord, map, chan } */
+static void tev_order(uint32_t s, uint32_t o) {
+    GXSetTevOrder((GXTevStageID)s, (GXTexCoordID)ld8(o), (GXTexMapID)ld8(o + 1), (GXChannelID)ld8(o + 2));
+}
+/* J3DTevStage: the colour and alpha combiner registers' fields (J3DTevStage::setTevStageInfo) */
+static void tev_op(uint8_t v, GXTevOp* op, GXTevBias* bias, GXTevScale* scale, GXBool* clamp, GXTevRegID* dest) {
+    uint32_t b = v & 3, sub = (v >> 2) & 1, sc = (v >> 4) & 3;
+    *op = b == 3 ? (GXTevOp)(8 + sc * 2 + sub) : (GXTevOp)sub; /* bias 3: a comparison, named by scale and sub */
+    *bias = b == 3 ? GX_TB_ZERO : (GXTevBias)b;
+    *scale = b == 3 ? GX_CS_SCALE_1 : (GXTevScale)sc;
+    *clamp = (v >> 3) & 1;
+    *dest = (GXTevRegID)((v >> 6) & 3);
+}
+static void tev_stage(uint32_t i, uint32_t a) {
+    uint8_t cop = ld8(a + 1), cab = ld8(a + 2), ccd = ld8(a + 3), aop = ld8(a + 5), aab = ld8(a + 6), sw = ld8(a + 7);
+    GXTevOp op; GXTevBias bias; GXTevScale scale; GXBool clamp; GXTevRegID dest;
+    GXSetTevColorIn((GXTevStageID)i, (GXTevColorArg)(cab >> 4), (GXTevColorArg)(cab & 15), (GXTevColorArg)(ccd >> 4),
+                    (GXTevColorArg)(ccd & 15));
+    tev_op(cop, &op, &bias, &scale, &clamp, &dest);
+    GXSetTevColorOp((GXTevStageID)i, op, bias, scale, clamp, dest);
+    GXSetTevAlphaIn((GXTevStageID)i, (GXTevAlphaArg)((aab >> 5) & 7), (GXTevAlphaArg)((aab >> 2) & 7),
+                    (GXTevAlphaArg)(((aab & 3) << 1) | (sw >> 7)), (GXTevAlphaArg)((sw >> 4) & 7));
+    tev_op(aop, &op, &bias, &scale, &clamp, &dest);
+    GXSetTevAlphaOp((GXTevStageID)i, op, bias, scale, clamp, dest);
+    GXSetTevSwapMode((GXTevStageID)i, (GXTevSwapSel)(sw & 3), (GXTevSwapSel)((sw >> 2) & 3));
+}
+/* J3DIndTevStage: the indirect stage register's fields */
+static void ind_tev_stage(uint32_t i, uint32_t v) {
+    GXSetTevIndirect((GXTevStageID)i, (GXIndTexStageID)(v & 3), (GXIndTexFormat)((v >> 2) & 3),
+                     (GXIndTexBiasSel)((v >> 4) & 7), (GXIndTexMtxID)((v >> 9) & 15), (GXIndTexWrap)((v >> 13) & 7),
+                     (GXIndTexWrap)((v >> 16) & 7), (v >> 20) & 1, (v >> 19) & 1, (GXIndTexAlphaSel)((v >> 7) & 3));
+}
+/* J3DGDSetTevKonstantSel_SwapModeTable: the konstant selections of stages s and s+1 */
+static void ksel(uint32_t s, uint8_t c1, uint8_t a1, uint8_t c2, uint8_t a2) {
+    GXSetTevKColorSel((GXTevStageID)s, (GXTevKColorSel)c1);
+    GXSetTevKAlphaSel((GXTevStageID)s, (GXTevKAlphaSel)a1);
+    GXSetTevKColorSel((GXTevStageID)(s + 1), (GXTevKColorSel)c2);
+    GXSetTevKAlphaSel((GXTevStageID)(s + 1), (GXTevKAlphaSel)a2);
+}
+static void swap_table(uint32_t t, uint8_t idx) { /* J3DTevSwapModeTable: calcTevSwapTableID */
+    GXSetTevSwapModeTable((GXTevSwapSel)t, (GXTevColorChan)(idx >> 6), (GXTevColorChan)((idx >> 4) & 3),
+                          (GXTevColorChan)((idx >> 2) & 3), (GXTevColorChan)(idx & 3));
+}
+/* What J3DTevBlock2/4/16::load share: texture numbers, orders, colours, stages, konstant and swap tables */
+typedef struct {
+    uint32_t tex_no, ntex, order, nstage_at, stage, color, kcolor, kcsel, kasel, swap, ind, kmode;
+} TevLayout;
+static void tev_block(uint32_t self, const TevLayout* L) {
+    uint32_t n = ld8(self + L->nstage_at);
+    for (uint32_t i = 0; i < L->ntex; i++) {
+        uint16_t no = ld16(self + L->tex_no + 2 * i);
+        if (no != 0xFFFF) tex_no_load(i, no);
+    }
+    if (L->kmode == 2) { /* J3DTevBlock2: stages 0 and 1 */
+        tev_order(0, self + L->order);
+        tev_order(1, self + L->order + 4);
+    } else {
+        for (uint32_t i = 0; i < n; i += 2) {
+            tev_order(i, self + L->order + 4 * i);
+            tev_order(i + 1, self + L->order + 4 * (i + 1));
+        }
+    }
+    for (uint32_t i = 0; i < 3; i++) GXSetTevColorS10((GXTevRegID)(GX_TEVREG0 + i), color_s10_at(self + L->color + 8 * i));
+    for (uint32_t i = 0; i < 4; i++) GXSetTevKColor((GXTevKColorID)i, color_at(self + L->kcolor + 4 * i));
+    for (uint32_t i = 0; i < n; i++) {
+        tev_stage(i, self + L->stage + 8 * i);
+        ind_tev_stage(i, ld32(self + L->ind + 4 * i));
+    }
+    uint32_t kc = self + L->kcsel, ka = self + L->kasel;
+    for (uint32_t i = 0; i < 16; i += 4) {
+        /* J3DTevBlock2 uses its first two selections everywhere, J3DTevBlock4 its four, J3DTevBlock16 its own */
+        uint32_t lo = L->kmode == 16 ? i : 0, hi = L->kmode == 16 ? i + 2 : L->kmode == 4 ? 2 : 0;
+        ksel(i, ld8(kc + lo), ld8(ka + lo), ld8(kc + lo + 1), ld8(ka + lo + 1));
+        ksel(i + 2, ld8(kc + hi), ld8(ka + hi), ld8(kc + hi + 1), ld8(ka + hi + 1));
+        swap_table(i / 4, ld8(self + L->swap + i / 4));
+    }
+}
+J3D_BLOCK(load__12J3DTevBlock1Fv) {
+    (void)c;
+    uint16_t no = ld16(self + 8);
+    if (no != 0xFFFF) tex_no_load(0, no);
+    tev_order(0, self + 0xA);
+    GXSetTevOrder(GX_TEVSTAGE1, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_COLOR_NULL);
+    tev_stage(0, self + 0xE);
+    ind_tev_stage(0, ld32(self + 0x18));
+}
+J3D_BLOCK(load__12J3DTevBlock2Fv) {
+    static const TevLayout L = {0x08, 2, 0x0C, 0x34, 0x35, 0x14, 0x45, 0x55, 0x57, 0x59, 0x60, 2};
+    (void)c;
+    tev_block(self, &L);
+}
+J3D_BLOCK(load__12J3DTevBlock4Fv) {
+    static const TevLayout L = {0x08, 4, 0x10, 0x20, 0x21, 0x42, 0x62, 0x72, 0x76, 0x7A, 0x80, 4};
+    (void)c;
+    tev_block(self, &L);
+}
+J3D_BLOCK(load__13J3DTevBlock16Fv) {
+    static const TevLayout L = {0x08, 8, 0x18, 0x58, 0x59, 0xDA, 0xFA, 0x10A, 0x11A, 0x12A, 0x130, 16};
+    (void)c;
+    tev_block(self, &L);
+}
+
+/* J3DIndBlockFull { u8 mIndTexStageNum @4; J3DIndTexOrder[4] @5; J3DIndTexMtx[3] @0x18 (0x1C each); scales[4] @0x6C } */
+J3D_BLOCK(load__15J3DIndBlockFullFv) {
+    (void)c;
+    uint32_t n = ld8(self + 4);
+    for (uint32_t i = 0; i < n; i++) {
+        uint32_t m = self + 0x18 + 0x1C * i;
+        float off[2][3];
+        for (int k = 0; k < 6; k++) off[k / 3][k % 3] = f32_at(m + 4 * k);
+        GXSetIndTexMtx((GXIndTexMtxID)(GX_ITM_0 + i), off, (int8_t)ld8(m + 0x18));
+    }
+    for (uint32_t i = 0; i < n; i += 2) {
+        GXSetIndTexCoordScale((GXIndTexStageID)i, (GXIndTexScale)ld8(self + 0x6C + 4 * i),
+                              (GXIndTexScale)ld8(self + 0x6D + 4 * i));
+        GXSetIndTexCoordScale((GXIndTexStageID)(i + 1), (GXIndTexScale)ld8(self + 0x70 + 4 * i),
+                              (GXIndTexScale)ld8(self + 0x71 + 4 * i));
+    }
+    for (uint32_t k = 0; k < 4; k++)
+        GXSetIndTexOrder((GXIndTexStageID)k, (GXTexCoordID)(ld8(self + 5 + 4 * k) & 7),
+                         (GXTexMapID)(ld8(self + 6 + 4 * k) & 7));
+}
+
+/* PE: J3DAlphaComp { u16 id; ref0; ref1 }, J3DBlend { type, src, dst, op }, J3DZMode { u16 id } */
+static void alpha_comp(uint32_t a) {
+    uint16_t id = ld16(a);
+    GXSetAlphaCompare((GXCompare)((id >> 5) & 7), ld8(a + 2), (GXAlphaOp)((id >> 3) & 3), (GXCompare)(id & 7), ld8(a + 3));
+}
+static void blend(uint32_t b, uint8_t dither) {
+    GXSetBlendMode((GXBlendMode)ld8(b), (GXBlendFactor)ld8(b + 1), (GXBlendFactor)ld8(b + 2), (GXLogicOp)ld8(b + 3));
+    GXSetDither(dither);
+}
+static void z_mode(uint32_t z) {
+    uint16_t id = ld16(z);
+    GXSetZMode((id >> 4) & 1, (GXCompare)((id >> 1) & 7), id & 1);
+}
+static void pe_const(GXCompare c0, uint8_t r0, GXCompare c1, uint8_t r1, GXBlendMode m, GXBlendFactor s, GXBlendFactor d,
+                     GXBool zupdate, GXBool zloc) {
+    GXSetAlphaCompare(c0, r0, GX_AOP_AND, c1, r1);
+    GXSetBlendMode(m, s, d, GX_LO_COPY);
+    GXSetZMode(GX_TRUE, GX_LEQUAL, zupdate);
+    GXSetZCompLoc(zloc);
+}
+J3D_BLOCK(load__13J3DPEBlockOpaFv) {
+    (void)c; (void)self;
+    pe_const(GX_ALWAYS, 0, GX_ALWAYS, 0, GX_BM_NONE, GX_BL_ONE, GX_BL_ZERO, 1, 1);
+}
+J3D_BLOCK(load__17J3DPEBlockTexEdgeFv) {
+    (void)c; (void)self;
+    pe_const(GX_GEQUAL, 0x80, GX_LEQUAL, 0xFF, GX_BM_NONE, GX_BL_ONE, GX_BL_ZERO, 1, 0);
+}
+J3D_BLOCK(load__13J3DPEBlockXluFv) {
+    (void)c; (void)self;
+    pe_const(GX_ALWAYS, 0, GX_ALWAYS, 0, GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, 0, 1);
+}
+J3D_BLOCK(load__16J3DPEBlockFogOffFv) {
+    (void)c;
+    alpha_comp(self + 4);
+    blend(self + 8, ld8(self + 0xF));
+    z_mode(self + 0xC);
+    GXSetZCompLoc(ld8(self + 0xE));
+}
+/* J3DFogInfo { type, adjEnable, u16 center, startZ, endZ, nearZ, farZ, color, u16 adj[10] } */
+static void fog(uint32_t f) {
+    GXSetFog((GXFogType)ld8(f), f32_at(f + 4), f32_at(f + 8), f32_at(f + 0xC), f32_at(f + 0x10), color_at(f + 0x14));
+    GXFogAdjTable t;
+    for (int k = 0; k < 10; k++) t.r[k] = ld16(f + 0x18 + 2 * k);
+    GXSetFogRangeAdj(ld8(f + 1), ld16(f + 2), &t);
+}
+J3D_BLOCK(load__14J3DPEBlockFullFv) {
+    (void)c;
+    fog(self + 4);
+    alpha_comp(self + 0x30);
+    blend(self + 0x34, ld8(self + 0x3B));
+    z_mode(self + 0x38);
+    GXSetZCompLoc(ld8(self + 0x3A));
+}
+
+/* J3DMaterial::makeDisplayList_private's own writes: the generation counts (the two XF counts it writes
+   last repeat them and are dropped in endDL) */
+extern void g_J3DGDSetGenMode__FUcUcUcUc11_GXCullMode_orig(PPCContext* c);
+PPC_NATIVE(J3DGDSetGenMode__FUcUcUcUc11_GXCullMode) {
+    if (j3d_gd_session != 1 || j3d_off() || j3d_skip("J3DGDSetGenMode__")) {
+        if (j3d_gd_session != 2) g_J3DGDSetGenMode__FUcUcUcUc11_GXCullMode_orig(c);
+        return;
+    }
+    gd_flush();
+    GXSetNumTexGens((uint8_t)c->r[3]);
+    GXSetNumChans((uint8_t)c->r[4]);
+    GXSetNumTevStages((uint8_t)c->r[5]);
+    GXSetNumIndStages((uint8_t)c->r[6]);
+    GXSetCullMode((GXCullMode)c->r[7]);
+}
+
+/* ---- J3DMaterial::diff: what changes between the shapes of one material (J3DShapePacket lists) */
+J3D_BLOCK(diffMatColor__21J3DColorBlockLightOffFv) {
+    (void)c;
+    GXSetChanMatColor(GX_COLOR0A0, color_at(self + 4));
+    GXSetChanMatColor(GX_COLOR1A1, color_at(self + 8));
+}
+J3D_BLOCK(diffColorChan__21J3DColorBlockLightOffFv) { (void)c; color_chans(self + 0xE); }
+J3D_BLOCK(diffMatColor__20J3DColorBlockLightOnFv) {
+    (void)c;
+    GXSetChanMatColor(GX_COLOR0A0, color_at(self + 4));
+    GXSetChanMatColor(GX_COLOR1A1, color_at(self + 8));
+}
+J3D_BLOCK(diffAmbColor__20J3DColorBlockLightOnFv) {
+    (void)c;
+    GXSetChanAmbColor(GX_COLOR0A0, color_at(self + 0xC));
+    GXSetChanAmbColor(GX_COLOR1A1, color_at(self + 0x10));
+}
+J3D_BLOCK(diffColorChan__20J3DColorBlockLightOnFv) { (void)c; color_chans(self + 0x16); }
+J3D_BLOCK(diffLightObj__20J3DColorBlockLightOnFUl) {
+    for (uint32_t i = 0; i < c->r[4]; i++) {
+        uint32_t l = ld32(self + 0x20 + 4 * i);
+        if (l) light_load(l, i);
+    }
+}
+
+J3D_BLOCK(diffTexMtx__21J3DTexGenBlockPatchedFv) {
+    (void)c;
+    for (uint32_t i = 0; i < 8; i++) {
+        uint32_t m = ld32(self + 0x38 + 4 * i);
+        if (m) tex_mtx_load(m, i);
+    }
+}
+J3D_BLOCK(diffTexGen__21J3DTexGenBlockPatchedFv) { (void)c; tex_gen_block(self, 0); }
+
+/* The J3DTevBlock kinds: where each keeps its texture numbers, stages and colours */
+typedef struct { uint32_t tex_no, ntex, nstage_at, stage, ind, color, kcolor; } TevDiff;
+static const TevDiff tev_patched = {0x08, 8, 0xD0, 0x38, 0x78, 0x98, 0xB8};
+static const TevDiff tev_1 = {0x08, 1, 0, 0x0E, 0x18, 0, 0};
+static const TevDiff tev_2 = {0x08, 2, 0x34, 0x35, 0x60, 0x14, 0x45};
+static const TevDiff tev_4 = {0x08, 4, 0x20, 0x21, 0x80, 0x42, 0x62};
+static const TevDiff tev_16 = {0x08, 8, 0x58, 0x59, 0x130, 0xDA, 0xFA};
+static uint32_t tev_stage_num(uint32_t self, const TevDiff* d) { return d->nstage_at ? ld8(self + d->nstage_at) : 1; }
+static void diff_tex_no(uint32_t self, const TevDiff* d) {
+    for (uint32_t i = 0; i < d->ntex; i++) {
+        uint16_t no = ld16(self + d->tex_no + 2 * i);
+        if (no != 0xFFFF) tex_no_load(i, no);
+    }
+}
+static void diff_tev_stage(uint32_t self, const TevDiff* d) {
+    for (uint32_t i = 0, n = tev_stage_num(self, d); i < n; i++) tev_stage(i, self + d->stage + 8 * i);
+}
+static void diff_tev_ind(uint32_t self, const TevDiff* d) {
+    for (uint32_t i = 0, n = tev_stage_num(self, d); i < n; i++) ind_tev_stage(i, ld32(self + d->ind + 4 * i));
+}
+static void diff_tev_reg(uint32_t self, const TevDiff* d) {
+    if (!d->color) return; /* J3DTevBlock1 has none */
+    for (uint32_t i = 0; i < 3; i++) GXSetTevColorS10((GXTevRegID)(GX_TEVREG0 + i), color_s10_at(self + d->color + 8 * i));
+    for (uint32_t i = 0; i < 4; i++) GXSetTevKColor((GXTevKColorID)i, color_at(self + d->kcolor + 4 * i));
+}
+#define TEV_DIFFS(kind, table)                                                                    \
+    J3D_BLOCK(diffTexNo__##kind##Fv) { (void)c; diff_tex_no(self, &table); }                      \
+    J3D_BLOCK(diffTevStage__##kind##Fv) { (void)c; diff_tev_stage(self, &table); }                 \
+    J3D_BLOCK(diffTevStageIndirect__##kind##Fv) { (void)c; diff_tev_ind(self, &table); }           \
+    J3D_BLOCK(diffTevReg__##kind##Fv) { (void)c; diff_tev_reg(self, &table); }                     \
+    J3D_BLOCK(diffTexCoordScale__##kind##Fv) { (void)c; (void)self; }
+/* shortcut: texture coordinate scales are not set: the PC samples normalised coordinates (the SDK sets
+   them from the texture sizes anyway); needed if a game scales coordinates by hand. */
+TEV_DIFFS(18J3DTevBlockPatched, tev_patched)
+TEV_DIFFS(12J3DTevBlock1, tev_1)
+TEV_DIFFS(12J3DTevBlock2, tev_2)
+TEV_DIFFS(12J3DTevBlock4, tev_4)
+TEV_DIFFS(13J3DTevBlock16, tev_16)
+
+J3D_BLOCK(diff__15J3DIndBlockFullFUl) {
+    if (!(c->r[4] & 0x8000000u)) return; /* J3DDiffFlag_TevStageIndirect */
+    uint32_t m = self + 0x18;
+    float off[2][3];
+    for (int k = 0; k < 6; k++) off[k / 3][k % 3] = f32_at(m + 4 * k);
+    GXSetIndTexMtx(GX_ITM_0, off, (int8_t)ld8(m + 0x18));
+    GXSetIndTexCoordScale(GX_INDTEXSTAGE0, (GXIndTexScale)ld8(self + 0x6C), (GXIndTexScale)ld8(self + 0x6D));
+    GXSetIndTexCoordScale(GX_INDTEXSTAGE1, (GXIndTexScale)ld8(self + 0x70), (GXIndTexScale)ld8(self + 0x71));
+    for (uint32_t k = 0; k < 4; k++)
+        GXSetIndTexOrder((GXIndTexStageID)k, (GXTexCoordID)(ld8(self + 5 + 4 * k) & 7),
+                         (GXTexMapID)(ld8(self + 6 + 4 * k) & 7));
+}
+J3D_BLOCK(diffFog__14J3DPEBlockFullFv) { (void)c; fog(self + 4); }
+J3D_BLOCK(diffBlend__14J3DPEBlockFullFv) {
+    (void)c;
+    blend(self + 0x34, ld8(self + 0x3B));
+    z_mode(self + 0x38);
+}
+J3D_BLOCK(diffBlend__16J3DPEBlockFogOffFv) {
+    (void)c;
+    blend(self + 8, ld8(self + 0xF));
+    z_mode(self + 0xC);
+}
+
+/* J3DMaterial::diff's own: the counts (its J3DGDSetNumTexGens right after repeats the texgen count) */
+extern void g_J3DGDSetGenMode_3Param__FUcUcUc_orig(PPCContext* c);
+PPC_NATIVE(J3DGDSetGenMode_3Param__FUcUcUc) {
+    if (j3d_gd_session != 1 || j3d_off() || j3d_skip("J3DGDSetGenMode_3")) {
+        if (j3d_gd_session != 2) g_J3DGDSetGenMode_3Param__FUcUcUc_orig(c);
+        return;
+    }
+    gd_flush();
+    GXSetNumTexGens((uint8_t)c->r[3]);
+    GXSetNumTevStages((uint8_t)c->r[4]);
+    GXSetNumIndStages((uint8_t)c->r[5]);
+    drop_num_tex_gens = 1;
+}
