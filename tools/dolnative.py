@@ -205,6 +205,8 @@ def main():
                              "--natives", os.path.join(ROOT, "runtime"), "--iso", args.iso]
              + (["--config", os.path.join(config_dir, "config.yml")] if config_dir else [])
              + (["--trace", args.trace] if args.trace else []), log=log)
+        step("model meshes", [sys.executable, os.path.join(ROOT, "tools", "j3d_meshes.py"), args.iso,
+                              os.path.join(game, "meshes.bin")], log=log)
         env = msvc_env()
         build = os.path.join(cache, "build")  # shared: Aurora and MusyX are compiled once for every game
         step("configuration", ["cmake", "-S", ROOT, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",

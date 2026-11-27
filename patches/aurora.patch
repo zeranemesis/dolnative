@@ -413,7 +413,7 @@ index 0611778..c9a3ae3 100644
  }
  }
 diff --git a/lib/dolphin/gx/GXDispList.cpp b/lib/dolphin/gx/GXDispList.cpp
-index e165cd1..d73e956 100644
+index e165cd1..c997d61 100644
 --- a/lib/dolphin/gx/GXDispList.cpp
 +++ b/lib/dolphin/gx/GXDispList.cpp
 @@ -3,6 +3,7 @@
@@ -458,7 +458,7 @@ index e165cd1..d73e956 100644
 -  // TEMP: debugging aid
 -  // aurora::gx::fifo::drain();
 -  // aurora::gx::fifo::process(static_cast<const u8*>(data), nbytes, true);
-+  if (aurora::gx::dl::replay(data)) {
++  if (aurora::gx::dl::replay(data) || aurora::gx::mesh::draw(data, nbytes)) {
 +    return;
 +  }
 +  // shortcut: a list the game did not build through GX (model files, J3D's GD lists) is still read by the
@@ -3110,10 +3110,10 @@ index 9748556..bedf3c9 100644
 +} // namespace aurora::gx
 diff --git a/lib/gx/direct.cpp b/lib/gx/direct.cpp
 new file mode 100644
-index 0000000..8944ee2
+index 0000000..b0d08a7
 --- /dev/null
 +++ b/lib/gx/direct.cpp
-@@ -0,0 +1,157 @@
+@@ -0,0 +1,273 @@
 +#include "direct.hpp"
 +
 +#include "command_processor.hpp"
@@ -3271,12 +3271,128 @@ index 0000000..8944ee2
 +  draw_vertices(sPrim, sFmt, sCount, sData.data(), static_cast<u32>(sData.size()));
 +}
 +} // namespace aurora::gx::vtx
++
++namespace aurora::gx::mesh {
++namespace {
++Module Log("aurora::gx::mesh");
++
++struct Prim {
++  u8 op;
++  u16 count;
++  const u8* data;
++  u32 size;
++};
++struct Mesh {
++  u32 size;
++  std::vector<Prim> prims;
++};
++std::vector<u8> sFile;
++absl::flat_hash_map<u64, Mesh> sMeshes;
++bool sLoaded = false;
++u64 sHits = 0, sMisses = 0;
++
++void load() {
++  sLoaded = true;
++  const char* path = getenv("DOLN_MESHES");
++  FILE* f = fopen(path ? path : "meshes.bin", "rb");
++  if (f == nullptr) {
++    return;
++  }
++  fseek(f, 0, SEEK_END);
++  sFile.resize(ftell(f));
++  fseek(f, 0, SEEK_SET);
++  fread(sFile.data(), 1, sFile.size(), f);
++  fclose(f);
++  if (sFile.size() < 8 || std::memcmp(sFile.data(), "DNMS", 4) != 0) {
++    Log.warn("meshes file: not a DNMS file");
++    sFile.clear();
++    return;
++  }
++  const u8* p = sFile.data() + 8;
++  const u8* end = sFile.data() + sFile.size();
++  u32 count;
++  std::memcpy(&count, sFile.data() + 4, 4);
++  for (u32 i = 0; i < count && p + 16 <= end; ++i) {
++    u64 hash;
++    Mesh mesh;
++    u32 nprims;
++    std::memcpy(&hash, p, 8);
++    std::memcpy(&mesh.size, p + 8, 4);
++    std::memcpy(&nprims, p + 12, 4);
++    p += 16;
++    for (u32 j = 0; j < nprims && p + 7 <= end; ++j) {
++      Prim prim;
++      prim.op = p[0];
++      std::memcpy(&prim.count, p + 1, 2);
++      std::memcpy(&prim.size, p + 3, 4);
++      prim.data = p + 7;
++      p += 7 + prim.size;
++      mesh.prims.push_back(prim);
++    }
++    sMeshes.emplace(hash, std::move(mesh));
++  }
++  Log.info("{} converted meshes", sMeshes.size());
++}
++} // namespace
++
++// Same hash as tools/j3d_meshes.py: FNV-1a over little-endian 64-bit words (tail zero-padded), then the size
++u64 hash(const u8* data, u32 size) {
++  u64 h = 0xCBF29CE484222325ull;
++  u32 i = 0;
++  for (; i + 8 <= size; i += 8) {
++    u64 w;
++    std::memcpy(&w, data + i, 8);
++    h = (h ^ w) * 0x100000001B3ull;
++  }
++  if (i < size) {
++    u64 w = 0;
++    std::memcpy(&w, data + i, size - i);
++    h = (h ^ w) * 0x100000001B3ull;
++  }
++  return h ^ size;
++}
++
++bool draw(const void* list, u32 size) {
++  if (!sLoaded) {
++    load();
++  }
++  if (sMeshes.empty()) {
++    return false;
++  }
++  const auto it = sMeshes.find(hash(static_cast<const u8*>(list), size));
++  if (it == sMeshes.end() || it->second.size != size) {
++    static u64 sGeom = 0;
++    static absl::flat_hash_map<const void*, u32> sSeen;
++    const u8* b = static_cast<const u8*>(list);
++    u32 k = 0;
++    while (k < size && b[k] == 0) ++k;
++    if (k < size && b[k] >= 0x80 && b[k] < 0xC0) {
++      ++sGeom;
++      if (getenv("DOLN_MESH_DUMP") && sSeen.emplace(list, size).second && sSeen.size() < 40) {
++        FILE* f = fopen(fmt::format("miss_{:p}_{}.bin", list, size).c_str(), "wb");
++        fwrite(list, 1, size, f);
++        fclose(f);
++      }
++    }
++    if ((++sMisses & (sMisses - 1)) == 0) {
++      Log.info("lists not converted: {}, geometry {} (converted drawn: {})", sMisses, sGeom, sHits);
++    }
++    return false;
++  }
++  ++sHits;
++  for (const Prim& prim : it->second.prims) {
++    draw_vertices(static_cast<GXPrimitive>(prim.op & 0xF8), static_cast<GXVtxFmt>(prim.op & 7), prim.count,
++                  prim.data, prim.size);
++  }
++  return true;
++}
++} // namespace aurora::gx::mesh
 diff --git a/lib/gx/direct.hpp b/lib/gx/direct.hpp
 new file mode 100644
-index 0000000..ac6d656
+index 0000000..4457bde
 --- /dev/null
 +++ b/lib/gx/direct.hpp
-@@ -0,0 +1,55 @@
+@@ -0,0 +1,61 @@
 +#pragma once
 +// dolnative: GX without command streams. Each GX call sets Aurora's state itself; a display list built by the
 +// game (GXBeginDisplayList ... GXEndDisplayList) keeps the calls themselves and GXCallDisplayList runs them
@@ -3311,6 +3427,12 @@ index 0000000..ac6d656
 +void append(const void* data, u32 length);
 +void flush();
 +} // namespace aurora::gx::vtx
++
++// Meshes of model files converted at recompilation (tools/j3d_meshes.py, meshes.bin next to the game): a list
++// found by the hash of its bytes is drawn from its converted primitives, its commands never read
++namespace aurora::gx::mesh {
++bool draw(const void* list, u32 size);
++} // namespace aurora::gx::mesh
 +
 +namespace aurora::gx {
 +// An array of vertex data (size 0 or bit 31 set: grown from the indices drawn)
