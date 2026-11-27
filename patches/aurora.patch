@@ -42,6 +42,376 @@ index dc5ae5b..3f488b1 100644
    ZoneScoped;
  #ifdef AURORA_ENABLE_GX
    {
+diff --git a/lib/dolphin/gx/GXAurora.cpp b/lib/dolphin/gx/GXAurora.cpp
+index 833ed96..1bd451a 100644
+--- a/lib/dolphin/gx/GXAurora.cpp
++++ b/lib/dolphin/gx/GXAurora.cpp
+@@ -8,29 +8,29 @@
+ 
+ #include "../../gfx/common.hpp"
+ #include "../../gx/fifo.hpp"
++#include "../../gx/direct.hpp"
+ 
+-static void GXWriteString(const char* label) {
+-  auto length = strlen(label);
++#include <string>
++
++#include <aurora/gfx.h>
+ 
+-  if (length > std::numeric_limits<u16>::max()) {
+-    Log.warn("Debug marker size over u16 max, truncating");
+-    length = std::numeric_limits<u16>::max();
+-  }
+ 
+-  GX_WRITE_U16(length);
+-  GX_WRITE_DATA(label, length);
+-}
+ 
+ void GXPushDebugGroup(const char* label) {
+-  GX_WRITE_AURORA(GX_LOAD_AURORA_DEBUG_GROUP_PUSH);
+-  GXWriteString(label);
++  const std::string s = label;
++  GX_DIRECT(GXPushDebugGroup(s.c_str()));
++  aurora::gfx::push_debug_group(std::string(label));
+ }
+ 
+-void GXPopDebugGroup() { GX_WRITE_AURORA(GX_LOAD_AURORA_DEBUG_GROUP_POP); }
++void GXPopDebugGroup() {
++  GX_DIRECT(GXPopDebugGroup());
++  ::pop_debug_group();
++}
+ 
+ void GXInsertDebugMarker(const char* label) {
+-  GX_WRITE_AURORA(GX_LOAD_AURORA_DEBUG_MARKER_INSERT);
+-  GXWriteString(label);
++  const std::string s = label;
++  GX_DIRECT(GXInsertDebugMarker(s.c_str()));
++  aurora::gfx::insert_debug_marker(std::string(label));
+ }
+ 
+ void AuroraSetViewportPolicy(AuroraViewportPolicy policy) {
+@@ -49,30 +49,24 @@ void AuroraGetRenderSize(u32* width, u32* height) {
+ }
+ 
+ void GXSetViewportRender(f32 left, f32 top, f32 wd, f32 ht, f32 nearz, f32 farz) {
+-  GX_WRITE_AURORA(GX_LOAD_AURORA_VIEWPORT_RENDER);
+-  GX_WRITE_F32(left);
+-  GX_WRITE_F32(top);
+-  GX_WRITE_F32(wd);
+-  GX_WRITE_F32(ht);
+-  GX_WRITE_F32(nearz);
+-  GX_WRITE_F32(farz);
++  GX_DIRECT(GXSetViewportRender(left, top, wd, ht, nearz, farz));
++  aurora::gx::set_render_viewport({.left = left, .top = top, .width = wd, .height = ht, .znear = nearz, .zfar = farz});
+ }
+ 
+ void GXSetScissorRender(u32 left, u32 top, u32 wd, u32 ht) {
+-  GX_WRITE_AURORA(GX_LOAD_AURORA_SCISSOR_RENDER);
+-  GX_WRITE_U32(left);
+-  GX_WRITE_U32(top);
+-  GX_WRITE_U32(wd);
+-  GX_WRITE_U32(ht);
++  GX_DIRECT(GXSetScissorRender(left, top, wd, ht));
++  aurora::gx::set_render_scissor(
++      {static_cast<int32_t>(left), static_cast<int32_t>(top), static_cast<int32_t>(wd), static_cast<int32_t>(ht)});
+ }
+ 
+ void GX2SetPolygonOffset(f32 mFrontOffset, f32 mFrontScale, f32 mBackOffset, f32 mBackScale, f32 mClamp) {
+-  GX_WRITE_AURORA(GX2_SET_POLYGON_OFFSET);
+-  GX_WRITE_F32(mFrontOffset);
+-  GX_WRITE_F32(mFrontScale);
+-  GX_WRITE_F32(mBackOffset);
+-  GX_WRITE_F32(mBackScale);
+-  GX_WRITE_F32(mClamp);
++  GX_DIRECT(GX2SetPolygonOffset(mFrontOffset, mFrontScale, mBackOffset, mBackScale, mClamp));
++  g_gxState.frontOffset = mFrontOffset;
++  g_gxState.frontScale = mFrontScale;
++  g_gxState.backOffset = mBackOffset;
++  g_gxState.backScale = mBackScale;
++  g_gxState.clamp = mClamp;
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXCreateFrameBuffer(u32 width, u32 height) {
+diff --git a/lib/dolphin/gx/GXBump.cpp b/lib/dolphin/gx/GXBump.cpp
+index ba975dd..2726dfd 100644
+--- a/lib/dolphin/gx/GXBump.cpp
++++ b/lib/dolphin/gx/GXBump.cpp
+@@ -1,123 +1,101 @@
+ #include "gx.hpp"
+ #include "__gx.h"
++#include "../../gx/direct.hpp"
++
++#include <array>
++#include <cstring>
+ 
+ extern "C" {
+ void GXSetNumIndStages(u8 num) {
++  GX_DIRECT(GXSetNumIndStages(num));
+   SET_REG_FIELD(0, __gx->genMode, 3, 16, num);
+-  __gx->dirtyState |= 6; // gen mode dirty + BP mask dirty
++  GX_SHADOW_SYNC(__gx->genMode);
++  __gx->dirtyState |= 6; // SDK bookkeeping (texture coordinate sizes)
++  __gx->sdkNumIndStages = num;
++  g_gxState.numIndStages = num;
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetIndTexOrder(GXIndTexStageID indStage, GXTexCoordID texCoord, GXTexMapID texMap) {
++  GX_DIRECT(GXSetIndTexOrder(indStage, texCoord, texMap));
+   switch (indStage) {
+   case GX_INDTEXSTAGE0:
+     SET_REG_FIELD(0, __gx->iref, 3, 0, texMap);
++    GX_SHADOW_SYNC(__gx->iref);
+     SET_REG_FIELD(0, __gx->iref, 3, 3, texCoord);
++    GX_SHADOW_SYNC(__gx->iref);
+     break;
+   case GX_INDTEXSTAGE1:
+     SET_REG_FIELD(0, __gx->iref, 3, 6, texMap);
++    GX_SHADOW_SYNC(__gx->iref);
+     SET_REG_FIELD(0, __gx->iref, 3, 9, texCoord);
++    GX_SHADOW_SYNC(__gx->iref);
+     break;
+   case GX_INDTEXSTAGE2:
+     SET_REG_FIELD(0, __gx->iref, 3, 12, texMap);
++    GX_SHADOW_SYNC(__gx->iref);
+     SET_REG_FIELD(0, __gx->iref, 3, 15, texCoord);
++    GX_SHADOW_SYNC(__gx->iref);
+     break;
+   case GX_INDTEXSTAGE3:
+     SET_REG_FIELD(0, __gx->iref, 3, 18, texMap);
++    GX_SHADOW_SYNC(__gx->iref);
+     SET_REG_FIELD(0, __gx->iref, 3, 21, texCoord);
++    GX_SHADOW_SYNC(__gx->iref);
+     break;
+   }
+-  GX_WRITE_RAS_REG(__gx->iref);
+-  __gx->bpSent = 1;
++  // the register's three bits each
++  g_gxState.indStages[indStage].texMapId = static_cast<GXTexMapID>(texMap & 7);
++  g_gxState.indStages[indStage].texCoordId = static_cast<GXTexCoordID>(texCoord & 7);
++  g_gxState.stateDirty = true;
+   __gx->dirtyState |= 3; // SU tex regs + BP mask dirty
+ }
+ 
+ void GXSetIndTexCoordScale(GXIndTexStageID indStage, GXIndTexScale scaleS, GXIndTexScale scaleT) {
+-  if (indStage < GX_INDTEXSTAGE2) {
+-    switch (indStage) {
+-    case GX_INDTEXSTAGE0:
+-      SET_REG_FIELD(0, __gx->IndTexScale0, 4, 0, scaleS);
+-      SET_REG_FIELD(0, __gx->IndTexScale0, 4, 4, scaleT);
+-      break;
+-    case GX_INDTEXSTAGE1:
+-      SET_REG_FIELD(0, __gx->IndTexScale0, 4, 8, scaleS);
+-      SET_REG_FIELD(0, __gx->IndTexScale0, 4, 12, scaleT);
+-      break;
+-    }
+-    GX_WRITE_RAS_REG(__gx->IndTexScale0);
+-  } else {
+-    switch (indStage) {
+-    case GX_INDTEXSTAGE2:
+-      SET_REG_FIELD(0, __gx->IndTexScale1, 4, 0, scaleS);
+-      SET_REG_FIELD(0, __gx->IndTexScale1, 4, 4, scaleT);
+-      break;
+-    case GX_INDTEXSTAGE3:
+-      SET_REG_FIELD(0, __gx->IndTexScale1, 4, 8, scaleS);
+-      SET_REG_FIELD(0, __gx->IndTexScale1, 4, 12, scaleT);
+-      break;
+-    }
+-    GX_WRITE_RAS_REG(__gx->IndTexScale1);
+-  }
+-  __gx->bpSent = 1;
++  GX_DIRECT(GXSetIndTexCoordScale(indStage, scaleS, scaleT));
++  u32& reg = indStage < GX_INDTEXSTAGE2 ? __gx->IndTexScale0 : __gx->IndTexScale1;
++  const u32 shift = (indStage & 1) * 8;
++  SET_REG_FIELD(0, reg, 4, shift, scaleS);
++  SET_REG_FIELD(0, reg, 4, shift + 4, scaleT);
++  g_gxState.indStages[indStage].scaleS = scaleS;
++  g_gxState.indStages[indStage].scaleT = scaleT;
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetIndTexMtx(GXIndTexMtxID id, const void* offset, s8 scaleExp) {
+   CHECK(id >= GX_ITM_0 && id <= GX_ITM_2, "invalid ind tex mtx ID {}", static_cast<int>(id));
+-
+-  const auto* mtx = reinterpret_cast<const f32*>(offset);
+-  s32 adjScale = scaleExp + 17;
+-
+-  // Write 3 BP registers for the 2x3 matrix
+-  u32 idx = id - 1;
+-
+-  // Column 0: m[0][0] and m[1][0]
+-  u32 reg0 = 0;
+-  s32 m00 = static_cast<s32>(1024.0f * mtx[0]) & 0x7FF;
+-  s32 m10 = static_cast<s32>(1024.0f * mtx[3]) & 0x7FF;
+-  SET_REG_FIELD(0, reg0, 11, 0, m00);
+-  SET_REG_FIELD(0, reg0, 11, 11, m10);
+-  SET_REG_FIELD(0, reg0, 2, 22, adjScale & 3);
+-  SET_REG_FIELD(0, reg0, 8, 24, idx * 3 + 6);
+-  GX_WRITE_RAS_REG(reg0);
+-
+-  // Column 1: m[0][1] and m[1][1]
+-  u32 reg1 = 0;
+-  s32 m01 = static_cast<s32>(1024.0f * mtx[1]) & 0x7FF;
+-  s32 m11 = static_cast<s32>(1024.0f * mtx[4]) & 0x7FF;
+-  SET_REG_FIELD(0, reg1, 11, 0, m01);
+-  SET_REG_FIELD(0, reg1, 11, 11, m11);
+-  SET_REG_FIELD(0, reg1, 2, 22, (adjScale >> 2) & 3);
+-  SET_REG_FIELD(0, reg1, 8, 24, idx * 3 + 7);
+-  GX_WRITE_RAS_REG(reg1);
+-
+-  // Column 2: m[0][2] and m[1][2]
+-  u32 reg2 = 0;
+-  s32 m02 = static_cast<s32>(1024.0f * mtx[2]) & 0x7FF;
+-  s32 m12 = static_cast<s32>(1024.0f * mtx[5]) & 0x7FF;
+-  SET_REG_FIELD(0, reg2, 11, 0, m02);
+-  SET_REG_FIELD(0, reg2, 11, 11, m12);
+-  SET_REG_FIELD(0, reg2, 2, 22, (adjScale >> 4) & 3);
+-  SET_REG_FIELD(0, reg2, 8, 24, idx * 3 + 8);
+-  GX_WRITE_RAS_REG(reg2);
+-  __gx->bpSent = 1;
++  std::array<f32, 6> m;
++  std::memcpy(m.data(), offset, sizeof(m));
++  GX_DIRECT(GXSetIndTexMtx(id, m.data(), scaleExp));
++  // the values as the hardware holds them: 11-bit signed, in 1/1024, and a 5-bit exponent
++  const auto q = [](f32 v) { return static_cast<f32>(((static_cast<s32>(1024.0f * v) & 0x7FF) ^ 0x400) - 0x400) / 1024.0f; };
++  auto& info = g_gxState.indTexMtxs[id - 1];
++  info.mtx.m0.x = q(m[0]);
++  info.mtx.m0.y = q(m[3]);
++  info.mtx.m1.x = q(m[1]);
++  info.mtx.m1.y = q(m[4]);
++  info.mtx.m2.x = q(m[2]);
++  info.mtx.m2.y = q(m[5]);
++  info.adjScaleRaw = static_cast<u8>((scaleExp + 17) & 0x1F);
++  info.scaleExp = static_cast<s8>(info.adjScaleRaw - 17);
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetTevIndirect(GXTevStageID tevStage, GXIndTexStageID indStage, GXIndTexFormat fmt, GXIndTexBiasSel biasSel,
+                       GXIndTexMtxID matrixSel, GXIndTexWrap wrapS, GXIndTexWrap wrapT, GXBool addPrev, GXBool indLod,
+                       GXIndTexAlphaSel alphaSel) {
+-  // BP register: tev_stage + 0x10
+-  u32 reg = 0;
+-  SET_REG_FIELD(0, reg, 2, 0, indStage);
+-  SET_REG_FIELD(0, reg, 2, 2, fmt);
+-  SET_REG_FIELD(0, reg, 3, 4, biasSel);
+-  SET_REG_FIELD(0, reg, 2, 7, alphaSel);
+-  SET_REG_FIELD(0, reg, 4, 9, matrixSel);
+-  SET_REG_FIELD(0, reg, 3, 13, wrapS);
+-  SET_REG_FIELD(0, reg, 3, 16, wrapT);
+-  SET_REG_FIELD(0, reg, 1, 19, indLod);
+-  SET_REG_FIELD(0, reg, 1, 20, addPrev);
+-  SET_REG_FIELD(0, reg, 8, 24, tevStage + 16);
+-  GX_WRITE_RAS_REG(reg);
+-  __gx->bpSent = 1;
++  GX_DIRECT(GXSetTevIndirect(tevStage, indStage, fmt, biasSel, matrixSel, wrapS, wrapT, addPrev, indLod, alphaSel));
++  auto& s = g_gxState.tevStages[tevStage];
++  s.indTexStage = indStage;
++  s.indTexFormat = fmt;
++  s.indTexBiasSel = biasSel;
++  s.indTexAlphaSel = alphaSel;
++  s.indTexMtxId = matrixSel;
++  s.indTexWrapS = wrapS;
++  s.indTexWrapT = wrapT;
++  s.indTexUseOrigLOD = indLod;
++  s.indTexAddPrev = addPrev;
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetTevDirect(GXTevStageID stageId) {
+diff --git a/lib/dolphin/gx/GXCull.cpp b/lib/dolphin/gx/GXCull.cpp
+index 0611778..c9a3ae3 100644
+--- a/lib/dolphin/gx/GXCull.cpp
++++ b/lib/dolphin/gx/GXCull.cpp
+@@ -1,60 +1,52 @@
+ #include "gx.hpp"
+ #include "__gx.h"
++#include "../../gx/direct.hpp"
++
++#include <algorithm>
+ 
+ extern "C" {
+ 
+ void GXSetScissor(u32 left, u32 top, u32 width, u32 height) {
++  GX_DIRECT(GXSetScissor(left, top, width, height));
+   const u32 tp = top + 342;
+   const u32 lf = left + 342;
+-  const u32 bm = tp + height - 1;
+-  const u32 rt = lf + width - 1;
+-
+   SET_REG_FIELD(0, __gx->suScis0, 11, 0, tp);
++  GX_SHADOW_SYNC(__gx->suScis0);
+   SET_REG_FIELD(0, __gx->suScis0, 11, 12, lf);
+-  SET_REG_FIELD(0, __gx->suScis1, 11, 0, bm);
+-  SET_REG_FIELD(0, __gx->suScis1, 11, 12, rt);
+-
+-  GX_WRITE_RAS_REG(__gx->suScis0);
+-  GX_WRITE_RAS_REG(__gx->suScis1);
+-  __gx->bpSent = 1;
++  GX_SHADOW_SYNC(__gx->suScis0);
++  SET_REG_FIELD(0, __gx->suScis1, 11, 0, tp + height - 1);
++  GX_SHADOW_SYNC(__gx->suScis1);
++  SET_REG_FIELD(0, __gx->suScis1, 11, 12, lf + width - 1);
++  GX_SHADOW_SYNC(__gx->suScis1);
++  // the 11-bit fields of the console clip the box
++  const int32_t t = static_cast<int32_t>(tp & 0x7FF) - 342;
++  const int32_t l = static_cast<int32_t>(lf & 0x7FF) - 342;
++  const int32_t b = static_cast<int32_t>((tp + height - 1) & 0x7FF) - 342;
++  const int32_t r = static_cast<int32_t>((lf + width - 1) & 0x7FF) - 342;
++  aurora::gx::set_logical_scissor({l, t, std::max(r - l + 1, 0), std::max(b - t + 1, 0)});
+ }
+ 
+ // TODO GXSetScissorBoxOffset
+ 
+ void GXSetCullMode(GXCullMode mode) {
+-  // Swap front/back to match hardware convention
+-  GXCullMode hwMode;
+-  switch (mode) {
+-  case GX_CULL_FRONT:
+-    hwMode = GX_CULL_BACK;
+-    break;
+-  case GX_CULL_BACK:
+-    hwMode = GX_CULL_FRONT;
+-    break;
+-  default:
+-    hwMode = mode;
+-    break;
+-  }
+-  SET_REG_FIELD(0, __gx->genMode, 2, 14, hwMode);
+-  __gx->dirtyState |= 4; // gen mode dirty
++  GX_DIRECT(GXSetCullMode(mode));
++  // the register holds front and back swapped
++  SET_REG_FIELD(0, __gx->genMode, 2, 14, mode == GX_CULL_FRONT ? GX_CULL_BACK : mode == GX_CULL_BACK ? GX_CULL_FRONT : mode);
++  GX_SHADOW_SYNC(__gx->genMode);
++  __gx->sdkCull = mode;
++  __gx->dirtyState |= 4;
++  g_gxState.cullMode = mode;
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetClipMode(GXClipMode mode) {
+-  GX_WRITE_XF_REG(5, mode);
+-  __gx->bpSent = 1;
++  // shortcut: clipping is always on (WebGPU), as Aurora always did, until a game needs it off
++  (void)mode;
+ }
+ 
+ void GXSetCoPlanar(GXBool enable) {
+-  u32 reg;
++  // co-planar (decal) depth: not drawn by Aurora, which never read it
+   SET_REG_FIELD(0, __gx->genMode, 1, 19, enable);
+-
+-  // This sets a mask that causes only one bit to be updated in genMode on the next write.
+-  reg = 0x0008000;
+-  SET_REG_FIELD(0, reg, 8, 24, 0xFE);
+-  SET_REG_FIELD(0, reg, 24, 0, 1 << 19);
+-  GX_WRITE_RAS_REG(reg);
+-
+-  // immediately flush
+-  GX_WRITE_RAS_REG(__gx->genMode);
++  GX_SHADOW_SYNC(__gx->genMode);
+ }
+ }
 diff --git a/lib/dolphin/gx/GXDispList.cpp b/lib/dolphin/gx/GXDispList.cpp
 index e165cd1..43cb745 100644
 --- a/lib/dolphin/gx/GXDispList.cpp
@@ -86,11 +456,69 @@ index e165cd1..43cb745 100644
  }
  
  void GXCallDisplayListLE(const void* data, u32 nbytes) {
+diff --git a/lib/dolphin/gx/GXExtra.cpp b/lib/dolphin/gx/GXExtra.cpp
+index 8cb2b59..9862004 100644
+--- a/lib/dolphin/gx/GXExtra.cpp
++++ b/lib/dolphin/gx/GXExtra.cpp
+@@ -1,30 +1,36 @@
+ #include "gx.hpp"
+ #include "__gx.h"
++#include "../../gx/direct.hpp"
+ #include "dolphin/gx/GXAurora.h"
+ 
+ extern "C" {
+ void GXDestroyTexObj(GXTexObj* obj_) {
+   auto* obj = reinterpret_cast<GXTexObj_*>(obj_);
+-  if (obj->texObjId != 0) {
+-    GX_WRITE_AURORA(GX_LOAD_AURORA_DESTROY_TEXOBJ);
+-    GX_WRITE_U32(obj->texObjId);
+-  }
++  const u32 id = obj->texObjId;
+   obj->texObjId = 0;
++  if (id != 0) {
++    aurora::gx::vtx::flush();
++    aurora::gx::fifo::drain(); // draws queued before still use it
++    aurora::gx::evict_texture_object(id);
++  }
+ }
+ 
+ void GXDestroyTlutObj(GXTlutObj* obj_) {
+   auto* obj = reinterpret_cast<GXTlutObj_*>(obj_);
+-  if (obj->tlutObjId != 0) {
+-    GX_WRITE_AURORA(GX_LOAD_AURORA_DESTROY_TLUT);
+-    GX_WRITE_U32(obj->tlutObjId);
+-  }
++  const u32 id = obj->tlutObjId;
+   obj->tlutObjId = 0;
++  if (id != 0) {
++    aurora::gx::vtx::flush();
++    aurora::gx::fifo::drain();
++    aurora::gx::evict_tlut_object(id);
++  }
+ }
+ 
+ void GXDestroyCopyTex(void* dest) {
+   if (dest != nullptr) {
+-    GX_WRITE_AURORA(GX_LOAD_AURORA_DESTROY_COPY_TEX);
+-    GX_WRITE_U64(reinterpret_cast<u64>(dest));
++    aurora::gx::vtx::flush();
++    aurora::gx::fifo::drain();
++    aurora::gx::evict_copy_texture(dest);
+   }
+ }
+ }
 diff --git a/lib/dolphin/gx/GXFrameBuffer.cpp b/lib/dolphin/gx/GXFrameBuffer.cpp
-index c196cf6..be1827f 100644
+index c196cf6..5ca10d0 100644
 --- a/lib/dolphin/gx/GXFrameBuffer.cpp
 +++ b/lib/dolphin/gx/GXFrameBuffer.cpp
-@@ -11,6 +11,7 @@
+@@ -1,5 +1,6 @@
+ #include "gx.hpp"
+ #include "__gx.h"
++#include "../../gx/direct.hpp"
+ 
+ #include "../../gfx/tex_copy_conv.hpp"
+ #include "../../gfx/texture.hpp"
+@@ -11,6 +12,7 @@
  #include <algorithm>
  #include <cmath>
  
@@ -98,7 +526,37 @@ index c196cf6..be1827f 100644
  namespace {
  aurora::Vec2<uint32_t> scale_copy_dst(u32 logicalWidth, u32 logicalHeight) {
    if (g_gxState.viewportPolicy == AURORA_VIEWPORT_NATIVE) {
-@@ -145,7 +146,11 @@ void GXSetCopyFilter(GXBool aa, u8 sample_pattern[12][2], GXBool vf, u8 vfilter[
+@@ -119,33 +121,21 @@ void GXSetTexCopyDst(u16 wd, u16 ht, GXTexFmt fmt, GXBool mipmap) {
+ u32 GXSetDispCopyYScale(f32 vscale) { return 0; }
+ 
+ void GXSetCopyClear(GXColor color, u32 depth) {
+-  // BP 0x4F: clear color R + A
+-  u32 reg0 = 0;
+-  SET_REG_FIELD(0, reg0, 8, 0, color.r);
+-  SET_REG_FIELD(0, reg0, 8, 8, color.a);
+-  SET_REG_FIELD(0, reg0, 8, 24, 0x4F);
+-  GX_WRITE_RAS_REG(reg0);
+-
+-  // BP 0x50: clear color B + G
+-  u32 reg1 = 0;
+-  SET_REG_FIELD(0, reg1, 8, 0, color.b);
+-  SET_REG_FIELD(0, reg1, 8, 8, color.g);
+-  SET_REG_FIELD(0, reg1, 8, 24, 0x50);
+-  GX_WRITE_RAS_REG(reg1);
+-
+-  // BP 0x51: clear Z (24-bit)
+-  u32 reg2 = 0;
+-  SET_REG_FIELD(0, reg2, 24, 0, depth);
+-  SET_REG_FIELD(0, reg2, 8, 24, 0x51);
+-  GX_WRITE_RAS_REG(reg2);
+-  __gx->bpSent = 1;
++  GX_DIRECT(GXSetCopyClear(color, depth));
++  g_gxState.clearColor = {color.r / 255.f, color.g / 255.f, color.b / 255.f, color.a / 255.f};
++  g_gxState.clearDepth = depth & 0xFFFFFF;
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetCopyFilter(GXBool aa, u8 sample_pattern[12][2], GXBool vf, u8 vfilter[7]) {}
  
  void GXSetDispCopyGamma(GXGamma gamma) {}
  
@@ -111,7 +569,7 @@ index c196cf6..be1827f 100644
  
  void GXCopyTex(void* dest, GXBool clear) {
    aurora::gx::fifo::drain();
-@@ -192,6 +197,10 @@ void GXCopyTex(void* dest, GXBool clear) {
+@@ -192,6 +182,10 @@ void GXCopyTex(void* dest, GXBool clear) {
          .color = wgpu::Color{0.f, 0.f, 0.f, g_gxState.dstAlpha / 255.f},
      });
    }
@@ -122,29 +580,1660 @@ index c196cf6..be1827f 100644
    const auto clearColor = clear && g_gxState.colorUpdate;
    const auto clearAlpha = clear && g_gxState.alphaUpdate;
    const auto clearDepth = clear && g_gxState.depthUpdate;
+diff --git a/lib/dolphin/gx/GXGeometry.cpp b/lib/dolphin/gx/GXGeometry.cpp
+index 4e3f698..5d5cd8c 100644
+--- a/lib/dolphin/gx/GXGeometry.cpp
++++ b/lib/dolphin/gx/GXGeometry.cpp
+@@ -1,5 +1,9 @@
+ #include "gx.hpp"
+ #include "__gx.h"
++
++#include <algorithm>
++#include <iterator>
++#include "../../gx/direct.hpp"
+ #include "dolphin/gd/GDGeometry.h"
+ 
+ static inline void SETVCDATTR(GXAttr attr, GXAttrType type) {
+@@ -152,90 +156,108 @@ static inline void SETVAT(u32* va, u32* vb, u32* vc, GXAttr attr, GXCompCnt cnt,
+   }
+ }
+ 
++// dolnative: Aurora's vertex descriptor and formats, set with the SDK's shadow registers
++static inline void apply_vtx_desc(GXAttr attr, GXAttrType type) {
++  auto& vd = g_gxState.vtxDesc;
++  if (attr == GX_VA_NRM || attr == GX_VA_NBT) {
++    vd[GX_VA_NRM] = (__gx->hasNrms || __gx->hasBiNrms) ? __gx->nrmType : GX_NONE;
++    __gx->sdkDesc[GX_VA_NRM] = vd[GX_VA_NRM];
++  } else if (attr >= GX_VA_PNMTXIDX && attr <= GX_VA_TEX7) {
++    vd[attr] = type;
++    __gx->sdkDesc[attr] = type;
++  }
++  g_gxState.stateDirty = true;
++  g_gxState.clearVtxSizeCache();
++}
++
++static inline void apply_vtx_fmt(GXVtxFmt vtxfmt, GXAttr attr, GXCompCnt cnt, GXCompType type, u8 frac) {
++  const GXAttr slot = attr == GX_VA_NBT ? GX_VA_NRM : attr;
++  auto& a = g_gxState.vtxFmts[vtxfmt].attrs[slot];
++  a.cnt = cnt;
++  a.type = type;
++  if (attr == GX_VA_NRM || attr == GX_VA_NBT) { // the hardware's fixed point for normals
++    a.frac = (type == GX_U8 || type == GX_S8) ? 6 : (type == GX_U16 || type == GX_S16) ? 14 : 0;
++  } else if (attr == GX_VA_CLR0 || attr == GX_VA_CLR1) {
++    a.frac = 0;
++  } else {
++    a.frac = frac;
++  }
++  __gx->sdkFmt[vtxfmt][slot] = {a.cnt, a.type, a.frac};
++  g_gxState.stateDirty = true;
++  g_gxState.clearVtxSizeCache();
++}
++
+ extern "C" {
+ 
+ void GXSetVtxDesc(GXAttr attr, GXAttrType type) {
++  GX_DIRECT(GXSetVtxDesc(attr, type));
+   SETVCDATTR(attr, type);
+   if (__gx->hasNrms || __gx->hasBiNrms) {
+     SET_REG_FIELD(0, __gx->vcdLo, 2, 11, __gx->nrmType);
+   } else {
+     SET_REG_FIELD(0, __gx->vcdLo, 2, 11, 0);
+   }
++  apply_vtx_desc(attr, type);
+   __gx->dirtyState |= 8;
+ }
+ 
+ void GXSetVtxDescv(GXVtxDescList* list) {
+   while (list->attr != GX_VA_NULL) {
+-    SETVCDATTR(list->attr, list->type);
++    GXSetVtxDesc(list->attr, list->type);
+     ++list;
+   }
+-  if (__gx->hasNrms || __gx->hasBiNrms) {
+-    SET_REG_FIELD(0, __gx->vcdLo, 2, 11, __gx->nrmType);
+-  } else {
+-    SET_REG_FIELD(0, __gx->vcdLo, 2, 11, 0);
+-  }
+-  __gx->dirtyState |= 8;
+ }
+ 
+ void GXClearVtxDesc() {
++  GX_DIRECT(GXClearVtxDesc());
+   __gx->vcdLo = 0;
+   SET_REG_FIELD(0, __gx->vcdLo, 2, 9, 1); // GX_VA_POS = GX_DIRECT
+   __gx->vcdHi = 0;
+   __gx->hasNrms = 0;
+   __gx->hasBiNrms = 0;
+   __gx->dirtyState |= 8;
++  g_gxState.vtxDesc.fill(GX_NONE);
++  g_gxState.vtxDesc[GX_VA_POS] = GX_DIRECT;
++  std::fill(std::begin(__gx->sdkDesc), std::end(__gx->sdkDesc), GX_NONE);
++  __gx->sdkDesc[GX_VA_POS] = GX_DIRECT;
++  g_gxState.stateDirty = true;
++  g_gxState.clearVtxSizeCache();
+ }
+ 
+ void GXSetVtxAttrFmt(GXVtxFmt vtxfmt, GXAttr attr, GXCompCnt cnt, GXCompType type, u8 frac) {
+   CHECK(vtxfmt >= GX_VTXFMT0 && vtxfmt < GX_MAX_VTXFMT, "invalid vtxfmt {}", underlying(vtxfmt));
+   CHECK(attr >= GX_VA_POS && attr < GX_VA_MAX_ATTR, "invalid attr {}", underlying(attr));
+-
+-  u32* va = &__gx->vatA[vtxfmt];
+-  u32* vb = &__gx->vatB[vtxfmt];
+-  u32* vc = &__gx->vatC[vtxfmt];
+-  SETVAT(va, vb, vc, attr, cnt, type, frac);
++  GX_DIRECT(GXSetVtxAttrFmt(vtxfmt, attr, cnt, type, frac));
++  SETVAT(&__gx->vatA[vtxfmt], &__gx->vatB[vtxfmt], &__gx->vatC[vtxfmt], attr, cnt, type, frac);
++  apply_vtx_fmt(vtxfmt, attr, cnt, type, frac);
+   __gx->dirtyState |= 0x10;
+   __gx->dirtyVAT |= static_cast<u8>(1 << vtxfmt);
+ }
+ 
+ void GXSetVtxAttrFmtv(GXVtxFmt vtxfmt, const GXVtxAttrFmtList* list) {
+-  CHECK(vtxfmt >= GX_VTXFMT0 && vtxfmt < GX_MAX_VTXFMT, "invalid vtxfmt {}", underlying(vtxfmt));
+   CHECK(list != nullptr, "null vtx attr fmt list");
+-
+-  u32* va = &__gx->vatA[vtxfmt];
+-  u32* vb = &__gx->vatB[vtxfmt];
+-  u32* vc = &__gx->vatC[vtxfmt];
+   while (list->attr != GX_VA_NULL) {
+-    CHECK(list->attr >= GX_VA_POS && list->attr < GX_VA_MAX_ATTR, "invalid attr {}", underlying(list->attr));
+-    SETVAT(va, vb, vc, list->attr, list->cnt, list->type, list->frac);
++    GXSetVtxAttrFmt(vtxfmt, list->attr, list->cnt, list->type, list->frac);
+     ++list;
+   }
+-
+-  __gx->dirtyState |= 0x10;
+-  __gx->dirtyVAT |= static_cast<u8>(1 << vtxfmt);
+ }
+ 
+ void GXSetArray(GXAttr attr, const void* data, u32 size, u8 stride, bool le) {
+-  GXAttr cpAttr = static_cast<GXAttr>(attr);
+-  if (attr == GX_VA_NBT) {
+-    cpAttr = GX_VA_NRM;
++  GX_DIRECT(GXSetArray(attr, data, size, stride, le));
++  const GXAttr cpAttr = attr == GX_VA_NBT ? GX_VA_NRM : attr;
++  aurora::gx::set_array(cpAttr, data, size, le);
++  auto& array = g_gxState.arrays[cpAttr];
++  if (array.stride != stride) {
++    array.stride = stride;
++    g_gxState.stateDirty = true;
+   }
+-  u32 cpIdx = cpAttr - GX_VA_POS;
+-
+-  assert((cpIdx & ~0xF) == 0);
+-
+-  // Write array base
+-  GX_WRITE_AURORA(GX_LOAD_AURORA_ARRAYBASE | cpIdx);
+-  GX_WRITE_U64(reinterpret_cast<u64>(data));
+-  GX_WRITE_U32(size);
+-  GX_WRITE_U8(le ? 1 : 0);
+-
+-  // Write array stride
+-  GX_WRITE_CP_REG(CP_REG_ARRAYSTRIDE_ID | cpIdx, stride);
+ }
+ 
+ void GXSetTexCoordGen2(GXTexCoordID dst, GXTexGenType type, GXTexGenSrc src, u32 mtx, GXBool normalize, u32 postMtx) {
+-  CHECK(dst >= GX_TEXCOORD0 && dst <= GX_TEXCOORD7, "invalid tex coord {}", underlying(dst));
++  GX_DIRECT(GXSetTexCoordGen2(dst, type, src, mtx, normalize, postMtx));
++  if (dst > GX_TEXCOORD7) { // GX_TEXCOORD_NULL: the console's register write goes nowhere
++    return;
++  }
+ 
+   u32 reg = 0;
+   u32 row = 5;
+@@ -328,13 +350,23 @@ void GXSetTexCoordGen2(GXTexCoordID dst, GXTexGenType type, GXTexGenSrc src, u32
+     break;
+   }
+ 
+-  GX_WRITE_XF_REG(dst + 0x40, reg);
+-
+-  // Post-transform register
+-  u32 postReg = 0;
+-  SET_REG_FIELD(0, postReg, 6, 0, postMtx - 64);
+-  SET_REG_FIELD(0, postReg, 1, 8, normalize);
+-  GX_WRITE_XF_REG(dst + 0x50, postReg);
++  // as the transform unit reads its register: the source row names the input, colours share one row
++  static const GXTexGenSrc rowToSrc[] = {GX_TG_POS,  GX_TG_NRM,  GX_TG_COLOR0, GX_TG_BINRM, GX_TG_TANGENT,
++                                         GX_TG_TEX0, GX_TG_TEX1, GX_TG_TEX2,   GX_TG_TEX3,  GX_TG_TEX4,
++                                         GX_TG_TEX5, GX_TG_TEX6, GX_TG_TEX7};
++  auto& tcg = g_gxState.tcgs[dst];
++  const u32 tgType = GET_REG_FIELD(reg, 3, 4);
++  tcg.type = tgType == 0   ? (GET_REG_FIELD(reg, 1, 1) ? GX_TG_MTX3x4 : GX_TG_MTX2x4)
++             : tgType == 1 ? static_cast<GXTexGenType>(GET_REG_FIELD(reg, 3, 15) + 2)
++                           : GX_TG_SRTG;
++  tcg.embossSrc = static_cast<u8>(GET_REG_FIELD(reg, 3, 12));
++  if (GET_REG_FIELD(reg, 5, 7) < 13) {
++    tcg.src = rowToSrc[GET_REG_FIELD(reg, 5, 7)];
++  }
++  tcg.postMtx = static_cast<GXPTTexMtx>(((postMtx - 64) & 0x3F) + 64);
++  tcg.normalize = normalize;
++  tcg.mtx = static_cast<GXTexMtx>(mtx);
++  g_gxState.stateDirty = true;
+ 
+   // Update matrix index shadows
+   switch (dst) {
+@@ -367,31 +399,52 @@ void GXSetTexCoordGen2(GXTexCoordID dst, GXTexGenType type, GXTexGenSrc src, u32
+ }
+ 
+ void GXSetNumTexGens(u8 num) {
++  GX_DIRECT(GXSetNumTexGens(num));
+   SET_REG_FIELD(0, __gx->genMode, 4, 0, num);
+-  GX_WRITE_XF_REG(0x3F, num);
++  GX_SHADOW_SYNC(__gx->genMode);
++  __gx->sdkNumTexGens = num;
+   __gx->dirtyState |= 4;
++  g_gxState.numTexGens = num;
++  g_gxState.stateDirty = true;
+ }
+ 
+-void GXInvalidateVtxCache() { GX_WRITE_U8(0x48); }
++void GXInvalidateVtxCache() {
++  // the console's vertex cache: arrays are read again by the next draw on the PC anyway
++}
+ 
+ void GXSetLineWidth(u8 width, GXTexOffset offs) {
++  GX_DIRECT(GXSetLineWidth(width, offs));
+   SET_REG_FIELD(0, __gx->lpSize, 8, 0, width);
++  GX_SHADOW_SYNC(__gx->lpSize);
+   SET_REG_FIELD(0, __gx->lpSize, 3, 16, offs);
+-  GX_WRITE_RAS_REG(__gx->lpSize);
+-  __gx->bpSent = 1;
++  GX_SHADOW_SYNC(__gx->lpSize);
++  g_gxState.lineWidth = width;
++  g_gxState.lineTexOffset = offs;
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetPointSize(u8 pointSize, GXTexOffset texOffsets) {
++  GX_DIRECT(GXSetPointSize(pointSize, texOffsets));
+   SET_REG_FIELD(0, __gx->lpSize, 8, 8, pointSize);
++  GX_SHADOW_SYNC(__gx->lpSize);
+   SET_REG_FIELD(0, __gx->lpSize, 3, 19, texOffsets);
+-  GX_WRITE_RAS_REG(__gx->lpSize);
+-  __gx->bpSent = 1;
++  GX_SHADOW_SYNC(__gx->lpSize);
++  g_gxState.pointSize = pointSize;
++  g_gxState.pointTexOffset = texOffsets;
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXEnableTexOffsets(GXTexCoordID coord, GXBool line_enable, GXBool point_enable) {
++  GX_DIRECT(GXEnableTexOffsets(coord, line_enable, point_enable));
++  if (coord >= GX_MAX_TEXCOORD) {
++    return;
++  }
+   SET_REG_FIELD(0, __gx->suTs0[coord], 1, 18, line_enable);
++  GX_SHADOW_SYNC(__gx->suTs0[coord]);
+   SET_REG_FIELD(0, __gx->suTs0[coord], 1, 19, point_enable);
+-  GX_WRITE_RAS_REG(__gx->suTs0[coord]);
+-  __gx->bpSent = 1;
++  GX_SHADOW_SYNC(__gx->suTs0[coord]);
++  g_gxState.texCoordScales[coord].lineOffset = line_enable;
++  g_gxState.texCoordScales[coord].pointOffset = point_enable;
++  g_gxState.stateDirty = true;
+ }
+ }
+diff --git a/lib/dolphin/gx/GXLighting.cpp b/lib/dolphin/gx/GXLighting.cpp
+index 254d87c..d34eb08 100644
+--- a/lib/dolphin/gx/GXLighting.cpp
++++ b/lib/dolphin/gx/GXLighting.cpp
+@@ -1,5 +1,6 @@
+ #include "gx.hpp"
+ #include "__gx.h"
++#include "../../gx/direct.hpp"
+ 
+ extern "C" {
+ void GXInitLightAttn(GXLightObj* light_, float a0, float a1, float a2, float k0, float k1, float k2) {
+@@ -131,42 +132,17 @@ void GXInitLightColor(GXLightObj* light_, GXColor col) {
+ }
+ 
+ void GXLoadLightObjImm(GXLightObj* light_, GXLightID id) {
+-  u32 idx = std::log2<u32>(id);
+-  auto* light = reinterpret_cast<const GXLightObj_*>(light_);
+-
+-  // XF bulk write: 16 values at light base address
+-  // Light addresses: 0x600 + idx * 0x10
+-  u32 addr = 0x600 + idx * 0x10;
+-  u32 reg = addr | (0xF << 16); // 16-1=15 values
+-
+-  // Convert color to packed u32 for XF
+-  u32 colorPacked = (static_cast<u32>(light->color.r) << 24) | (static_cast<u32>(light->color.g) << 16) |
+-                    (static_cast<u32>(light->color.b) << 8) | static_cast<u32>(light->color.a);
+-
+-  GX_WRITE_U8(0x10);
+-  GX_WRITE_U32(reg);
+-  // Padding (3 u32s)
+-  GX_WRITE_U32(0);
+-  GX_WRITE_U32(0);
+-  GX_WRITE_U32(0);
+-  // Color
+-  GX_WRITE_U32(colorPacked);
+-  // Cosine attenuation (a0, a1, a2)
+-  GX_WRITE_F32(light->a0);
+-  GX_WRITE_F32(light->a1);
+-  GX_WRITE_F32(light->a2);
+-  // Distance attenuation (k0, k1, k2)
+-  GX_WRITE_F32(light->k0);
+-  GX_WRITE_F32(light->k1);
+-  GX_WRITE_F32(light->k2);
+-  // Position (px, py, pz)
+-  GX_WRITE_F32(light->px);
+-  GX_WRITE_F32(light->py);
+-  GX_WRITE_F32(light->pz);
+-  // Direction (nx, ny, nz)
+-  GX_WRITE_F32(light->nx);
+-  GX_WRITE_F32(light->ny);
+-  GX_WRITE_F32(light->nz);
++  const GXLightObj copy = *light_; // a recorded list keeps the light as it is now
++  GX_DIRECT(GXLoadLightObjImm(const_cast<GXLightObj*>(&copy), id));
++  const u32 idx = std::log2<u32>(id);
++  const auto* light = reinterpret_cast<const GXLightObj_*>(light_);
++  auto& l = g_gxState.lights[idx];
++  l.color = {light->color.r / 255.f, light->color.g / 255.f, light->color.b / 255.f, light->color.a / 255.f};
++  l.cosAtt = {light->a0, light->a1, light->a2};
++  l.distAtt = {light->k0, light->k1, light->k2};
++  l.pos = {light->px, light->py, light->pz};
++  l.dir = {light->nx, light->ny, light->nz};
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetChanAmbColor(GXChannelID id, GXColor color) {
+@@ -180,18 +156,15 @@ void GXSetChanAmbColor(GXChannelID id, GXColor color) {
+     return;
+   }
+   CHECK(id >= GX_COLOR0 && id <= GX_ALPHA1, "bad channel {}", static_cast<int>(id));
+-
+-  // XF ambient color registers: 0x100A (chan 0), 0x100B (chan 1)
+-  u32 packed = (static_cast<u32>(color.r) << 24) | (static_cast<u32>(color.g) << 16) |
+-               (static_cast<u32>(color.b) << 8) | static_cast<u32>(color.a);
+-  if (id == GX_COLOR0 || id == GX_ALPHA0) {
+-    __gx->ambColor[0] = packed;
+-    GX_WRITE_XF_REG(0xA, packed);
+-  } else {
+-    __gx->ambColor[1] = packed;
+-    GX_WRITE_XF_REG(0xB, packed);
+-  }
+-  __gx->bpSent = 0;
++  GX_DIRECT(GXSetChanAmbColor(id, color));
++  const u32 packed = (static_cast<u32>(color.r) << 24) | (static_cast<u32>(color.g) << 16) |
++                     (static_cast<u32>(color.b) << 8) | static_cast<u32>(color.a);
++  const int chan = (id == GX_COLOR0 || id == GX_ALPHA0) ? 0 : 1;
++  __gx->ambColor[chan] = packed;
++  const aurora::Vec4<float> c{color.r / 255.f, color.g / 255.f, color.b / 255.f, color.a / 255.f};
++  g_gxState.colorChannelState[chan == 0 ? GX_COLOR0 : GX_COLOR1].ambColor = c;
++  g_gxState.colorChannelState[chan == 0 ? GX_ALPHA0 : GX_ALPHA1].ambColor = c;
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetChanMatColor(GXChannelID id, GXColor color) {
+@@ -205,24 +178,25 @@ void GXSetChanMatColor(GXChannelID id, GXColor color) {
+     return;
+   }
+   CHECK(id >= GX_COLOR0 && id <= GX_ALPHA1, "bad channel {}", static_cast<int>(id));
+-
+-  // XF material color registers: 0x100C (chan 0), 0x100D (chan 1)
+-  u32 packed = (static_cast<u32>(color.r) << 24) | (static_cast<u32>(color.g) << 16) |
+-               (static_cast<u32>(color.b) << 8) | static_cast<u32>(color.a);
+-  if (id == GX_COLOR0 || id == GX_ALPHA0) {
+-    __gx->matColor[0] = packed;
+-    GX_WRITE_XF_REG(0xC, packed);
+-  } else {
+-    __gx->matColor[1] = packed;
+-    GX_WRITE_XF_REG(0xD, packed);
+-  }
+-  __gx->bpSent = 0;
++  GX_DIRECT(GXSetChanMatColor(id, color));
++  const u32 packed = (static_cast<u32>(color.r) << 24) | (static_cast<u32>(color.g) << 16) |
++                     (static_cast<u32>(color.b) << 8) | static_cast<u32>(color.a);
++  const int chan = (id == GX_COLOR0 || id == GX_ALPHA0) ? 0 : 1;
++  __gx->matColor[chan] = packed;
++  const aurora::Vec4<float> c{color.r / 255.f, color.g / 255.f, color.b / 255.f, color.a / 255.f};
++  g_gxState.colorChannelState[chan == 0 ? GX_COLOR0 : GX_COLOR1].matColor = c;
++  g_gxState.colorChannelState[chan == 0 ? GX_ALPHA0 : GX_ALPHA1].matColor = c;
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetNumChans(u8 num) {
++  GX_DIRECT(GXSetNumChans(num));
+   SET_REG_FIELD(0, __gx->genMode, 3, 4, num);
+-  GX_WRITE_XF_REG(9, num);
++  GX_SHADOW_SYNC(__gx->genMode);
++  __gx->sdkNumChans = num;
+   __gx->dirtyState |= 4;
++  g_gxState.numChans = num;
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXInitLightDir(GXLightObj* light_, float nx, float ny, float nz) {
+@@ -273,19 +247,14 @@ void GXSetChanCtrl(GXChannelID id, bool lightingEnabled, GXColorSrc ambSrc, GXCo
+   }
+   CHECK(id >= GX_COLOR0 && id <= GX_ALPHA1, "bad channel {}", static_cast<int>(id));
+ 
+-  // Build XF channel control register
+-  u32 reg = 0;
+-  SET_REG_FIELD(0, reg, 1, 0, matSrc);
+-  SET_REG_FIELD(0, reg, 1, 1, lightingEnabled);
+-  SET_REG_FIELD(0, reg, 4, 2, lightState & 0xF); // lights 0-3
+-  SET_REG_FIELD(0, reg, 1, 6, ambSrc);
+-  SET_REG_FIELD(0, reg, 2, 7, (attnFn == GX_AF_NONE) ? 0 : diffFn);
+-  SET_REG_FIELD(0, reg, 1, 9, (attnFn != GX_AF_SPEC));   // attn enable
+-  SET_REG_FIELD(0, reg, 1, 10, (attnFn != GX_AF_NONE));  // attn select
+-  SET_REG_FIELD(0, reg, 4, 11, (lightState >> 4) & 0xF); // lights 4-7
+-
+-  // XF channel control registers: 0x100E-0x1011
+-  GX_WRITE_XF_REG(0xE + id, reg);
+-  __gx->bpSent = 0;
++  GX_DIRECT(GXSetChanCtrl(id, lightingEnabled, ambSrc, matSrc, lightState, diffFn, attnFn));
++  auto& chan = g_gxState.colorChannelConfig[id];
++  chan.matSrc = matSrc;
++  chan.ambSrc = ambSrc;
++  chan.lightingEnabled = lightingEnabled;
++  chan.attnFn = attnFn;
++  chan.diffFn = attnFn == GX_AF_NONE ? GX_DF_NONE : diffFn; // as the register holds it
++  g_gxState.colorChannelState[id].lightMask = GX::LightMask{lightState & 0xFF};
++  g_gxState.stateDirty = true;
+ }
+ }
+diff --git a/lib/dolphin/gx/GXManage.cpp b/lib/dolphin/gx/GXManage.cpp
+index 84c3cfc..473d126 100644
+--- a/lib/dolphin/gx/GXManage.cpp
++++ b/lib/dolphin/gx/GXManage.cpp
+@@ -81,9 +81,6 @@ GXFifoObj* GXInit(void* base, u32 size) {
+   for (i = 0; i < GX_MAX_VTXFMT; i++) {
+     SET_REG_FIELD(0, __gx->vatA[i], 1, 30, 1);
+     SET_REG_FIELD(0, __gx->vatB[i], 1, 31, 1);
+-    GX_WRITE_U8(8);
+-    GX_WRITE_U8(i | 0x80);
+-    GX_WRITE_U32(__gx->vatB[i]);
+   }
+ 
+   // XF register init: error/mode control + dual-tex transform
+@@ -96,9 +93,9 @@ GXFifoObj* GXInit(void* base, u32 size) {
+     SET_REG_FIELD(0, reg1, 1, 3, 1);
+     SET_REG_FIELD(0, reg1, 1, 4, 1);
+     SET_REG_FIELD(0, reg1, 1, 5, 1);
+-    GX_WRITE_XF_REG(0, reg1);
+     SET_REG_FIELD(0, reg2, 1, 0, 1);
+-    GX_WRITE_XF_REG(0x12, reg2);
++    (void)reg1; // error / dual texture transform modes: nothing for the PC
++    (void)reg2;
+   }
+ 
+   // BP 0x58 register init
+@@ -109,7 +106,7 @@ GXFifoObj* GXInit(void* base, u32 size) {
+     SET_REG_FIELD(0, reg, 1, 2, 1);
+     SET_REG_FIELD(0, reg, 1, 3, 1);
+     SET_REG_FIELD(0, reg, 8, 24, 0x58);
+-    GX_WRITE_RAS_REG(reg);
++    (void)reg; // texture cache revision bits: nothing for the PC
+   }
+ 
+   // Default render mode (NTSC)
+@@ -284,13 +281,11 @@ void GXFlush() {
+ }
+ 
+ void GXPixModeSync() {
+-  GX_WRITE_RAS_REG(__gx->peCtrl);
+-  __gx->bpSent = 1;
++  // a pipeline sync on the console: calls are already in order here
+ }
+ 
+ void GXTexModeSync() {
+-  GX_WRITE_RAS_REG(0x63000000);
+-  __gx->bpSent = 1;
++  // a pipeline sync on the console: calls are already in order here
+ }
+ 
+ // Dirty state flush functions
+@@ -315,8 +310,13 @@ void __GXSetDirtyState() {
+ }
+ 
+ void __GXSetGenMode() {
+-  GX_WRITE_RAS_REG(__gx->genMode);
+-  __gx->bpSent = 1;
++  // dolnative: the console sends the SDK's genMode again at the next draw, undoing a display list's own
++  g_gxState.numTexGens = __gx->sdkNumTexGens;
++  g_gxState.numChans = __gx->sdkNumChans;
++  g_gxState.numTevStages = __gx->sdkNumTevStages;
++  g_gxState.numIndStages = __gx->sdkNumIndStages;
++  g_gxState.cullMode = __gx->sdkCull;
++  g_gxState.stateDirty = true;
+ }
+ 
+ void __GXSendFlushPrim() {
+@@ -335,8 +335,12 @@ void __GXSendFlushPrim() {
+ 
+ void __GXSetVCD() {
+   // Write VCD lo and hi to CP registers
+-  GX_WRITE_SOME_REG4(8, 0x50, __gx->vcdLo, -12);
+-  GX_WRITE_SOME_REG4(8, 0x60, __gx->vcdHi, -12);
++  // dolnative: the SDK's descriptor again, as the console sends it at the next draw
++  for (u32 i = 0; i < GX_VA_MAX_ATTR; ++i) {
++    g_gxState.vtxDesc[i] = __gx->sdkDesc[i];
++  }
++  g_gxState.stateDirty = true;
++  g_gxState.clearVtxSizeCache();
+ 
+   // Write XF vertex specs
+   u32 nCols = 0;
+@@ -352,9 +356,9 @@ void __GXSetVCD() {
+   nTex += GET_REG_FIELD(__gx->vcdHi, 2, 10) ? 1 : 0;
+   nTex += GET_REG_FIELD(__gx->vcdHi, 2, 12) ? 1 : 0;
+   nTex += GET_REG_FIELD(__gx->vcdHi, 2, 14) ? 1 : 0;
+-  u32 reg = (nCols) | (nNrm << 2) | (nTex << 4);
+-  GX_WRITE_XF_REG(8, reg);
+-  __gx->bpSent = 0;
++  (void)nCols; // the counts the transform unit wants: Aurora finds them in the descriptor
++  (void)nNrm;
++  (void)nTex;
+ 
+   // Calculate vertex data limit for flush prim
+   if (__gx->vNum != 0) {
+@@ -392,14 +396,20 @@ void __GXSetVCD() {
+ }
+ 
+ void __GXSetVAT() {
+-  for (u8 i = 0; i < 8; i++) {
+-    if (__gx->dirtyVAT & (1 << i)) {
+-      GX_WRITE_SOME_REG4(8, i | 0x70, __gx->vatA[i], i - 12);
+-      GX_WRITE_SOME_REG4(8, i | 0x80, __gx->vatB[i], i - 12);
+-      GX_WRITE_SOME_REG4(8, i | 0x90, __gx->vatC[i], i - 12);
++  // dolnative: the SDK's formats again for the formats it changed, as the console sends them at the next draw
++  for (u32 f = 0; f < GX_MAX_VTXFMT; ++f) {
++    if (__gx->dirtyVAT & (1 << f)) {
++      for (u32 a = 0; a < GX_VA_MAX_ATTR; ++a) {
++        auto& dst = g_gxState.vtxFmts[f].attrs[a];
++        dst.cnt = __gx->sdkFmt[f][a].cnt;
++        dst.type = __gx->sdkFmt[f][a].type;
++        dst.frac = __gx->sdkFmt[f][a].frac;
++      }
+     }
+   }
+   __gx->dirtyVAT = 0;
++  g_gxState.stateDirty = true;
++  g_gxState.clearVtxSizeCache();
+ }
+ 
+ static void __SetSURegs(u32 tmap, u32 tcoord) {
+@@ -407,15 +417,24 @@ static void __SetSURegs(u32 tmap, u32 tcoord) {
+   u32 w = GET_REG_FIELD(__gx->tImage0[tmap], 10, 0);
+   u32 h = GET_REG_FIELD(__gx->tImage0[tmap], 10, 10);
+   SET_REG_FIELD(0, __gx->suTs0[tcoord], 16, 0, w);
++  GX_SHADOW_SYNC(__gx->suTs0[tcoord]);
+   SET_REG_FIELD(0, __gx->suTs1[tcoord], 16, 0, h);
++  GX_SHADOW_SYNC(__gx->suTs1[tcoord]);
+   // Bias from wrap mode
+   u8 s_bias = GET_REG_FIELD(__gx->tMode0[tmap], 2, 0) == 1;
+   u8 t_bias = GET_REG_FIELD(__gx->tMode0[tmap], 2, 2) == 1;
+   SET_REG_FIELD(0, __gx->suTs0[tcoord], 1, 16, s_bias);
++  GX_SHADOW_SYNC(__gx->suTs0[tcoord]);
+   SET_REG_FIELD(0, __gx->suTs1[tcoord], 1, 16, t_bias);
+-  GX_WRITE_RAS_REG(__gx->suTs0[tcoord]);
+-  GX_WRITE_RAS_REG(__gx->suTs1[tcoord]);
+-  __gx->bpSent = 1;
++  GX_SHADOW_SYNC(__gx->suTs1[tcoord]);
++  auto& tcs = g_gxState.texCoordScales[tcoord];
++  if (tcs.scaleS != w || tcs.scaleT != h || tcs.biasS != s_bias || tcs.biasT != t_bias) {
++    tcs.scaleS = static_cast<u16>(w);
++    tcs.scaleT = static_cast<u16>(h);
++    tcs.biasS = s_bias;
++    tcs.biasT = t_bias;
++    g_gxState.stateDirty = true;
++  }
+ }
+ 
+ void __GXSetSUTexRegs() {
+@@ -483,20 +502,22 @@ void __GXUpdateBPMask() {
+   }
+ 
+   if (static_cast<u8>(__gx->bpMask) != static_cast<u8>(newImask)) {
+-    SET_REG_FIELD(0, __gx->bpMask, 8, 0, newImask);
+-    GX_WRITE_RAS_REG(__gx->bpMask);
+-    __gx->bpSent = 1;
++    SET_REG_FIELD(0, __gx->bpMask, 8, 0, newImask); // TMEM detail: nothing for the PC
+   }
+ }
+ 
+ void __GXSetMatrixIndex(GXAttr matIdxAttr) {
++  // dolnative: the SDK's matrix indices again, as the console sends its whole register (undoing a display list's)
+   if (matIdxAttr < GX_VA_TEX4MTXIDX) {
+-    GX_WRITE_SOME_REG4(8, 0x30, __gx->matIdxA, -12);
+-    GX_WRITE_XF_REG(24, __gx->matIdxA);
++    g_gxState.currentPnMtx = GET_REG_FIELD(__gx->matIdxA, 6, 0) / 3;
++    for (u32 i = 0; i < 4; i++) {
++      g_gxState.tcgs[i].mtx = static_cast<GXTexMtx>(GET_REG_FIELD(__gx->matIdxA, 6, 6 + i * 6));
++    }
+   } else {
+-    GX_WRITE_SOME_REG4(8, 0x40, __gx->matIdxB, -12);
+-    GX_WRITE_XF_REG(25, __gx->matIdxB);
++    for (u32 i = 0; i < 4; i++) {
++      g_gxState.tcgs[i + 4].mtx = static_cast<GXTexMtx>(GET_REG_FIELD(__gx->matIdxB, 6, i * 6));
++    }
+   }
+-  __gx->bpSent = 0;
++  g_gxState.stateDirty = true;
+ }
+ };
+diff --git a/lib/dolphin/gx/GXPixel.cpp b/lib/dolphin/gx/GXPixel.cpp
+index 7483010..174d658 100644
+--- a/lib/dolphin/gx/GXPixel.cpp
++++ b/lib/dolphin/gx/GXPixel.cpp
+@@ -1,232 +1,150 @@
+ #include "gx.hpp"
+ #include "__gx.h"
++#include "../../gx/direct.hpp"
+ 
+ #include <cmath>
+ 
+ extern "C" {
+ void GXSetFog(GXFogType type, float startZ, float endZ, float nearZ, float farZ, GXColor color) {
+-  // Compute fog coefficients matching SDK
+-  f32 A, B, C;
++  GX_DIRECT(GXSetFog(type, startZ, endZ, nearZ, farZ, color));
++  // the SDK's coefficients
++  auto& fog = g_gxState.fog;
+   if (farZ == nearZ || endZ == startZ) {
+-    A = 0.0f;
+-    B = 0.5f;
+-    C = 0.0f;
++    fog.a = 0.0f;
++    fog.b = 0.5f;
++    fog.c = 0.0f;
+   } else {
+-    A = (farZ * nearZ) / ((farZ - nearZ) * (endZ - startZ));
+-    B = farZ / (farZ - nearZ);
+-    C = startZ / (endZ - startZ);
++    fog.a = (farZ * nearZ) / ((farZ - nearZ) * (endZ - startZ));
++    fog.b = farZ / (farZ - nearZ);
++    fog.c = startZ / (endZ - startZ);
+   }
+-
+-  // Normalize B mantissa
+-  f32 B_mant = B;
+-  u32 B_expn = 0;
+-  while (B_mant > 1.0f) {
+-    B_mant *= 0.5f;
+-    B_expn++;
+-  }
+-  while (B_mant > 0.0f && B_mant < 0.5f) {
+-    B_mant *= 2.0f;
+-    B_expn--;
+-  }
+-
+-  f32 a = A / static_cast<f32>(1 << (B_expn + 1));
+-  u32 b_m = static_cast<u32>(8.388638e6f * B_mant);
+-  u32 b_s = B_expn + 1;
+-  f32 c = C;
+-
+-  u32 a_hex, c_hex;
+-  std::memcpy(&a_hex, &a, sizeof(a_hex));
+-  std::memcpy(&c_hex, &c, sizeof(c_hex));
+-
+-  // BP FOG0 (0xEE) - A parameter
+-  u32 fog0 = 0;
+-  SET_REG_FIELD(0, fog0, 11, 0, (a_hex >> 12) & 0x7FF);
+-  SET_REG_FIELD(0, fog0, 8, 11, (a_hex >> 23) & 0xFF);
+-  SET_REG_FIELD(0, fog0, 1, 19, (a_hex >> 31));
+-  SET_REG_FIELD(0, fog0, 8, 24, 0xEE);
+-
+-  // BP FOG1 (0xEF) - B mantissa
+-  u32 fog1 = 0;
+-  SET_REG_FIELD(0, fog1, 24, 0, b_m);
+-  SET_REG_FIELD(0, fog1, 8, 24, 0xEF);
+-
+-  // BP FOG2 (0xF0) - B scale
+-  u32 fog2 = 0;
+-  SET_REG_FIELD(0, fog2, 5, 0, b_s);
+-  SET_REG_FIELD(0, fog2, 8, 24, 0xF0);
+-
+-  // BP FOG3 (0xF1) - C parameter + type
+-  u32 fog3 = 0;
+-  SET_REG_FIELD(0, fog3, 11, 0, (c_hex >> 12) & 0x7FF);
+-  SET_REG_FIELD(0, fog3, 8, 11, (c_hex >> 23) & 0xFF);
+-  SET_REG_FIELD(0, fog3, 1, 19, (c_hex >> 31));
+-  SET_REG_FIELD(0, fog3, 3, 21, type);
+-  SET_REG_FIELD(0, fog3, 8, 24, 0xF1);
+-
+-  // BP FOGCLR (0xF2) - color
+-  u32 fogclr = 0;
+-  SET_REG_FIELD(0, fogclr, 8, 0, color.b);
+-  SET_REG_FIELD(0, fogclr, 8, 8, color.g);
+-  SET_REG_FIELD(0, fogclr, 8, 16, color.r);
+-  SET_REG_FIELD(0, fogclr, 8, 24, 0xF2);
+-
+-  GX_WRITE_RAS_REG(fog0);
+-  GX_WRITE_RAS_REG(fog1);
+-  GX_WRITE_RAS_REG(fog2);
+-  GX_WRITE_RAS_REG(fog3);
+-  GX_WRITE_RAS_REG(fogclr);
+-  __gx->bpSent = 1;
++  fog.type = type;
++  fog.color = {color.r / 255.f, color.g / 255.f, color.b / 255.f, 1.f};
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetFogColor(GXColor color) {
+-  // BP FOGCLR (0xF2)
+-  u32 fogclr = 0;
+-  SET_REG_FIELD(0, fogclr, 8, 0, color.b);
+-  SET_REG_FIELD(0, fogclr, 8, 8, color.g);
+-  SET_REG_FIELD(0, fogclr, 8, 16, color.r);
+-  SET_REG_FIELD(0, fogclr, 8, 24, 0xF2);
+-  GX_WRITE_RAS_REG(fogclr);
+-  __gx->bpSent = 1;
++  GX_DIRECT(GXSetFogColor(color));
++  g_gxState.fog.color = {color.r / 255.f, color.g / 255.f, color.b / 255.f, 1.f};
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetFogRangeAdj(GXBool enable, u16 center, GXFogAdjTable* table) {
+-  u32 i;
+-  u32 range_adj;
+-  u32 range_c;
+-
+-  if (enable) {
+-    for (i = 0; i < 10; i += 2) {
+-      range_adj = 0;
+-      SET_REG_FIELD(0x10D, range_adj, 12, 0, table->r[i]);
+-      SET_REG_FIELD(0x10E, range_adj, 12, 12, table->r[i + 1]);
+-      SET_REG_FIELD(0x10F, range_adj, 8, 24, (i >> 1) + 0xE9);
+-      GX_WRITE_RAS_REG(range_adj);
+-    }
+-  }
+-  range_c = 0;
+-  SET_REG_FIELD(0x115, range_c, 10, 0, center + 342);
+-  SET_REG_FIELD(0x116, range_c, 1, 10, enable);
+-  SET_REG_FIELD(0x117, range_c, 8, 24, 0xE8);
+-  GX_WRITE_RAS_REG(range_c);
+-  __gx->bpSent = 1;
++  // shortcut: range adjustment is not drawn by Aurora (it never was), until a game shows the difference
++  (void)enable;
++  (void)center;
++  (void)table;
+ }
+ 
+ void GXSetBlendMode(GXBlendMode mode, GXBlendFactor src, GXBlendFactor dst, GXLogicOp op) {
++  GX_DIRECT(GXSetBlendMode(mode, src, dst, op));
+   SET_REG_FIELD(0, __gx->cmode0, 1, 0, (mode == GX_BM_BLEND || mode == GX_BM_SUBTRACT));
++  GX_SHADOW_SYNC(__gx->cmode0);
+   SET_REG_FIELD(0, __gx->cmode0, 1, 11, (mode == GX_BM_SUBTRACT));
++  GX_SHADOW_SYNC(__gx->cmode0);
+   SET_REG_FIELD(0, __gx->cmode0, 1, 1, (mode == GX_BM_LOGIC));
++  GX_SHADOW_SYNC(__gx->cmode0);
+   SET_REG_FIELD(0, __gx->cmode0, 4, 12, op);
++  GX_SHADOW_SYNC(__gx->cmode0);
+   SET_REG_FIELD(0, __gx->cmode0, 3, 8, src);
++  GX_SHADOW_SYNC(__gx->cmode0);
+   SET_REG_FIELD(0, __gx->cmode0, 3, 5, dst);
+-  GX_WRITE_RAS_REG(__gx->cmode0);
+-  __gx->bpSent = 1;
++  GX_SHADOW_SYNC(__gx->cmode0);
++  g_gxState.blendMode = mode;
++  g_gxState.blendFacSrc = src;
++  g_gxState.blendFacDst = dst;
++  g_gxState.blendOp = op;
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetColorUpdate(GXBool enabled) {
++  GX_DIRECT(GXSetColorUpdate(enabled));
+   SET_REG_FIELD(0, __gx->cmode0, 1, 3, enabled);
+-  GX_WRITE_RAS_REG(__gx->cmode0);
+-  __gx->bpSent = 1;
++  GX_SHADOW_SYNC(__gx->cmode0);
++  g_gxState.colorUpdate = enabled;
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetAlphaUpdate(bool enabled) {
++  GX_DIRECT(GXSetAlphaUpdate(enabled));
+   SET_REG_FIELD(0, __gx->cmode0, 1, 4, enabled);
+-  GX_WRITE_RAS_REG(__gx->cmode0);
+-  __gx->bpSent = 1;
++  GX_SHADOW_SYNC(__gx->cmode0);
++  g_gxState.alphaUpdate = enabled;
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetZMode(bool compare_enable, GXCompare func, bool update_enable) {
++  GX_DIRECT(GXSetZMode(compare_enable, func, update_enable));
+   SET_REG_FIELD(0, __gx->zmode, 1, 0, compare_enable);
++  GX_SHADOW_SYNC(__gx->zmode);
+   SET_REG_FIELD(0, __gx->zmode, 3, 1, func);
++  GX_SHADOW_SYNC(__gx->zmode);
+   SET_REG_FIELD(0, __gx->zmode, 1, 4, update_enable);
+-  GX_WRITE_RAS_REG(__gx->zmode);
+-  __gx->bpSent = 1;
++  GX_SHADOW_SYNC(__gx->zmode);
++  g_gxState.depthCompare = compare_enable;
++  g_gxState.depthFunc = func;
++  g_gxState.depthUpdate = update_enable;
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetZCompLoc(GXBool before_tex) {
++  GX_DIRECT(GXSetZCompLoc(before_tex));
+   SET_REG_FIELD(0, __gx->peCtrl, 1, 6, before_tex);
+-  GX_WRITE_RAS_REG(__gx->peCtrl);
+-  __gx->bpSent = 1;
++  GX_SHADOW_SYNC(__gx->peCtrl);
++  g_gxState.zCompLocBeforeTex = before_tex;
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetPixelFmt(GXPixelFmt pix_fmt, GXZFmt16 z_fmt) {
+-  u32 oldPeCtrl = __gx->peCtrl;
+-  u8 hwPixelFmt = 0;
+-
+-  switch (pix_fmt) {
+-  case GX_PF_RGB8_Z24:
+-    hwPixelFmt = 0;
+-    break;
+-  case GX_PF_RGBA6_Z24:
+-    hwPixelFmt = 1;
+-    break;
+-  case GX_PF_RGB565_Z16:
+-    hwPixelFmt = 2;
+-    break;
+-  case GX_PF_Z24:
+-    hwPixelFmt = 3;
+-    break;
+-  case GX_PF_Y8:
+-  case GX_PF_U8:
+-  case GX_PF_V8:
+-    hwPixelFmt = 4;
+-    break;
+-  case GX_PF_YUV420:
+-    hwPixelFmt = 5;
+-    break;
+-  default:
+-    UNLIKELY FATAL("GXSetPixelFmt: unsupported pixel format {}", static_cast<u32>(pix_fmt));
+-  }
+-
+-  SET_REG_FIELD(0, __gx->peCtrl, 3, 0, hwPixelFmt);
++  GX_DIRECT(GXSetPixelFmt(pix_fmt, z_fmt));
++  static const u8 hw[] = {0, 1, 2, 3, 4, 4, 4, 5};
++  CHECK(pix_fmt <= GX_PF_YUV420, "GXSetPixelFmt: unsupported pixel format {}", static_cast<u32>(pix_fmt));
++  const u32 oldPeCtrl = __gx->peCtrl;
++  SET_REG_FIELD(0, __gx->peCtrl, 3, 0, hw[pix_fmt]);
++  GX_SHADOW_SYNC(__gx->peCtrl);
+   SET_REG_FIELD(0, __gx->peCtrl, 3, 3, z_fmt);
++  GX_SHADOW_SYNC(__gx->peCtrl);
+   if (oldPeCtrl != __gx->peCtrl) {
+-    GX_WRITE_RAS_REG(__gx->peCtrl);
+     SET_REG_FIELD(0, __gx->genMode, 1, 9, pix_fmt == GX_PF_RGB565_Z16);
++    GX_SHADOW_SYNC(__gx->genMode);
+     __gx->dirtyState |= 4;
+   }
+-
+-  if (hwPixelFmt == 4) {
++  if (hw[pix_fmt] == 4) {
+     SET_REG_FIELD(0, __gx->cmode1, 2, 9, (static_cast<u32>(pix_fmt) - GX_PF_Y8) & 0x3);
+-    GX_WRITE_RAS_REG(__gx->cmode1);
++    GX_SHADOW_SYNC(__gx->cmode1);
+   }
+-
+-  __gx->bpSent = 1;
++  g_gxState.pixelFmt = pix_fmt;
++  g_gxState.zFmt = z_fmt;
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetDither(GXBool dither) {
++  // no dithering on the PC: only the SDK's register is kept (GXGet...)
+   SET_REG_FIELD(0, __gx->cmode0, 1, 2, dither);
+-  GX_WRITE_RAS_REG(__gx->cmode0);
+-  __gx->bpSent = 1;
++  GX_SHADOW_SYNC(__gx->cmode0);
+ }
+ 
+ void GXSetDstAlpha(bool enabled, u8 value) {
++  GX_DIRECT(GXSetDstAlpha(enabled, value));
+   SET_REG_FIELD(0, __gx->cmode1, 8, 0, value);
++  GX_SHADOW_SYNC(__gx->cmode1);
+   SET_REG_FIELD(0, __gx->cmode1, 1, 8, enabled);
+-  GX_WRITE_RAS_REG(__gx->cmode1);
+-  __gx->bpSent = 1;
++  GX_SHADOW_SYNC(__gx->cmode1);
++  g_gxState.dstAlpha = enabled ? value : UINT32_MAX;
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetFieldMask(GXBool odd_mask, GXBool even_mask) {
+-  u32 reg;
+-
+-  reg = 0;
+-  SET_REG_FIELD(0x1FB, reg, 1, 0, even_mask);
+-  SET_REG_FIELD(0x1FC, reg, 1, 1, odd_mask);
+-  SET_REG_FIELD(0x1FD, reg, 8, 24, 0x44);
+-  GX_WRITE_RAS_REG(reg);
+-  __gx->bpSent = 1;
++  // interlaced field masking: the PC draws progressive frames
++  (void)odd_mask;
++  (void)even_mask;
+ }
+ 
+ void GXSetFieldMode(GXBool field_mode, GXBool half_aspect_ratio) {
+-  u32 reg;
+-
++  GX_DIRECT(GXSetFieldMode(field_mode, half_aspect_ratio));
+   SET_REG_FIELD(0x21A, __gx->lpSize, 1, 22, half_aspect_ratio);
+-  GX_WRITE_RAS_REG(__gx->lpSize);
+-  __GXFlushTextureState();
+-
+-  SET_REG_FIELD(0, reg, 8, 24, 0x68);
+-  SET_REG_FIELD(0, reg, 1, 0, field_mode);
+-  GX_WRITE_RAS_REG(reg);
+-  __GXFlushTextureState();
++  GX_SHADOW_SYNC(__gx->lpSize);
++  g_gxState.lineHalfAspect = half_aspect_ratio;
++  g_gxState.stateDirty = true;
+ }
+ }
 diff --git a/lib/dolphin/gx/GXTev.cpp b/lib/dolphin/gx/GXTev.cpp
-index 5b88284..155ee4c 100644
+index 5b88284..561db0d 100644
 --- a/lib/dolphin/gx/GXTev.cpp
 +++ b/lib/dolphin/gx/GXTev.cpp
-@@ -169,7 +169,17 @@ void GXSetTevOrder(GXTevStageID id, GXTexCoordID tcid, GXTexMapID tmid, GXChanne
+@@ -1,5 +1,9 @@
+ #include "gx.hpp"
+ #include "__gx.h"
++#include "../../gx/direct.hpp"
++#include "../../gx/gx.hpp"
++
++using aurora::gx::g_gxState;
+ 
+ extern "C" {
+ void GXSetTevOp(GXTevStageID id, GXTevMode mode) {
+@@ -36,111 +40,125 @@ void GXSetTevOp(GXTevStageID id, GXTevMode mode) {
+ }
+ 
+ void GXSetTevColorIn(GXTevStageID stageId, GXTevColorArg a, GXTevColorArg b, GXTevColorArg c, GXTevColorArg d) {
++  GX_DIRECT(GXSetTevColorIn(stageId, a, b, c, d));
+   u32* reg = &__gx->tevc[stageId];
+   SET_REG_FIELD(0, *reg, 4, 12, a);
++  GX_SHADOW_SYNC(*reg);
+   SET_REG_FIELD(0, *reg, 4, 8, b);
++  GX_SHADOW_SYNC(*reg);
+   SET_REG_FIELD(0, *reg, 4, 4, c);
++  GX_SHADOW_SYNC(*reg);
+   SET_REG_FIELD(0, *reg, 4, 0, d);
+-  GX_WRITE_RAS_REG(*reg);
+-  __gx->bpSent = 1;
++  GX_SHADOW_SYNC(*reg);
++  g_gxState.tevStages[stageId].colorPass = {a, b, c, d};
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetTevAlphaIn(GXTevStageID stageId, GXTevAlphaArg a, GXTevAlphaArg b, GXTevAlphaArg c, GXTevAlphaArg d) {
++  GX_DIRECT(GXSetTevAlphaIn(stageId, a, b, c, d));
+   u32* reg = &__gx->teva[stageId];
+   SET_REG_FIELD(0, *reg, 3, 13, a);
++  GX_SHADOW_SYNC(*reg);
+   SET_REG_FIELD(0, *reg, 3, 10, b);
++  GX_SHADOW_SYNC(*reg);
+   SET_REG_FIELD(0, *reg, 3, 7, c);
++  GX_SHADOW_SYNC(*reg);
+   SET_REG_FIELD(0, *reg, 3, 4, d);
+-  GX_WRITE_RAS_REG(*reg);
+-  __gx->bpSent = 1;
++  GX_SHADOW_SYNC(*reg);
++  g_gxState.tevStages[stageId].alphaPass = {a, b, c, d};
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetTevColorOp(GXTevStageID stageId, GXTevOp op, GXTevBias bias, GXTevScale scale, bool clamp,
+                      GXTevRegID outReg) {
++  GX_DIRECT(GXSetTevColorOp(stageId, op, bias, scale, clamp, outReg));
+   u32* reg = &__gx->tevc[stageId];
+-  SET_REG_FIELD(0, *reg, 1, 18, op & 1);
++  auto& dst = g_gxState.tevStages[stageId].colorOp;
+   if (op <= 1) {
+     SET_REG_FIELD(0, *reg, 2, 20, scale);
++    GX_SHADOW_SYNC(*reg);
+     SET_REG_FIELD(0, *reg, 2, 16, bias);
++    GX_SHADOW_SYNC(*reg);
+   } else {
+     SET_REG_FIELD(0, *reg, 2, 20, (op >> 1) & 3);
++    GX_SHADOW_SYNC(*reg);
+     SET_REG_FIELD(0, *reg, 2, 16, 3);
++    GX_SHADOW_SYNC(*reg);
+   }
++  SET_REG_FIELD(0, *reg, 1, 18, op & 1);
++  GX_SHADOW_SYNC(*reg);
+   SET_REG_FIELD(0, *reg, 1, 19, clamp);
++  GX_SHADOW_SYNC(*reg);
+   SET_REG_FIELD(0, *reg, 2, 22, outReg);
+-  GX_WRITE_RAS_REG(*reg);
+-  __gx->bpSent = 1;
++  GX_SHADOW_SYNC(*reg);
++  // a comparison (op >= 8) has no bias nor scale
++  dst.op = op;
++  dst.bias = op <= 1 ? bias : GX_TB_ZERO;
++  dst.scale = op <= 1 ? scale : GX_CS_SCALE_1;
++  dst.clamp = clamp;
++  dst.outReg = outReg;
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetTevAlphaOp(GXTevStageID stageId, GXTevOp op, GXTevBias bias, GXTevScale scale, bool clamp,
+                      GXTevRegID outReg) {
++  GX_DIRECT(GXSetTevAlphaOp(stageId, op, bias, scale, clamp, outReg));
+   u32* reg = &__gx->teva[stageId];
+-  SET_REG_FIELD(0, *reg, 1, 18, op & 1);
++  auto& dst = g_gxState.tevStages[stageId].alphaOp;
+   if (op <= 1) {
+     SET_REG_FIELD(0, *reg, 2, 20, scale);
++    GX_SHADOW_SYNC(*reg);
+     SET_REG_FIELD(0, *reg, 2, 16, bias);
++    GX_SHADOW_SYNC(*reg);
+   } else {
+     SET_REG_FIELD(0, *reg, 2, 20, (op >> 1) & 3);
++    GX_SHADOW_SYNC(*reg);
+     SET_REG_FIELD(0, *reg, 2, 16, 3);
++    GX_SHADOW_SYNC(*reg);
+   }
++  SET_REG_FIELD(0, *reg, 1, 18, op & 1);
++  GX_SHADOW_SYNC(*reg);
+   SET_REG_FIELD(0, *reg, 1, 19, clamp);
++  GX_SHADOW_SYNC(*reg);
+   SET_REG_FIELD(0, *reg, 2, 22, outReg);
+-  GX_WRITE_RAS_REG(*reg);
+-  __gx->bpSent = 1;
++  GX_SHADOW_SYNC(*reg);
++  // a comparison (op >= 8) has no bias nor scale
++  dst.op = op;
++  dst.bias = op <= 1 ? bias : GX_TB_ZERO;
++  dst.scale = op <= 1 ? scale : GX_CS_SCALE_1;
++  dst.clamp = clamp;
++  dst.outReg = outReg;
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetTevColor(GXTevRegID id, GXColor color) {
+   CHECK(id >= GX_TEVPREV && id < GX_MAX_TEVREG, "bad tevreg {}", static_cast<int>(id));
+-
+-  // Write BP registers (RA + BG pairs) - needed for display list capture
+-  u32 regRA = 0;
+-  SET_REG_FIELD(0, regRA, 11, 0, color.r);
+-  SET_REG_FIELD(0, regRA, 11, 12, color.a);
+-  SET_REG_FIELD(0, regRA, 8, 24, 0xE0 + id * 2);
+-  u32 regBG = 0;
+-  SET_REG_FIELD(0, regBG, 11, 0, color.b);
+-  SET_REG_FIELD(0, regBG, 11, 12, color.g);
+-  SET_REG_FIELD(0, regBG, 8, 24, 0xE1 + id * 2);
+-  GX_WRITE_RAS_REG(regRA);
+-  GX_WRITE_RAS_REG(regBG);
+-  // NOTE: The SDK writes regBG three additional times here for hardware timing.
+-  // We omit the redundant writes since they don't change the register value and
+-  // our software command processor doesn't need the sync delay.
+-  __gx->bpSent = 1;
++  GX_DIRECT(GXSetTevColor(id, color));
++  g_gxState.colorRegs[id] = {color.r / 255.f, color.g / 255.f, color.b / 255.f, color.a / 255.f};
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetTevColorS10(GXTevRegID id, GXColorS10 color) {
+-  // Write BP registers (RA + BG pairs) - needed for display list capture
+-  u32 regRA = 0;
+-  SET_REG_FIELD(0, regRA, 11, 0, color.r & 0x7FF);
+-  SET_REG_FIELD(0, regRA, 11, 12, color.a & 0x7FF);
+-  SET_REG_FIELD(0, regRA, 8, 24, 0xE0 + id * 2);
+-  u32 regBG = 0;
+-  SET_REG_FIELD(0, regBG, 11, 0, color.b & 0x7FF);
+-  SET_REG_FIELD(0, regBG, 11, 12, color.g & 0x7FF);
+-  SET_REG_FIELD(0, regBG, 8, 24, 0xE1 + id * 2);
+-  GX_WRITE_RAS_REG(regRA);
+-  GX_WRITE_RAS_REG(regBG);
+-  // NOTE: The SDK writes regBG three additional times here for hardware timing.
+-  // We omit the redundant writes since they don't change the register value and
+-  // our software command processor doesn't need the sync delay.
+-  __gx->bpSent = 1;
++  GX_DIRECT(GXSetTevColorS10(id, color));
++  // 11 bits signed, as the register keeps them
++  const auto s11 = [](s16 v) { return static_cast<float>((static_cast<s32>(v & 0x7FF) ^ 0x400) - 0x400) / 255.f; };
++  g_gxState.colorRegs[id] = {s11(color.r), s11(color.g), s11(color.b), s11(color.a)};
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetAlphaCompare(GXCompare comp0, u8 ref0, GXAlphaOp op, GXCompare comp1, u8 ref1) {
+-  // BP register 0xF3
+-  u32 reg = 0;
+-  SET_REG_FIELD(0, reg, 8, 0, ref0);
+-  SET_REG_FIELD(0, reg, 8, 8, ref1);
+-  SET_REG_FIELD(0, reg, 3, 16, comp0);
+-  SET_REG_FIELD(0, reg, 3, 19, comp1);
+-  SET_REG_FIELD(0, reg, 2, 22, op);
+-  SET_REG_FIELD(0, reg, 8, 24, 0xF3);
+-  GX_WRITE_RAS_REG(reg);
+-  __gx->bpSent = 1;
++  GX_DIRECT(GXSetAlphaCompare(comp0, ref0, op, comp1, ref1));
++  auto& ac = g_gxState.alphaCompare;
++  ac.comp0 = comp0;
++  ac.ref0 = ref0;
++  ac.op = op;
++  ac.comp1 = comp1;
++  ac.ref1 = ref1;
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetTevOrder(GXTevStageID id, GXTexCoordID tcid, GXTexMapID tmid, GXChannelID cid) {
++  GX_DIRECT(GXSetTevOrder(id, tcid, tmid, cid));
+   // Channel ID mapping to hardware register values
+   static const u8 c2r[] = {0, 1, 0, 1, 0, 1, 7, 5, 6};
+   u32* ptref = &__gx->tref[id / 2];
+@@ -153,93 +171,101 @@ void GXSetTevOrder(GXTevStageID id, GXTexCoordID tcid, GXTexMapID tmid, GXChanne
+ 
+   if (id & 1) {
+     SET_REG_FIELD(0, *ptref, 3, 12, tmap);
++    GX_SHADOW_SYNC(*ptref);
+     SET_REG_FIELD(0, *ptref, 3, 15, tcoord);
++    GX_SHADOW_SYNC(*ptref);
+     SET_REG_FIELD(0, *ptref, 3, 19, chanHw);
++    GX_SHADOW_SYNC(*ptref);
+     SET_REG_FIELD(0, *ptref, 1, 18, (tmid != GX_TEXMAP_NULL && !(tmid & 0x100)));
++    GX_SHADOW_SYNC(*ptref);
+   } else {
+     SET_REG_FIELD(0, *ptref, 3, 0, tmap);
++    GX_SHADOW_SYNC(*ptref);
+     SET_REG_FIELD(0, *ptref, 3, 3, tcoord);
++    GX_SHADOW_SYNC(*ptref);
+     SET_REG_FIELD(0, *ptref, 3, 7, chanHw);
++    GX_SHADOW_SYNC(*ptref);
+     SET_REG_FIELD(0, *ptref, 1, 6, (tmid != GX_TEXMAP_NULL && !(tmid & 0x100)));
++    GX_SHADOW_SYNC(*ptref);
+   }
+ 
+-  GX_WRITE_RAS_REG(*ptref);
+-  __gx->bpSent = 1;
++  // as the console reads the register back: no texture when disabled, colour channels by hardware slot
++  static const GXChannelID r2c[] = {GX_COLOR0A0, GX_COLOR1A1,   GX_COLOR0A0,    GX_COLOR1A1,
++                                    GX_COLOR0A0, GX_ALPHA_BUMP, GX_ALPHA_BUMPN, GX_COLOR_ZERO};
++  auto& st = g_gxState.tevStages[id];
++  st.texMapId = (tmid != GX_TEXMAP_NULL && !(tmid & 0x100)) ? static_cast<GXTexMapID>(tmap) : GX_TEXMAP_NULL;
++  st.texCoordId = static_cast<GXTexCoordID>(tcoord);
++  st.channelId = r2c[chanHw];
++  g_gxState.stateDirty = true;
+   __gx->dirtyState |= 1; // SU tex regs dirty
  }
  
  void GXSetZTexture(GXZTexOp op, GXTexFmt fmt, u32 bias) {
 -  // TODO
-+  // as the console: BP 0xF4 = bias, 0xF5 = format (0 = Z8, 1 = Z16, 2 = Z24X8) and operation (dolnative)
-+  u32 zenv0 = 0;
-+  SET_REG_FIELD(0, zenv0, 24, 0, bias);
-+  SET_REG_FIELD(0, zenv0, 8, 24, 0xF4);
-+  u32 zenv1 = 0;
-+  SET_REG_FIELD(0, zenv1, 2, 0, fmt == GX_TF_Z8 ? 0 : fmt == GX_TF_Z16 ? 1 : 2);
-+  SET_REG_FIELD(0, zenv1, 2, 2, static_cast<u32>(op));
-+  SET_REG_FIELD(0, zenv1, 8, 24, 0xF5);
-+  GX_WRITE_RAS_REG(zenv0);
-+  GX_WRITE_RAS_REG(zenv1);
-+  __gx->bpSent = 1;
++  GX_DIRECT(GXSetZTexture(op, fmt, bias));
++  g_gxState.zTexOp = static_cast<u8>(op);
++  g_gxState.zTexFmt = fmt == GX_TF_Z8 ? 0 : fmt == GX_TF_Z16 ? 1 : 2;
++  g_gxState.zTexBias = bias & 0xFFFFFF;
++  g_gxState.stateDirty = true;
  }
  
  void GXSetNumTevStages(u8 num) {
++  GX_DIRECT(GXSetNumTevStages(num));
+   SET_REG_FIELD(0, __gx->genMode, 4, 10, num - 1);
+-  __gx->dirtyState |= 4; // gen mode dirty
++  GX_SHADOW_SYNC(__gx->genMode);
++  __gx->sdkNumTevStages = num;
++  __gx->dirtyState |= 4;
++  g_gxState.numTevStages = num;
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetTevKColor(GXTevKColorID id, GXColor color) {
+   CHECK(id >= GX_KCOLOR0 && id < GX_MAX_KCOLOR, "bad kcolor {}", static_cast<int>(id));
+-
+-  // Write BP registers (RA + BG pairs with bit 23 set for K color)
+-  u32 regRA = 0;
+-  SET_REG_FIELD(0, regRA, 8, 0, color.r);
+-  SET_REG_FIELD(0, regRA, 8, 12, color.a);
+-  SET_REG_FIELD(0, regRA, 4, 20, 8); // K color flag
+-  SET_REG_FIELD(0, regRA, 8, 24, 0xE0 + id * 2);
+-  u32 regBG = 0;
+-  SET_REG_FIELD(0, regBG, 8, 0, color.b);
+-  SET_REG_FIELD(0, regBG, 8, 12, color.g);
+-  SET_REG_FIELD(0, regBG, 4, 20, 8); // K color flag
+-  SET_REG_FIELD(0, regBG, 8, 24, 0xE1 + id * 2);
+-  GX_WRITE_RAS_REG(regRA);
+-  GX_WRITE_RAS_REG(regBG);
+-  __gx->bpSent = 1;
++  GX_DIRECT(GXSetTevKColor(id, color));
++  g_gxState.kcolors[id] = {color.r / 255.f, color.g / 255.f, color.b / 255.f, color.a / 255.f};
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetTevKColorSel(GXTevStageID id, GXTevKColorSel sel) {
+-  // tevKsel registers: 2 stages per register
+-  u32 kselIdx = id / 2;
+-  if (id & 1) {
+-    SET_REG_FIELD(0, __gx->tevKsel[kselIdx], 5, 14, sel);
+-  } else {
+-    SET_REG_FIELD(0, __gx->tevKsel[kselIdx], 5, 4, sel);
+-  }
+-  GX_WRITE_RAS_REG(__gx->tevKsel[kselIdx]);
+-  __gx->bpSent = 1;
++  GX_DIRECT(GXSetTevKColorSel(id, sel));
++  SET_REG_FIELD(0, __gx->tevKsel[id / 2], 5, (id & 1) ? 14 : 4, sel);
++  GX_SHADOW_SYNC(__gx->tevKsel[id / 2]);
++  g_gxState.tevStages[id].kcSel = sel;
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetTevKAlphaSel(GXTevStageID id, GXTevKAlphaSel sel) {
+-  u32 kselIdx = id / 2;
+-  if (id & 1) {
+-    SET_REG_FIELD(0, __gx->tevKsel[kselIdx], 5, 19, sel);
+-  } else {
+-    SET_REG_FIELD(0, __gx->tevKsel[kselIdx], 5, 9, sel);
+-  }
+-  GX_WRITE_RAS_REG(__gx->tevKsel[kselIdx]);
+-  __gx->bpSent = 1;
++  GX_DIRECT(GXSetTevKAlphaSel(id, sel));
++  SET_REG_FIELD(0, __gx->tevKsel[id / 2], 5, (id & 1) ? 19 : 9, sel);
++  GX_SHADOW_SYNC(__gx->tevKsel[id / 2]);
++  g_gxState.tevStages[id].kaSel = sel;
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetTevSwapMode(GXTevStageID stageId, GXTevSwapSel rasSel, GXTevSwapSel texSel) {
+-  // Swap mode is stored in teva register
++  GX_DIRECT(GXSetTevSwapMode(stageId, rasSel, texSel));
+   u32* reg = &__gx->teva[stageId];
+   SET_REG_FIELD(0, *reg, 2, 0, rasSel);
++  GX_SHADOW_SYNC(*reg);
+   SET_REG_FIELD(0, *reg, 2, 2, texSel);
+-  GX_WRITE_RAS_REG(*reg);
+-  __gx->bpSent = 1;
++  GX_SHADOW_SYNC(*reg);
++  g_gxState.tevStages[stageId].tevSwapRas = rasSel;
++  g_gxState.tevStages[stageId].tevSwapTex = texSel;
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetTevSwapModeTable(GXTevSwapSel id, GXTevColorChan red, GXTevColorChan green, GXTevColorChan blue,
+                            GXTevColorChan alpha) {
+   CHECK(id >= GX_TEV_SWAP0 && id < GX_MAX_TEVSWAP, "bad tev swap sel {}", static_cast<int>(id));
+-  // Swap table is stored in tevKsel registers
+-  u32 kselIdx = id * 2;
+-  SET_REG_FIELD(0, __gx->tevKsel[kselIdx], 2, 0, red);
+-  SET_REG_FIELD(0, __gx->tevKsel[kselIdx], 2, 2, green);
+-  GX_WRITE_RAS_REG(__gx->tevKsel[kselIdx]);
+-
+-  SET_REG_FIELD(0, __gx->tevKsel[kselIdx + 1], 2, 0, blue);
+-  SET_REG_FIELD(0, __gx->tevKsel[kselIdx + 1], 2, 2, alpha);
+-  GX_WRITE_RAS_REG(__gx->tevKsel[kselIdx + 1]);
+-  __gx->bpSent = 1;
++  GX_DIRECT(GXSetTevSwapModeTable(id, red, green, blue, alpha));
++  SET_REG_FIELD(0, __gx->tevKsel[id * 2], 2, 0, red);
++  GX_SHADOW_SYNC(__gx->tevKsel[id * 2]);
++  SET_REG_FIELD(0, __gx->tevKsel[id * 2], 2, 2, green);
++  GX_SHADOW_SYNC(__gx->tevKsel[id * 2]);
++  SET_REG_FIELD(0, __gx->tevKsel[id * 2 + 1], 2, 0, blue);
++  GX_SHADOW_SYNC(__gx->tevKsel[id * 2 + 1]);
++  SET_REG_FIELD(0, __gx->tevKsel[id * 2 + 1], 2, 2, alpha);
++  GX_SHADOW_SYNC(__gx->tevKsel[id * 2 + 1]);
++  g_gxState.tevSwapTable[id] = {red, green, blue, alpha};
++  g_gxState.stateDirty = true;
+ }
+ }
+diff --git a/lib/dolphin/gx/GXTexture.cpp b/lib/dolphin/gx/GXTexture.cpp
+index 1564911..a194ea5 100644
+--- a/lib/dolphin/gx/GXTexture.cpp
++++ b/lib/dolphin/gx/GXTexture.cpp
+@@ -1,5 +1,6 @@
+ #include "gx.hpp"
+ #include "__gx.h"
++#include "../../gx/direct.hpp"
+ 
+ #include "../../gfx/texture.hpp"
+ #include "../../gfx/texture_replacement.hpp"
+@@ -79,26 +80,22 @@ void init_texobj_common(GXTexObj_& obj, const void* data, u16 width, u16 height,
+ }
+ 
+ void emit_loaded_texobj_metadata(const GXTexObj_& obj, GXTexMapID id) {
+-  GX_WRITE_AURORA(GX_LOAD_AURORA_TEXOBJ);
+-  GX_WRITE_U8(static_cast<u8>(id));
+-  GX_WRITE_U64(reinterpret_cast<u64>(obj.data));
+-  GX_WRITE_U32(obj.width());
+-  GX_WRITE_U32(obj.height());
+-  GX_WRITE_U32(obj.format());
+-  GX_WRITE_U32(static_cast<u32>(obj.tlut));
+-  GX_WRITE_U8(static_cast<u8>(obj.has_mips()));
+-  GX_WRITE_U32(obj.texObjId);
+-  GX_WRITE_U32(obj.texDataVersion);
++  // dolnative: the texture object itself is what the draw uses
++  auto& slot = g_gxState.loadedTextures[id];
++  slot = obj;
++  slot.flags = obj.has_mips() ? slot.flags | 1u : slot.flags & ~1u;
++  slot.set_no_cache(false);
++  g_gxState.stateDirty = true;
+ }
+ 
+ void emit_loaded_tlut_metadata(const GXTlutObj_& obj, u32 idx) {
+-  GX_WRITE_AURORA(GX_LOAD_AURORA_TLUT);
+-  GX_WRITE_U8(static_cast<u8>(idx));
+-  GX_WRITE_U64(reinterpret_cast<u64>(obj.data));
+-  GX_WRITE_U32(static_cast<u32>(obj.format));
+-  GX_WRITE_U16(obj.numEntries);
+-  GX_WRITE_U32(obj.tlutObjId);
+-  GX_WRITE_U32(obj.tlutDataVersion);
++  auto& slot = g_gxState.loadedTluts[idx];
++  slot.data = obj.data;
++  slot.format = obj.format;
++  slot.numEntries = obj.numEntries;
++  slot.tlutObjId = obj.tlutObjId;
++  slot.tlutDataVersion = obj.tlutDataVersion;
++  slot.loadTlut0 = obj.loadTlut0;
+ }
+ } // namespace
+ 
+@@ -205,36 +202,19 @@ void* GXGetTexObjUserData(const GXTexObj* obj_) {
+ }
+ 
+ void GXLoadTexObj(GXTexObj* obj_, GXTexMapID id) {
++  const GXTexObj copy = *obj_; // a recorded list keeps the object as it is now
++  GX_DIRECT(GXLoadTexObj(const_cast<GXTexObj*>(&copy), id));
++  if (id >= GX_MAX_TEXMAP) {
++    return;
++  }
+   auto* obj = reinterpret_cast<GXTexObj_*>(obj_);
+   SET_REG_FIELD(0, obj->mode0, 8, 24, GXTexMode0Ids[id]);
+   SET_REG_FIELD(0, obj->mode1, 8, 24, GXTexMode1Ids[id]);
+   SET_REG_FIELD(0, obj->image0, 8, 24, GXTexImage0Ids[id]);
+-
+-  u32 image1 = 0;
+-  u32 image2 = 0;
+-  SET_REG_FIELD(0, image1, 8, 24, GXTexImage1Ids[id]);
+-  SET_REG_FIELD(0, image2, 8, 24, GXTexImage2Ids[id]);
+   SET_REG_FIELD(0, obj->image3, 8, 24, GXTexImage3Ids[id]);
+-
+-  GX_WRITE_RAS_REG(obj->mode0);
+-  GX_WRITE_RAS_REG(obj->mode1);
+-  GX_WRITE_RAS_REG(obj->image0);
+-  GX_WRITE_RAS_REG(image1);
+-  GX_WRITE_RAS_REG(image2);
+-  GX_WRITE_RAS_REG(obj->image3);
+-
+-  if ((obj->flags & 2) == 0) {
+-    u32 tlut = 0;
+-    SET_REG_FIELD(0, tlut, 10, 0, static_cast<u32>(obj->tlut));
+-    SET_REG_FIELD(0, tlut, 8, 24, GXTexTlutIds[id]);
+-    GX_WRITE_RAS_REG(tlut);
+-  }
+-
+   __gx->tImage0[id] = obj->image0;
+   __gx->tMode0[id] = obj->mode0;
+   __gx->dirtyState |= 1;
+-  __gx->bpSent = 1;
+-
+   emit_loaded_texobj_metadata(*obj, id);
+ }
+ 
+@@ -327,19 +307,10 @@ void GXInitTlutObjData(GXTlutObj* obj_, const void* data) {
+ }
+ 
+ void GXLoadTlut(const GXTlutObj* obj_, u32 idx) {
+-  auto* obj = reinterpret_cast<const GXTlutObj_*>(obj_);
+-  __GXFlushTextureState();
+-  GX_WRITE_RAS_REG(obj->loadTlut0);
+-
+-  u32 loadTlut1 = 0;
+-  SET_REG_FIELD(0, loadTlut1, 10, 0, idx);
+-  SET_REG_FIELD(0, loadTlut1, 10, 10, obj->numEntries - 1);
+-  SET_REG_FIELD(0, loadTlut1, 8, 24, 0x65);
+-  GX_WRITE_RAS_REG(loadTlut1);
+-  __GXFlushTextureState();
+-
++  const GXTlutObj copy = *obj_;
++  GX_DIRECT(GXLoadTlut(&copy, idx));
+   aurora::gfx::texture_replacement::load_tlut(obj_, idx);
+-  emit_loaded_tlut_metadata(*obj, idx);
++  emit_loaded_tlut_metadata(*reinterpret_cast<const GXTlutObj_*>(obj_), idx);
+ }
+ 
+ // TODO GXInitTexCacheRegion
+@@ -356,38 +327,53 @@ void GXInvalidateTexAll() {
+ // TODO GXSetTlutRegionCallback
+ // TODO GXLoadTexObjPreLoaded
+ void GXSetTexCoordScaleManually(GXTexCoordID coord, GXBool enable, u16 ss, u16 ts) {
++  GX_DIRECT(GXSetTexCoordScaleManually(coord, enable, ss, ts));
++  if (coord >= GX_MAX_TEXCOORD) {
++    return;
++  }
+   __gx->tcsManEnab = (__gx->tcsManEnab & ~(1 << coord)) | (enable << coord);
+   if (enable) {
+     SET_REG_FIELD(0, __gx->suTs0[coord], 16, 0, static_cast<u16>(ss - 1));
++    GX_SHADOW_SYNC(__gx->suTs0[coord]);
+     SET_REG_FIELD(0, __gx->suTs1[coord], 16, 0, static_cast<u16>(ts - 1));
+-    GX_WRITE_RAS_REG(__gx->suTs0[coord]);
+-    GX_WRITE_RAS_REG(__gx->suTs1[coord]);
+-    __gx->bpSent = 1;
++    GX_SHADOW_SYNC(__gx->suTs1[coord]);
++    g_gxState.texCoordScales[coord].scaleS = static_cast<u16>(ss - 1);
++    g_gxState.texCoordScales[coord].scaleT = static_cast<u16>(ts - 1);
++    g_gxState.stateDirty = true;
+   }
+ }
+ 
+ void GXSetTexCoordCylWrap(GXTexCoordID coord, GXBool s_enable, GXBool t_enable) {
++  GX_DIRECT(GXSetTexCoordCylWrap(coord, s_enable, t_enable));
++  if (coord >= GX_MAX_TEXCOORD) {
++    return;
++  }
+   SET_REG_FIELD(0, __gx->suTs0[coord], 1, 17, s_enable);
++  GX_SHADOW_SYNC(__gx->suTs0[coord]);
+   SET_REG_FIELD(0, __gx->suTs1[coord], 1, 17, t_enable);
+-  if (__gx->tcsManEnab & (1 << coord)) {
+-    GX_WRITE_RAS_REG(__gx->suTs0[coord]);
+-    GX_WRITE_RAS_REG(__gx->suTs1[coord]);
+-    __gx->bpSent = 1;
+-  }
++  GX_SHADOW_SYNC(__gx->suTs1[coord]);
++  g_gxState.texCoordScales[coord].cylWrapS = s_enable;
++  g_gxState.texCoordScales[coord].cylWrapT = t_enable;
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetTexCoordBias(GXTexCoordID coord, GXBool s_enable, GXBool t_enable) {
++  GX_DIRECT(GXSetTexCoordBias(coord, s_enable, t_enable));
++  if (coord >= GX_MAX_TEXCOORD) {
++    return;
++  }
+   SET_REG_FIELD(0, __gx->suTs0[coord], 1, 16, s_enable);
++  GX_SHADOW_SYNC(__gx->suTs0[coord]);
+   SET_REG_FIELD(0, __gx->suTs1[coord], 1, 16, t_enable);
+-  if (__gx->tcsManEnab & (1 << coord)) {
+-    GX_WRITE_RAS_REG(__gx->suTs0[coord]);
+-    GX_WRITE_RAS_REG(__gx->suTs1[coord]);
+-    __gx->bpSent = 1;
++  GX_SHADOW_SYNC(__gx->suTs1[coord]);
++  if (__gx->tcsManEnab & (1 << coord)) { // otherwise the texture's wrap mode decides at the next draw
++    g_gxState.texCoordScales[coord].biasS = s_enable;
++    g_gxState.texCoordScales[coord].biasT = t_enable;
++    g_gxState.stateDirty = true;
+   }
+ }
+ 
+ void __GXFlushTextureState() {
+-  GX_WRITE_RAS_REG(__gx->bpMask);
+-  __gx->bpSent = 1;
++  // TMEM bookkeeping of the console: nothing for the PC
+ }
+ }
+diff --git a/lib/dolphin/gx/GXTransform.cpp b/lib/dolphin/gx/GXTransform.cpp
+index 5f97ad8..17c1f20 100644
+--- a/lib/dolphin/gx/GXTransform.cpp
++++ b/lib/dolphin/gx/GXTransform.cpp
+@@ -1,5 +1,9 @@
+ #include "gx.hpp"
+ #include "__gx.h"
++#include "../../gx/direct.hpp"
++
++#include <array>
++#include <cstring>
+ #include "dolphin/mtx/GeoTypes.h"
+ 
+ static inline void CacheProjectionVector(const f32* ptr, GXProjectionType type) {
+@@ -22,68 +26,62 @@ void GXSetProjection(const void* mtx_, GXProjectionType type) {
+       mtx[2][2],
+       mtx[2][3],
+   };
+-  CacheProjectionVector(projVec, type);
+-
+-  // XF bulk write: 6 params + projection type at 0x1020-0x1026
+-  GX_WRITE_U8(0x10);
+-  GX_WRITE_U32(0x00061020);
+-  GX_WRITE_XF_REG_F(32, __gx->projMtx[0]);
+-  GX_WRITE_XF_REG_F(33, __gx->projMtx[1]);
+-  GX_WRITE_XF_REG_F(34, __gx->projMtx[2]);
+-  GX_WRITE_XF_REG_F(35, __gx->projMtx[3]);
+-  GX_WRITE_XF_REG_F(36, __gx->projMtx[4]);
+-  GX_WRITE_XF_REG_F(37, __gx->projMtx[5]);
+-  GX_WRITE_XF_REG_2(38, __gx->projType);
+-  __gx->bpSent = 0;
++  GXSetProjectionv(projVec);
+ }
+ 
+ void GXSetProjectionv(const f32* ptr) {
+   CHECK(ptr != nullptr, "null projection vector");
+-
+-  const GXProjectionType type = ptr[0] == 0.0f ? GX_PERSPECTIVE : GX_ORTHOGRAPHIC;
+-  CacheProjectionVector(ptr, type);
+-
+-  // XF bulk write: 6 params + projection type at 0x1020-0x1026
+-  GX_WRITE_U8(0x10);
+-  GX_WRITE_U32(0x00061020);
+-  for (int i = 0; i < 6; ++i) {
+-    GX_WRITE_F32(__gx->projMtx[i]);
++  const std::array<f32, 7> v{ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6]};
++  GX_DIRECT(GXSetProjectionv(v.data()));
++  CacheProjectionVector(ptr, ptr[0] == 0.0f ? GX_PERSPECTIVE : GX_ORTHOGRAPHIC);
++  // the matrix the GPU builds from the six numbers
++  auto& proj = g_gxState.proj;
++  const f32* p = __gx->projMtx;
++  proj = {};
++  proj.m0[0] = p[0];
++  proj.m1[1] = p[2];
++  proj.m2[2] = p[4];
++  proj.m2[3] = p[5];
++  if (__gx->projType == GX_ORTHOGRAPHIC) {
++    proj.m0[3] = p[1];
++    proj.m1[3] = p[3];
++    proj.m3[3] = 1.0f;
++  } else {
++    proj.m0[2] = p[1];
++    proj.m1[2] = p[3];
++    proj.m3[2] = -1.0f;
+   }
+-  GX_WRITE_U32(__gx->projType);
+-  __gx->bpSent = 0;
++  g_gxState.projType = static_cast<GXProjectionType>(__gx->projType);
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXLoadPosMtxImm(const void* mtx_, u32 id) {
+   CHECK(id >= GX_PNMTX0 && id <= GX_PNMTX9, "invalid pn mtx {}", static_cast<int>(id));
+-  const auto* mtx = reinterpret_cast<const f32*>(mtx_);
+-
+-  GX_WRITE_U8(0x10);
+-  GX_WRITE_U32((id * 4) | 0xB0000);
+-  for (int i = 0; i < 12; i++) {
+-    GX_WRITE_F32(mtx[i]);
+-  }
++  std::array<f32, 12> m;
++  std::memcpy(m.data(), mtx_, sizeof(m));
++  GX_DIRECT(GXLoadPosMtxImm(m.data(), id));
++  std::memcpy(&g_gxState.pnMtx[id / 3].pos, m.data(), sizeof(m));
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXLoadNrmMtxImm(const void* mtx_, u32 id) {
+   CHECK(id >= GX_PNMTX0 && id <= GX_PNMTX9, "invalid pn mtx {}", static_cast<int>(id));
+-  const auto* mtx = reinterpret_cast<const f32*>(mtx_);
+-
+-  GX_WRITE_U8(0x10);
+-  GX_WRITE_U32((id * 3 + 0x400) | 0x80000);
+-  // Write 3x3 from 3x4 matrix (skip translation column)
+-  GX_WRITE_F32(mtx[0]);
+-  GX_WRITE_F32(mtx[1]);
+-  GX_WRITE_F32(mtx[2]);
+-  GX_WRITE_F32(mtx[4]);
+-  GX_WRITE_F32(mtx[5]);
+-  GX_WRITE_F32(mtx[6]);
+-  GX_WRITE_F32(mtx[8]);
+-  GX_WRITE_F32(mtx[9]);
+-  GX_WRITE_F32(mtx[10]);
++  std::array<f32, 12> m;
++  std::memcpy(m.data(), mtx_, sizeof(m));
++  GX_DIRECT(GXLoadNrmMtxImm(m.data(), id));
++  // the 3x3 part, kept in rows of four
++  auto* flat = reinterpret_cast<f32*>(&g_gxState.pnMtx[id / 3].nrm);
++  for (int row = 0; row < 3; ++row) {
++    for (int col = 0; col < 3; ++col) {
++      flat[row * 4 + col] = m[row * 4 + col];
++    }
++  }
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetCurrentMtx(u32 id) {
+   CHECK(id >= GX_PNMTX0 && id <= GX_PNMTX9, "invalid pn mtx {}", id);
++  GX_DIRECT(GXSetCurrentMtx(id));
+   SET_REG_FIELD(0, __gx->matIdxA, 6, 0, id);
+   __GXSetMatrixIndex(GX_VA_PNMTXIDX);
+ }
+@@ -91,25 +89,22 @@ void GXSetCurrentMtx(u32 id) {
+ void GXLoadTexMtxImm(const void* mtx_, u32 id, GXTexMtxType type) {
+   CHECK((id >= GX_TEXMTX0 && id <= GX_IDENTITY) || (id >= GX_PTTEXMTX0 && id <= GX_PTIDENTITY), "invalid tex mtx {}",
+         id);
+-
+-  u32 addr;
++  const u32 count = (type == GX_MTX2x4) ? 8 : 12;
++  std::array<f32, 12> m{};
++  std::memcpy(m.data(), mtx_, count * sizeof(f32));
++  GX_DIRECT(GXLoadTexMtxImm(m.data(), id, type));
++  if (id == GX_IDENTITY || id == GX_PTIDENTITY) { // reserved: the console keeps no matrix there
++    return;
++  }
++  f32* flat;
+   if (id >= GX_PTTEXMTX0) {
+-    addr = (id - GX_PTTEXMTX0) * 4 + 0x500;
+     CHECK(type == GX_MTX3x4, "invalid pt mtx type {}", underlying(type));
++    flat = reinterpret_cast<f32*>(&g_gxState.ptTexMtxs[(id - GX_PTTEXMTX0) / 3]);
+   } else {
+-    addr = id * 4;
+-  }
+-
+-  u32 count = (type == GX_MTX2x4) ? 8 : 12;
+-  u32 reg = addr | ((count - 1) << 16);
+-
+-  GX_WRITE_U8(0x10);
+-  GX_WRITE_U32(reg);
+-
+-  const auto* mtx = reinterpret_cast<const f32*>(mtx_);
+-  for (u32 i = 0; i < count; i++) {
+-    GX_WRITE_F32(mtx[i]);
++    flat = reinterpret_cast<f32*>(&g_gxState.texMtxs[(id - GX_TEXMTX0) / 3]);
+   }
++  std::memcpy(flat, m.data(), count * sizeof(f32));
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXSetViewport(float left, float top, float width, float height, float nearZ, float farZ) {
+@@ -117,44 +112,28 @@ void GXSetViewport(float left, float top, float width, float height, float nearZ
+ }
+ 
+ void GXSetViewportJitter(float left, float top, float width, float height, float nearZ, float farZ, u32 field) {
+-  float sx;
+-  float sy;
+-  float sz;
+-  float ox;
+-  float oy;
+-  float oz;
+-  float zmin;
+-  float zmax;
+-
++  GX_DIRECT(GXSetViewportJitter(left, top, width, height, nearZ, farZ, field));
+   if (field == 0) {
+     top -= 0.5f;
+   }
+-
+-  sx = width / 2.0f;
+-  sy = -height / 2.0f;
+-  ox = 340.0f + (left + width / 2.0f);
+-  oy = 340.0f + (top + height / 2.0f);
+-  zmin = 1.6777215e7f * nearZ;
+-  zmax = 1.6777215e7f * farZ;
+-  sz = zmax - zmin;
+-  oz = zmax;
+-
+   __gx->vpLeft = left;
+   __gx->vpTop = top;
+   __gx->vpWd = width;
+   __gx->vpHt = height;
+   __gx->vpNearz = nearZ;
+   __gx->vpFarz = farZ;
+-
+-  GX_WRITE_U8(0x10);
+-  GX_WRITE_U32(0x0005101A);
+-  GX_WRITE_XF_REG_F(26, sx);
+-  GX_WRITE_XF_REG_F(27, sy);
+-  GX_WRITE_XF_REG_F(28, sz);
+-  GX_WRITE_XF_REG_F(29, ox);
+-  GX_WRITE_XF_REG_F(30, oy);
+-  GX_WRITE_XF_REG_F(31, oz);
+-  __gx->bpSent = 0;
++  // the depth range as the 24-bit hardware keeps it
++  const float zmax = 1.6777215e7f * farZ;
++  const float sz = zmax - 1.6777215e7f * nearZ;
++  aurora::gx::set_logical_viewport({
++      .left = left,
++      .top = top,
++      .width = width,
++      .height = height,
++      .znear = (zmax - sz) / 1.6777215e7f,
++      .zfar = zmax / 1.6777215e7f,
++  });
++  g_gxState.stateDirty = true;
+ }
+ 
+ void GXProject(f32 x, f32 y, f32 z, const f32 mtx[3][4], const f32* pm, const f32* vp, f32* sx,
 diff --git a/lib/dolphin/gx/GXVert.cpp b/lib/dolphin/gx/GXVert.cpp
 index a604388..3e092c9 100644
 --- a/lib/dolphin/gx/GXVert.cpp
@@ -313,10 +2402,10 @@ index a604388..3e092c9 100644
  
  } // extern "C"
 diff --git a/lib/dolphin/gx/__gx.h b/lib/dolphin/gx/__gx.h
-index 9189346..0bda587 100644
+index 9189346..4d1dca5 100644
 --- a/lib/dolphin/gx/__gx.h
 +++ b/lib/dolphin/gx/__gx.h
-@@ -3,13 +3,16 @@
+@@ -3,13 +3,21 @@
  #include <dolphin/gx.h>
  
  #include "../../gx/fifo.hpp"
@@ -328,6 +2417,11 @@ index 9189346..0bda587 100644
 -#define GX_WRITE_U64(ui) aurora::gx::fifo::write_u64(static_cast<uint64_t>(ui))
 -#define GX_WRITE_F32(f) aurora::gx::fifo::write_f32(static_cast<float>(f))
 +#include "../../gx/direct.hpp"
++#include "../../gx/gx.hpp"
++
++// dolnative, transitional: display lists still read by the command processor merge masked register writes
++// with the register's last value; a direct call keeps it from the SDK's shadow register (id in the top byte)
++inline void GX_SHADOW_SYNC(u32 reg) { aurora::gx::g_gxState.bpRegCache[reg >> 24 & 0xFF] = reg; }
 +
 +// dolnative: a command written by a call not converted yet ends the primitive being sent (direct.hpp)
 +#define GX_END_PRIM() (aurora::gx::vtx::active() ? aurora::gx::vtx::flush() : void())
@@ -340,6 +2434,27 @@ index 9189346..0bda587 100644
  
  // XF register write: opcode 0x10, address in XF space (0x1000+addr), then value
  #define GX_WRITE_XF_REG(addr, value)                                                                                   \
+@@ -154,6 +162,20 @@ struct __GXData_struct {
+   u8 dlSaveContext; // save/restore context around display lists
+   u8 dirtyVAT;      // bitmask of dirty VAT entries
+ 
++  // dolnative: what the SDK last set, as values, for the deferred state the console sends at the next draw
++  // (so a display list's own settings do not leak into the next direct draw)
++  u8 sdkNumTexGens;
++  u8 sdkNumChans;
++  u8 sdkNumTevStages;
++  u8 sdkNumIndStages;
++  GXCullMode sdkCull;
++  GXAttrType sdkDesc[GX_VA_MAX_ATTR];
++  struct {
++    GXCompCnt cnt;
++    GXCompType type;
++    u8 frac;
++  } sdkFmt[GX_MAX_VTXFMT][GX_VA_MAX_ATTR];
++
+   u32 dirtyState;   // dirty state flags:
+                     // bit 0: SU tex regs
+                     // bit 1: BP mask
 diff --git a/lib/dolphin/pad/pad.cpp b/lib/dolphin/pad/pad.cpp
 index 2d7f795..145a9cf 100644
 --- a/lib/dolphin/pad/pad.cpp
@@ -593,7 +2708,7 @@ index d1ed04c..839cb0d 100644
      converted = DecodeTiled<TextureDecoderIA4>(width, height, mips, data);
      break;
 diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
-index 9748556..129a785 100644
+index 9748556..c830fb5 100644
 --- a/lib/gx/command_processor.cpp
 +++ b/lib/gx/command_processor.cpp
 @@ -1,4 +1,5 @@
@@ -802,7 +2917,18 @@ index 9748556..129a785 100644
      }
      // Array strides (0xB0-0xBF)
      else if (addr >= 0xB0 && addr <= 0xBF) {
-@@ -1480,9 +1587,8 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1282,9 +1389,7 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
+       u32 reg = xfAddr + i;
+       u32 val = read_u32(xfData + i * 4, bigEndian);
+ 
+-      // Skip scalar register writes that haven't changed (viewport/projection handled below)
+-      if (reg <= 0x19 && val == g_gxState.xfRegCache[reg])
+-        continue;
++      // dolnative: no skipping of an unchanged value, the state can also be set by direct calls (direct.hpp)
+       if (reg <= 0x19)
+         g_gxState.xfRegCache[reg] = val;
+ 
+@@ -1480,9 +1585,8 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
              g_gxState.stateDirty = true;
            }
          } else {
@@ -814,7 +2940,7 @@ index 9748556..129a785 100644
          }
          break;
        }
-@@ -1542,6 +1648,45 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
+@@ -1542,6 +1646,45 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
  // Draw command handler - parses vertices inline and caches results
  static ByteBuffer handle_draw_idx_buf;
  
@@ -860,7 +2986,7 @@ index 9748556..129a785 100644
  static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* data, u32& pos, u32 size) {
    ZoneScoped;
    u32 vtxSize;
-@@ -1554,6 +1699,8 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
+@@ -1554,6 +1697,8 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
    if (pos + totalVtxBytes > size)
      UNLIKELY { handle_draw_overrun(totalVtxBytes, data, pos, size); }
  
@@ -869,35 +2995,58 @@ index 9748556..129a785 100644
    auto* lastDraw = !g_gxState.stateDirty ? gfx::get_last_draw_command<DrawData>() : nullptr;
    const bool canMerge = lastDraw != nullptr && prim != GX_LINES && prim != GX_LINESTRIP && prim != GX_POINTS &&
                          lastDraw->instanceCount == 1;
-@@ -1734,7 +1881,20 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1732,16 +1877,7 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+     bool le = data[pos] == 1;
+     pos += 1;
  
-     auto& array = g_gxState.arrays[attrIdx];
-     const auto newData = reinterpret_cast<void*>(arrayAddr);
+-    auto& array = g_gxState.arrays[attrIdx];
+-    const auto newData = reinterpret_cast<void*>(arrayAddr);
 -    if (array.data != newData || array.size != arraySize || array.le != le) {
-+    if (arraySize == 0 || (arraySize & 0x80000000u)) {
-+      // Unknown size (0, or bit 31 set with the bytes that exist from data on): draw_prim grows it from the
-+      // indices; kept while the same array stays set.
-+      array.sizeLimit = arraySize ? arraySize & 0x7FFFFFFFu : UINT32_MAX;
-+      if (array.data != newData || !array.sizeFromDraws || array.le != le) {
-+        array.data = newData;
-+        array.size = 0;
-+        array.le = le;
-+        array.sizeFromDraws = true;
-+        array.cachedRange = {};
-+        g_gxState.stateDirty = true;
-+      }
-+    } else if (array.data != newData || array.size != arraySize || array.le != le || array.sizeFromDraws) {
-+      array.sizeFromDraws = false;
-       array.data = newData;
-       array.size = arraySize;
-       array.le = le;
-@@ -1850,3 +2010,25 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+-      array.data = newData;
+-      array.size = arraySize;
+-      array.le = le;
+-      // Only drop the cached upload when the backing array actually changes.
+-      array.cachedRange = {};
+-      g_gxState.stateDirty = true;
+-    }
++    set_array(attrIdx, reinterpret_cast<const void*>(arrayAddr), arraySize, le);
+   } else if (subCmd == GX_LOAD_AURORA_TEXOBJ) {
+     CHECK(pos + 34 <= size, "GX_LOAD_AURORA_TEXOBJ read overrun");
+     const auto texMapId = data[pos];
+@@ -1850,3 +1986,52 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
  }
  
  } // namespace aurora::gx::fifo
 +
 +namespace aurora::gx {
 +using fifo::Log;
++
++// dolnative: an array of vertex data set by GXSetArray (direct) or by the Aurora command (display lists)
++void set_array(u32 attrIdx, const void* data, u32 size, bool le) {
++  auto& array = g_gxState.arrays[attrIdx];
++  const auto newData = data;
++  if (size == 0 || (size & 0x80000000u)) {
++    // Unknown size (0, or bit 31 set with the bytes that exist from data on): draw_prim grows it from the
++    // indices; kept while the same array stays set.
++    array.sizeLimit = size ? size & 0x7FFFFFFFu : UINT32_MAX;
++    if (array.data != newData || !array.sizeFromDraws || array.le != le) {
++      array.data = newData;
++      array.size = 0;
++      array.le = le;
++      array.sizeFromDraws = true;
++      array.cachedRange = {};
++      g_gxState.stateDirty = true;
++    }
++  } else if (array.data != newData || array.size != size || array.le != le || array.sizeFromDraws) {
++    array.sizeFromDraws = false;
++    array.data = newData;
++    array.size = size;
++    array.le = le;
++    // Only drop the cached upload when the backing array actually changes.
++    array.cachedRange = {};
++    g_gxState.stateDirty = true;
++  }
++}
 +
 +u32 vertex_size(GXVtxFmt fmt) { return fifo::calculate_last_vtx_size(fmt); }
 +
@@ -1070,10 +3219,10 @@ index 0000000..1151fe8
 +} // namespace aurora::gx::vtx
 diff --git a/lib/gx/direct.hpp b/lib/gx/direct.hpp
 new file mode 100644
-index 0000000..89328c4
+index 0000000..f734c93
 --- /dev/null
 +++ b/lib/gx/direct.hpp
-@@ -0,0 +1,51 @@
+@@ -0,0 +1,53 @@
 +#pragma once
 +// dolnative: GX without command streams. Each GX call sets Aurora's state itself; a display list built by the
 +// game (GXBeginDisplayList ... GXEndDisplayList) keeps the calls themselves and GXCallDisplayList runs them
@@ -1108,6 +3257,8 @@ index 0000000..89328c4
 +} // namespace aurora::gx::vtx
 +
 +namespace aurora::gx {
++// An array of vertex data (size 0 or bit 31 set: grown from the indices drawn)
++void set_array(u32 attrIdx, const void* data, u32 size, bool le);
 +// Bytes of one vertex in this format, from the current vertex descriptor
 +u32 vertex_size(GXVtxFmt fmt);
 +// Draws vertices in the current vertex format (vertex data, not commands); nVerts 0xFFFF = as many as fit
@@ -1417,8 +3568,21 @@ index 287bbd7..ad4e40a 100644
  
    bool operator==(const ShaderConfig& rhs) const { return memcmp(this, &rhs, sizeof(*this)) == 0; }
  };
+diff --git a/lib/gx/pipeline.hpp b/lib/gx/pipeline.hpp
+index 474c85c..3382491 100644
+--- a/lib/gx/pipeline.hpp
++++ b/lib/gx/pipeline.hpp
+@@ -16,7 +16,7 @@ struct DrawData {
+   uint32_t dstAlpha;
+ };
+ 
+-constexpr uint32_t GXPipelineConfigVersion = 13;
++constexpr uint32_t GXPipelineConfigVersion = 14; // dolnative: Z texture fields in ShaderConfig
+ struct PipelineConfig {
+   uint32_t version = GXPipelineConfigVersion;
+   uint32_t msaaSamples = 1;
 diff --git a/lib/gx/shader.cpp b/lib/gx/shader.cpp
-index 3671ed5..a06fc55 100644
+index 3671ed5..93f746b 100644
 --- a/lib/gx/shader.cpp
 +++ b/lib/gx/shader.cpp
 @@ -379,10 +379,15 @@ static std::string tev_color_op(GXTevOp op, std::string_view bias, std::string_v
@@ -1507,7 +3671,17 @@ index 3671ed5..a06fc55 100644
      }
    }
  
-@@ -1563,6 +1578,44 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+@@ -1195,7 +1210,8 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+     } else if (tcg.src == GX_TG_TANGENT) {
+       vtxXfrAttrs += fmt::format("\n    var tc{} = vec4f({}, 1.0);", i, nbt_slice_local(NbtSlice::T));
+     } else
+-      UNLIKELY FATAL("unhandled tcg src {}", underlying(tcg.src));
++      UNLIKELY FATAL("unhandled tcg src {} (texgen {}, state: {} texgens, src {})", underlying(tcg.src), i,
++                     g_gxState.numTexGens, underlying(g_gxState.tcgs[i].src));
+     if (tcg.type == GX_TG_MTX2x4 || tcg.type == GX_TG_MTX3x4) {
+       if (info.indexAttr.test(GX_VA_TEX0MTXIDX + i)) {
+         vtxXfrAttrs += fmt::format("\n    var tc{0}_tmp = tc{0} * ubuf.postex_mtx[in_texmtxidx{0} / 3u];", i);
+@@ -1563,6 +1579,44 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
    if constexpr (EnableNormalVisualization) {
      fragmentFn += "\n    prev = vec4f(in.nrm, prev.a);";
    }
@@ -1552,7 +3726,7 @@ index 3671ed5..a06fc55 100644
  
    const auto shaderSource = fmt::format(R"""(
  fn bswap32(v: u32, le: bool) -> u32 {{
-@@ -1921,15 +1974,21 @@ fn vs_main(
+@@ -1921,15 +1975,21 @@ fn vs_main(
  }}
  
  @fragment
