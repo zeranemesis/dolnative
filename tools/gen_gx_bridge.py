@@ -13,6 +13,8 @@ import sys
 
 INT_TYPES = {"u8", "u16", "u32", "s8", "s16", "s32", "BOOL", "bool", "GXBool", "int", "unsigned"}
 FLOAT_TYPES = {"f32", "f64", "float", "double"}
+# written by hand in gx_bridge.c even though their arguments are scalars (they also raise callbacks)
+HAND_WRITTEN = {"GXDrawDone", "GXSetDrawDone"}
 COLOR_TYPES = {"GXColor": "GXColor", "GXColorS10": "GXColorS10"}  # by value: a pointer in PPC EABI
 
 PROTO = re.compile(r"^\s*(?:extern\s+)?([A-Za-z_][\w\s\*]*?)\s*\b(GX\w+)\s*\(([^;{)]*)\)\s*;", re.M)
@@ -70,7 +72,7 @@ def main(aurora, out_path):
     enum_names = enums(text)
     seen, gen, manual = set(), [], []
     for ret, name, params in PROTO.findall(text):
-        if name in seen or name not in impl:
+        if name in seen or name not in impl or name in HAND_WRITTEN:
             continue
         seen.add(name)
         ret = ret.replace("static", "").replace("inline", "").strip()

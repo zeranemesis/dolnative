@@ -94,6 +94,7 @@ class Recompiler:
     def __init__(self, img, funcs, jumptables, setjmp_names=(), code_relocs=None):
         """jumptables: lists of target addresses; code_relocs: {instruction address: Reloc} (RELs)."""
         self.img = img
+        self.trace = None  # regex: matching functions print their name on entry (--trace)
         self.setjmp_names = set(setjmp_names)
         self.code_relocs = code_relocs or {}
         self.funcs = funcs
@@ -611,6 +612,8 @@ class Recompiler:
         if fn.errors:  # never half-translated: the whole function must be replaced by native code
             fn.native_reasons.add("untranslatable: " + fn.errors[0])
             return "\n".join(out + [f'    ppc_fatal(c, 0x{fn.addr:08X}u, "untranslatable, needs native code");', "}"])
+        if self.trace and self.trace.search(fn.name):
+            out.append(f'    fprintf(stderr, "call {fn.name} r3=%08X lr=%08X\\n", c->r[3], c->lr);')
         for addr, code in lines:
             if addr in fn.labels:
                 out.append(f"L_{addr:08X}:")
@@ -623,8 +626,7 @@ class Recompiler:
 
 
 # ---- REL modules --------------------------------------------------------
-REL_VBASE = 0x90000000  # module m is translated at REL_VBASE + m * REL_VSPAN (never a guest address)
-REL_VSPAN = 0x00800000
+REL_VBASE = 0x90000000  # RELs are translated from here up, one after the other (never a guest address)
 
 
 def parse_rel(data):
@@ -691,36 +693,64 @@ def rel_symbols(path):
 def load_rels(iso, config, img, funcs, used):
     """Adds every REL of the decomp config: code at its virtual address, functions, relocations."""
     import disc
+    import rarc
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(config))))
     files = disc.list_files(iso)
     on_disc = {f.lower(): f for f in files}
+    archives = {}
     mods = []
+    next_vb = REL_VBASE
     for m in read_config_modules(config):
         # "files/dll/x.rel" or "orig/<version>/files/dll/x.rel"; disc names are case-insensitive like the DVD API
-        path = on_disc.get("files/" + m["object"].replace("\\", "/").split("files/", 1)[-1].lower())
+        obj = m["object"].replace("\\", "/")
+        inner = None
+        if ".arc:" in obj.lower():
+            obj, inner = obj.split(":", 1)  # a file inside a RARC archive (TP: files/RELS.arc:rels/mmem/x.rel)
+        path = on_disc.get("files/" + obj.split("files/", 1)[-1].lower())
         if path is None:
             print(f"warning: {m['object']} is not on the disc", file=sys.stderr)
             continue
-        data = disc.read_file(iso, path, files)
+        if inner is None:
+            data = disc.read_file(iso, path, files)
+        else:
+            if path not in archives:
+                archives[path] = {k.lower(): v for k, v in rarc.files(disc.read_file(iso, path, files)).items()}
+            data = archives[path].get(inner.lower())
+            if data is None:
+                print(f"warning: {m['object']} is not in the archive", file=sys.stderr)
+                continue
+        data = rarc.yaz0(data)
         rel = parse_rel(data)
         rel["name"] = os.path.splitext(os.path.basename(m["object"]))[0]
         rel["conf"] = m
         # module ids are not unique (MP4: almost every REL is module 1), so a REL is known by its index here
         rel["index"] = len(mods) + 1
-        vb = REL_VBASE + rel["index"] * REL_VSPAN
+        # modules sit one after the other (TP has 623 of them: fixed slots would not fit in 32 bits)
+        vb = next_vb
         rel["vbase"] = {i: vb + (off if off else (rel["size"] + 31) & ~31)
                         for i, (off, size, ex) in enumerate(rel["sections"]) if size}
+        end = max([rel["vbase"][i] + size for i, (off, size, ex) in enumerate(rel["sections"]) if size] + [vb])
+        next_vb = (end + 0x10000) & ~0xFFFF
+        if next_vb > 0xFFFF0000:
+            raise SystemExit("the RELs do not fit in the translation's address space")
         mods.append((rel, data))
     code_relocs, data_relocs, jumptables, sections, modules = {}, {}, [], [], []
+    by_id = {}
+    for rel, data in mods:
+        by_id.setdefault(rel["id"], []).append(rel)
     for rel, data in mods:
         for sec, pos, t, tm, ts, addend in rel["relocs"]:
             if sec not in rel["vbase"]:
                 continue
+            trel = rel
             if tm not in (0, rel["id"]):
-                raise SystemExit(f"{rel['name']} imports from module {tm}: links between RELs are not supported yet")
-            target = addend if tm == 0 else (rel["vbase"][ts] + addend if ts in rel["vbase"] else None)
+                # a link to another REL (TP): known by its module id, which must then be unique
+                if len(by_id.get(tm, [])) != 1:
+                    raise SystemExit(f"{rel['name']} imports from module {tm}, which is not one REL of the config")
+                trel = by_id[tm][0]
+            target = addend if tm == 0 else (trel["vbase"][ts] + addend if ts in trel["vbase"] else None)
             src = rel["vbase"][sec] + pos
-            r = Reloc(t, 0 if tm == 0 else rel["index"], ts, addend, target)
+            r = Reloc(t, 0 if tm == 0 else trel["index"], ts, addend, target)
             if rel["sections"][sec][2]:
                 code_relocs[src & ~3] = r  # ADDR16 relocations point at the immediate, 2 bytes in
             else:
@@ -748,7 +778,9 @@ def load_rels(iso, config, img, funcs, used):
                 f = Func(va, size, f"{rel['name']}:{name}", c_name(f"{rel['name']}_{name}", va, used))
                 f.module, f.section, f.sec_vbase = mid, sec, rel["vbase"][sec]
                 funcs.append(f)
-            elif name.startswith("jumptable_"):
+            elif size >= 8 and size % 4 == 0 and not rel["sections"][sec][2]:
+                # jump tables: "jumptable_..." in some decomps, "@1234" in others; any table of code
+                # addresses qualifies, the translator keeps those that all land in one function
                 entries = [data_relocs.get(va + k) for k in range(0, size, 4)]
                 if all(e is not None and e.target is not None for e in entries):
                     jumptables.append([e.target for e in entries])
@@ -842,6 +874,7 @@ def main():
     ap.add_argument("--iso", help="disc image, to translate the RELs that --config lists")
     ap.add_argument("--config", help="decomp-toolkit config.yml (REL list, their symbols and splits)")
     ap.add_argument("--per-file", type=int, default=250)
+    ap.add_argument("--trace", help="regex of function names that print a line when called (debugging)")
     args = ap.parse_args()
 
     img = load_dol(args.dol)
@@ -859,10 +892,11 @@ def main():
     for f in funcs:
         f.native = f.cname == "g_" + f.name and f.name in natives
     rc = Recompiler(img, funcs, jumptables, args.setjmp.split(","), code_relocs)
+    rc.trace = re.compile(args.trace) if args.trace else None
     os.makedirs(args.out, exist_ok=True)
 
     bodies = [rc.function(f) for f in funcs]
-    head = '#include "ppc.h"\n#include "funcs.h"\n\n'
+    head = '#include <stdio.h>\n#include "ppc.h"\n#include "funcs.h"\n\n'
     files = 0
     for i in range(0, len(funcs), args.per_file):
         with open(os.path.join(args.out, f"code_{i // args.per_file:03d}.c"), "w", encoding="utf-8") as out:
@@ -888,6 +922,18 @@ def main():
         for index, mid, text, bss, name in rel_modules:
             out.write(f'    {{{index}, {mid}, 0x{text:X}u, 0x{bss:X}u, "{name}"}},\n')
         out.write(f'    {{0, 0, 0, 0, ""}}\n}};\nconst unsigned ppc_rel_module_count = {len(rel_modules)};\n')
+        # natives that wrap a function this game does not have (another engine's): the wrapper is never
+        # reached, but the C compiler still wants the translation it would call
+        have = {f.cname for f in funcs if f.native}
+        wanted = set()
+        for root, _, names in os.walk(args.natives) if args.natives else []:
+            for name in names:
+                if name.endswith((".c", ".cpp")):
+                    text = open(os.path.join(root, name), encoding="utf-8").read()
+                    wanted.update(re.findall(r"\b(g_\w+)_orig\b", text))
+        for cname in sorted(wanted - have):
+            out.write(f'\nvoid {cname}_orig(PPCContext* __restrict c) '
+                      f'{{ ppc_fatal(c, 0, "{cname[2:]} is not in this game"); }}\n')
 
     bad = [f for f in funcs if f.errors]
     native = [f for f in funcs if f.native_reasons and not f.native]

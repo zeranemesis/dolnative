@@ -93,6 +93,17 @@ void ppc_run_deferred(PPCContext* c) {
 
 void ppc_fatal(PPCContext* ctx, uint32_t addr, const char* what) {
     fprintf(stderr, "dolnative: %s at 0x%08X (lr 0x%08X in %s)\n", what, addr, ctx->lr, ppc_func_name_at(ctx->lr));
+    /* DOLN_PEEK=addr[*],...: words to show when stopping; "*" also shows 64 bytes where that word points */
+    for (const char* s = getenv("DOLN_PEEK"); s && *s;) {
+        char* end;
+        uint32_t a = (uint32_t)strtoul(s, &end, 16), v = ld32(a);
+        fprintf(stderr, "  [%08X] = %08X\n", a, v);
+        if (*end == '*')
+            for (uint32_t k = 0; k < 64; k += 16, end += 0)
+                fprintf(stderr, "    %08X: %08X %08X %08X %08X\n", v + k, ld32(v + k), ld32(v + k + 4), ld32(v + k + 8), ld32(v + k + 12));
+        s = strchr(end, ',');
+        if (s) s++;
+    }
     fflush(stderr);
     abort();
 }

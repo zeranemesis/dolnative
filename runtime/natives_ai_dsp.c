@@ -1,7 +1,21 @@
-/* The DSP does not exist here: tasks are accepted and never run (sound is MusyX in native code, see
-   musyx.c). The audio interface (AI) is kept as state only: MusyX's mixer pulls the game's own AI DMA
-   buffers (THP movie sound) through ai_mix_into (musyx.c), 5 ms at a time like the AI interrupt. */
+/* The DSP does not exist here: tasks are accepted and never run. Each game's sound library that talks to
+   the DSP is replaced at its own level (MusyX: musyx.c; JAudio2: games/jsystem_dsp.c), and those
+   replacements post the DSP's mails through dsp_mail_push.
+
+   The audio interface (AI): with MusyX, its mixer pulls the game's own AI DMA buffers (THP movie sound)
+   through ai_mix_into (musyx.c), 5 ms at a time like the AI interrupt. Without MusyX, ai_poll is the AI
+   itself: on the host clock it plays the buffer the game gave with AIInitDMA (big-endian stereo 16-bit)
+   through SDL and calls the game's DMA callback, as the interrupt does when a block starts playing. */
+#include <SDL3/SDL.h>
+#include <windows.h>
 #include "runtime.h"
+
+/* ---- DSP mail, written by the native sound libraries */
+static uint32_t mails[32];
+static unsigned mail_r, mail_w;
+void dsp_mail_push(uint32_t m) {
+    if (mail_w - mail_r < 32) mails[mail_w++ % 32] = m;
+}
 
 PPC_NATIVE(DSPInit) { (void)c; }
 PPC_NATIVE(DSPCheckInit) { c->r[3] = 1; }
@@ -12,16 +26,18 @@ PPC_NATIVE(DSPAddTask) { (void)c; }
 PPC_NATIVE(DSPCancelTask) { (void)c; }
 PPC_NATIVE(DSPAssertTask) { (void)c; }
 PPC_NATIVE(DSPCheckMailToDSP) { c->r[3] = 0; }
-PPC_NATIVE(DSPCheckMailFromDSP) { c->r[3] = 0; }
-PPC_NATIVE(DSPReadMailFromDSP) { c->r[3] = 0; }
+PPC_NATIVE(DSPCheckMailFromDSP) { c->r[3] = mail_w != mail_r ? 0x80000000u : 0; }
+PPC_NATIVE(DSPReadMailFromDSP) { c->r[3] = mail_w != mail_r ? mails[mail_r++ % 32] : 0; }
 PPC_NATIVE(DSPSendMailToDSP) { (void)c; }
 PPC_NATIVE(DSPGetDMAStatus) { c->r[3] = 0; }
 
-/* AI state read by musyx.c. The game's code checks that a sound system took the AI callback before it
-   (MP4's THP player); that sound system is native here, so the first caller gets PPC_NOP_FUNC, a guest
-   "function" that ppc_call_indirect returns from at once. */
+/* AI state, also read by musyx.c. The game's code checks that a sound system took the AI callback before
+   it (MP4's THP player); with MusyX native, the first caller gets PPC_NOP_FUNC, a guest "function" that
+   ppc_call_indirect returns from at once. */
 uint32_t ai_callback = PPC_NOP_FUNC, ai_dma_addr, ai_dma_len, ai_running;
+int musyx_active; /* set by musyx.c's sndInit: MusyX then drives the AI */
 static uint32_t silence; /* what the previous AI buffer held: MusyX mixes elsewhere */
+static int dsp_rate_48k = 1; /* what this runtime always answered before (MP4 THP relies on it) */
 
 PPC_NATIVE(AIInit) { (void)c; }
 PPC_NATIVE(AIInitDMA) { ai_dma_addr = c->r[3]; ai_dma_len = c->r[4]; }
@@ -29,11 +45,63 @@ PPC_NATIVE(AIStartDMA) { (void)c; ai_running = 1; }
 PPC_NATIVE(AIStopDMA) { (void)c; ai_running = 0; }
 PPC_NATIVE(AIRegisterDMACallback) { uint32_t old = ai_callback; ai_callback = c->r[3]; c->r[3] = old; }
 PPC_NATIVE(AIGetDMAStartAddr) {
-    if (!silence) silence = native_alloc(0x400); /* zeroed */
-    c->r[3] = silence & 0x01FFFFFF;           /* a physical address, like the register */
+    if (musyx_active || !ai_dma_addr) {
+        if (!silence) silence = native_alloc(0x400); /* zeroed */
+        c->r[3] = silence & 0x01FFFFFF;           /* a physical address, like the register */
+    } else {
+        c->r[3] = ai_dma_addr & 0x01FFFFFF;
+    }
 }
+PPC_NATIVE(AIGetDMALength) { c->r[3] = ai_dma_len; }
 PPC_NATIVE(AISetStreamPlayState) { (void)c; }
 PPC_NATIVE(AISetStreamVolLeft) { (void)c; }
 PPC_NATIVE(AISetStreamVolRight) { (void)c; }
-PPC_NATIVE(AISetDSPSampleRate) { (void)c; }
-PPC_NATIVE(AIGetDSPSampleRate) { c->r[3] = 1; }
+PPC_NATIVE(AISetDSPSampleRate) { dsp_rate_48k = c->r[3] != 0; }
+PPC_NATIVE(AIGetDSPSampleRate) { c->r[3] = (uint32_t)dsp_rate_48k; }
+
+/* ---- the AI clock (games without MusyX) */
+static SDL_AudioStream* out;
+static int out_rate;
+static LONGLONG next_block;
+
+static void play(uint32_t addr, uint32_t len, int rate) {
+    if (out_rate != rate) {
+        if (out) SDL_DestroyAudioStream(out);
+        out = NULL;
+        out_rate = rate;
+        if (SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+            SDL_AudioSpec spec = {SDL_AUDIO_S16LE, 2, rate};
+            out = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
+            if (out) SDL_ResumeAudioStreamDevice(out);
+        }
+        if (!out) fprintf(stderr, "dolnative: no audio output (%s)\n", SDL_GetError());
+    }
+    if (!out || !addr || !len) return;
+    /* keep at most ~150 ms queued: a slow frame must not turn into growing latency */
+    if (SDL_GetAudioStreamQueued(out) > rate * 4 * 150 / 1000) return;
+    static int16_t buf[8192];
+    uint32_t n = len / 2 > 8192 ? 8192 : len / 2;
+    for (uint32_t i = 0; i < n; i++) buf[i] = (int16_t)ld16(addr + 2 * i);
+    SDL_PutAudioStreamData(out, buf, (int)(n * 2));
+}
+
+/* Plays the blocks that are due and calls the DMA callback for each, as interrupts on the current thread;
+   returns when the next block starts (0: the AI is not playing). Called from retraces and idle waits. */
+LONGLONG ai_poll(PPCContext* c) {
+    if (musyx_active || !ai_running || ai_callback == PPC_NOP_FUNC || !ai_dma_len) return 0;
+    static LARGE_INTEGER freq;
+    if (!freq.QuadPart) QueryPerformanceFrequency(&freq);
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    int rate = dsp_rate_48k ? 48000 : 32000;
+    if (!next_block || now.QuadPart - next_block > freq.QuadPart / 4) next_block = now.QuadPart; /* (re)start */
+    while (now.QuadPart >= next_block) {
+        uint32_t addr = ai_dma_addr, len = ai_dma_len;
+        play(addr, len, rate);
+        next_block += (LONGLONG)len / 4 * freq.QuadPart / rate;
+        PPCContext saved = *c;
+        ppc_call_indirect(c, ai_callback); /* the game queues the next block with AIInitDMA */
+        *c = saved;
+    }
+    return next_block;
+}

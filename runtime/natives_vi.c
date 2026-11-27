@@ -77,6 +77,8 @@ static void set_field_rate(uint32_t format) {
 /* Frame boundary for Aurora: present what was copied, read window events, open the next frame. */
 static void present(void) {
     static unsigned frames;
+    extern volatile unsigned vi_frames_shown;
+    vi_frames_shown++;
     if (gx_frame_copied) {
         extern size_t gx_pipe_bytes;
         static int trace = -1;
@@ -89,6 +91,28 @@ static void present(void) {
         aurora_end_frame();
         gx_frame_copied = 0;
         if (++frames == 1 || frames % 600 == 0) fprintf(stderr, "dolnative: frame %u presented\n", frames);
+        /* DOLN_PERF: once a second, images shown, the longest gap between two, and the retrace count */
+        static int perf = -1;
+        static LARGE_INTEGER t_sec, t_prev;
+        static unsigned n_sec;
+        static double worst;
+        if (perf < 0) perf = getenv("DOLN_PERF") != NULL;
+        if (perf) {
+            LARGE_INTEGER now, f;
+            QueryPerformanceCounter(&now);
+            QueryPerformanceFrequency(&f);
+            if (!t_sec.QuadPart) t_sec = t_prev = now;
+            double gap = (double)(now.QuadPart - t_prev.QuadPart) * 1000.0 / f.QuadPart;
+            if (gap > worst) worst = gap;
+            t_prev = now;
+            n_sec++;
+            if (now.QuadPart - t_sec.QuadPart >= f.QuadPart) {
+                fprintf(stderr, "perf: %u img/s, worst gap %.1f ms, retrace %u\n", n_sec, worst, retrace_count);
+                t_sec = now;
+                n_sec = 0;
+                worst = 0;
+            }
+        }
     }
     for (const AuroraEvent* e = aurora_update(); e && e->type != AURORA_NONE; e++)
         if (e->type == AURORA_EXIT) {
@@ -120,26 +144,53 @@ void vi_start(void) {
     /* Aurora's user folder: settings, shader caches, memory card images */
     static char user[MAX_PATH];
     const char* appdata = getenv("APPDATA");
-    if (appdata) {
+    if (getenv("DOLN_USER_DIR")) { /* another folder (tests running side by side) */
+        snprintf(user, sizeof user, "%s", getenv("DOLN_USER_DIR"));
+        CreateDirectoryA(user, NULL);
+        config.userPath = user;
+    } else if (appdata) {
         snprintf(user, sizeof user, "%s\\dolnative", appdata);
         CreateDirectoryA(user, NULL);
         config.userPath = user;
     }
     aurora_set_game_name((const char*)ppc_host(0x80000000));
     aurora_initialize(0, NULL, &config);
+    extern void aurora_set_guest_memory(const void* base, unsigned size); /* patched Aurora */
+    aurora_set_guest_memory(ppc_mem, 0x01800000); /* CP array bases in display lists (J3D) */
     while (!aurora_begin_frame()) aurora_update();
 }
 
 /* What the retrace interrupt does, once per field whichever thread sees it pass. */
 static void retrace(PPCContext* c) {
     retrace_count++;
+    static int trace = -1;
+    if (trace < 0) trace = getenv("DOLN_TRACE_VI") != NULL;
+    if (trace && retrace_count % 60 == 0)
+        fprintf(stderr, "vi: retrace %u pre %08X post %08X copied %d next fb %08X\n", retrace_count, pre_cb, post_cb,
+                gx_frame_copied, next_fb);
     current_fb = next_fb;
     if (gx_frame_copied) present();
     uint32_t r3 = c->r[3];
     if (pre_cb) { c->r[3] = retrace_count; ppc_call_indirect(c, pre_cb); }
     ppc_run_deferred(c);
+    extern LONGLONG ai_poll(PPCContext* c);
+    ai_poll(c);
+    extern LONGLONG alarm_poll(PPCContext* c, uint32_t thread_context);
+    alarm_poll(c, 0);
     if (post_cb) { c->r[3] = retrace_count; ppc_call_indirect(c, post_cb); }
     c->r[3] = r3;
+}
+
+/* With every thread waiting: run the retraces that are due, as the interrupt would, and say when the next
+   one is (0 before the game started the video). */
+LONGLONG vi_idle(PPCContext* c) {
+    if (!freq.QuadPart) return 0;
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    if (now.QuadPart - field_time(retrace_count + 1) > freq.QuadPart / 10)
+        start.QuadPart = now.QuadPart - (field_time(retrace_count + 1) - start.QuadPart);
+    while (now.QuadPart >= field_time(retrace_count + 1)) retrace(c);
+    return field_time(retrace_count + 1);
 }
 
 /* The caller sleeps until the next field, as a thread does on the console: the game's other threads (THP

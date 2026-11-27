@@ -94,6 +94,41 @@ static void on_bad_parameter(const wchar_t* expr, const wchar_t* fn, const wchar
     ppc_fatal(ppc_current, ppc_current ? ppc_current->lr : 0, "invalid argument to a C library call");
 }
 
+volatile unsigned vi_frames_shown;
+static HANDLE game_thread;
+
+/* DOLN_WATCHDOG: when no image was shown for 5 s, print where the game thread is (host frames, to give to
+   llvm-symbolizer, plus the last native and the guest lr), every 5 s while it stays stuck. */
+static DWORD WINAPI watchdog(void* arg) {
+    (void)arg;
+    unsigned last = 0;
+    for (int still = 0;; Sleep(1000)) {
+        if (vi_frames_shown != last) { last = vi_frames_shown; still = 0; continue; }
+        if (++still % 5) continue;
+        SuspendThread(game_thread);
+        CONTEXT ctx = {0};
+        ctx.ContextFlags = CONTEXT_FULL;
+        GetThreadContext(game_thread, &ctx);
+        PPCContext* c = ppc_current;
+        fprintf(stderr, "watchdog: no image for %d s; last native %s; guest lr 0x%08X in %s\n", still,
+                ppc_last_native, c ? c->lr : 0, c ? ppc_func_name_at(c->lr) : "?");
+        extern void thread_dump(void);
+        thread_dump();
+        HMODULE exe = GetModuleHandleA(NULL);
+        for (int i = 0; i < 24 && ctx.Rip; i++) {
+            fprintf(stderr, "  watchdog frame 0x%llx\n",(unsigned long long)(ctx.Rip - (DWORD64)(uintptr_t)exe));
+            DWORD64 base;
+            PRUNTIME_FUNCTION fn = RtlLookupFunctionEntry(ctx.Rip, &base, NULL);
+            if (!fn) { ctx.Rip = *(DWORD64*)ctx.Rsp; ctx.Rsp += 8; continue; } /* leaf function */
+            void* handler;
+            DWORD64 frame;
+            RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, ctx.Rip, fn, &ctx, &handler, &frame, NULL);
+        }
+        fflush(stderr);
+        ResumeThread(game_thread);
+    }
+}
+
 int main(int argc, char** argv) {
     SetUnhandledExceptionFilter(on_crash);
     _set_invalid_parameter_handler(on_bad_parameter);
@@ -118,6 +153,11 @@ int main(int argc, char** argv) {
     setup_low_memory();
     extern void vi_start(void);
     ppc_guest_lock_init(); /* this thread runs the game */
+    if (getenv("DOLN_WATCHDOG")) {
+        DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &game_thread, 0, FALSE,
+                        DUPLICATE_SAME_ACCESS);
+        CreateThread(NULL, 0, watchdog, NULL, 0, NULL);
+    }
     vi_start();
 
     static PPCContext main_ctx;

@@ -49,8 +49,6 @@ PPC_NATIVE(GXSetNumChans) {  GXSetNumChans((u8)c->r[3]); }
 PPC_NATIVE(GXSetChanCtrl) {  GXSetChanCtrl((GXChannelID)c->r[3], (GXBool)c->r[4], (GXColorSrc)c->r[5], (GXColorSrc)c->r[6], (u32)c->r[7], (GXDiffuseFn)c->r[8], (GXAttnFn)c->r[9]); }
 PPC_NATIVE(GXSetChanAmbColor) { GXColor col0; memcpy(&col0, ppc_host(c->r[4]), 4); GXSetChanAmbColor((GXChannelID)c->r[3], col0); }
 PPC_NATIVE(GXSetChanMatColor) { GXColor col0; memcpy(&col0, ppc_host(c->r[4]), 4); GXSetChanMatColor((GXChannelID)c->r[3], col0); }
-PPC_NATIVE(GXDrawDone) {  GXDrawDone(); }
-PPC_NATIVE(GXSetDrawDone) {  GXSetDrawDone(); }
 PPC_NATIVE(GXFlush) {  GXFlush(); }
 PPC_NATIVE(GXPixModeSync) {  GXPixModeSync(); }
 PPC_NATIVE(GXTexModeSync) {  GXTexModeSync(); }

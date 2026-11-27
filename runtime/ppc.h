@@ -35,6 +35,7 @@ extern const unsigned ppc_rel_section_count;
 extern const PPCRelModule ppc_rel_modules[];
 extern const unsigned ppc_rel_module_count;
 #define PPC_REL_MAX_SECTIONS 32
+#define PPC_REL_MAX_MODULES 1024 /* translation indexes: TP has 623 RELs */
 extern uint32_t ppc_rel_bases[];
 #define RB(m, s) ppc_rel_bases[(m) * PPC_REL_MAX_SECTIONS + (s)]
 

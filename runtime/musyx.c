@@ -31,6 +31,8 @@ PPC_NATIVE(sndSetHooks) {
     MXV(sndSetHooks(&hooks));
 }
 PPC_NATIVE(sndInit) {
+    extern int musyx_active;
+    musyx_active = 1;
     c->r[3] = MX(sndInit((u8)c->r[3], (u8)c->r[4], (u8)c->r[5], (u8)c->r[6], c->r[7], c->r[8]));
     TRACE("init -> %d\n", (int)c->r[3]);
 }

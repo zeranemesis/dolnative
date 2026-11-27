@@ -273,6 +273,20 @@ static uint32_t draw_sync_cb;
 PPC_NATIVE(GXSetDrawSyncCallback) { uint32_t o = draw_sync_cb; draw_sync_cb = c->r[3]; c->r[3] = o; }
 PPC_NATIVE(GXSetDrawSync) { ppc_defer(draw_sync_cb, c->r[3] & 0xFFFF, 0); }
 PPC_NATIVE(GXWaitDrawDone) { (void)c; GXDrawDone(); }
+/* draw done: the same interrupt, with the callback of GXSetDrawDoneCallback (TP's JUTVideo waits for it
+   before it shows the next frame) */
+static uint32_t draw_done_cb;
+PPC_NATIVE(GXSetDrawDoneCallback) { uint32_t o = draw_done_cb; draw_done_cb = c->r[3]; c->r[3] = o; }
+PPC_NATIVE(GXSetDrawDone) {
+    (void)c;
+    GXSetDrawDone();
+    if (draw_done_cb) ppc_defer(draw_done_cb, 0, 0);
+}
+PPC_NATIVE(GXDrawDone) {
+    (void)c;
+    GXDrawDone();
+    if (draw_done_cb) ppc_defer(draw_done_cb, 0, 0);
+}
 
 /* ---- performance counters and copy-mode details with no meaning on the host */
 PPC_NATIVE(GXSetDispCopyFrame2Field) { (void)c; }
@@ -306,3 +320,32 @@ void ppc_gx_pipe(uint32_t a, uint64_t v, int size) {
     default: GXCmd1u64(v); break;
     }
 }
+
+/* ---- array forms (J3D): their translation would only fill the SDK's own state, which Aurora never reads */
+/* GXSetVtxDescv(GXVtxDescList*): {attr, type} pairs up to GX_VA_NULL */
+PPC_NATIVE(GXSetVtxDescv) {
+    for (uint32_t p = c->r[3]; ld32(p) != GX_VA_NULL; p += 8) GXSetVtxDesc((GXAttr)ld32(p), (GXAttrType)ld32(p + 4));
+}
+/* GXSetVtxAttrFmtv(fmt, GXVtxAttrFmtList*): {attr, cnt, type, u8 frac} (16 bytes) up to GX_VA_NULL */
+PPC_NATIVE(GXSetVtxAttrFmtv) {
+    for (uint32_t p = c->r[4]; ld32(p) != GX_VA_NULL; p += 16)
+        GXSetVtxAttrFmt((GXVtxFmt)c->r[3], (GXAttr)ld32(p), (GXCompCnt)ld32(p + 4), (GXCompType)ld32(p + 8), ld8(p + 12));
+}
+/* GXSetProjectionv(f32 v[7]): type, then the six projection terms */
+PPC_NATIVE(GXSetProjectionv) {
+    f32 v[7];
+    for (int i = 0; i < 7; i++) { uint32_t u = ld32(c->r[3] + 4 * i); memcpy(&v[i], &u, 4); }
+    GXSetProjectionv(v);
+}
+PPC_NATIVE(GXGetScissor) {
+    u32 l, t, w, h;
+    GXGetScissor(&l, &t, &w, &h);
+    st32(c->r[3], l); st32(c->r[4], t); st32(c->r[5], w); st32(c->r[6], h);
+}
+/* texture object getters: the guest object only carries the tag of its native twin */
+PPC_NATIVE(GXGetTexObjWidth) { c->r[3] = GXGetTexObjWidth(twin_get(&tex_pool, c->r[3])); }
+PPC_NATIVE(GXGetTexObjHeight) { c->r[3] = GXGetTexObjHeight(twin_get(&tex_pool, c->r[3])); }
+PPC_NATIVE(GXGetTexObjWrapS) { c->r[3] = GXGetTexObjWrapS(twin_get(&tex_pool, c->r[3])); }
+PPC_NATIVE(GXGetTexObjWrapT) { c->r[3] = GXGetTexObjWrapT(twin_get(&tex_pool, c->r[3])); }
+PPC_NATIVE(GXGetTexObjMipMap) { c->r[3] = GXGetTexObjMipMap(twin_get(&tex_pool, c->r[3])); }
+PPC_NATIVE(GXGetTexObjTlut) { c->r[3] = GXGetTexObjTlut(twin_get(&tex_pool, c->r[3])); }

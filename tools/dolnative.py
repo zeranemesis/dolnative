@@ -25,7 +25,7 @@ def find_config(decomp, dol_sha1):
     for sha_file in glob.glob(os.path.join(decomp, "config", "*", "build.sha1")):
         for line in open(sha_file, encoding="utf-8"):
             parts = line.split()
-            if len(parts) == 2 and parts[0].lower() == dol_sha1 and parts[1].endswith("main.dol"):
+            if len(parts) == 2 and parts[0].lower() == dol_sha1 and parts[1].endswith(".dol"):
                 return os.path.dirname(sha_file)
     return None
 
@@ -138,6 +138,7 @@ def main():
     ap.add_argument("--decomp", required=True, help="decomp-toolkit checkout of this game (symbols)")
     ap.add_argument("--no-run", action="store_true")
     ap.add_argument("--rebuild", action="store_true", help="translate and compile again")
+    ap.add_argument("--trace", help="debugging: regex of functions that print a line when called")
     args = ap.parse_args()
 
     cache = os.path.join(os.environ["LOCALAPPDATA"], "dolnative")
@@ -166,7 +167,8 @@ def main():
         step("translation", [sys.executable, os.path.join(ROOT, "tools", "recomp.py"), os.path.join(game, "main.dol"),
                              os.path.join(game, "main.map"), gen, "--symbols", symbols,
                              "--natives", os.path.join(ROOT, "runtime"), "--iso", args.iso,
-                             "--config", os.path.join(config_dir, "config.yml")], log=log)
+                             "--config", os.path.join(config_dir, "config.yml")]
+             + (["--trace", args.trace] if args.trace else []), log=log)
         env = msvc_env()
         build = os.path.join(cache, "build")  # shared: Aurora and MusyX are compiled once for every game
         step("configuration", ["cmake", "-S", ROOT, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",

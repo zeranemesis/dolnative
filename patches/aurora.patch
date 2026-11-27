@@ -153,7 +153,7 @@ index 2d7f795..145a9cf 100644
  }
  
 diff --git a/lib/gfx/common.hpp b/lib/gfx/common.hpp
-index db245d0..6a5f89a 100644
+index db245d0..6e772a2 100644
 --- a/lib/gfx/common.hpp
 +++ b/lib/gfx/common.hpp
 @@ -152,6 +152,8 @@ private:
@@ -165,11 +165,71 @@ index db245d0..6a5f89a 100644
          abort();
        }
        // Exponential expansion to avoid O(n^2) time complexity.
+@@ -172,10 +174,10 @@ private:
+ 
+ namespace aurora::gfx {
+ inline constexpr bool UseTextureBuffer = true;
+-inline constexpr uint64_t UniformBufferSize = 25165824;  // 24mb
+-inline constexpr uint64_t VertexBufferSize = 3145728;    // 3mb
+-inline constexpr uint64_t IndexBufferSize = 1048576;     // 1mb
+-inline constexpr uint64_t StorageBufferSize = 8388608;   // 8mb
++inline constexpr uint64_t UniformBufferSize = 33554432;  // 32mb (dolnative: bigger scenes)
++inline constexpr uint64_t VertexBufferSize = 16777216;   // 16mb
++inline constexpr uint64_t IndexBufferSize = 8388608;     // 8mb
++inline constexpr uint64_t StorageBufferSize = 33554432;  // 32mb
+ inline constexpr uint64_t TextureUploadSize = 25165824;  // 24mb
+ 
+ extern AuroraStats g_stats;
 diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
-index 9748556..6eb3e2a 100644
+index 9748556..6b1e6e5 100644
 --- a/lib/gx/command_processor.cpp
 +++ b/lib/gx/command_processor.cpp
-@@ -1542,6 +1542,45 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
+@@ -15,6 +15,17 @@
+ #include <cstring>
+ #include <optional>
+ 
++// Where the console's main memory is on the host, for CP array base registers written with physical
++// addresses (a static recompilation keeps the console's memory as one block).
++namespace aurora::gx {
++const u8* g_guestMemBase = nullptr;
++u32 g_guestMemSize = 0;
++} // namespace aurora::gx
++extern "C" void aurora_set_guest_memory(const void* base, unsigned size) {
++  aurora::gx::g_guestMemBase = static_cast<const u8*>(base);
++  aurora::gx::g_guestMemSize = size;
++}
++
+ namespace aurora::gx::fifo {
+ static Module Log("aurora::gx::fifo");
+ 
+@@ -1241,7 +1252,25 @@ static void handle_cp(u8 addr, u32 value, bool bigEndian) {
+     }
+     // Array base addresses (0xA0-0xAF)
+     else if (addr >= 0xA0 && addr <= 0xAF) {
+-      Log.error("CP_REG_ARRAYBASE_ID is not supported on Aurora. Use GX_LOAD_AURORA_ARRAYBASE instead.");
++      // A physical address of the console, from code that writes the CP registers itself (J3D display
++      // lists): usable when the host told where the console's memory is (aurora_set_guest_memory).
++      u32 attrIdx = addr - 0xA0 + GX_VA_POS;
++      const u32 phys = value & 0x03FFFFFF;
++      if (g_guestMemBase == nullptr || phys >= g_guestMemSize) {
++        Log.error("CP_REG_ARRAYBASE_ID is not supported on Aurora. Use GX_LOAD_AURORA_ARRAYBASE instead.");
++      } else if (attrIdx < GX_VA_MAX_ATTR) {
++        auto& array = g_gxState.arrays[attrIdx];
++        const void* newData = g_guestMemBase + phys;
++        array.sizeLimit = g_guestMemSize - phys;
++        if (array.data != newData || !array.sizeFromDraws || array.le) {
++          array.data = newData;
++          array.size = 0;
++          array.le = false;
++          array.sizeFromDraws = true;
++          array.cachedRange = {};
++          g_gxState.stateDirty = true;
++        }
++      }
+     }
+     // Array strides (0xB0-0xBF)
+     else if (addr >= 0xB0 && addr <= 0xBF) {
+@@ -1542,6 +1571,45 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
  // Draw command handler - parses vertices inline and caches results
  static ByteBuffer handle_draw_idx_buf;
  
@@ -215,7 +275,7 @@ index 9748556..6eb3e2a 100644
  static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* data, u32& pos, u32 size) {
    ZoneScoped;
    u32 vtxSize;
-@@ -1554,6 +1593,8 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
+@@ -1554,6 +1622,8 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
    if (pos + totalVtxBytes > size)
      UNLIKELY { handle_draw_overrun(totalVtxBytes, data, pos, size); }
  
@@ -224,7 +284,7 @@ index 9748556..6eb3e2a 100644
    auto* lastDraw = !g_gxState.stateDirty ? gfx::get_last_draw_command<DrawData>() : nullptr;
    const bool canMerge = lastDraw != nullptr && prim != GX_LINES && prim != GX_LINESTRIP && prim != GX_POINTS &&
                          lastDraw->instanceCount == 1;
-@@ -1734,7 +1775,20 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1734,7 +1804,20 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
  
      auto& array = g_gxState.arrays[attrIdx];
      const auto newData = reinterpret_cast<void*>(arrayAddr);
@@ -246,6 +306,62 @@ index 9748556..6eb3e2a 100644
        array.data = newData;
        array.size = arraySize;
        array.le = le;
+diff --git a/lib/gx/gx.cpp b/lib/gx/gx.cpp
+index 9ca9036..8bdd3fe 100644
+--- a/lib/gx/gx.cpp
++++ b/lib/gx/gx.cpp
+@@ -557,7 +557,50 @@ static inline wgpu::BlendState to_blend_state(GXBlendMode mode, GXBlendFactor sr
+     break;
+   case GX_BM_LOGIC:
+     switch (op) {
+-      DEFAULT_FATAL("unsupported logic op {}", underlying(op));
++    default: {
++      // WebGPU has no logic ops: the others are drawn as a copy (dolnative: warn once, do not stop the game)
++      static bool warned[16];
++      if (underlying(op) < 16 && !warned[underlying(op)]) {
++        warned[underlying(op)] = true;
++        Log.warn("logic op {} drawn as a copy", underlying(op));
++      }
++      colorBlendComponent = {
++          .operation = wgpu::BlendOperation::Add,
++          .srcFactor = wgpu::BlendFactor::One,
++          .dstFactor = wgpu::BlendFactor::Zero,
++      };
++      break;
++    }
++    // approximations with blending (exact for 0/1 values per channel, as masks use them)
++    case GX_LO_AND:
++      colorBlendComponent = {
++          .operation = wgpu::BlendOperation::Add,
++          .srcFactor = wgpu::BlendFactor::Zero,
++          .dstFactor = wgpu::BlendFactor::Src,
++      };
++      break;
++    case GX_LO_OR:
++    case GX_LO_XOR:
++      colorBlendComponent = {
++          .operation = wgpu::BlendOperation::Add,
++          .srcFactor = wgpu::BlendFactor::One,
++          .dstFactor = wgpu::BlendFactor::One,
++      };
++      break;
++    case GX_LO_REVAND:
++      colorBlendComponent = {
++          .operation = wgpu::BlendOperation::Add,
++          .srcFactor = wgpu::BlendFactor::OneMinusDst,
++          .dstFactor = wgpu::BlendFactor::Zero,
++      };
++      break;
++    case GX_LO_INVAND:
++      colorBlendComponent = {
++          .operation = wgpu::BlendOperation::Add,
++          .srcFactor = wgpu::BlendFactor::Zero,
++          .dstFactor = wgpu::BlendFactor::OneMinusSrc,
++      };
++      break;
+     case GX_LO_CLEAR:
+       colorBlendComponent = {
+           .operation = wgpu::BlendOperation::Add,
 diff --git a/lib/gx/gx.hpp b/lib/gx/gx.hpp
 index 287bbd7..b6b47e2 100644
 --- a/lib/gx/gx.hpp
@@ -261,6 +377,21 @@ index 287bbd7..b6b47e2 100644
    gfx::Range cachedRange;
  };
  inline bool operator==(const AttrArray& lhs, const AttrArray& rhs) {
+diff --git a/lib/gx/shader.cpp b/lib/gx/shader.cpp
+index 3671ed5..5a40a1e 100644
+--- a/lib/gx/shader.cpp
++++ b/lib/gx/shader.cpp
+@@ -538,6 +538,10 @@ static inline std::string vtx_attr(const ShaderConfig& config, GXAttr attr) {
+     if (attr == GX_VA_CLR0 || attr == GX_VA_CLR1) {
+       return "vec4f(0.0, 0.0, 0.0, 0.0)"s;
+     }
++    if (attr >= GX_VA_TEX0 && attr <= GX_VA_TEX7) {
++      // a texture coordinate the vertices do not carry reads as zero, as on the console (dolnative)
++      return "vec2f(0.0, 0.0)"s;
++    }
+     UNLIKELY FATAL("unmapped vtx attr {}", underlying(attr));
+   }
+   if (attr == GX_VA_POS) {
 diff --git a/lib/webgpu/gpu.cpp b/lib/webgpu/gpu.cpp
 index a969465..6f5e446 100644
 --- a/lib/webgpu/gpu.cpp

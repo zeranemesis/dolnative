@@ -49,12 +49,27 @@ static Thread* find(uint32_t guest) {
 
 static int runnable(Thread* t) { return t->state == READY && t->suspend <= 0; }
 
+static uint32_t switch_cb;
+PPC_NATIVE(OSSetSwitchThreadCallback) {
+    uint32_t old = switch_cb;
+    switch_cb = c->r[3] == PPC_NOP_FUNC ? 0 : c->r[3];
+    c->r[3] = old ? old : PPC_NOP_FUNC; /* the SDK hands back its default (do-nothing) callback */
+}
+
 static void switch_to(Thread* t) {
     if (t == cur) return;
     static int trace = -1;
     if (trace < 0) trace = getenv("DOLN_TRACE_THREAD") != NULL;
     if (trace) fprintf(stderr, "thread: %08X -> %08X\n", cur->guest, t->guest);
     Thread* from = cur;
+    if (switch_cb) { /* OSSetSwitchThreadCallback (JSystem: each thread keeps its own current heap) */
+        PPCContext saved = *from->ctx;
+        PPCContext* c = from->ctx;
+        c->r[3] = from->guest;
+        c->r[4] = t->guest;
+        ppc_call_indirect(c, switch_cb);
+        *c = saved;
+    }
     cur = t;
     ppc_current = t->ctx;
     sync(from);
@@ -99,6 +114,17 @@ static LONGLONG wake_timers(void) {
 
 /* The current thread can no longer run: give the CPU to another one; with none ready, wait for a timer or
    a callback, as the console idles until its next interrupt. */
+/* Every thread, where it waits (lr: the caller of the wait; then one frame further up). */
+void thread_dump(void) {
+    for (int i = 0; i < nthreads; i++) {
+        Thread* w = threads[i];
+        uint32_t up = ld32(ld32(w->ctx->r[1]) + 4);
+        fprintf(stderr, "  thread %08X prio %d state %d suspend %d queue %08X lr %08X (%s) <- %08X (%s)\n", w->guest,
+                w->prio, w->state, w->suspend, w->wait_queue, w->ctx->lr, ppc_func_name_at(w->ctx->lr), up,
+                ppc_func_name_at(up));
+    }
+}
+
 static void block(void) {
     static LARGE_INTEGER freq;
     if (!freq.QuadPart) QueryPerformanceFrequency(&freq);
@@ -110,8 +136,23 @@ static void block(void) {
             return;
         }
         ppc_run_deferred(cur->ctx); /* a DVD or GX callback may wake someone, as an interrupt would */
+        /* the retrace interrupt also comes while every thread waits (TP: the main loop waits for a message
+           its retrace callback sends) */
+        extern LONGLONG vi_idle(PPCContext* c);
+        LONGLONG field = vi_idle(cur->ctx);
+        if (field && (!next || field < next)) next = field;
+        extern LONGLONG ai_poll(PPCContext* c);
+        LONGLONG block_at = ai_poll(cur->ctx); /* the AI interrupt (sound without MusyX) */
+        if (block_at && (!next || block_at < next)) next = block_at;
+        extern LONGLONG alarm_poll(PPCContext* c, uint32_t thread_context);
+        LONGLONG alarm_at = alarm_poll(cur->ctx, cur->guest); /* OSAlarm (decrementer) */
+        if (alarm_at && (!next || alarm_at < next)) next = alarm_at;
         if (runnable(cur)) return;
-        if (!next && spins > 1000) ppc_fatal(cur->ctx, cur->guest, "every thread is waiting: deadlock");
+        if (pick(cur)) continue;
+        if (!next && spins > 1000) {
+            thread_dump();
+            ppc_fatal(cur->ctx, cur->guest, "every thread is waiting: deadlock");
+        }
         LARGE_INTEGER now;
         QueryPerformanceCounter(&now);
         ppc_park();
