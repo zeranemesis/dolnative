@@ -1,3 +1,15 @@
+diff --git a/cmake/aurora_gx.cmake b/cmake/aurora_gx.cmake
+index e81b621..18a3bc5 100644
+--- a/cmake/aurora_gx.cmake
++++ b/cmake/aurora_gx.cmake
+@@ -13,6 +13,7 @@ add_library(aurora_gx STATIC
+         lib/gfx/texture_replacement.cpp
+         lib/gx/command_processor.cpp
+         lib/gx/fifo.cpp
++        lib/gx/direct.cpp
+         lib/gx/gx.cpp
+         lib/gx/pipeline.cpp
+         lib/gx/shader.cpp
 diff --git a/lib/aurora.cpp b/lib/aurora.cpp
 index dc5ae5b..3f488b1 100644
 --- a/lib/aurora.cpp
@@ -30,6 +42,50 @@ index dc5ae5b..3f488b1 100644
    ZoneScoped;
  #ifdef AURORA_ENABLE_GX
    {
+diff --git a/lib/dolphin/gx/GXDispList.cpp b/lib/dolphin/gx/GXDispList.cpp
+index e165cd1..43cb745 100644
+--- a/lib/dolphin/gx/GXDispList.cpp
++++ b/lib/dolphin/gx/GXDispList.cpp
+@@ -3,6 +3,7 @@
+ 
+ #include "../../gx/command_processor.hpp"
+ #include "../../gx/fifo.hpp"
++#include "../../gx/direct.hpp"
+ 
+ #include <cstring>
+ 
+@@ -48,22 +49,21 @@ u32 GXEndDisplayList() {
+ }
+ 
+ void GXCallDisplayList(const void* data, u32 nbytes) {
+-  // Flush any pending dirty state before calling
++  // dolnative: a list built here through GX calls runs those calls again (direct.hpp)
++  GX_DIRECT(GXCallDisplayList(data, nbytes));
+   if (__gx->dirtyState != 0) {
+     __GXSetDirtyState();
+   }
+-
+-  // Flush pending primitives
+   if (*reinterpret_cast<u32*>(&__gx->vNum) != 0) {
+     __GXSendFlushPrim();
+   }
+-
+-  // Write display list contents to the FIFO
+-  aurora::gx::fifo::write_data(data, nbytes);
+-
+-  // TEMP: debugging aid
+-  // aurora::gx::fifo::drain();
+-  // aurora::gx::fifo::process(static_cast<const u8*>(data), nbytes, true);
++  if (aurora::gx::dl::replay(data)) {
++    return;
++  }
++  // shortcut: a list the game did not build through GX (model files, J3D's GD lists) is still read by the
++  // command processor, at once and in order, until the engines that make them are native
++  aurora::gx::fifo::drain();
++  aurora::gx::fifo::process(static_cast<const u8*>(data), nbytes, true);
+ }
+ 
+ void GXCallDisplayListLE(const void* data, u32 nbytes) {
 diff --git a/lib/dolphin/gx/GXFrameBuffer.cpp b/lib/dolphin/gx/GXFrameBuffer.cpp
 index c196cf6..be1827f 100644
 --- a/lib/dolphin/gx/GXFrameBuffer.cpp
@@ -89,6 +145,201 @@ index 5b88284..155ee4c 100644
  }
  
  void GXSetNumTevStages(u8 num) {
+diff --git a/lib/dolphin/gx/GXVert.cpp b/lib/dolphin/gx/GXVert.cpp
+index a604388..3e092c9 100644
+--- a/lib/dolphin/gx/GXVert.cpp
++++ b/lib/dolphin/gx/GXVert.cpp
+@@ -1,75 +1,48 @@
+ #include "gx.hpp"
+ #include "__gx.h"
++#undef GX_WRITE_F32
++#undef GX_WRITE_U32
++#undef GX_WRITE_U16
++#undef GX_WRITE_U8
+ #include "../../gx/fifo.hpp"
++#include "../../gx/direct.hpp"
+ 
+-// Track vertex count between GXBegin/GXEnd for mismatch detection
+-static u16 sBeginNVerts = 0;
+-static u32 sBeginFifoSize = 0;
+-static bool sInBegin = false;
+-// GX_AUTO: offset of the u32 byte-length placeholder to patch in GXEnd
+-static u32 sBeginSizeOffset = 0;
+-static bool sBeginAuto = false;
++#include <cstring>
++
++// dolnative: the vertices go to aurora::gx::vtx (direct.hpp), as data, without a command stream
++namespace {
++template <typename T>
++inline void put(T v) {
++  const T be = bswap(v);
++  aurora::gx::vtx::append(&be, sizeof(be));
++}
++inline void put(u8 v) { aurora::gx::vtx::append(&v, 1); }
++inline void putf(f32 v) {
++  u32 bits;
++  std::memcpy(&bits, &v, 4);
++  put(bits);
++}
++} // namespace
++#define GX_WRITE_F32(f) putf(static_cast<f32>(f))
++#define GX_WRITE_U32(v) put(static_cast<u32>(v))
++#define GX_WRITE_U16(v) put(static_cast<u16>(v))
++#define GX_WRITE_U8(v) put(static_cast<u8>(v))
+ 
+ extern "C" {
+ 
+ void GXBegin(GXPrimitive primitive, GXVtxFmt vtxFmt, u16 nVerts) {
+-  CHECK(!sInBegin, "GXBegin: called without matching GXEnd");
+-
+-  // Flush dirty state before starting a draw
++  aurora::gx::vtx::flush();
+   if (__gx->dirtyState != 0) {
+     __GXSetDirtyState();
+   }
+-
+-  // Flush pending primitives if needed
+   if (*reinterpret_cast<u32*>(&__gx->vNum) != 0) {
+     __GXSendFlushPrim();
+   }
+-
+-  const u8 drawCmd = static_cast<u8>(vtxFmt) | static_cast<u8>(primitive);
+-  sBeginAuto = nVerts == GX_AUTO;
+-  if (sBeginAuto) {
+-    ASSERT(!aurora::gx::fifo::in_display_list(), "GXBegin: GX_AUTO not supported in display lists");
+-    GX_WRITE_AURORA(GX_LOAD_AURORA_DRAW_SIZED);
+-    GX_WRITE_U8(drawCmd);
+-    sBeginSizeOffset = aurora::gx::fifo::get_buffer_size();
+-    GX_WRITE_U32(0);
+-  } else {
+-    GX_WRITE_U8(drawCmd);
+-    GX_WRITE_U16(nVerts);
+-  }
+-
+-  // Record state for vertex count validation in GXEnd
+-  sBeginNVerts = nVerts;
+-  sBeginFifoSize = aurora::gx::fifo::get_buffer_size();
+-  sInBegin = true;
+-}
+-
+-void GXEnd() {
+-  if (sInBegin) {
+-    u32 bytesWritten = aurora::gx::fifo::get_buffer_size() - sBeginFifoSize;
+-    if (sBeginAuto) {
+-      aurora::gx::fifo::patch_u32(sBeginSizeOffset, bytesWritten);
+-      sBeginAuto = false;
+-    } else if (sBeginNVerts > 0 && bytesWritten > 0) {
+-      u32 vtxSize = bytesWritten / sBeginNVerts;
+-      u32 remainder = bytesWritten % sBeginNVerts;
+-      if (remainder != 0) {
+-        Log.warn("GXEnd: vertex data not evenly divisible: {} bytes for {} vertices", bytesWritten, sBeginNVerts);
+-      }
+-      u32 actualVerts = (vtxSize > 0) ? bytesWritten / vtxSize : 0;
+-      CHECK(actualVerts == sBeginNVerts,
+-            "GXEnd: vertex count mismatch: GXBegin declared {} vertices ({}B each, {}B total) "
+-            "but {} bytes were written ({} vertices)",
+-            sBeginNVerts, vtxSize, sBeginNVerts * vtxSize, bytesWritten, actualVerts);
+-    }
+-    sInBegin = false;
+-  }
+-  // TEMP: debugging aid
+-  // if (!aurora::gx::fifo::in_display_list()) {
+-  //   aurora::gx::fifo::drain();
+-  // }
++  aurora::gx::vtx::begin(primitive, vtxFmt, nVerts);
+ }
+ 
++void GXEnd() { aurora::gx::vtx::flush(); }
++
+ void GXPosition3f32(f32 x, f32 y, f32 z) {
+   GX_WRITE_F32(x);
+   GX_WRITE_F32(y);
+@@ -218,28 +191,38 @@ void GXTexCoord1x16(u16 index) { GX_WRITE_U16(index); }
+ 
+ void GXTexCoord1x8(u8 index) { GX_WRITE_U8(index); }
+ 
+-void GXCmd1u8(const u8 x) { aurora::gx::fifo::write_u8(x); }
+-void GXCmd1u16(const u16 x) { aurora::gx::fifo::write_u16(x); }
+-void GXCmd1u32(const u32 x) { aurora::gx::fifo::write_u32(x); }
+-void GXCmd1u64(const u64 x) { aurora::gx::fifo::write_u64(x); }
+-
+-void GXParam1u8(const u8 x) { aurora::gx::fifo::write_u8(x); }
+-void GXParam1u16(const u16 x) { aurora::gx::fifo::write_u16(x); }
+-void GXParam1u32(const u32 x) { aurora::gx::fifo::write_u32(x); }
+-void GXParam1s8(const s8 x) { aurora::gx::fifo::write_u8(static_cast<uint8_t>(x)); }
+-void GXParam1s16(const s16 x) { aurora::gx::fifo::write_u16(static_cast<uint16_t>(x)); }
+-void GXParam1s32(const s32 x) { aurora::gx::fifo::write_u32(static_cast<uint32_t>(x)); }
+-void GXParam1f32(const f32 x) { aurora::gx::fifo::write_f32(x); }
++// The pipe written by the game itself (dolnative's ppc_gx_pipe): vertex data while a primitive is open.
++// shortcut: other writes are commands, still read by the command processor until the recompiler turns them
++// into calls
++#define PIPE(v, w)                                                                                                       do {                                                                                                                     if (aurora::gx::vtx::active())                                                                                           put(v);                                                                                                              else                                                                                                                     aurora::gx::fifo::w(v);                                                                                            } while (0)
++void GXCmd1u8(const u8 x) { PIPE(x, write_u8); }
++void GXCmd1u16(const u16 x) { PIPE(x, write_u16); }
++void GXCmd1u32(const u32 x) { PIPE(x, write_u32); }
++void GXCmd1u64(const u64 x) { PIPE(x, write_u64); }
++
++void GXParam1u8(const u8 x) { PIPE(x, write_u8); }
++void GXParam1u16(const u16 x) { PIPE(x, write_u16); }
++void GXParam1u32(const u32 x) { PIPE(x, write_u32); }
++void GXParam1s8(const s8 x) { PIPE(static_cast<u8>(x), write_u8); }
++void GXParam1s16(const s16 x) { PIPE(static_cast<u16>(x), write_u16); }
++void GXParam1s32(const s32 x) { PIPE(static_cast<u32>(x), write_u32); }
++static void pipe_f32(const f32 x) {
++  if (aurora::gx::vtx::active())
++    putf(x);
++  else
++    aurora::gx::fifo::write_f32(x);
++}
++void GXParam1f32(const f32 x) { pipe_f32(x); }
+ void GXParam3f32(const f32 x, const f32 y, const f32 z) {
+-  aurora::gx::fifo::write_f32(x);
+-  aurora::gx::fifo::write_f32(y);
+-  aurora::gx::fifo::write_f32(z);
++  pipe_f32(x);
++  pipe_f32(y);
++  pipe_f32(z);
+ }
+ void GXParam4f32(const f32 x, const f32 y, const f32 z, const f32 w) {
+-  aurora::gx::fifo::write_f32(x);
+-  aurora::gx::fifo::write_f32(y);
+-  aurora::gx::fifo::write_f32(z);
+-  aurora::gx::fifo::write_f32(w);
++  pipe_f32(x);
++  pipe_f32(y);
++  pipe_f32(z);
++  pipe_f32(w);
+ }
+ 
+ } // extern "C"
+diff --git a/lib/dolphin/gx/__gx.h b/lib/dolphin/gx/__gx.h
+index 9189346..0bda587 100644
+--- a/lib/dolphin/gx/__gx.h
++++ b/lib/dolphin/gx/__gx.h
+@@ -3,13 +3,16 @@
+ #include <dolphin/gx.h>
+ 
+ #include "../../gx/fifo.hpp"
+-
+-#define GX_WRITE_U8(ub) aurora::gx::fifo::write_u8(static_cast<uint8_t>(ub))
+-#define GX_WRITE_DATA(data, length) aurora::gx::fifo::write_data(data, length)
+-#define GX_WRITE_U16(us) aurora::gx::fifo::write_u16(static_cast<uint16_t>(us))
+-#define GX_WRITE_U32(ui) aurora::gx::fifo::write_u32(static_cast<uint32_t>(ui))
+-#define GX_WRITE_U64(ui) aurora::gx::fifo::write_u64(static_cast<uint64_t>(ui))
+-#define GX_WRITE_F32(f) aurora::gx::fifo::write_f32(static_cast<float>(f))
++#include "../../gx/direct.hpp"
++
++// dolnative: a command written by a call not converted yet ends the primitive being sent (direct.hpp)
++#define GX_END_PRIM() (aurora::gx::vtx::active() ? aurora::gx::vtx::flush() : void())
++#define GX_WRITE_U8(ub) (GX_END_PRIM(), aurora::gx::fifo::write_u8(static_cast<uint8_t>(ub)))
++#define GX_WRITE_DATA(data, length) (GX_END_PRIM(), aurora::gx::fifo::write_data(data, length))
++#define GX_WRITE_U16(us) (GX_END_PRIM(), aurora::gx::fifo::write_u16(static_cast<uint16_t>(us)))
++#define GX_WRITE_U32(ui) (GX_END_PRIM(), aurora::gx::fifo::write_u32(static_cast<uint32_t>(ui)))
++#define GX_WRITE_U64(ui) (GX_END_PRIM(), aurora::gx::fifo::write_u64(static_cast<uint64_t>(ui)))
++#define GX_WRITE_F32(f) (GX_END_PRIM(), aurora::gx::fifo::write_f32(static_cast<float>(f)))
+ 
+ // XF register write: opcode 0x10, address in XF space (0x1000+addr), then value
+ #define GX_WRITE_XF_REG(addr, value)                                                                                   \
 diff --git a/lib/dolphin/pad/pad.cpp b/lib/dolphin/pad/pad.cpp
 index 2d7f795..145a9cf 100644
 --- a/lib/dolphin/pad/pad.cpp
@@ -342,10 +593,16 @@ index d1ed04c..839cb0d 100644
      converted = DecodeTiled<TextureDecoderIA4>(width, height, mips, data);
      break;
 diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
-index 9748556..569a94e 100644
+index 9748556..129a785 100644
 --- a/lib/gx/command_processor.cpp
 +++ b/lib/gx/command_processor.cpp
-@@ -15,9 +15,27 @@
+@@ -1,4 +1,5 @@
+ #include "command_processor.hpp"
++#include "direct.hpp"
+ 
+ #include "../gfx/common.hpp"
+ #include "dolphin/gx/GXAurora.h"
+@@ -15,9 +16,27 @@
  #include <cstring>
  #include <optional>
  
@@ -373,7 +630,7 @@ index 9748556..569a94e 100644
  static u16 prepare_idx_buffer(ByteBuffer& buf, GXPrimitive prim, u16 vtxStart, u16 vtxCount) {
    u16 numIndices = 0;
    if (prim == GX_QUADS) {
-@@ -220,6 +238,30 @@ static std::optional<TexBpRegMapping> decode_tex_bp_reg(u32 regId) {
+@@ -220,6 +239,30 @@ static std::optional<TexBpRegMapping> decode_tex_bp_reg(u32 regId) {
    return std::nullopt;
  }
  
@@ -404,7 +661,7 @@ index 9748556..569a94e 100644
  // Helper to convert packed RGBA8 to Vec4<float>
  static Vec4<float> unpack_color(u32 packed) {
    return {
-@@ -422,9 +464,8 @@ void process(const u8* data, u32 size, bool bigEndian) {
+@@ -422,9 +465,8 @@ void process(const u8* data, u32 size, bool bigEndian) {
        u16 len = (addrLen >> 12) + 1;
        u16 dstAddr = addrLen & 0x0FFF;
        if (!copy_xf_data(dstAddr, srcData, len, bigEndian)) {
@@ -416,7 +673,7 @@ index 9748556..569a94e 100644
        }
        pos += 4;
        break;
-@@ -433,8 +474,26 @@ void process(const u8* data, u32 size, bool bigEndian) {
+@@ -433,8 +475,28 @@ void process(const u8* data, u32 size, bool bigEndian) {
      case CP_CMD_CALL_DL: {
        // Call display list: 8 bytes (address + size)
        CHECK(pos + 8 <= size, "call DL read overrun");
@@ -434,7 +691,9 @@ index 9748556..569a94e 100644
 +      if (!sane && warn_once(0x50000u)) {
 +        Log.warn("GX_CMD_CALL_DL with an odd list: 0x{:08X}, {} bytes (not run)", dlAddr, dlSize);
 +      }
-+      if (sane && g_guestMemBase != nullptr && depth == 0 && dlAddr < g_guestMemSize && dlSize <= g_guestMemSize - dlAddr) {
++      if (sane && g_guestMemBase != nullptr && dlAddr < g_guestMemSize && dl::replay(g_guestMemBase + dlAddr)) {
++        // a list built through GX calls: its calls run again
++      } else if (sane && g_guestMemBase != nullptr && depth == 0 && dlAddr < g_guestMemSize && dlSize <= g_guestMemSize - dlAddr) {
 +        ++depth;
 +        process(g_guestMemBase + dlAddr, dlSize, true);
 +        --depth;
@@ -444,7 +703,17 @@ index 9748556..569a94e 100644
        break;
      }
  
-@@ -795,9 +854,34 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -502,8 +564,7 @@ static void handle_bp(u32 value, bool bigEndian) {
+     g_gxState.bpRegCache[0xFE] = 0x00FFFFFF;
+     const u32 merged = (g_gxState.bpRegCache[regId] & ~ssMask) | (value & ssMask);
+     value = (regId << 24) | (merged & 0x00FFFFFF);
+-    if (g_gxState.bpRegCache[regId] == value)
+-      return;
++    // dolnative: no skipping of an unchanged value, the state can also be set by direct calls (direct.hpp)
+     g_gxState.bpRegCache[regId] = value;
+   }
+ 
+@@ -795,9 +856,34 @@ static void handle_bp(u32 value, bool bigEndian) {
        slot.loadTlut0 = g_gxState.bpRegCache[0x64];
        slot.numEntries = static_cast<u16>(bp_get(value, 10, 10) + 1);
      }
@@ -479,7 +748,7 @@ index 9748556..569a94e 100644
    // Alpha compare (0xF3)
    case 0xF3: {
      g_gxState.alphaCompare.ref0 = bp_get(value, 8, 0);
-@@ -1101,9 +1185,13 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -1101,9 +1187,13 @@ static void handle_bp(u32 value, bool bigEndian) {
          break;
        case TexBpRegMapping::Kind::Image3:
          slot.image3 = value;
@@ -494,7 +763,7 @@ index 9748556..569a94e 100644
          break;
        case TexBpRegMapping::Kind::Image1:
        case TexBpRegMapping::Kind::Image2:
-@@ -1112,9 +1200,8 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -1112,9 +1202,8 @@ static void handle_bp(u32 value, bool bigEndian) {
        }
        g_gxState.stateDirty = true;
      } else {
@@ -506,7 +775,7 @@ index 9748556..569a94e 100644
      }
      break;
    }
-@@ -1241,7 +1328,25 @@ static void handle_cp(u8 addr, u32 value, bool bigEndian) {
+@@ -1241,7 +1330,25 @@ static void handle_cp(u8 addr, u32 value, bool bigEndian) {
      }
      // Array base addresses (0xA0-0xAF)
      else if (addr >= 0xA0 && addr <= 0xAF) {
@@ -533,7 +802,7 @@ index 9748556..569a94e 100644
      }
      // Array strides (0xB0-0xBF)
      else if (addr >= 0xB0 && addr <= 0xBF) {
-@@ -1480,9 +1585,8 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1480,9 +1587,8 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
              g_gxState.stateDirty = true;
            }
          } else {
@@ -545,7 +814,7 @@ index 9748556..569a94e 100644
          }
          break;
        }
-@@ -1542,6 +1646,45 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
+@@ -1542,6 +1648,45 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
  // Draw command handler - parses vertices inline and caches results
  static ByteBuffer handle_draw_idx_buf;
  
@@ -591,7 +860,7 @@ index 9748556..569a94e 100644
  static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* data, u32& pos, u32 size) {
    ZoneScoped;
    u32 vtxSize;
-@@ -1554,6 +1697,8 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
+@@ -1554,6 +1699,8 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
    if (pos + totalVtxBytes > size)
      UNLIKELY { handle_draw_overrun(totalVtxBytes, data, pos, size); }
  
@@ -600,7 +869,7 @@ index 9748556..569a94e 100644
    auto* lastDraw = !g_gxState.stateDirty ? gfx::get_last_draw_command<DrawData>() : nullptr;
    const bool canMerge = lastDraw != nullptr && prim != GX_LINES && prim != GX_LINESTRIP && prim != GX_POINTS &&
                          lastDraw->instanceCount == 1;
-@@ -1734,7 +1879,20 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1734,7 +1881,20 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
  
      auto& array = g_gxState.arrays[attrIdx];
      const auto newData = reinterpret_cast<void*>(arrayAddr);
@@ -622,6 +891,119 @@ index 9748556..569a94e 100644
        array.data = newData;
        array.size = arraySize;
        array.le = le;
+@@ -1850,3 +2010,25 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+ }
+ 
+ } // namespace aurora::gx::fifo
++
++namespace aurora::gx {
++using fifo::Log;
++
++u32 vertex_size(GXVtxFmt fmt) { return fifo::calculate_last_vtx_size(fmt); }
++
++// dolnative: vertices sent by GXBegin / GXPosition... / GXEnd, drawn without a command stream
++void draw_vertices(GXPrimitive prim, GXVtxFmt fmt, u32 nVerts, const u8* data, u32 size) {
++  if (nVerts == 0xFFFF) { // GX_AUTO: as many vertices as the bytes hold
++    const u32 vtxSize = fifo::calculate_last_vtx_size(fmt);
++    ASSERT(vtxSize != 0 && size % vtxSize == 0, "GX_AUTO: {} bytes is not a whole number of size-{} vertices", size,
++           vtxSize);
++    nVerts = size / vtxSize;
++  }
++  if (nVerts == 0) {
++    return;
++  }
++  ASSERT(nVerts <= 0xFFFF, "too many vertices ({})", nVerts);
++  u32 pos = 0;
++  fifo::draw_prim(prim, fmt, static_cast<u16>(nVerts), data, pos, size);
++}
++} // namespace aurora::gx
+diff --git a/lib/gx/fifo.cpp b/lib/gx/fifo.cpp
+index 1e986e9..f008bb6 100644
+--- a/lib/gx/fifo.cpp
++++ b/lib/gx/fifo.cpp
+@@ -1,5 +1,6 @@
+ #include "fifo.hpp"
+ #include "command_processor.hpp"
++#include "direct.hpp"
+ #include "../internal.hpp"
+ 
+ #include <cstdlib>
+@@ -46,29 +47,25 @@ void patch_u32(const uint32_t offset, const uint32_t val) {
+   std::memcpy(detail::sBufferData + offset, &out, sizeof(out));
+ }
+ 
++// dolnative: a display list keeps the calls themselves (direct.cpp), not bytes
+ void begin_display_list(uint8_t* buf, uint32_t size) {
++  drain();
++  dl::begin(buf, size);
+   detail::sInDisplayList = true;
+-  detail::sDlBuffer = buf;
+-  detail::sDlSize = size;
+-  detail::sDlWritePos = 0;
+ }
+ 
+ uint32_t end_display_list() {
+   detail::sInDisplayList = false;
+-  uint32_t bytesWritten = detail::sDlWritePos;
+-  uint32_t padded = (bytesWritten + 31) & ~31u;
+-  while (detail::sDlWritePos < padded && detail::sDlWritePos < detail::sDlSize) {
+-    detail::sDlBuffer[detail::sDlWritePos++] = 0;
+-  }
+-  detail::sDlBuffer = nullptr;
+-  detail::sDlSize = 0;
+-  detail::sDlWritePos = 0;
+-  return padded;
++  return dl::end();
+ }
+ 
+ bool in_display_list() { return detail::sInDisplayList; }
+ 
+ void drain() {
++  if (vtx::active() && !dl::recording()) {
++    vtx::flush(); // the primitive being sent ends here (it drains again first)
++    return;
++  }
+   if (detail::sBufferSize == 0) {
+     return;
+   }
+diff --git a/lib/gx/fifo.hpp b/lib/gx/fifo.hpp
+index 01a63e5..5ae3348 100644
+--- a/lib/gx/fifo.hpp
++++ b/lib/gx/fifo.hpp
+@@ -4,6 +4,10 @@
+ 
+ #include <cstring>
+ 
++namespace aurora::gx::dl {
++void record_bytes(const void* data, uint32_t length);
++}
++
+ namespace aurora::gx::fifo {
+ 
+ namespace detail {
+@@ -32,9 +36,8 @@ inline void write_data(const void* data, const uint32_t length) {
+         }
+       write_data_grow(data, length);
+     }
+-  else if (detail::sDlWritePos + length <= detail::sDlSize) {
+-    std::memcpy(detail::sDlBuffer + detail::sDlWritePos, data, length);
+-    detail::sDlWritePos += length;
++  else {
++    dl::record_bytes(data, length); // dolnative: kept in the recorded list, in order
+   }
+ }
+ 
+@@ -48,8 +51,8 @@ inline void write_u8(const uint8_t val) {
+         }
+       write_data_grow(&val, 1);
+     }
+-  else if (detail::sDlWritePos < detail::sDlSize) {
+-    detail::sDlBuffer[detail::sDlWritePos++] = val;
++  else {
++    dl::record_bytes(&val, 1);
+   }
+ }
+ 
 diff --git a/lib/gx/gx.cpp b/lib/gx/gx.cpp
 index 9ca9036..1110558 100644
 --- a/lib/gx/gx.cpp
