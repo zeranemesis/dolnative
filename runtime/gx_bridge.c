@@ -108,8 +108,27 @@ static void canonicalize(void* obj, uint64_t key, const uint8_t* bytes, size_t s
 static void destroy_tex(void* o) { GXDestroyTexObj((GXTexObj*)o); }
 static void destroy_tlut(void* o) { GXDestroyTlutObj((GXTlutObj*)o); }
 
+/* Destinations of GXCopyTex: their pixels exist only on the GPU (Aurora finds the copy by its address), so the
+   guest bytes there say nothing about the texture and must not pick a cached one. */
+static uint32_t copy_dst[64];
+static void note_copy_dst(uint32_t a) {
+    a &= 0x01FFFFFF;
+    for (int i = 0; i < 64; i++) {
+        if (copy_dst[i] == a) return;
+        if (!copy_dst[i]) { copy_dst[i] = a; return; }
+    }
+    memmove(copy_dst, copy_dst + 1, sizeof copy_dst - sizeof copy_dst[0]); /* forget the oldest */
+    copy_dst[63] = a;
+}
+static int is_copy_dst(uint32_t a) {
+    a &= 0x01FFFFFF;
+    for (int i = 0; i < 64 && copy_dst[i]; i++)
+        if (copy_dst[i] == a) return 1;
+    return 0;
+}
+
 static void canon_tex(GXTexObj* obj, uint32_t image, uint32_t w, uint32_t h, uint32_t fmt, uint32_t mip) {
-    if (!image) return;
+    if (!image || is_copy_dst(image)) return;
     static int trace = -1;
     if (trace < 0) trace = getenv("DOLN_TRACE_TEX") != NULL;
     if (trace && w * h >= 256 * 128) {
@@ -236,7 +255,7 @@ PPC_NATIVE(GXBeginDisplayList) { GXBeginDisplayList(ppc_host(c->r[3]), c->r[4]);
 
 /* ---- frame buffer copies */
 PPC_NATIVE(GXCopyDisp) { GXCopyDisp(ppc_host(c->r[3]), (GXBool)c->r[4]); gx_frame_copied = 1; }
-PPC_NATIVE(GXCopyTex) { GXCopyTex(ppc_host(c->r[3]), (GXBool)c->r[4]); }
+PPC_NATIVE(GXCopyTex) { note_copy_dst(c->r[3]); GXCopyTex(ppc_host(c->r[3]), (GXBool)c->r[4]); }
 /* GXSetCopyFilter(aa, sample_pattern[12][2], vf, vfilter[7]) */
 PPC_NATIVE(GXSetCopyFilter) {
     u8 sp[12][2], vf[7];
