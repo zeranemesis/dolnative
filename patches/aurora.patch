@@ -917,6 +917,214 @@ index 9748556..129a785 100644
 +  fifo::draw_prim(prim, fmt, static_cast<u16>(nVerts), data, pos, size);
 +}
 +} // namespace aurora::gx
+diff --git a/lib/gx/direct.cpp b/lib/gx/direct.cpp
+new file mode 100644
+index 0000000..1151fe8
+--- /dev/null
++++ b/lib/gx/direct.cpp
+@@ -0,0 +1,145 @@
++#include "direct.hpp"
++
++#include "command_processor.hpp"
++#include "fifo.hpp"
++
++#include <absl/container/flat_hash_map.h>
++#include <cstring>
++#include <vector>
++
++namespace aurora::gx::dl {
++namespace {
++Module Log("aurora::gx::dl");
++
++// One step of a recorded list: a call, or bytes from a call not converted yet
++struct Step {
++  std::function<void()> call;
++  std::vector<u8> bytes;
++};
++struct Recording {
++  std::vector<Step> steps;
++};
++std::vector<Recording> sRecordings;
++absl::flat_hash_map<const void*, u32> sIdOfBuffer; // a buffer built again reuses its recording
++Recording* sCurrent = nullptr;
++u8* sList = nullptr;
++u32 sListSize = 0;
++u32 sCurrentId = 0;
++
++// The list the game holds: 32 bytes naming the recording, which follow the list when the game copies it
++constexpr u8 Magic[8] = {0, 0, 0, 0, 'D', 'N', 'D', 'L'};
++constexpr u32 TagSize = 32;
++} // namespace
++
++bool recording() noexcept { return sCurrent != nullptr; }
++
++void record(std::function<void()> fn) { sCurrent->steps.push_back(Step{std::move(fn), {}}); }
++
++void record_bytes(const void* data, u32 length) {
++  if (sCurrent->steps.empty() || sCurrent->steps.back().call) {
++    sCurrent->steps.push_back(Step{});
++  }
++  auto& bytes = sCurrent->steps.back().bytes;
++  bytes.insert(bytes.end(), static_cast<const u8*>(data), static_cast<const u8*>(data) + length);
++}
++
++void begin(void* list, u32 size) {
++  CHECK(sCurrent == nullptr, "GXBeginDisplayList: a list is already being built");
++  CHECK(size >= TagSize, "GXBeginDisplayList: {} bytes is too small for a list", size);
++  const auto [it, added] = sIdOfBuffer.try_emplace(list, static_cast<u32>(sRecordings.size()));
++  if (added) {
++    sRecordings.emplace_back();
++  }
++  sCurrentId = it->second;
++  sCurrent = &sRecordings[sCurrentId];
++  sCurrent->steps.clear();
++  sList = static_cast<u8*>(list);
++  sListSize = size;
++}
++
++u32 end() {
++  CHECK(sCurrent != nullptr, "GXEndDisplayList without GXBeginDisplayList");
++  std::memset(sList, 0, TagSize);
++  std::memcpy(sList, Magic, sizeof(Magic));
++  const u32 id = bswap(sCurrentId);
++  std::memcpy(sList + sizeof(Magic), &id, sizeof(id));
++  sCurrent = nullptr;
++  sList = nullptr;
++  return TagSize;
++}
++
++bool replay(const void* list) {
++  const auto* p = static_cast<const u8*>(list);
++  if (p == nullptr || std::memcmp(p, Magic, sizeof(Magic)) != 0) {
++    return false;
++  }
++  u32 id;
++  std::memcpy(&id, p + sizeof(Magic), sizeof(id));
++  id = bswap(id);
++  CHECK(id < sRecordings.size(), "display list tag names recording {} of {}", id, sRecordings.size());
++  if (recording()) { // a list called while another is built: the call is part of it
++    record([list] { replay(list); });
++    return true;
++  }
++  fifo::drain();
++  for (const auto& step : sRecordings[id].steps) {
++    if (step.call) {
++      step.call();
++    } else {
++      fifo::drain();
++      fifo::process(step.bytes.data(), static_cast<u32>(step.bytes.size()), true);
++    }
++  }
++  return true;
++}
++} // namespace aurora::gx::dl
++
++namespace aurora::gx::vtx {
++namespace detail {
++bool sActive = false;
++}
++namespace {
++GXPrimitive sPrim;
++GXVtxFmt sFmt;
++u16 sCount = 0;
++u32 sExpected = 0; // bytes, 0 = until the next GX call
++std::vector<u8> sData;
++} // namespace
++
++void begin(GXPrimitive prim, GXVtxFmt fmt, u16 nVerts) {
++  flush();
++  sPrim = prim;
++  sFmt = fmt;
++  sCount = nVerts;
++  sData.clear();
++  sExpected = 0;
++  if (!dl::recording() && nVerts != 0xFFFF) {
++    fifo::drain(); // the vertex descriptor set before
++    sExpected = nVerts * vertex_size(fmt);
++  }
++  detail::sActive = nVerts != 0;
++}
++
++void append(const void* data, u32 length) {
++  sData.insert(sData.end(), static_cast<const u8*>(data), static_cast<const u8*>(data) + length);
++  if (sExpected != 0 && sData.size() >= sExpected) {
++    flush();
++  }
++}
++
++void flush() {
++  if (!detail::sActive) {
++    return;
++  }
++  detail::sActive = false;
++  if (dl::recording()) {
++    dl::record([prim = sPrim, fmt = sFmt, n = sCount, data = sData] {
++      fifo::drain();
++      draw_vertices(prim, fmt, n, data.data(), static_cast<u32>(data.size()));
++    });
++    return;
++  }
++  fifo::drain();
++  draw_vertices(sPrim, sFmt, sCount, sData.data(), static_cast<u32>(sData.size()));
++}
++} // namespace aurora::gx::vtx
+diff --git a/lib/gx/direct.hpp b/lib/gx/direct.hpp
+new file mode 100644
+index 0000000..89328c4
+--- /dev/null
++++ b/lib/gx/direct.hpp
+@@ -0,0 +1,51 @@
++#pragma once
++// dolnative: GX without command streams. Each GX call sets Aurora's state itself; a display list built by the
++// game (GXBeginDisplayList ... GXEndDisplayList) keeps the calls themselves and GXCallDisplayList runs them
++// again. Calls not converted yet still write bytes: those are kept in order, between the recorded calls,
++// and still go through the command processor (to be removed when every call is direct).
++
++#include "../internal.hpp"
++
++#include <dolphin/gx/GXEnum.h>
++#include <functional>
++
++namespace aurora::gx::dl {
++bool recording() noexcept;
++void record(std::function<void()> fn);
++void record_bytes(const void* data, u32 length); // from fifo::write_* while recording
++void begin(void* list, u32 size);
++u32 end();
++// Runs the calls recorded for this list; false when the list was not built through GX here
++bool replay(const void* list);
++} // namespace aurora::gx::dl
++
++// The vertices of the primitive begun by GXBegin: the game writes them (GXPosition..., or its own stores to the
++// pipe) and the primitive is drawn once they are all there, or at the next GX call (GXEnd is empty on the console)
++namespace aurora::gx::vtx {
++namespace detail {
++extern bool sActive;
++}
++inline bool active() noexcept { return detail::sActive; }
++void begin(GXPrimitive prim, GXVtxFmt fmt, u16 nVerts);
++void append(const void* data, u32 length);
++void flush();
++} // namespace aurora::gx::vtx
++
++namespace aurora::gx {
++// Bytes of one vertex in this format, from the current vertex descriptor
++u32 vertex_size(GXVtxFmt fmt);
++// Draws vertices in the current vertex format (vertex data, not commands); nVerts 0xFFFF = as many as fit
++void draw_vertices(GXPrimitive prim, GXVtxFmt fmt, u32 nVerts, const u8* data, u32 size);
++} // namespace aurora::gx
++
++// In a GX call: end the primitive being sent; while a display list is recorded, keep the call (arguments
++// copied) and return; otherwise run the bytes queued by calls not converted yet, so that this one comes after.
++#define GX_DIRECT(call)                                                                                                \
++  do {                                                                                                                 \
++    aurora::gx::vtx::flush();                                                                                          \
++    if (aurora::gx::dl::recording()) {                                                                                 \
++      aurora::gx::dl::record([=]() { call; });                                                                         \
++      return;                                                                                                          \
++    }                                                                                                                  \
++    aurora::gx::fifo::drain();                                                                                         \
++  } while (0)
 diff --git a/lib/gx/fifo.cpp b/lib/gx/fifo.cpp
 index 1e986e9..f008bb6 100644
 --- a/lib/gx/fifo.cpp
