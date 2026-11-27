@@ -129,7 +129,20 @@ static void present(void) {
 static void aurora_log(AuroraLogLevel level, const char* module, const char* msg, unsigned len) {
     static const char* names[] = {"debug", "info", "warning", "error", "fatal"};
     if (level == LOG_DEBUG) return;
-    fprintf(stderr, "[aurora %s] [%s] %.*s\n", level <= LOG_FATAL ? names[level] : "?", module, (int)len, msg);
+    /* a message repeated every draw (MP6: thousands per frame) would cost more than the game: the same text
+       is shown the 1st, 10th, 100th... time only */
+    static struct { uint64_t hash; uint64_t n; } seen[64];
+    uint64_t h = 1469598103934665603ull;
+    for (unsigned i = 0; i < len; i++) h = (h ^ (uint8_t)msg[i]) * 1099511628211ull;
+    unsigned slot = (unsigned)(h % 64);
+    if (seen[slot].hash != h) seen[slot].hash = h, seen[slot].n = 0;
+    uint64_t n = ++seen[slot].n;
+    for (uint64_t p = 1; p <= n; p *= 10) {
+        if (p != n) continue;
+        fprintf(stderr, "[aurora %s] [%s] %.*s%s\n", level <= LOG_FATAL ? names[level] : "?", module, (int)len, msg,
+                n > 1 ? " (repeated)" : "");
+        if (n > 1) fprintf(stderr, "  (%llu times so far)\n", (unsigned long long)n);
+    }
 }
 
 void vi_start(void) {

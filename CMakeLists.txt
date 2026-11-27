@@ -59,7 +59,7 @@ target_compile_options(dolnative PRIVATE -Wno-unused-label /fp:precise)
 set_source_files_properties(${RUNTIME_SOURCES} PROPERTIES COMPILE_OPTIONS /Z7)
 target_link_options(dolnative PRIVATE /DEBUG)
 target_link_libraries(dolnative PRIVATE aurora::core aurora::gx aurora::card aurora::pad aurora::vi aurora::si
-  aurora::mtx aurora::os musyx SDL3::SDL3 dbghelp)
+  aurora::mtx aurora::os musyx SDL3::SDL3 dbghelp winmm)
 
 # Runtime DLLs (SDL3, Dawn, and the D3D shader compiler Dawn loads itself) next to the executable.
 include("${AURORA_DIR}/cmake/AuroraCopyRuntimeDLLs.cmake")

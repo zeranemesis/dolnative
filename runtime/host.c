@@ -129,6 +129,63 @@ static DWORD WINAPI watchdog(void* arg) {
     }
 }
 
+/* DOLN_PROFILE: samples the game thread every millisecond; every 10 s prints the most frequent host
+   addresses, where the time is spent ("self") and the frames it is spent under ("total"), as module +
+   offset for llvm-symbolizer. */
+typedef struct { uint64_t addr; unsigned self, total; } Sample;
+static Sample samples[1 << 16];
+static void count(uint64_t a, int self) {
+    for (unsigned h = (unsigned)(a * 0x9E3779B97F4A7C15ull >> 48);; h = (h + 1) & 0xFFFF) {
+        if (samples[h].addr == a || !samples[h].addr) {
+            samples[h].addr = a;
+            samples[h].self += self;
+            samples[h].total++;
+            return;
+        }
+    }
+}
+static int by_self(const void* a, const void* b) { return (int)((const Sample*)b)->self - (int)((const Sample*)a)->self; }
+static int by_total(const void* a, const void* b) { return (int)((const Sample*)b)->total - (int)((const Sample*)a)->total; }
+static void print_addr(const char* kind, const Sample* s) {
+    HMODULE mod = NULL;
+    char name[MAX_PATH] = "?";
+    GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)s->addr, &mod);
+    if (mod) GetModuleFileNameA(mod, name, sizeof name);
+    fprintf(stderr, "  profile %s %u %u %s 0x%llx\n", kind, s->self, s->total, strrchr(name, '\\') ? strrchr(name, '\\') + 1 : name,
+            (unsigned long long)(s->addr - (uintptr_t)mod));
+}
+static DWORD WINAPI profiler(void* arg) {
+    (void)arg;
+    timeBeginPeriod(1);
+    Sleep(10000); /* not while the graphics device starts: suspending a thread in its loader locks hangs */
+    for (unsigned n = 1;; n++) {
+        Sleep(1);
+        SuspendThread(game_thread);
+        CONTEXT ctx = {0};
+        ctx.ContextFlags = CONTEXT_FULL;
+        GetThreadContext(game_thread, &ctx);
+        for (int i = 0; i < 16 && ctx.Rip; i++) {
+            count(ctx.Rip, i == 0);
+            DWORD64 base;
+            PRUNTIME_FUNCTION fn = RtlLookupFunctionEntry(ctx.Rip, &base, NULL);
+            if (!fn) { ctx.Rip = *(DWORD64*)ctx.Rsp; ctx.Rsp += 8; continue; }
+            void* handler;
+            DWORD64 frame;
+            RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, ctx.Rip, fn, &ctx, &handler, &frame, NULL);
+        }
+        ResumeThread(game_thread);
+        if (n % 8000) continue; /* ~10 s with Sleep's granularity */
+        static Sample sorted[1 << 16];
+        memcpy(sorted, samples, sizeof samples);
+        fprintf(stderr, "profile: %u samples\n", n);
+        qsort(sorted, 1 << 16, sizeof(Sample), by_self);
+        for (int i = 0; i < 25 && sorted[i].self; i++) print_addr("self", &sorted[i]);
+        qsort(sorted, 1 << 16, sizeof(Sample), by_total);
+        for (int i = 0; i < 40 && sorted[i].total; i++) print_addr("total", &sorted[i]);
+        memset(samples, 0, sizeof samples);
+    }
+}
+
 int main(int argc, char** argv) {
     SetUnhandledExceptionFilter(on_crash);
     _set_invalid_parameter_handler(on_bad_parameter);
@@ -153,11 +210,11 @@ int main(int argc, char** argv) {
     setup_low_memory();
     extern void vi_start(void);
     ppc_guest_lock_init(); /* this thread runs the game */
-    if (getenv("DOLN_WATCHDOG")) {
+    if (getenv("DOLN_WATCHDOG") || getenv("DOLN_PROFILE"))
         DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &game_thread, 0, FALSE,
                         DUPLICATE_SAME_ACCESS);
-        CreateThread(NULL, 0, watchdog, NULL, 0, NULL);
-    }
+    if (getenv("DOLN_WATCHDOG")) CreateThread(NULL, 0, watchdog, NULL, 0, NULL);
+    if (getenv("DOLN_PROFILE")) CreateThread(NULL, 0, profiler, NULL, 0, NULL);
     vi_start();
 
     static PPCContext main_ctx;
