@@ -88,6 +88,17 @@ static void on_abort(int sig) {
     }
 }
 
+/* Heap corruption ends the process by fail-fast, which skips the filters: a vectored handler sees it first. */
+static LONG WINAPI on_heap_corruption(EXCEPTION_POINTERS* e) {
+    if (e->ExceptionRecord->ExceptionCode == 0xC0000374u) {
+        fprintf(stderr, "dolnative: heap corruption detected at %p\n", e->ExceptionRecord->ExceptionAddress);
+        extern char g_lastTextureConversion[128]; /* patched Aurora */
+        fprintf(stderr, "  last texture conversion: %s\n", g_lastTextureConversion);
+        on_abort(0);
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
 /* The CRT fails fast on a bad argument (a format string, ...): name the game function first. */
 static void on_bad_parameter(const wchar_t* expr, const wchar_t* fn, const wchar_t* file, unsigned line, uintptr_t r) {
     (void)expr; (void)fn; (void)file; (void)line; (void)r;
@@ -188,6 +199,7 @@ static DWORD WINAPI profiler(void* arg) {
 
 int main(int argc, char** argv) {
     SetUnhandledExceptionFilter(on_crash);
+    AddVectoredExceptionHandler(1, on_heap_corruption);
     _set_invalid_parameter_handler(on_bad_parameter);
     signal(SIGABRT, on_abort);
     setvbuf(stdout, NULL, _IONBF, 0); /* nothing lost when the process is stopped */

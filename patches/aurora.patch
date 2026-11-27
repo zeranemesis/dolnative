@@ -271,6 +271,30 @@ index db245d0..6e772a2 100644
  inline constexpr uint64_t TextureUploadSize = 25165824;  // 24mb
  
  extern AuroraStats g_stats;
+diff --git a/lib/gfx/texture.cpp b/lib/gfx/texture.cpp
+index 013afc0..6f0bd11 100644
+--- a/lib/gfx/texture.cpp
++++ b/lib/gfx/texture.cpp
+@@ -53,6 +53,9 @@ bool setup_swizzle(wgpu::TextureComponentSwizzleDescriptor& swizzle, u32 format)
+ }
+ } // namespace
+ 
++extern "C" char g_lastTextureConversion[128];
++char g_lastTextureConversion[128];
++
+ TextureHandle new_static_texture_2d(uint32_t width, uint32_t height, uint32_t mips, u32 format, ArrayRef<uint8_t> data,
+                                     bool tlut, const char* label) noexcept {
+   ZoneScoped;
+@@ -67,6 +70,9 @@ TextureHandle new_static_texture_2d(uint32_t width, uint32_t height, uint32_t mi
+       CHECK(ref.mipCount == 1, "new_static_texture_2d[{}]: expected tlut mipCount 1, got {}", label, ref.mipCount);
+       converted = convert_tlut(ref.gxFormat, ref.size.width, data);
+     } else {
++      // dolnative: what is being converted, said if the process dies on a corrupted heap (host.c)
++      std::snprintf(g_lastTextureConversion, sizeof g_lastTextureConversion, "fmt %u %ux%u mips %u %s", ref.gxFormat,
++                    ref.size.width, ref.size.height, ref.mipCount, label ? label : "");
+       converted = convert_texture(ref.gxFormat, ref.size.width, ref.size.height, ref.mipCount, data);
+     }
+     if (!converted.data.empty()) {
 diff --git a/lib/gfx/texture.hpp b/lib/gfx/texture.hpp
 index ac7c91c..8dc4a45 100644
 --- a/lib/gfx/texture.hpp
@@ -287,10 +311,21 @@ index ac7c91c..8dc4a45 100644
    u32 format() const noexcept { return mFormat != aurora::gfx::InvalidTextureFormat ? mFormat : raw_format(); }
    GXTexWrapMode wrap_s() const noexcept { return static_cast<GXTexWrapMode>(get_bits(mode0, 2, 0)); }
 diff --git a/lib/gfx/texture_convert.cpp b/lib/gfx/texture_convert.cpp
-index d1ed04c..5921114 100644
+index d1ed04c..839cb0d 100644
 --- a/lib/gfx/texture_convert.cpp
 +++ b/lib/gfx/texture_convert.cpp
-@@ -599,8 +599,15 @@ ConvertedTexture convert_texture(u32 format, uint32_t width, uint32_t height, ui
+@@ -385,7 +385,9 @@ static ByteBuffer BuildRGBA8FromGCN(uint32_t width, uint32_t height, uint32_t mi
+         for (uint32_t c = 0; c < 2; ++c) {
+           for (uint32_t y = 0; y < 4; ++y) {
+             RGBA8* target = targetMip + (baseY + y) * w + baseX;
+-            for (size_t x = 0; x < 4; ++x) {
++            // a partial tile at the right or bottom edge (dolnative: a 560x66 texture wrote past the buffer)
++            const size_t n = baseY + y < h ? std::min<size_t>(w - baseX, 4) : 0;
++            for (size_t x = 0; x < n; ++x) {
+               if (c != 0) {
+                 target[x].g = in[x * 2];
+                 target[x].b = in[x * 2 + 1];
+@@ -599,8 +601,15 @@ ConvertedTexture convert_texture(u32 format, uint32_t width, uint32_t height, ui
      converted = DecodeTiled<TextureDecoderI4>(width, height, mips, data);
      break;
    case GX_TF_I8:
@@ -307,7 +342,7 @@ index d1ed04c..5921114 100644
      converted = DecodeTiled<TextureDecoderIA4>(width, height, mips, data);
      break;
 diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
-index 9748556..dce542a 100644
+index 9748556..569a94e 100644
 --- a/lib/gx/command_processor.cpp
 +++ b/lib/gx/command_processor.cpp
 @@ -15,9 +15,27 @@
@@ -381,7 +416,35 @@ index 9748556..dce542a 100644
        }
        pos += 4;
        break;
-@@ -795,9 +836,34 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -433,8 +474,26 @@ void process(const u8* data, u32 size, bool bigEndian) {
+     case CP_CMD_CALL_DL: {
+       // Call display list: 8 bytes (address + size)
+       CHECK(pos + 8 <= size, "call DL read overrun");
+-      Log.warn("Ignoring nested GX_CMD_CALL_DL");
++      // dolnative: a display list called with the console's physical address (games that write the command to
++      // the pipe themselves, Hudson's MP6). GXCallDisplayList copies lists into this stream, so a call met here
++      // may also come from inside a list, which the console ignores.
++      // shortcut: one level is run wherever it comes from, until a game puts calls inside its lists
++      const u32 dlAddr = read_u32(data + pos, bigEndian) & 0x01FFFFFF;
++      const u32 dlSize = read_u32(data + pos + 4, bigEndian);
+       pos += 8;
++      static int depth = 0;
++      static const bool off = std::getenv("AURORA_NO_CALL_DL") != nullptr; // debugging
++      const bool sane = !off && (dlAddr & 31) == 0 && (dlSize & 31) == 0 && dlSize != 0 && dlSize <= 4u << 20;
++      if (!sane && warn_once(0x50000u)) {
++        Log.warn("GX_CMD_CALL_DL with an odd list: 0x{:08X}, {} bytes (not run)", dlAddr, dlSize);
++      }
++      if (sane && g_guestMemBase != nullptr && depth == 0 && dlAddr < g_guestMemSize && dlSize <= g_guestMemSize - dlAddr) {
++        ++depth;
++        process(g_guestMemBase + dlAddr, dlSize, true);
++        --depth;
++      } else if (warn_once(0x40000u)) {
++        Log.warn("Ignoring nested GX_CMD_CALL_DL");
++      }
+       break;
+     }
+ 
+@@ -795,9 +854,34 @@ static void handle_bp(u32 value, bool bigEndian) {
        slot.loadTlut0 = g_gxState.bpRegCache[0x64];
        slot.numEntries = static_cast<u16>(bp_get(value, 10, 10) + 1);
      }
@@ -416,7 +479,7 @@ index 9748556..dce542a 100644
    // Alpha compare (0xF3)
    case 0xF3: {
      g_gxState.alphaCompare.ref0 = bp_get(value, 8, 0);
-@@ -1101,9 +1167,13 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -1101,9 +1185,13 @@ static void handle_bp(u32 value, bool bigEndian) {
          break;
        case TexBpRegMapping::Kind::Image3:
          slot.image3 = value;
@@ -431,7 +494,7 @@ index 9748556..dce542a 100644
          break;
        case TexBpRegMapping::Kind::Image1:
        case TexBpRegMapping::Kind::Image2:
-@@ -1112,9 +1182,8 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -1112,9 +1200,8 @@ static void handle_bp(u32 value, bool bigEndian) {
        }
        g_gxState.stateDirty = true;
      } else {
@@ -443,7 +506,7 @@ index 9748556..dce542a 100644
      }
      break;
    }
-@@ -1241,7 +1310,25 @@ static void handle_cp(u8 addr, u32 value, bool bigEndian) {
+@@ -1241,7 +1328,25 @@ static void handle_cp(u8 addr, u32 value, bool bigEndian) {
      }
      // Array base addresses (0xA0-0xAF)
      else if (addr >= 0xA0 && addr <= 0xAF) {
@@ -470,7 +533,7 @@ index 9748556..dce542a 100644
      }
      // Array strides (0xB0-0xBF)
      else if (addr >= 0xB0 && addr <= 0xBF) {
-@@ -1480,9 +1567,8 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1480,9 +1585,8 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
              g_gxState.stateDirty = true;
            }
          } else {
@@ -482,7 +545,7 @@ index 9748556..dce542a 100644
          }
          break;
        }
-@@ -1542,6 +1628,45 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
+@@ -1542,6 +1646,45 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
  // Draw command handler - parses vertices inline and caches results
  static ByteBuffer handle_draw_idx_buf;
  
@@ -528,7 +591,7 @@ index 9748556..dce542a 100644
  static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* data, u32& pos, u32 size) {
    ZoneScoped;
    u32 vtxSize;
-@@ -1554,6 +1679,8 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
+@@ -1554,6 +1697,8 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
    if (pos + totalVtxBytes > size)
      UNLIKELY { handle_draw_overrun(totalVtxBytes, data, pos, size); }
  
@@ -537,7 +600,7 @@ index 9748556..dce542a 100644
    auto* lastDraw = !g_gxState.stateDirty ? gfx::get_last_draw_command<DrawData>() : nullptr;
    const bool canMerge = lastDraw != nullptr && prim != GX_LINES && prim != GX_LINESTRIP && prim != GX_POINTS &&
                          lastDraw->instanceCount == 1;
-@@ -1734,7 +1861,20 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1734,7 +1879,20 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
  
      auto& array = g_gxState.arrays[attrIdx];
      const auto newData = reinterpret_cast<void*>(arrayAddr);
@@ -560,7 +623,7 @@ index 9748556..dce542a 100644
        array.size = arraySize;
        array.le = le;
 diff --git a/lib/gx/gx.cpp b/lib/gx/gx.cpp
-index 9ca9036..dd7fb49 100644
+index 9ca9036..1110558 100644
 --- a/lib/gx/gx.cpp
 +++ b/lib/gx/gx.cpp
 @@ -215,6 +215,8 @@ gfx::TextureHandle resolve_static_palette_texture(const GXTexObj_& obj, const GX
@@ -678,7 +741,7 @@ index 9ca9036..dd7fb49 100644
    const auto cullMode = config.shaderConfig.lineMode == 0 ? g_gxState.cullMode : GX_CULL_NONE;
    const auto [polygonOffset, polygonOffsetScale] = polygon_offset_for_cull_mode(cullMode);
    config = {
-@@ -879,6 +946,18 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
+@@ -879,6 +946,23 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
        .alphaUpdate = g_gxState.alphaUpdate,
        .colorUpdate = g_gxState.colorUpdate,
    };
@@ -691,6 +754,11 @@ index 9ca9036..dd7fb49 100644
 +             vp.zfar, underlying(g_gxState.projType), p.m2[2], p.m2[3], config.depthCompare,
 +             underlying(config.depthFunc), config.depthUpdate, underlying(config.blendMode),
 +             underlying(config.blendFacSrc), underlying(config.blendFacDst), config.colorUpdate, config.alphaUpdate);
++    const auto& sc = g_gxState.logicalScissor;
++    Log.warn("  scissor {}x{}+{}+{} cull {} tev {} alpha cmp {}/{} {}/{}", sc.width, sc.height, sc.x, sc.y,
++             underlying(config.cullMode), config.shaderConfig.tevStageCount,
++             underlying(config.shaderConfig.alphaCompare.comp0), config.shaderConfig.alphaCompare.ref0,
++             underlying(config.shaderConfig.alphaCompare.comp1), config.shaderConfig.alphaCompare.ref1);
 +    const auto& mv = g_gxState.pnMtx[g_gxState.currentPnMtx < MaxPnMtx ? g_gxState.currentPnMtx : 0].pos;
 +    Log.warn("  pnmtx {} z row {:.4f} {:.4f} {:.4f} {:.4f}", g_gxState.currentPnMtx, mv.m2[0], mv.m2[1], mv.m2[2], mv.m2[3]);
 +  }
@@ -760,7 +828,7 @@ index 287bbd7..ad4e40a 100644
    bool operator==(const ShaderConfig& rhs) const { return memcmp(this, &rhs, sizeof(*this)) == 0; }
  };
 diff --git a/lib/gx/shader.cpp b/lib/gx/shader.cpp
-index 3671ed5..afcf2ec 100644
+index 3671ed5..a06fc55 100644
 --- a/lib/gx/shader.cpp
 +++ b/lib/gx/shader.cpp
 @@ -379,10 +379,15 @@ static std::string tev_color_op(GXTevOp op, std::string_view bias, std::string_v
@@ -849,7 +917,7 @@ index 3671ed5..afcf2ec 100644
      }
    }
  
-@@ -1563,6 +1578,43 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+@@ -1563,6 +1578,44 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
    if constexpr (EnableNormalVisualization) {
      fragmentFn += "\n    prev = vec4f(in.nrm, prev.a);";
    }
@@ -882,10 +950,11 @@ index 3671ed5..afcf2ec 100644
 +  if (const char* dbg = std::getenv("AURORA_DEBUG_FRAG")) {
 +    if (std::string_view(dbg) == "ras" && fragmentFnPre.find("rast0") != std::string::npos) {
 +      fragmentFn += "\n    prev = vec4f(rast0.rgb, prev.a);";
-+    } else if (std::string_view(dbg) == "id") { // the shader's hash as a colour: find its AURORA_DUMP_WGSL file
-+      const auto h = xxh3_hash(config);
-+      fragmentFn += fmt::format("\n    prev = vec4f({:.6f}, {:.6f}, {:.6f}, prev.a);", (h & 0xFF) / 255.0,
-+                                (h >> 8 & 0xFF) / 255.0, (h >> 16 & 0xFF) / 255.0);
++    } else if (std::string_view(dbg).starts_with("id")) { // the shader's hash as a colour: its AURORA_DUMP_WGSL
++      const auto h = xxh3_hash(config);                        // file; "idopaque": alpha 1 as well
++      fragmentFn += fmt::format("\n    prev = vec4f({:.6f}, {:.6f}, {:.6f}, {});", (h & 0xFF) / 255.0,
++                                (h >> 8 & 0xFF) / 255.0, (h >> 16 & 0xFF) / 255.0,
++                                std::string_view(dbg) == "idopaque" ? "1.0" : "prev.a");
 +    } else if (std::string_view(dbg) == "white") {
 +      fragmentFn += "\n    prev = vec4f(vec3f(1.0), prev.a);";
 +    }
@@ -893,7 +962,7 @@ index 3671ed5..afcf2ec 100644
  
    const auto shaderSource = fmt::format(R"""(
  fn bswap32(v: u32, le: bool) -> u32 {{
-@@ -1921,15 +1973,21 @@ fn vs_main(
+@@ -1921,15 +1974,21 @@ fn vs_main(
  }}
  
  @fragment

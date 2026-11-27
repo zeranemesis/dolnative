@@ -79,6 +79,18 @@ static void present(void) {
     static unsigned frames;
     extern volatile unsigned vi_frames_shown;
     vi_frames_shown++;
+    /* DOLN_HEAPCHECK: check the host heap once per image, to find the image where something overruns a buffer */
+    static int heapcheck = -1;
+    if (heapcheck < 0) heapcheck = getenv("DOLN_HEAPCHECK") != NULL;
+    if (heapcheck) {
+        HANDLE heaps[64];
+        DWORD n = GetProcessHeaps(64, heaps);
+        for (DWORD i = 0; i < n && i < 64; i++)
+            if (!HeapValidate(heaps[i], 0, NULL)) {
+                fprintf(stderr, "dolnative: heap %lu of %lu corrupted\n", i, n);
+                ppc_fatal(ppc_current, 0, "host heap corrupted during the last image");
+            }
+    }
     if (gx_frame_copied) {
         extern size_t gx_pipe_bytes;
         static int trace = -1;
