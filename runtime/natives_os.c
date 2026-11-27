@@ -119,3 +119,16 @@ PPC_NATIVE(OSSetProgressiveMode) { progressive_mode = c->r[3]; }
 PPC_NATIVE(OSGetSoundMode) { c->r[3] = sound_mode; }
 PPC_NATIVE(OSSetSoundMode) { sound_mode = c->r[3]; }
 PPC_NATIVE(OSGetLanguage) { c->r[3] = 0; } /* English */
+
+/* Interrupt masks: on the console they also program the interrupt controller and each device; here only
+   the mask itself is kept (OSGetInterruptMask, low memory 0xC8/0xC4 as the SDK keeps them). */
+PPC_NATIVE(__OSMaskInterrupts) {
+    uint32_t old = ld32(0x800000C8);
+    st32(0x800000C8, old | c->r[3]);
+    c->r[3] = old;
+}
+PPC_NATIVE(__OSUnmaskInterrupts) {
+    uint32_t old = ld32(0x800000C8);
+    st32(0x800000C8, old & ~c->r[3]);
+    c->r[3] = old;
+}

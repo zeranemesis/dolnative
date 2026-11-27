@@ -176,3 +176,6 @@ PPC_NATIVE(PADSetSpec) { (void)c; }
 PPC_NATIVE(PADControlMotor) { PADControlMotor((s32)c->r[3], c->r[4]); }
 PPC_NATIVE(PADSetSamplingCallback) { c->r[3] = 0; }
 PPC_NATIVE(SISetSamplingRate) { (void)c; }
+/* SI polling handlers (the PAD library's hook on the serial bus): the native PAD reads Aurora directly */
+PPC_NATIVE(SIRegisterPollingHandler) { c->r[3] = 1; }
+PPC_NATIVE(SIUnregisterPollingHandler) { c->r[3] = 1; }

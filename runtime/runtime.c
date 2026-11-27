@@ -113,6 +113,14 @@ void ppc_hardware_access(uint32_t addr) {
     fprintf(stderr, "dolnative: hardware register 0x%08X touched, called from %s (lr 0x%08X): "
                     "that SDK function needs a native replacement\n",
             addr, c ? ppc_func_name_at(c->lr) : "?", c ? c->lr : 0);
+    /* the guest call chain: each frame's back chain at 0(r1), its caller's lr saved at 4 */
+    for (uint32_t sp = c ? c->r[1] : 0, i = 0; sp && i < 12; i++) {
+        uint32_t next = ld32(sp);
+        if (!next || next <= sp) break;
+        uint32_t lr = ld32(next + 4);
+        fprintf(stderr, "  called from %s (0x%08X)\n", ppc_func_name_at(lr), lr);
+        sp = next;
+    }
     fflush(stderr);
     abort();
 }

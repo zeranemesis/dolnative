@@ -209,3 +209,5 @@ PPC_NATIVE(CARDSetStatusAsync) {
 }
 PPC_NATIVE(EXIProbe) { c->r[3] = 0; }
 PPC_NATIVE(EXIProbeEx) { c->r[3] = (uint32_t)-1; }
+/* EXIGetID(chan, dev, u32* id): nothing on the EXI ports (the memory card is native, see above) */
+PPC_NATIVE(EXIGetID) { st32(c->r[5], 0); c->r[3] = 0; }

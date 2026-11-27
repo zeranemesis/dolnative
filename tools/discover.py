@@ -1,0 +1,147 @@
+"""Find the functions of a DOL without a decomp, and write them as a decomp-toolkit symbols.txt.
+
+python discover.py main.dol out_symbols.txt [--names addr_names.txt]
+
+A function starts where code is called (bl), where a function pointer in the data points to code, at the
+entry point, and after the end of a function (blr / b / padding) where a stack frame is set up. It ends where
+the next one starts (padding dropped). Wrong splits are harmless for the translation: a jump into another
+"function" becomes a tail call, and code entered in the middle gets its own entry. Names: fn_XXXXXXXX,
+or from --names ("0x80001234 name" lines, e.g. a partial decomp), then from other games by port_symbols.py.
+"""
+import argparse
+import struct
+
+
+def sections(dol):
+    offs = struct.unpack_from(">18I", dol, 0)
+    addrs = struct.unpack_from(">18I", dol, 0x48)
+    sizes = struct.unpack_from(">18I", dol, 0x90)
+    entry = struct.unpack_from(">I", dol, 0xE0)[0]
+    text = [(addrs[i], dol[offs[i]:offs[i] + sizes[i]]) for i in range(7) if sizes[i]]
+    data = [(addrs[i], dol[offs[i]:offs[i] + sizes[i]]) for i in range(7, 18) if sizes[i]]
+    return text, data, entry
+
+
+def words(base, blob):
+    for i in range(0, len(blob) - 3, 4):
+        yield base + i, struct.unpack_from(">I", blob, i)[0]
+
+
+PROLOGUE = lambda w: (w & 0xFFFF0000) == 0x94210000 or w == 0x7C0802A6  # noqa: E731  stwu r1,-n(r1) / mflr r0
+ENDS = lambda w: w == 0x4E800020 or (w >> 26 == 18 and not w & 1) or w == 0x4C000064 or w == 0  # noqa: E731
+
+
+def discover(dol):
+    text, data, entry = sections(dol)
+    word = {}
+    for base, blob in text:
+        word.update(words(base, blob))
+    in_text = lambda a: a in word  # noqa: E731
+    starts = {entry} | {base for base, _ in text}
+    for a, w in word.items():
+        if w >> 26 == 18 and w & 1:  # bl / bla
+            li = w & 0x03FFFFFC
+            t = (li - (1 << 26) if li & 0x02000000 else li) + (0 if w & 2 else a)
+            t &= 0xFFFFFFFF
+            if in_text(t):
+                starts.add(t)
+        if ENDS(w) and in_text(a + 4) and PROLOGUE(word[a + 4]):
+            starts.add(a + 4)  # a frame set up right after a function's end
+        if w >> 26 == 18 and not w & 1:  # b: a tail call when it lands where a function can start
+            li = w & 0x03FFFFFC
+            t = ((li - (1 << 26) if li & 0x02000000 else li) + (0 if w & 2 else a)) & 0xFFFFFFFF
+            if in_text(t) and PROLOGUE(word[t]):
+                starts.add(t)
+        if w >> 26 == 15 and not (w >> 16) & 31:  # lis rX, hi ... addi rY, rX, lo: a code address = callback
+            rx, hi = (w >> 21) & 31, w & 0xFFFF
+            for k in range(1, 8):
+                n = word.get(a + 4 * k)
+                if n is None:
+                    break
+                if n >> 26 == 14 and (n >> 16) & 31 == rx:
+                    lo = n & 0xFFFF
+                    t = ((hi << 16) + (lo - 0x10000 if lo & 0x8000 else lo)) & 0xFFFFFFFF
+                    # not a label inside a function (the SDK takes __RAS_OSDisableInterrupts_end)
+                    if in_text(t) and not t & 3 and (PROLOGUE(word[t]) or word.get(t - 4) in (0x4E800020, 0x4C000064, 0)):
+                        starts.add(t)
+                    break
+                if (n >> 21) & 31 == rx and n >> 26 not in (36, 37, 44, 45, 52, 53, 54, 55):
+                    break  # rx overwritten (stores only read it)
+    for base, blob in data:  # function pointers: vtables, callbacks, ctors
+        for a, w in words(base, blob):
+            if w & 3 or not in_text(w):
+                continue
+            prev = word.get(w - 4, 0)
+            if PROLOGUE(word[w]) or ENDS(prev):  # switch cases are taken out below
+                starts.add(w)
+    for a, w in word.items():  # code after padding
+        if w == 0 and in_text(a + 4) and word[a + 4] != 0:
+            starts.add(a + 4)
+    # switch cases are code addresses in the data too, often right after a blr: not functions
+    import recomp
+
+    class Section:  # the translator's jump table scan, with each text section as one "function"
+        def __init__(self, addr, end):
+            self.addr, self.end, self.module = addr, end, 0
+    img = recomp.Image()
+    for base, blob in text + data:  # the tables are in the data
+        img.add(base, blob)
+    called = set()
+    for a, w in word.items():
+        if w >> 26 == 18 and w & 1:
+            li = w & 0x03FFFFFC
+            called.add(((li - (1 << 26) if li & 0x02000000 else li) + (0 if w & 2 else a)) & 0xFFFFFFFF)
+    for table in recomp.find_jumptables(img, [Section(b, b + len(blob)) for b, blob in text]):
+        for case in table:
+            if case not in called and case != entry:
+                starts.discard(case)
+    ordered = sorted(s for s in starts if in_text(s) and word[s] != 0)
+    ends = {}
+    for base, blob in text:
+        ends[base] = base + len(blob)
+    out = []
+    for i, s in enumerate(ordered):
+        sec_end = max(e for b, e in ends.items() if b <= s)
+        e = min(ordered[i + 1] if i + 1 < len(ordered) else sec_end, sec_end)
+        while e - 4 > s and word.get(e - 4) == 0:
+            e -= 4
+        out.append((s, e - s))
+    return out
+
+
+def write(funcs, names, path):
+    with open(path, "w", encoding="utf-8") as f:
+        for a, size in funcs:
+            f.write(f"{names.get(a, f'fn_{a:08X}')} = .text:0x{a:08X}; // type:function size:0x{size:X}\n")
+
+
+def _selftest():
+    hdr = bytearray(0x100)
+    code = struct.pack(">8I", 0x48000009, 0x4E800020,  # 0: bl +8 ; blr
+                       0x9421FFF0, 0x4E800020,          # 8: stwu (called) ; blr
+                       0x9421FFF0, 0x4E800020,          # 16: stwu after blr: a new function
+                       0, 0)
+    struct.pack_into(">I", hdr, 0, 0x100)
+    struct.pack_into(">I", hdr, 0x48, 0x80003000)
+    struct.pack_into(">I", hdr, 0x90, len(code))
+    struct.pack_into(">I", hdr, 0xE0, 0x80003000)
+    got = discover(bytes(hdr) + code)
+    assert got == [(0x80003000, 8), (0x80003008, 8), (0x80003010, 8)], got
+
+
+if __name__ == "__main__":
+    _selftest()
+    ap = argparse.ArgumentParser()
+    ap.add_argument("dol")
+    ap.add_argument("out")
+    ap.add_argument("--names", help='"0xADDR name" lines')
+    args = ap.parse_args()
+    names = {}
+    if args.names:
+        for line in open(args.names, encoding="utf-8"):
+            p = line.split()
+            if len(p) >= 2:
+                names[int(p[0], 16)] = p[1]
+    funcs = discover(open(args.dol, "rb").read())
+    write(funcs, names, args.out)
+    print(f"{len(funcs)} functions")

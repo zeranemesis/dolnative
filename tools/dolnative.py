@@ -103,6 +103,11 @@ def unpack(path, cache):
     return dest
 
 
+def dolphin_tool():
+    return os.environ.get("DOLPHINTOOL") or shutil.which("DolphinTool") or next(iter(
+        glob.glob(os.path.join(os.environ.get("ProgramFiles", ""), "Dolphin*", "DolphinTool.exe"))), None)
+
+
 def plain_iso(path, cache):
     """An ISO for a compressed disc (RVZ, WIA, GCZ), converted once by Dolphin's DolphinTool into the cache."""
     if path.lower().endswith((".zip", ".7z")):
@@ -112,8 +117,7 @@ def plain_iso(path, cache):
     iso = os.path.join(cache, "discs", os.path.splitext(os.path.basename(path))[0] + ".iso")
     if os.path.exists(iso) and os.path.getmtime(iso) >= os.path.getmtime(path):
         return iso
-    tool = os.environ.get("DOLPHINTOOL") or shutil.which("DolphinTool") or next(iter(
-        glob.glob(os.path.join(os.environ.get("ProgramFiles", ""), "Dolphin*", "DolphinTool.exe"))), None)
+    tool = dolphin_tool()
     if not tool:
         sys.exit(f"{path} is compressed: install Dolphin or set DOLPHINTOOL to DolphinTool.exe to convert it")
     os.makedirs(os.path.dirname(iso), exist_ok=True)
@@ -135,7 +139,8 @@ def step(title, cmd, env=None, log=None):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("iso")
-    ap.add_argument("--decomp", required=True, help="decomp-toolkit checkout of this game (symbols)")
+    ap.add_argument("--decomp", help="decomp-toolkit checkout of this game (symbols); without one the functions are "
+                    "found in the DOL and named from the games built before with a decomp")
     ap.add_argument("--no-run", action="store_true")
     ap.add_argument("--rebuild", action="store_true", help="translate and compile again")
     ap.add_argument("--trace", help="debugging: regex of functions that print a line when called")
@@ -147,9 +152,9 @@ def main():
     sha1 = hashlib.sha1(dol).hexdigest()
     with open(args.iso, "rb") as f:
         game_id = f.read(6).decode("ascii", "replace")
-    config_dir = find_config(args.decomp, sha1)
-    if not config_dir:
-        sys.exit(f"no config in {args.decomp}/config lists this main.dol (SHA-1 {sha1})")
+    config_dir = find_config(args.decomp, sha1) if args.decomp else None
+    if args.decomp and not config_dir:
+        print(f"no config in {args.decomp}/config lists this main.dol (SHA-1 {sha1}): working without the decomp")
 
     game =os.path.join(cache, "games", f"{game_id}-{sha1[:12]}")
     exe = os.path.join(game, "dolnative.exe")
@@ -159,15 +164,45 @@ def main():
         open(log, "w").close()
         with open(os.path.join(game, "main.dol"), "wb") as f:
             f.write(dol)
-        symbols = named_symbols(args.decomp, config_dir, game)
+        refs = os.path.join(cache, "refs.txt")  # "dol|symbols" of games translated with a decomp
+        if config_dir:
+            symbols = named_symbols(args.decomp, config_dir, game)
+            line = f"{os.path.join(game, 'main.dol')}|{symbols}"
+            known = open(refs, encoding="utf-8").read().splitlines() if os.path.exists(refs) else []
+            if line not in known:
+                with open(refs, "a", encoding="utf-8") as f:
+                    f.write(line + "\n")
+        else:
+            symbols = os.path.join(game, "symbols.txt")
+            step("function discovery", [sys.executable, os.path.join(ROOT, "tools", "discover.py"),
+                                        os.path.join(game, "main.dol"), symbols], log=log)
+            for ref in open(refs, encoding="utf-8").read().splitlines() if os.path.exists(refs) else []:
+                ref_dol, ref_symbols = ref.split("|")
+                if os.path.exists(ref_dol) and os.path.exists(ref_symbols):
+                    step(f"names from {os.path.basename(os.path.dirname(ref_dol))}",
+                         [sys.executable, os.path.join(ROOT, "tools", "port_symbols.py"), ref_dol, ref_symbols,
+                          os.path.join(game, "main.dol"), symbols, symbols], log=log)
+
+            # then the SDK and common libraries from Dolphin's signature database, if Dolphin is installed
+            dsy = os.environ.get("DOLPHIN_SIGNATURES") or next(iter(glob.glob(os.path.join(
+                os.path.dirname(dolphin_tool() or ""), "Sys", "totaldb.dsy"))), None)
+            if dsy and os.path.exists(dsy):
+                step("names from Dolphin's signatures", [sys.executable, os.path.join(ROOT, "tools", "dsy_names.py"),
+                     dsy, os.path.join(game, "main.dol"), symbols, symbols], log=log)
+            # last, what the remaining ones call (SDK functions changed between versions keep their calls)
+            pairs = [p for ref in (open(refs, encoding="utf-8").read().splitlines() if os.path.exists(refs) else [])
+                     for p in ref.split("|") if os.path.exists(ref.split("|")[0]) and os.path.exists(ref.split("|")[1])]
+            if pairs:
+                step("names from calls", [sys.executable, os.path.join(ROOT, "tools", "call_names.py"),
+                     os.path.join(game, "main.dol"), symbols, symbols] + pairs, log=log)
         step("function list", [sys.executable, os.path.join(ROOT, "tools", "symbols_to_map.py"), symbols,
                                os.path.join(game, "main.map")], log=log)
         gen = os.path.join(game, "gen")
         shutil.rmtree(gen, ignore_errors=True)
         step("translation", [sys.executable, os.path.join(ROOT, "tools", "recomp.py"), os.path.join(game, "main.dol"),
                              os.path.join(game, "main.map"), gen, "--symbols", symbols,
-                             "--natives", os.path.join(ROOT, "runtime"), "--iso", args.iso,
-                             "--config", os.path.join(config_dir, "config.yml")]
+                             "--natives", os.path.join(ROOT, "runtime"), "--iso", args.iso]
+             + (["--config", os.path.join(config_dir, "config.yml")] if config_dir else [])
              + (["--trace", args.trace] if args.trace else []), log=log)
         env = msvc_env()
         build = os.path.join(cache, "build")  # shared: Aurora and MusyX are compiled once for every game
