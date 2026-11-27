@@ -60,8 +60,9 @@ static void setup_low_memory(void) {
 /* A host crash (bad pointer in a native, guest address out of range...): say where the game was. */
 static LONG WINAPI on_crash(EXCEPTION_POINTERS* e) {
     PPCContext* c = ppc_current;
-    fprintf(stderr, "dolnative: host exception 0x%08lX at %p (data %p); game lr 0x%08X in %s, r1 0x%08X\n",
-            e->ExceptionRecord->ExceptionCode, e->ExceptionRecord->ExceptionAddress,
+    fprintf(stderr, "dolnative: host exception 0x%08lX at exe+0x%llx (data %p); game lr 0x%08X in %s, r1 0x%08X\n",
+            e->ExceptionRecord->ExceptionCode,
+            (unsigned long long)((uintptr_t)e->ExceptionRecord->ExceptionAddress - (uintptr_t)GetModuleHandleA(NULL)),
             (void*)(e->ExceptionRecord->NumberParameters > 1 ? e->ExceptionRecord->ExceptionInformation[1] : 0),
             c ? c->lr : 0, c ? ppc_func_name_at(c->lr) : "?", c ? c->r[1] : 0);
     return EXCEPTION_CONTINUE_SEARCH;
