@@ -3433,7 +3433,7 @@ index 01a63e5..5ae3348 100644
  }
  
 diff --git a/lib/gx/gx.cpp b/lib/gx/gx.cpp
-index 9ca9036..1110558 100644
+index 9ca9036..54501e6 100644
 --- a/lib/gx/gx.cpp
 +++ b/lib/gx/gx.cpp
 @@ -215,6 +215,8 @@ gfx::TextureHandle resolve_static_palette_texture(const GXTexObj_& obj, const GX
@@ -3551,7 +3551,7 @@ index 9ca9036..1110558 100644
    const auto cullMode = config.shaderConfig.lineMode == 0 ? g_gxState.cullMode : GX_CULL_NONE;
    const auto [polygonOffset, polygonOffsetScale] = polygon_offset_for_cull_mode(cullMode);
    config = {
-@@ -879,6 +946,23 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
+@@ -879,6 +946,39 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
        .alphaUpdate = g_gxState.alphaUpdate,
        .colorUpdate = g_gxState.colorUpdate,
    };
@@ -3564,6 +3564,22 @@ index 9ca9036..1110558 100644
 +             vp.zfar, underlying(g_gxState.projType), p.m2[2], p.m2[3], config.depthCompare,
 +             underlying(config.depthFunc), config.depthUpdate, underlying(config.blendMode),
 +             underlying(config.blendFacSrc), underlying(config.blendFacDst), config.colorUpdate, config.alphaUpdate);
++    for (u32 ch = 0; ch < 2; ++ch) { // lit channels: the lights they take
++      const auto& cc = g_gxState.colorChannelConfig[ch];
++      if (!cc.lightingEnabled || ch >= g_gxState.numChans) continue;
++      const auto& cs = g_gxState.colorChannelState[ch];
++      Log.warn("  chan {} mat {} amb {} diff {} attn {} mask {:02x} matc {:.2f},{:.2f},{:.2f} ambc {:.2f},{:.2f},{:.2f}", ch,
++               underlying(cc.matSrc), underlying(cc.ambSrc), underlying(cc.diffFn), underlying(cc.attnFn),
++               cs.lightMask.to_ulong(), cs.matColor[0], cs.matColor[1], cs.matColor[2], cs.ambColor[0], cs.ambColor[1],
++               cs.ambColor[2]);
++      for (u32 li = 0; li < 8; ++li) {
++        if (!cs.lightMask.test(li)) continue;
++        const auto& L = g_gxState.lights[li];
++        Log.warn("    light {} col {:.2f},{:.2f},{:.2f} pos {:.1f},{:.1f},{:.1f} dir {:.2f},{:.2f},{:.2f} cos {:.2f},{:.2f},{:.2f} dist {:.2f},{:.2f},{:.2f}",
++                 li, L.color[0], L.color[1], L.color[2], L.pos[0], L.pos[1], L.pos[2], L.dir[0], L.dir[1], L.dir[2],
++                 L.cosAtt[0], L.cosAtt[1], L.cosAtt[2], L.distAtt[0], L.distAtt[1], L.distAtt[2]);
++      }
++    }
 +    const auto& sc = g_gxState.logicalScissor;
 +    Log.warn("  scissor {}x{}+{}+{} cull {} tev {} alpha cmp {}/{} {}/{}", sc.width, sc.height, sc.x, sc.y,
 +             underlying(config.cullMode), config.shaderConfig.tevStageCount,
@@ -3638,7 +3654,7 @@ index 287bbd7..ad4e40a 100644
    bool operator==(const ShaderConfig& rhs) const { return memcmp(this, &rhs, sizeof(*this)) == 0; }
  };
 diff --git a/lib/gx/pipeline.hpp b/lib/gx/pipeline.hpp
-index 474c85c..3382491 100644
+index 474c85c..b3fcb2b 100644
 --- a/lib/gx/pipeline.hpp
 +++ b/lib/gx/pipeline.hpp
 @@ -16,7 +16,7 @@ struct DrawData {
@@ -3646,12 +3662,12 @@ index 474c85c..3382491 100644
  };
  
 -constexpr uint32_t GXPipelineConfigVersion = 13;
-+constexpr uint32_t GXPipelineConfigVersion = 14; // dolnative: Z texture fields in ShaderConfig
++constexpr uint32_t GXPipelineConfigVersion = 15; // dolnative: Z texture fields, light attenuation terms
  struct PipelineConfig {
    uint32_t version = GXPipelineConfigVersion;
    uint32_t msaaSamples = 1;
 diff --git a/lib/gx/shader.cpp b/lib/gx/shader.cpp
-index 3671ed5..93f746b 100644
+index 3671ed5..17d7dee 100644
 --- a/lib/gx/shader.cpp
 +++ b/lib/gx/shader.cpp
 @@ -379,10 +379,15 @@ static std::string tev_color_op(GXTevOp op, std::string_view bias, std::string_v
@@ -3718,7 +3734,36 @@ index 3671ed5..93f746b 100644
    } else if (cc.matSrc == GX_SRC_REG) {
      matSrc = fmt::format("ubuf.cc{0}{1}_mat", i, alpha ? "a"sv : ""sv);
    }
-@@ -1048,15 +1060,18 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+@@ -778,22 +790,24 @@ auto lighting_func(const ShaderConfig& config, const ColorChannelConfig& cc, u8
+   }
+   GXDiffuseFn diffFn = cc.diffFn;
+   std::string lightAttnFn;
++  // dolnative: a zero coefficient drops its term, as on the console (0 x a huge cosine is NaN here: MKDD's
++  // point lights leave the direction unset)
+   if (cc.attnFn == GX_AF_NONE) {
+     lightAttnFn = "attn = 1.0;"s;
+   } else if (cc.attnFn == GX_AF_SPOT) {
+     lightAttnFn = fmt::format(R"""(
+           var cosine = max(0.0, dot(ldir, light.dir));
+-          var cos_attn = dot(light.cos_att, vec3f(1.0, cosine, cosine * cosine));
+-          var dist_attn = dot(light.dist_att, vec3f(1.0, dist, dist2));
++          var cos_attn = light.cos_att.x + select(0.0, light.cos_att.y * cosine, light.cos_att.y != 0.0) + select(0.0, light.cos_att.z * cosine * cosine, light.cos_att.z != 0.0);
++          var dist_attn = light.dist_att.x + select(0.0, light.dist_att.y * dist, light.dist_att.y != 0.0) + select(0.0, light.dist_att.z * dist2, light.dist_att.z != 0.0);
+           attn = max(0.0, cos_attn / dist_attn);)""");
+   } else if (cc.attnFn == GX_AF_SPEC) {
+     std::string_view normal = UsePerPixelLighting ? "in.mv_nrm"sv : "mv_nrm"sv;
+     std::string dist_attn = diffFn != GX_DF_NONE
+                                 ? "max(0.0, dot(normalize(light.dist_att), vec3f(1.0, attn, attn * attn)));"
+-                                : "max(0.0, dot(light.dist_att, vec3f(1.0, attn, attn * attn)));";
++                                : "max(0.0, light.dist_att.x + select(0.0, light.dist_att.y * attn, light.dist_att.y != 0.0) + select(0.0, light.dist_att.z * attn * attn, light.dist_att.z != 0.0));";
+     lightAttnFn = fmt::format(R"""(
+           attn = select(0.0, max(0.0, dot({0}, light.dir)), dot({0}, ldir) >= 0.0);
+-          var cos_attn = dot(light.cos_att, vec3f(1.0, attn, attn * attn));
++          var cos_attn = light.cos_att.x + select(0.0, light.cos_att.y * attn, light.cos_att.y != 0.0) + select(0.0, light.cos_att.z * attn * attn, light.cos_att.z != 0.0);
+           var dist_attn = {1};
+           attn = max(0.0, cos_attn / dist_attn);)""",
+                               normal, dist_attn);
+@@ -1048,15 +1062,18 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
            stage.colorOp.op, tev_bias(stage.colorOp.bias), tev_scale(stage.colorOp.scale), stage.colorOp.clamp,
            color_arg_reg(stage.colorPass.a, idx, config, stage), color_arg_reg(stage.colorPass.b, idx, config, stage),
            color_arg_reg(stage.colorPass.c, idx, config, stage), color_arg_reg(stage.colorPass.d, idx, config, stage));
@@ -3740,7 +3785,7 @@ index 3671ed5..93f746b 100644
      }
    }
  
-@@ -1195,7 +1210,8 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+@@ -1195,7 +1212,8 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
      } else if (tcg.src == GX_TG_TANGENT) {
        vtxXfrAttrs += fmt::format("\n    var tc{} = vec4f({}, 1.0);", i, nbt_slice_local(NbtSlice::T));
      } else
@@ -3750,7 +3795,7 @@ index 3671ed5..93f746b 100644
      if (tcg.type == GX_TG_MTX2x4 || tcg.type == GX_TG_MTX3x4) {
        if (info.indexAttr.test(GX_VA_TEX0MTXIDX + i)) {
          vtxXfrAttrs += fmt::format("\n    var tc{0}_tmp = tc{0} * ubuf.postex_mtx[in_texmtxidx{0} / 3u];", i);
-@@ -1563,6 +1579,44 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+@@ -1563,6 +1581,50 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
    if constexpr (EnableNormalVisualization) {
      fragmentFn += "\n    prev = vec4f(in.nrm, prev.a);";
    }
@@ -3790,12 +3835,18 @@ index 3671ed5..93f746b 100644
 +                                std::string_view(dbg) == "idopaque" ? "1.0" : "prev.a");
 +    } else if (std::string_view(dbg) == "white") {
 +      fragmentFn += "\n    prev = vec4f(vec3f(1.0), prev.a);";
++    } else if (dbg[0] == 's' && dbg[1] >= '0' && dbg[1] <= '7' && // sN: what stage N samples
++               fragmentFnPre.find(fmt::format("var sampled{} ", dbg[1])) != std::string::npos) {
++      fragmentFn += fmt::format("\n    prev = vec4f(sampled{}.rgb, prev.a);", dbg[1]);
++    } else if (std::string_view(dbg).starts_with("tev") && // tevN: the colour stage N gives
++               fragmentFn.find(fmt::format("let tev_color{} ", dbg[3])) != std::string::npos) {
++      fragmentFn += fmt::format("\n    prev = vec4f(tev_color{}, prev.a);", dbg[3]);
 +    }
 +  }
  
    const auto shaderSource = fmt::format(R"""(
  fn bswap32(v: u32, le: bool) -> u32 {{
-@@ -1921,15 +1975,21 @@ fn vs_main(
+@@ -1921,15 +1983,21 @@ fn vs_main(
  }}
  
  @fragment

@@ -198,27 +198,51 @@ PPC_NATIVE(GXInitTlutRegion) { (void)c; }
 PPC_NATIVE(GXSetTexRegionCallback) { uint32_t o = tex_region_cb; tex_region_cb = c->r[3]; c->r[3] = o; }
 PPC_NATIVE(GXSetTlutRegionCallback) { uint32_t o = tlut_region_cb; tlut_region_cb = c->r[3]; c->r[3] = o; }
 
-/* ---- lights: Aurora's light object fits in the console's, so it lives in guest memory (opaque to the game) */
-static GXLightObj* light(uint32_t a) { return (GXLightObj*)ppc_host(a); }
+/* ---- lights: the light object in guest memory as the console lays it out, because the game may fill it with
+   its own code (an inline or unnamed GXInitLightPos): 3 reserved words, colour, cosine attenuation a0-a2,
+   distance attenuation k0-k2, position, direction (big-endian). Aurora's object (colour, then the same 12
+   floats, the direction stored negated as on the console) is made from it for each call. */
+typedef struct { GXColor color; f32 v[12]; } AuroraLight; /* Aurora's GXLightObj_ (lib/gx/gx.hpp) */
+_Static_assert(sizeof(AuroraLight) <= sizeof(GXLightObj), "light object");
+static AuroraLight light_in(uint32_t o) {
+    AuroraLight l;
+    memcpy(&l.color, ppc_host(o + 12), 4);
+    for (int i = 0; i < 12; i++) l.v[i] = u2f(ld32(o + 16 + 4 * i));
+    return l;
+}
+static void light_out(uint32_t o, const AuroraLight* l) {
+    memcpy(ppc_host(o + 12), &l->color, 4);
+    for (int i = 0; i < 12; i++) st32(o + 16 + 4 * i, f2u(l->v[i]));
+}
+#define LIGHT_CALL(call)                                                                                               \
+    do {                                                                                                               \
+        AuroraLight l = light_in(c->r[3]);                                                                             \
+        GXLightObj* obj = (GXLightObj*)&l;                                                                             \
+        call;                                                                                                          \
+        light_out(c->r[3], &l);                                                                                        \
+    } while (0)
 PPC_NATIVE(GXInitLightAttn) {
-    GXInitLightAttn(light(c->r[3]), (f32)c->f[1].d, (f32)c->f[2].d, (f32)c->f[3].d, (f32)c->f[4].d,
-                    (f32)c->f[5].d, (f32)c->f[6].d);
+    LIGHT_CALL(GXInitLightAttn(obj, (f32)c->f[1].d, (f32)c->f[2].d, (f32)c->f[3].d, (f32)c->f[4].d, (f32)c->f[5].d,
+                               (f32)c->f[6].d));
 }
-PPC_NATIVE(GXInitLightAttnA) { GXInitLightAttnA(light(c->r[3]), (f32)c->f[1].d, (f32)c->f[2].d, (f32)c->f[3].d); }
-PPC_NATIVE(GXInitLightAttnK) { GXInitLightAttnK(light(c->r[3]), (f32)c->f[1].d, (f32)c->f[2].d, (f32)c->f[3].d); }
-PPC_NATIVE(GXInitLightSpot) { GXInitLightSpot(light(c->r[3]), (f32)c->f[1].d, (GXSpotFn)c->r[4]); }
+PPC_NATIVE(GXInitLightAttnA) { LIGHT_CALL(GXInitLightAttnA(obj, (f32)c->f[1].d, (f32)c->f[2].d, (f32)c->f[3].d)); }
+PPC_NATIVE(GXInitLightAttnK) { LIGHT_CALL(GXInitLightAttnK(obj, (f32)c->f[1].d, (f32)c->f[2].d, (f32)c->f[3].d)); }
+PPC_NATIVE(GXInitLightSpot) { LIGHT_CALL(GXInitLightSpot(obj, (f32)c->f[1].d, (GXSpotFn)c->r[4])); }
 PPC_NATIVE(GXInitLightDistAttn) {
-    GXInitLightDistAttn(light(c->r[3]), (f32)c->f[1].d, (f32)c->f[2].d, (GXDistAttnFn)c->r[4]);
+    LIGHT_CALL(GXInitLightDistAttn(obj, (f32)c->f[1].d, (f32)c->f[2].d, (GXDistAttnFn)c->r[4]));
 }
-PPC_NATIVE(GXInitLightPos) { GXInitLightPos(light(c->r[3]), (f32)c->f[1].d, (f32)c->f[2].d, (f32)c->f[3].d); }
-PPC_NATIVE(GXInitLightDir) { GXInitLightDir(light(c->r[3]), (f32)c->f[1].d, (f32)c->f[2].d, (f32)c->f[3].d); }
-PPC_NATIVE(GXInitSpecularDir) { GXInitSpecularDir(light(c->r[3]), (f32)c->f[1].d, (f32)c->f[2].d, (f32)c->f[3].d); }
+PPC_NATIVE(GXInitLightPos) { LIGHT_CALL(GXInitLightPos(obj, (f32)c->f[1].d, (f32)c->f[2].d, (f32)c->f[3].d)); }
+PPC_NATIVE(GXInitLightDir) { LIGHT_CALL(GXInitLightDir(obj, (f32)c->f[1].d, (f32)c->f[2].d, (f32)c->f[3].d)); }
+PPC_NATIVE(GXInitSpecularDir) { LIGHT_CALL(GXInitSpecularDir(obj, (f32)c->f[1].d, (f32)c->f[2].d, (f32)c->f[3].d)); }
 PPC_NATIVE(GXInitLightColor) {
     GXColor col;
     memcpy(&col, ppc_host(c->r[4]), 4);
-    GXInitLightColor(light(c->r[3]), col);
+    LIGHT_CALL(GXInitLightColor(obj, col));
 }
-PPC_NATIVE(GXLoadLightObjImm) { GXLoadLightObjImm(light(c->r[3]), (GXLightID)c->r[4]); }
+PPC_NATIVE(GXLoadLightObjImm) {
+    AuroraLight l = light_in(c->r[3]);
+    GXLoadLightObjImm((GXLightObj*)&l, (GXLightID)c->r[4]);
+}
 
 /* ---- matrices */
 PPC_NATIVE(GXLoadPosMtxImm) { float m[12]; get_f32s(m, c->r[3], 12); GXLoadPosMtxImm((const f32(*)[4])m, c->r[4]); }

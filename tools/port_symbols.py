@@ -30,17 +30,32 @@ def dol_reader(data):
 
 
 def masked(code):
-    """Instruction words with what moves between versions masked: branch targets and 16-bit immediates
-    (addresses are built by lis/addi pairs and SDA offsets)."""
+    """Instruction words with what moves between versions masked: branch targets, and the 16-bit immediates
+    of addresses (built by lis/addi pairs, or SDA offsets from r2/r13). A field offset from another register
+    (stfs f1, 0x28(r3)) is kept: GXInitLightPos and GXInitLightAttnK differ only there."""
     out = bytearray()
+    lis_regs = set()  # registers set by lis/addis: what is added to them is part of an address
     for (w,) in struct.iter_unpack(">I", code):
         op = w >> 26
+        rd, ra = (w >> 21) & 31, (w >> 16) & 31
+        moving = ra in (0, 2, 13) or ra in lis_regs
         if op == 18:                                   # b/bl: target moves
             w &= 0xFC000003
-        elif op in (14, 15, 24, 25) or 32 <= op <= 55:  # addi, addis, ori, oris, loads and stores
+        elif op == 15:                                 # lis / addis
             w &= 0xFFFF0000
+            lis_regs.add(rd)
+        elif op in (24, 25):                           # ori, oris: low half of a constant or address
+            w &= 0xFFFF0000
+        elif op == 14 or 32 <= op <= 55:               # addi, loads and stores
+            if moving:
+                w &= 0xFFFF0000
+            if op == 14 and moving:                    # addi rD, lis_reg, lo: rD holds the address
+                lis_regs.add(rd)
+            elif op == 14 or 32 <= op <= 35 or 40 <= op <= 43:  # rD overwritten by something else
+                lis_regs.discard(rd)
         elif op in (56, 57, 60, 61):                   # psq_l/psq_st: 12-bit offset
-            w &= 0xFFFFF000
+            if moving:
+                w &= 0xFFFFF000
         out += struct.pack(">I", w)
     return hashlib.sha1(out).digest()
 

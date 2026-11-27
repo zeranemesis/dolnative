@@ -58,7 +58,9 @@ def load_dsy(path):
 # natives whose code is byte for byte another SDK function's: the code cannot tell them apart, only their
 # position can (port_symbols.py, from a game with a decomp)
 TWINS = {"AIRegisterDMACallback", "VISetPreRetraceCallback", "VISetPostRetraceCallback", "sndSeqContinue",
-         "sndSeqPause", "OSGetProgressiveMode", "OSGetEuRgb60Mode"}
+         "sndSeqPause", "OSGetProgressiveMode", "OSGetEuRgb60Mode",
+         # three float stores at different offsets: MKDD's GXInitLightPos was named GXInitLightAttnK
+         "GXInitLightAttnA", "GXInitLightAttnK", "GXInitLightPos"}
 MIN_ALONE = 24  # smaller functions (getters...) also exist in game code: named only next to their file
 
 
