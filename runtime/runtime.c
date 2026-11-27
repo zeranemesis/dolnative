@@ -108,6 +108,36 @@ void ppc_fatal(PPCContext* ctx, uint32_t addr, const char* what) {
     abort();
 }
 
+/* DOLN_WATCH="r13-5790*+44,803D5AA8*+14": words shown every 50 retraces. Each item starts at a hex address or a
+   register (r2, r13), adds hex offsets, and "*" reads the word there to go on from it (a pointer). */
+uint32_t ppc_watch_eval(PPCContext* c, const char** s) {
+    const char* p = *s;
+    uint32_t a = 0;
+    if (*p == 'r') { a = c->r[strtoul(p + 1, (char**)&p, 10) & 31]; }
+    else a = (uint32_t)strtoul(p, (char**)&p, 16);
+    for (;;) {
+        if (*p == '*') { a = ld32(a); p++; }
+        else if (*p == '+' || *p == '-') { int neg = *p == '-'; uint32_t o = (uint32_t)strtoul(p + 1, (char**)&p, 16); a += neg ? 0u - o : o; }
+        else break;
+    }
+    *s = p;
+    return a;
+}
+void ppc_watch(PPCContext* c) {
+    static const char* spec;
+    static int checked;
+    if (!checked) { spec = getenv("DOLN_WATCH"); checked = 1; }
+    if (!spec) return;
+    fprintf(stderr, "watch:");
+    for (const char* s = spec; *s;) {
+        uint32_t a = ppc_watch_eval(c, &s);
+        fprintf(stderr, " [%08X]=%08X", a, a >= 0x80000000u && a < 0x81800000u ? ld32(a) : 0);
+        if (*s == ',') s++;
+        else break;
+    }
+    fprintf(stderr, "\n");
+}
+
 void ppc_hardware_access(uint32_t addr) {
     PPCContext* c = ppc_current;
     fprintf(stderr, "dolnative: hardware register 0x%08X touched, called from %s (lr 0x%08X): "

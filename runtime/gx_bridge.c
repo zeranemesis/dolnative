@@ -80,7 +80,9 @@ static uint32_t* field(void* obj, int off) { return (uint32_t*)((uint8_t*)obj + 
 /* key: what identifies an image apart from its bytes */
 static void canonicalize(void* obj, uint64_t key, const uint8_t* bytes, size_t size, int id_off, int ver_off,
                          void (*destroy)(void*), size_t obj_size) {
-    if (!bytes) return;
+    static int off = -1;
+    if (off < 0) off = getenv("DOLN_NO_CANON") != NULL;
+    if (!bytes || off) return;
     uint64_t hash = hash_bytes(bytes, size);
     uint32_t slot = (uint32_t)(key * 0x9E3779B97F4A7C15ull >> 48);
     for (int probe = 0; probe < 64; probe++, slot = (slot + 1) & 0xFFFF) {

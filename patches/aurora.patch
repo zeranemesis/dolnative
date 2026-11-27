@@ -1,3 +1,94 @@
+diff --git a/lib/aurora.cpp b/lib/aurora.cpp
+index dc5ae5b..3f488b1 100644
+--- a/lib/aurora.cpp
++++ b/lib/aurora.cpp
+@@ -15,6 +15,9 @@
+ #include "input.hpp"
+ #include "internal.hpp"
+ #include "window.hpp"
++namespace aurora::gx {
++extern bool g_traceDraws;
++}
+ 
+ #include <SDL3/SDL_filesystem.h>
+ #include <magic_enum.hpp>
+@@ -199,6 +202,17 @@ const AuroraEvent* update() noexcept {
+ }
+ 
+ bool begin_frame() noexcept {
++  { // dolnative debugging: the frame after AURORA_TRACE_DRAWS (a file name) appears logs its draws, once
++    static const char* trigger = std::getenv("AURORA_TRACE_DRAWS");
++    aurora::gx::g_traceDraws = false;
++    if (trigger != nullptr) {
++      if (FILE* f = std::fopen(trigger, "rb")) {
++        std::fclose(f);
++        std::remove(trigger);
++        aurora::gx::g_traceDraws = true;
++      }
++    }
++  }
+   ZoneScoped;
+ #ifdef AURORA_ENABLE_GX
+   {
+diff --git a/lib/dolphin/gx/GXFrameBuffer.cpp b/lib/dolphin/gx/GXFrameBuffer.cpp
+index c196cf6..be1827f 100644
+--- a/lib/dolphin/gx/GXFrameBuffer.cpp
++++ b/lib/dolphin/gx/GXFrameBuffer.cpp
+@@ -11,6 +11,7 @@
+ #include <algorithm>
+ #include <cmath>
+ 
++
+ namespace {
+ aurora::Vec2<uint32_t> scale_copy_dst(u32 logicalWidth, u32 logicalHeight) {
+   if (g_gxState.viewportPolicy == AURORA_VIEWPORT_NATIVE) {
+@@ -145,7 +146,11 @@ void GXSetCopyFilter(GXBool aa, u8 sample_pattern[12][2], GXBool vf, u8 vfilter[
+ 
+ void GXSetDispCopyGamma(GXGamma gamma) {}
+ 
+-void GXCopyDisp(void* dest, GXBool clear) {}
++void GXCopyDisp(void* dest, GXBool clear) {
++  if (aurora::gx::g_traceDraws) {
++    Log.warn("copy disp clear {} (z update {})", clear, g_gxState.depthUpdate);
++  }
++}
+ 
+ void GXCopyTex(void* dest, GXBool clear) {
+   aurora::gx::fifo::drain();
+@@ -192,6 +197,10 @@ void GXCopyTex(void* dest, GXBool clear) {
+         .color = wgpu::Color{0.f, 0.f, 0.f, g_gxState.dstAlpha / 255.f},
+     });
+   }
++  if (aurora::gx::g_traceDraws) {
++    Log.warn("copy tex {} {}x{} fmt {} clear {} (z update {})", dest, dstWidth, dstHeight, underlying(texCopyFmt), clear,
++             g_gxState.depthUpdate);
++  }
+   const auto clearColor = clear && g_gxState.colorUpdate;
+   const auto clearAlpha = clear && g_gxState.alphaUpdate;
+   const auto clearDepth = clear && g_gxState.depthUpdate;
+diff --git a/lib/dolphin/gx/GXTev.cpp b/lib/dolphin/gx/GXTev.cpp
+index 5b88284..155ee4c 100644
+--- a/lib/dolphin/gx/GXTev.cpp
++++ b/lib/dolphin/gx/GXTev.cpp
+@@ -169,7 +169,17 @@ void GXSetTevOrder(GXTevStageID id, GXTexCoordID tcid, GXTexMapID tmid, GXChanne
+ }
+ 
+ void GXSetZTexture(GXZTexOp op, GXTexFmt fmt, u32 bias) {
+-  // TODO
++  // as the console: BP 0xF4 = bias, 0xF5 = format (0 = Z8, 1 = Z16, 2 = Z24X8) and operation (dolnative)
++  u32 zenv0 = 0;
++  SET_REG_FIELD(0, zenv0, 24, 0, bias);
++  SET_REG_FIELD(0, zenv0, 8, 24, 0xF4);
++  u32 zenv1 = 0;
++  SET_REG_FIELD(0, zenv1, 2, 0, fmt == GX_TF_Z8 ? 0 : fmt == GX_TF_Z16 ? 1 : 2);
++  SET_REG_FIELD(0, zenv1, 2, 2, static_cast<u32>(op));
++  SET_REG_FIELD(0, zenv1, 8, 24, 0xF5);
++  GX_WRITE_RAS_REG(zenv0);
++  GX_WRITE_RAS_REG(zenv1);
++  __gx->bpSent = 1;
+ }
+ 
+ void GXSetNumTevStages(u8 num) {
 diff --git a/lib/dolphin/pad/pad.cpp b/lib/dolphin/pad/pad.cpp
 index 2d7f795..145a9cf 100644
 --- a/lib/dolphin/pad/pad.cpp
@@ -180,11 +271,46 @@ index db245d0..6e772a2 100644
  inline constexpr uint64_t TextureUploadSize = 25165824;  // 24mb
  
  extern AuroraStats g_stats;
+diff --git a/lib/gfx/texture.hpp b/lib/gfx/texture.hpp
+index ac7c91c..8dc4a45 100644
+--- a/lib/gfx/texture.hpp
++++ b/lib/gfx/texture.hpp
+@@ -81,8 +81,8 @@ struct GXTexObj_ {
+ 
+   static constexpr u32 get_bits(u32 reg, u32 size, u32 shift) noexcept { return (reg >> shift) & ((1u << size) - 1); }
+ 
+-  u32 width() const noexcept { return mWidth != 0 ? mWidth : get_bits(image0, 10, 0) + 1 & 0x3FF; }
+-  u32 height() const noexcept { return mHeight != 0 ? mHeight : get_bits(image0, 10, 10) + 1 & 0x3FF; }
++  u32 width() const noexcept { return mWidth != 0 ? mWidth : get_bits(image0, 10, 0) + 1; }
++  u32 height() const noexcept { return mHeight != 0 ? mHeight : get_bits(image0, 10, 10) + 1; }
+   u32 raw_format() const noexcept { return get_bits(image0, 4, 20); }
+   u32 format() const noexcept { return mFormat != aurora::gfx::InvalidTextureFormat ? mFormat : raw_format(); }
+   GXTexWrapMode wrap_s() const noexcept { return static_cast<GXTexWrapMode>(get_bits(mode0, 2, 0)); }
+diff --git a/lib/gfx/texture_convert.cpp b/lib/gfx/texture_convert.cpp
+index d1ed04c..5921114 100644
+--- a/lib/gfx/texture_convert.cpp
++++ b/lib/gfx/texture_convert.cpp
+@@ -599,8 +599,15 @@ ConvertedTexture convert_texture(u32 format, uint32_t width, uint32_t height, ui
+     converted = DecodeTiled<TextureDecoderI4>(width, height, mips, data);
+     break;
+   case GX_TF_I8:
++  case GX_TF_Z8: // Z textures (dolnative): the layouts of I8, IA8 and RGBA8; the shader reads the bytes back
+     converted = DecodeTiled<TextureDecoderI8>(width, height, mips, data);
+     break;
++  case GX_TF_Z16:
++    converted = DecodeTiled<TextureDecoderIA8>(width, height, mips, data);
++    break;
++  case GX_TF_Z24X8:
++    converted = BuildRGBA8FromGCN(width, height, mips, data);
++    break;
+   case GX_TF_IA4:
+     converted = DecodeTiled<TextureDecoderIA4>(width, height, mips, data);
+     break;
 diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
-index 9748556..6b1e6e5 100644
+index 9748556..dce542a 100644
 --- a/lib/gx/command_processor.cpp
 +++ b/lib/gx/command_processor.cpp
-@@ -15,6 +15,17 @@
+@@ -15,9 +15,27 @@
  #include <cstring>
  #include <optional>
  
@@ -202,7 +328,122 @@ index 9748556..6b1e6e5 100644
  namespace aurora::gx::fifo {
  static Module Log("aurora::gx::fifo");
  
-@@ -1241,7 +1252,25 @@ static void handle_cp(u8 addr, u32 value, bool bigEndian) {
++// dolnative: what a game uses that is not handled, said once per register
++static bool warn_once(u32 key) {
++  static absl::flat_hash_map<u32, bool> seen;
++  return seen.try_emplace(key, true).second;
++}
++
++
+ static u16 prepare_idx_buffer(ByteBuffer& buf, GXPrimitive prim, u16 vtxStart, u16 vtxCount) {
+   u16 numIndices = 0;
+   if (prim == GX_QUADS) {
+@@ -220,6 +238,30 @@ static std::optional<TexBpRegMapping> decode_tex_bp_reg(u32 regId) {
+   return std::nullopt;
+ }
+ 
++// A texture set by the BP registers themselves (J3D display lists, GDSetTexImgPtr): image3 holds the image's
++// physical address >> 5, usable when the host told where the console's memory is. The cache id stands for
++// (address, size, format, mipmaps).
++// shortcut: new bytes at the same address keep the first texture, until a game needs that (then hash them)
++static void bind_bp_texture(GXTexObj_& slot) {
++  const u32 phys = (slot.image3 & 0x1FFFFF) << 5;
++  if (g_guestMemBase == nullptr || phys == 0 || phys >= g_guestMemSize) {
++    return;
++  }
++  const u32 minFilter = (slot.mode0 >> 5) & 7;
++  const bool mips = (minFilter == 1 || minFilter == 2 || minFilter == 5 || minFilter == 6) && (slot.mode1 >> 8 & 0xFF) != 0;
++  static absl::flat_hash_map<u64, u32> ids;
++  const u64 key = static_cast<u64>(phys) << 32 | (slot.image0 & 0xFFFFFF) << 1 | (mips ? 1 : 0);
++  auto [it, added] = ids.try_emplace(key, 0xF0000000u + static_cast<u32>(ids.size()));
++  slot.data = g_guestMemBase + phys;
++  slot.mWidth = 0;
++  slot.mHeight = 0;
++  slot.mFormat = gfx::InvalidTextureFormat;
++  slot.flags = mips ? slot.flags | 1u : slot.flags & ~1u;
++  slot.texObjId = it->second;
++  slot.texDataVersion = 0;
++  slot.set_no_cache(false);
++}
++
+ // Helper to convert packed RGBA8 to Vec4<float>
+ static Vec4<float> unpack_color(u32 packed) {
+   return {
+@@ -422,9 +464,8 @@ void process(const u8* data, u32 size, bool bigEndian) {
+       u16 len = (addrLen >> 12) + 1;
+       u16 dstAddr = addrLen & 0x0FFF;
+       if (!copy_xf_data(dstAddr, srcData, len, bigEndian)) {
+-#ifndef NDEBUG
+-        Log.debug("Unimplemented indexed XF load (opcode 0x{:02X}, dstAddr=%04x)", opcode, dstAddr);
+-#endif
++        if (warn_once(0x10000u | dstAddr)) // dolnative: shown once in release builds too
++          Log.warn("Unimplemented indexed XF load (opcode 0x{:02X}, dstAddr 0x{:04X})", opcode, dstAddr);
+       }
+       pos += 4;
+       break;
+@@ -795,9 +836,34 @@ static void handle_bp(u32 value, bool bigEndian) {
+       slot.loadTlut0 = g_gxState.bpRegCache[0x64];
+       slot.numEntries = static_cast<u16>(bp_get(value, 10, 10) + 1);
+     }
++    // the console's meaning (GDLoadTlut): 0x64 = source physical address >> 5, here the TMEM offset >> 9
++    // and the size in 32-byte lines of 16 entries
++    const u32 phys = (g_gxState.bpRegCache[0x64] & 0x1FFFFF) << 5;
++    if (g_guestMemBase != nullptr && phys != 0 && phys < g_guestMemSize) {
++      static absl::flat_hash_map<u64, u32> ids;
++      const u32 lines = bp_get(value, 11, 10);
++      auto [it, added] =
++          ids.try_emplace(static_cast<u64>(phys) << 16 | lines, 0xE0000000u + static_cast<u32>(ids.size()));
++      auto& t = g_gxState.bpTluts[idx];
++      t.data = g_guestMemBase + phys;
++      t.numEntries = static_cast<u16>(lines * 16);
++      t.tlutObjId = it->second;
++      t.tlutDataVersion = 0;
++    }
+     break;
+   }
+ 
++  // Z texture (0xF4 bias, 0xF5 format and operation): dolnative
++  case 0xF4:
++    g_gxState.zTexBias = bp_get(value, 24, 0);
++    g_gxState.stateDirty = true;
++    break;
++  case 0xF5:
++    g_gxState.zTexFmt = static_cast<u8>(bp_get(value, 2, 0));
++    g_gxState.zTexOp = static_cast<u8>(bp_get(value, 2, 2));
++    g_gxState.stateDirty = true;
++    break;
++
+   // Alpha compare (0xF3)
+   case 0xF3: {
+     g_gxState.alphaCompare.ref0 = bp_get(value, 8, 0);
+@@ -1101,9 +1167,13 @@ static void handle_bp(u32 value, bool bigEndian) {
+         break;
+       case TexBpRegMapping::Kind::Image3:
+         slot.image3 = value;
++        bind_bp_texture(slot);
+         break;
+       case TexBpRegMapping::Kind::Tlut:
+-        // TLUT region's TMEM offset
++        // the TLUT's TMEM offset and format: a TLUT loaded by the BP registers (see 0x65)
++        if (g_gxState.bpTluts.contains(bp_get(value, 10, 0))) {
++          slot.tlut = static_cast<GXTlut>(BpTlutFlag | bp_get(value, 2, 10) << 12 | bp_get(value, 10, 0));
++        }
+         break;
+       case TexBpRegMapping::Kind::Image1:
+       case TexBpRegMapping::Kind::Image2:
+@@ -1112,9 +1182,8 @@ static void handle_bp(u32 value, bool bigEndian) {
+       }
+       g_gxState.stateDirty = true;
+     } else {
+-#ifndef NDEBUG
+-      Log.debug("Unhandled BP register 0x{:02X} (value 0x{:06X})", regId, value & 0xFFFFFF);
+-#endif
++      if (warn_once(0x20000u | regId))
++        Log.warn("Unhandled BP register 0x{:02X} (value 0x{:06X})", regId, value & 0xFFFFFF);
+     }
+     break;
+   }
+@@ -1241,7 +1310,25 @@ static void handle_cp(u8 addr, u32 value, bool bigEndian) {
      }
      // Array base addresses (0xA0-0xAF)
      else if (addr >= 0xA0 && addr <= 0xAF) {
@@ -229,7 +470,19 @@ index 9748556..6b1e6e5 100644
      }
      // Array strides (0xB0-0xBF)
      else if (addr >= 0xB0 && addr <= 0xBF) {
-@@ -1542,6 +1571,45 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
+@@ -1480,9 +1567,8 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
+             g_gxState.stateDirty = true;
+           }
+         } else {
+-#ifndef NDEBUG
+-          Log.debug("Unhandled XF register 0x{:04X} (value 0x{:08X})", reg, val);
+-#endif
++          if (warn_once(0x30000u | reg))
++            Log.warn("Unhandled XF register 0x{:04X} (value 0x{:08X})", reg, val);
+         }
+         break;
+       }
+@@ -1542,6 +1628,45 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
  // Draw command handler - parses vertices inline and caches results
  static ByteBuffer handle_draw_idx_buf;
  
@@ -275,7 +528,7 @@ index 9748556..6b1e6e5 100644
  static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* data, u32& pos, u32 size) {
    ZoneScoped;
    u32 vtxSize;
-@@ -1554,6 +1622,8 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
+@@ -1554,6 +1679,8 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
    if (pos + totalVtxBytes > size)
      UNLIKELY { handle_draw_overrun(totalVtxBytes, data, pos, size); }
  
@@ -284,7 +537,7 @@ index 9748556..6b1e6e5 100644
    auto* lastDraw = !g_gxState.stateDirty ? gfx::get_last_draw_command<DrawData>() : nullptr;
    const bool canMerge = lastDraw != nullptr && prim != GX_LINES && prim != GX_LINESTRIP && prim != GX_POINTS &&
                          lastDraw->instanceCount == 1;
-@@ -1734,7 +1804,20 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1734,7 +1861,20 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
  
      auto& array = g_gxState.arrays[attrIdx];
      const auto newData = reinterpret_cast<void*>(arrayAddr);
@@ -307,10 +560,38 @@ index 9748556..6b1e6e5 100644
        array.size = arraySize;
        array.le = le;
 diff --git a/lib/gx/gx.cpp b/lib/gx/gx.cpp
-index 9ca9036..8bdd3fe 100644
+index 9ca9036..dd7fb49 100644
 --- a/lib/gx/gx.cpp
 +++ b/lib/gx/gx.cpp
-@@ -557,7 +557,50 @@ static inline wgpu::BlendState to_blend_state(GXBlendMode mode, GXBlendFactor sr
+@@ -215,6 +215,8 @@ gfx::TextureHandle resolve_static_palette_texture(const GXTexObj_& obj, const GX
+         obj.format(), obj.width(), obj.height(), obj.mip_count(), {static_cast<const u8*>(obj.data), UINT32_MAX},
+         tlut.format, tlut.numEntries, {static_cast<const u8*>(tlut.data), static_cast<size_t>(tlut.numEntries) * 2});
+     if (converted.data.empty()) {
++      Log.warn("palette texture not converted: fmt {} {}x{} tlut fmt {} entries {}", obj.format(), obj.width(),
++               obj.height(), underlying(tlut.format), tlut.numEntries);
+       return {};
+     }
+     handle =
+@@ -456,8 +458,16 @@ void resolve_sampled_textures(const ShaderInfo& info) noexcept {
+     const GXState::CopyTextureRef* copyRef = copyIt != g_gxState.copyTextures.end() ? &copyIt->second : nullptr;
+     if (is_palette_format(obj.format())) {
+       const auto tlutIdx = static_cast<size_t>(obj.tlut);
+-      if (tlutIdx < g_gxState.loadedTluts.size()) {
+-        const auto& tlut = g_gxState.loadedTluts[tlutIdx];
++      GXTlutObj_ bpTlut;
++      if (tlutIdx & BpTlutFlag) { // loaded by the BP registers
++        if (const auto it = g_gxState.bpTluts.find(static_cast<u32>(tlutIdx & 0x3FF)); it != g_gxState.bpTluts.end()) {
++          bpTlut = it->second;
++          bpTlut.format = static_cast<GXTlutFmt>(tlutIdx >> 12 & 3);
++          bpTlut.tlutObjId += static_cast<u32>(bpTlut.format) << 24; // one texture per format too
++        }
++      }
++      if (tlutIdx < g_gxState.loadedTluts.size() || bpTlut.data != nullptr) {
++        const auto& tlut = bpTlut.data != nullptr ? bpTlut : g_gxState.loadedTluts[tlutIdx];
+         if (tlut.data != nullptr) {
+           if (copyRef != nullptr) {
+             handle = resolve_dynamic_palette_texture(obj, *copyRef, tlut);
+@@ -557,7 +567,50 @@ static inline wgpu::BlendState to_blend_state(GXBlendMode mode, GXBlendFactor sr
      break;
    case GX_BM_LOGIC:
      switch (op) {
@@ -362,11 +643,74 @@ index 9ca9036..8bdd3fe 100644
      case GX_LO_CLEAR:
        colorBlendComponent = {
            .operation = wgpu::BlendOperation::Add,
+@@ -645,6 +698,15 @@ wgpu::RenderPipeline build_pipeline(const PipelineConfig& config, ArrayRef<wgpu:
+   };
+   const auto blendState =
+       to_blend_state(config.blendMode, config.blendFacSrc, config.blendFacDst, config.blendOp, config.dstAlpha);
++  // dolnative debugging: AURORA_TRACE_SHADER=<shader hash, as AURORA_DUMP_WGSL names it> prints its pipelines
++  if (const char* want = std::getenv("AURORA_TRACE_SHADER");
++      want != nullptr && fmt::format("{:016x}", xxh3_hash(config.shaderConfig)) == want) {
++    Log.warn("pipeline of {}: depth compare {} func {} update {}, blend mode {} src {} dst {} op {}, dst alpha {:x}, "
++             "color update {} alpha update {}, cull {}",
++             want, config.depthCompare, underlying(config.depthFunc), config.depthUpdate, underlying(config.blendMode),
++             underlying(config.blendFacSrc), underlying(config.blendFacDst), underlying(config.blendOp),
++             config.dstAlpha, config.colorUpdate, config.alphaUpdate, underlying(config.cullMode));
++  }
+   const std::array colorTargets{wgpu::ColorTargetState{
+       .format = g_graphicsConfig.surfaceConfiguration.format,
+       .blend = &blendState,
+@@ -777,6 +839,7 @@ u8 comp_cnt_count(GXAttr attr, GXCompCnt cnt) noexcept {
+   Log.fatal("comp_cnt_count: Unsupported attr/cnt {} {}", attr, cnt);
+ }
+ 
++bool g_traceDraws = false;
+ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXVtxFmt fmt) noexcept {
+   ZoneScoped;
+ 
+@@ -859,6 +922,10 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
+   if (g_gxState.alphaCompare) {
+     config.shaderConfig.alphaCompare = g_gxState.alphaCompare;
+   }
++  if (g_gxState.zTexOp != GX_ZT_DISABLE && config.shaderConfig.tevStageCount != 0) {
++    config.shaderConfig.zTexture = static_cast<u8>(g_gxState.zTexOp | g_gxState.zTexFmt << 2);
++    config.shaderConfig.zTexBias = g_gxState.zTexBias;
++  }
+   const auto cullMode = config.shaderConfig.lineMode == 0 ? g_gxState.cullMode : GX_CULL_NONE;
+   const auto [polygonOffset, polygonOffsetScale] = polygon_offset_for_cull_mode(cullMode);
+   config = {
+@@ -879,6 +946,18 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
+       .alphaUpdate = g_gxState.alphaUpdate,
+       .colorUpdate = g_gxState.colorUpdate,
+   };
++  if (g_traceDraws) { // dolnative debugging: one frame's draws, in order (see begin_frame)
++    const auto& vp = g_gxState.logicalViewport;
++    const auto& p = g_gxState.proj;
++    Log.warn("draw {:016x} prim {} vp {}x{}+{}+{} z {:.4f}..{:.4f} proj {} z*{:.5f}+{:.5f} depth {}/{}/{} blend {} {} {} "
++             "color {} alpha {}",
++             xxh3_hash(config.shaderConfig), underlying(primitive), vp.width, vp.height, vp.left, vp.top, vp.znear,
++             vp.zfar, underlying(g_gxState.projType), p.m2[2], p.m2[3], config.depthCompare,
++             underlying(config.depthFunc), config.depthUpdate, underlying(config.blendMode),
++             underlying(config.blendFacSrc), underlying(config.blendFacDst), config.colorUpdate, config.alphaUpdate);
++    const auto& mv = g_gxState.pnMtx[g_gxState.currentPnMtx < MaxPnMtx ? g_gxState.currentPnMtx : 0].pos;
++    Log.warn("  pnmtx {} z row {:.4f} {:.4f} {:.4f} {:.4f}", g_gxState.currentPnMtx, mv.m2[0], mv.m2[1], mv.m2[2], mv.m2[3]);
++  }
+ }
+ 
+ GXBindGroups build_bind_groups(const ShaderInfo& info) noexcept {
 diff --git a/lib/gx/gx.hpp b/lib/gx/gx.hpp
-index 287bbd7..b6b47e2 100644
+index 287bbd7..ad4e40a 100644
 --- a/lib/gx/gx.hpp
 +++ b/lib/gx/gx.hpp
-@@ -275,6 +275,10 @@ struct AttrArray {
+@@ -45,6 +45,8 @@ constexpr float GX_LARGE_NUMBER = -1048576.0f;
+ #endif
+ 
+ namespace aurora::gx {
++extern bool g_traceDraws; // dolnative debugging: log this frame's draws
++constexpr u32 BpTlutFlag = 0x10000;
+ constexpr bool EnableNormalVisualization = false;
+ constexpr bool EnableDebugPrints = false;
+ constexpr bool UsePerPixelLighting = false;
+@@ -275,6 +277,10 @@ struct AttrArray {
    u32 size;
    u8 stride;
    bool le = true;
@@ -377,11 +721,67 @@ index 287bbd7..b6b47e2 100644
    gfx::Range cachedRange;
  };
  inline bool operator==(const AttrArray& lhs, const AttrArray& rhs) {
+@@ -291,6 +297,10 @@ struct GXState {
+   };
+   std::array<PnMtx, MaxPnMtx> pnMtx;
+   u32 currentPnMtx;
++  // Z texture (dolnative): GXZTexOp, format 0 = Z8, 1 = Z16, 2 = Z24X8, and the bias, from BP 0xF4 / 0xF5
++  u8 zTexOp = 0;
++  u8 zTexFmt = 0;
++  u32 zTexBias = 0;
+   Mat4x4<float> proj;
+   GXProjectionType projType; // for GXGetProjectionv
+   FogState fog;
+@@ -321,6 +331,9 @@ struct GXState {
+   std::array<gfx::TextureBind, MaxTextures> textures;
+   std::array<GXTexObj_, MaxTextures> loadedTextures;
+   std::array<GXTlutObj_, MaxTluts> loadedTluts;
++  // dolnative: TLUTs loaded by the BP registers (J3D display lists), by TMEM offset; a texture's TEX_TLUT
++  // register names one as tlut = BpTlutFlag | format << 12 | TMEM offset
++  absl::flat_hash_map<u32, GXTlutObj_> bpTluts;
+   AuroraViewportPolicy viewportPolicy = AURORA_VIEWPORT_FIT;
+   gfx::Viewport logicalViewport{0.f, 0.f, 640.f, 480.f, 0.f, 1.f};
+   gfx::Viewport renderViewport{0.f, 0.f, 640.f, 480.f, 0.f, 1.f};
+@@ -448,7 +461,7 @@ struct ShaderConfig {
+   u8 vtxStride = 0;
+   u8 lineMode : 2 = 0; // 1 = GX_LINES, 2 = GX_LINESTRIP, 3 = GX_POINTS
+   u8 pad1 : 6 = 0;
+-  u8 pad2 = 0;
++  u8 zTexture = 0; // dolnative: GXZTexOp | format << 2
+   std::array<AttrConfig, MaxVtxAttr> attrs;
+   std::array<TevSwap, MaxTevSwap> tevSwapTable;
+   std::array<TevStage, MaxTevStages> tevStages;
+@@ -458,6 +471,7 @@ struct ShaderConfig {
+   AlphaCompare alphaCompare;
+   std::array<IndStage, MaxIndStages> indStages{};
+   u32 numIndStages = 0;
++  u32 zTexBias = 0; // dolnative
+ 
+   bool operator==(const ShaderConfig& rhs) const { return memcmp(this, &rhs, sizeof(*this)) == 0; }
+ };
 diff --git a/lib/gx/shader.cpp b/lib/gx/shader.cpp
-index 3671ed5..5a40a1e 100644
+index 3671ed5..afcf2ec 100644
 --- a/lib/gx/shader.cpp
 +++ b/lib/gx/shader.cpp
-@@ -538,6 +538,10 @@ static inline std::string vtx_attr(const ShaderConfig& config, GXAttr attr) {
+@@ -379,10 +379,15 @@ static std::string tev_color_op(GXTevOp op, std::string_view bias, std::string_v
+                : fmt::format("clamp({}, vec3f(-4.0), vec3f(4.0))", expr);
+ }
+ 
++// ca, cb: the stage's colour A and B inputs, which the R8 / GR16 / BGR24 alpha comparisons read
+ static std::string tev_alpha_op(GXTevOp op, std::string_view bias, std::string_view scale, bool clamp,
+-                                std::string_view a, std::string_view b, std::string_view c, std::string_view d) {
++                                std::string_view a, std::string_view b, std::string_view c, std::string_view d,
++                                std::string_view ca, std::string_view cb) {
+   const auto overflow = [](std::string_view reg) { return fmt::format("tev_overflow_f32({})", reg); };
+-  std::string expr = tev_op(op, bias, scale, overflow(a), overflow(b), overflow(c), d, "0.0"sv);
++  const auto overflow3 = [](std::string_view reg) { return fmt::format("tev_overflow_vec3f({})", reg); };
++  const bool on_color = op >= GX_TEV_COMP_R8_GT && op <= GX_TEV_COMP_BGR24_EQ;
++  std::string expr = tev_op(op, bias, scale, on_color ? overflow3(ca) : overflow(a),
++                            on_color ? overflow3(cb) : overflow(b), overflow(c), d, "0.0"sv);
+   return clamp ? fmt::format("clamp({}, 0.0, 1.0)", expr) : fmt::format("clamp({}, -4.0, 4.0)", expr);
+ }
+ 
+@@ -538,6 +543,10 @@ static inline std::string vtx_attr(const ShaderConfig& config, GXAttr attr) {
      if (attr == GX_VA_CLR0 || attr == GX_VA_CLR1) {
        return "vec4f(0.0, 0.0, 0.0, 0.0)"s;
      }
@@ -392,6 +792,151 @@ index 3671ed5..5a40a1e 100644
      UNLIKELY FATAL("unmapped vtx attr {}", underlying(attr));
    }
    if (attr == GX_VA_POS) {
+@@ -755,21 +764,24 @@ auto lighting_func(const ShaderConfig& config, const ColorChannelConfig& cc, u8
+     posVar = "mv_pos"sv;
+   }
+   std::string ambSrc, matSrc;
+-  if (cc.ambSrc == GX_SRC_VTX) {
+-    if (UsePerPixelLighting) {
+-      ambSrc = fmt::format("in.clr{}", i);
+-    } else {
+-      ambSrc = vtx_attr(config, static_cast<GXAttr>(GX_VA_CLR0 + i));
++  // a vertex colour the vertices do not carry, as on the console: channel 1 takes colour 0 if there is one,
++  // else the material is white and the ambient black (dolnative)
++  const auto vtxColor = [&](bool material) -> std::string {
++    for (u8 c : {i, u8{0}}) {
++      if (config.attrs[GX_VA_CLR0 + c].attrType != GX_NONE) {
++        return UsePerPixelLighting ? fmt::format("in.clr{}", c)
++                                   : vtx_attr(config, static_cast<GXAttr>(GX_VA_CLR0 + c));
++      }
+     }
++    return material ? "vec4f(1.0)"s : "vec4f(0.0)"s;
++  };
++  if (cc.ambSrc == GX_SRC_VTX) {
++    ambSrc = vtxColor(false);
+   } else if (cc.ambSrc == GX_SRC_REG) {
+     ambSrc = fmt::format("ubuf.cc{0}{1}_amb", i, alpha ? "a"sv : ""sv);
+   }
+   if (cc.matSrc == GX_SRC_VTX) {
+-    if (UsePerPixelLighting) {
+-      matSrc = fmt::format("in.clr{}", i);
+-    } else {
+-      matSrc = vtx_attr(config, static_cast<GXAttr>(GX_VA_CLR0 + i));
+-    }
++    matSrc = vtxColor(true);
+   } else if (cc.matSrc == GX_SRC_REG) {
+     matSrc = fmt::format("ubuf.cc{0}{1}_mat", i, alpha ? "a"sv : ""sv);
+   }
+@@ -1048,15 +1060,18 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+           stage.colorOp.op, tev_bias(stage.colorOp.bias), tev_scale(stage.colorOp.scale), stage.colorOp.clamp,
+           color_arg_reg(stage.colorPass.a, idx, config, stage), color_arg_reg(stage.colorPass.b, idx, config, stage),
+           color_arg_reg(stage.colorPass.c, idx, config, stage), color_arg_reg(stage.colorPass.d, idx, config, stage));
+-      fragmentFn += fmt::format("\n    // TEV stage {2}\n    {0} = vec4f({1}, {0}.a);", outReg, op, idx);
++      // colour and alpha read the inputs as they were before this stage: the colour is written after both
++      fragmentFn += fmt::format("\n    // TEV stage {1}\n    let tev_color{1} = {0};", op, idx);
+     }
+     {
+       std::string_view outReg = regName[stage.alphaOp.outReg];
+       std::string op = tev_alpha_op(
+           stage.alphaOp.op, tev_bias(stage.alphaOp.bias), tev_scale(stage.alphaOp.scale), stage.alphaOp.clamp,
+           alpha_arg_reg(stage.alphaPass.a, idx, config, stage), alpha_arg_reg(stage.alphaPass.b, idx, config, stage),
+-          alpha_arg_reg(stage.alphaPass.c, idx, config, stage), alpha_arg_reg(stage.alphaPass.d, idx, config, stage));
+-      fragmentFn += fmt::format("\n    {0}.a = {1};", outReg, op);
++          alpha_arg_reg(stage.alphaPass.c, idx, config, stage), alpha_arg_reg(stage.alphaPass.d, idx, config, stage),
++          color_arg_reg(stage.colorPass.a, idx, config, stage), color_arg_reg(stage.colorPass.b, idx, config, stage));
++      fragmentFn += fmt::format("\n    let tev_alpha{1} = {0};\n    {2} = vec4f(tev_color{1}, {2}.a);\n    {3}.a = tev_alpha{1};",
++                                op, idx, regName[stage.colorOp.outReg], outReg);
+     }
+   }
+ 
+@@ -1563,6 +1578,43 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+   if constexpr (EnableNormalVisualization) {
+     fragmentFn += "\n    prev = vec4f(in.nrm, prev.a);";
+   }
++  // Z texture (dolnative): the last stage's texel as a 24-bit depth (Z8: one byte, Z16: two, Z24X8: three, as
++  // the console's decoders put them), plus the bias; added to the rasterized depth or replacing it
++  std::string fragOutType = "@location(0) vec4f", fragReturn = "prev";
++  if (const u32 zop = config.zTexture & 3; zop != GX_ZT_DISABLE && config.tevStageCount != 0) {
++    const auto& last = config.tevStages[config.tevStageCount - 1];
++    if (last.texMapId != GX_TEXMAP_NULL && last.texCoordId != GX_TEXCOORD_NULL) {
++      const u32 zfmt = config.zTexture >> 2 & 3;
++      fragmentFn += fmt::format("\n    let ztexel = round(textureSampleBias(tex{0}, tex{0}_samp, tex{1}_uv, ubuf.tex{0}_size_bias.z) * 255.0);",
++                                underlying(last.texMapId), underlying(last.texCoordId));
++      fragmentFn += zfmt == 0   ? "\n    var zval = ztexel.r;"
++                    : zfmt == 1 ? "\n    var zval = ztexel.a * 256.0 + ztexel.r;"
++                                : "\n    var zval = ztexel.r * 65536.0 + ztexel.g * 256.0 + ztexel.b;";
++      fragmentFn += fmt::format("\n    zval = zval + {}.0;", config.zTexBias);
++      if (zop == GX_ZT_ADD) {
++        fragmentFn += UseReversedZ ? "\n    zval = zval + round((1.0 - in.pos.z) * 16777215.0);"
++                                   : "\n    zval = zval + round(in.pos.z * 16777215.0);";
++      }
++      fragmentFn += "\n    zval = zval - floor(zval / 16777216.0) * 16777216.0;"; // 24 bits, wrapping
++      fragmentFn += UseReversedZ ? "\n    let zdepth = 1.0 - zval / 16777215.0;" : "\n    let zdepth = zval / 16777215.0;";
++      uniformPre += "\nstruct FragOut {\n    @location(0) color: vec4f,\n    @builtin(frag_depth) depth: f32,\n}";
++      fragOutType = "FragOut";
++      fragReturn = "FragOut(prev, zdepth)";
++    }
++  }
++  // dolnative debugging: AURORA_DEBUG_FRAG=ras shows the rasterized colour 0 (vertex colour / lighting) in
++  // place of the TEV result, =white plain white
++  if (const char* dbg = std::getenv("AURORA_DEBUG_FRAG")) {
++    if (std::string_view(dbg) == "ras" && fragmentFnPre.find("rast0") != std::string::npos) {
++      fragmentFn += "\n    prev = vec4f(rast0.rgb, prev.a);";
++    } else if (std::string_view(dbg) == "id") { // the shader's hash as a colour: find its AURORA_DUMP_WGSL file
++      const auto h = xxh3_hash(config);
++      fragmentFn += fmt::format("\n    prev = vec4f({:.6f}, {:.6f}, {:.6f}, prev.a);", (h & 0xFF) / 255.0,
++                                (h >> 8 & 0xFF) / 255.0, (h >> 16 & 0xFF) / 255.0);
++    } else if (std::string_view(dbg) == "white") {
++      fragmentFn += "\n    prev = vec4f(vec3f(1.0), prev.a);";
++    }
++  }
+ 
+   const auto shaderSource = fmt::format(R"""(
+ fn bswap32(v: u32, le: bool) -> u32 {{
+@@ -1921,15 +1973,21 @@ fn vs_main(
+ }}
+ 
+ @fragment
+-fn fs_main(in: VertexOutput) -> @location(0) vec4f {{{6}{5}
+-    return prev;
++fn fs_main(in: VertexOutput) -> {9} {{{6}{5}
++    return {10};
+ }}
+ )""",
+                                         uniBufAttrs, texBindings, vtxOutAttrs, vtxInAttrs, vtxXfrAttrs, fragmentFn,
+-                                        fragmentFnPre, vtxXfrAttrsPre, uniformPre);
++                                        fragmentFnPre, vtxXfrAttrsPre, uniformPre, fragOutType, fragReturn);
+   if (EnableDebugPrints) {
+     Log.info("Generated shader: {}", shaderSource);
+   }
++  if (const char* dir = std::getenv("AURORA_DUMP_WGSL")) { // dolnative debugging: every shader to a file
++    if (FILE* f = std::fopen(fmt::format("{}/{:016x}.wgsl", dir, hash).c_str(), "wb")) {
++      std::fwrite(shaderSource.data(), 1, shaderSource.size(), f);
++      std::fclose(f);
++    }
++  }
+ 
+   return shaderSource;
+ }
+diff --git a/lib/gx/shader_info.cpp b/lib/gx/shader_info.cpp
+index bb9ddec..7ce01f7 100644
+--- a/lib/gx/shader_info.cpp
++++ b/lib/gx/shader_info.cpp
+@@ -327,6 +327,14 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+   if (info.uniformSize > MaxUniformSize) {
+     Log.fatal("Uniform size exceeds maximum: {} > {}", info.uniformSize, MaxUniformSize);
+   }
++  // Z texture (dolnative): the last stage's texture gives the depth
++  if ((config.zTexture & 3) != GX_ZT_DISABLE && config.tevStageCount != 0) {
++    const auto& last = config.tevStages[config.tevStageCount - 1];
++    if (last.texMapId != GX_TEXMAP_NULL && last.texCoordId != GX_TEXCOORD_NULL) {
++      info.sampledTexCoords.set(last.texCoordId);
++      info.sampledTextures.set(last.texMapId);
++    }
++  }
+   return info;
+ }
+ 
 diff --git a/lib/webgpu/gpu.cpp b/lib/webgpu/gpu.cpp
 index a969465..6f5e446 100644
 --- a/lib/webgpu/gpu.cpp

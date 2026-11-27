@@ -182,6 +182,10 @@ static void retrace(PPCContext* c) {
         fprintf(stderr, "vi: retrace %u pre %08X post %08X copied %d next fb %08X\n", retrace_count, pre_cb, post_cb,
                 gx_frame_copied, next_fb);
     current_fb = next_fb;
+    if (retrace_count % 50 == 0) {
+        extern void ppc_watch(PPCContext* c);
+        ppc_watch(c);
+    }
     if (gx_frame_copied) present();
     uint32_t r3 = c->r[3];
     if (pre_cb) { c->r[3] = retrace_count; ppc_call_indirect(c, pre_cb); }

@@ -179,3 +179,17 @@ PPC_NATIVE(SISetSamplingRate) { (void)c; }
 /* SI polling handlers (the PAD library's hook on the serial bus): the native PAD reads Aurora directly */
 PPC_NATIVE(SIRegisterPollingHandler) { c->r[3] = 1; }
 PPC_NATIVE(SIUnregisterPollingHandler) { c->r[3] = 1; }
+
+/* What is plugged into a port (games that also take a wheel, like MKDD's JUTGamePad, read only ports whose
+   type is a controller). shortcut: port 1 is a standard controller and the others are empty, until the
+   SDL pads on ports 2-4 should play. */
+static uint32_t si_type(uint32_t chan) { return chan == 0 ? 0x09000000u /* SI_GC_CONTROLLER */ : 0x08u /* SI_ERROR_NO_RESPONSE */; }
+PPC_NATIVE(SIGetType) { c->r[3] = si_type(c->r[3]); }
+PPC_NATIVE(SIProbe) { c->r[3] = si_type(c->r[3]); }
+/* SIGetTypeAsync(chan, callback(chan, type)): the answer is there at once */
+PPC_NATIVE(SIGetTypeAsync) {
+    uint32_t chan = c->r[3], type = si_type(chan);
+    ppc_defer(c->r[4], chan, type);
+    c->r[3] = type;
+}
+PPC_NATIVE(SIGetStatus) { c->r[3] = 0; }

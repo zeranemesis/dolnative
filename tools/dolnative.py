@@ -193,8 +193,9 @@ def main():
             pairs = [p for ref in (open(refs, encoding="utf-8").read().splitlines() if os.path.exists(refs) else [])
                      for p in ref.split("|") if os.path.exists(ref.split("|")[0]) and os.path.exists(ref.split("|")[1])]
             if pairs:
-                step("names from calls", [sys.executable, os.path.join(ROOT, "tools", "call_names.py"),
-                     os.path.join(game, "main.dol"), symbols, symbols] + pairs, log=log)
+                step("names from calls", [sys.executable, os.path.join(ROOT, "tools", "call_names.py")]
+                     + (["--dsy", dsy] if dsy and os.path.exists(dsy) else [])
+                     + [os.path.join(game, "main.dol"), symbols, symbols] + pairs, log=log)
         step("function list", [sys.executable, os.path.join(ROOT, "tools", "symbols_to_map.py"), symbols,
                                os.path.join(game, "main.map")], log=log)
         gen = os.path.join(game, "gen")

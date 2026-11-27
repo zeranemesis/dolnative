@@ -7,7 +7,7 @@ python "$root\tools\symbols_to_map.py" NUL NUL
 if ($LASTEXITCODE) { exit 1 }
 python "$root\tests\test_semantics.py" $out
 if ($LASTEXITCODE) { exit 1 }
-clang-cl /nologo /O2 /fp:precise -Wno-unused-label "/I$root\runtime" "$out\semantics.c" "$root\runtime\runtime.c" "/Fe$out\semantics.exe" "/Fo$out\\"
+clang-cl /nologo /O2 /fp:precise -Wno-unused-label -D_CRT_SECURE_NO_WARNINGS "/I$root\runtime" "$out\semantics.c" "$root\runtime\runtime.c" "/Fe$out\semantics.exe" "/Fo$out\\"
 if ($LASTEXITCODE) { exit 1 }
 & "$out\semantics.exe"
 exit $LASTEXITCODE

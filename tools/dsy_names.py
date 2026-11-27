@@ -76,10 +76,10 @@ def rename(db, dol, lines, natives=frozenset()):
                 cands[k] = c
     named = 0
 
-    def give(k, new):
+    def give(k, new, twin_ok=False):
         nonlocal named
         i, name = funcs[k][0], funcs[k][1]
-        if new in taken or new in TWINS or not re.match(r"^[A-Za-z_]\w*$", new):
+        if new in taken or (new in TWINS and not twin_ok) or not re.match(r"^[A-Za-z_]\w*$", new):
             return False
         out[i] = out[i].replace(name, new, 1)
         taken.add(new)
@@ -104,9 +104,9 @@ def rename(db, dol, lines, natives=frozenset()):
             if k in obj_of:
                 continue
             near = {obj_of[j] for j in (k - 1, k + 1) if j in obj_of}
-            pick = [n for n, o in c.items() if o in near]
-            if len(pick) == 1:
-                give(k, pick[0])
+            pick = [n for n, o in c.items() if o in near and n not in taken]
+            if len(pick) == 1:  # twins: by elimination, the other one already named inside its own file
+                give(k, pick[0], twin_ok=True)
     # identical code in two files (AIRegisterDMACallback / VISetPreRetraceCallback): a small function whose
     # named neighbours all come from another file than its name's loses it
     # a name with a native replacement must be confirmed by a neighbour from its file: a wrong one would
@@ -117,7 +117,10 @@ def rename(db, dol, lines, natives=frozenset()):
         # natives: their file must be the commonest among the functions named on their own around them
         window = [strong[j] for j in range(k - 8, k + 9) if j != k and j in strong]
         top = max(set(window), key=window.count) if window else None
-        if (funcs[k][3] < 64 and near and obj_of[k] not in near) or (new in natives and obj_of[k] != top):
+        # or at a file boundary: the functions on one side all from its file
+        sides = [[strong[j] for j in rng if j in strong] for rng in (range(k - 4, k), range(k + 1, k + 5))]
+        edge = any(len(s) >= 2 and all(o == obj_of[k] for o in s) for s in sides)
+        if (funcs[k][3] < 64 and near and obj_of[k] not in near) or (new in natives and obj_of[k] != top and not edge):
             i, name = funcs[k][0], funcs[k][1]
             out[i] = lines[i]
             del obj_of[k]
