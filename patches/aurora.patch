@@ -11,14 +11,15 @@ index e81b621..18a3bc5 100644
          lib/gx/pipeline.cpp
          lib/gx/shader.cpp
 diff --git a/include/dolphin/gx/GXGeometry.h b/include/dolphin/gx/GXGeometry.h
-index 4d9d6c0..ff11168 100644
+index 4d9d6c0..3a285b4 100644
 --- a/include/dolphin/gx/GXGeometry.h
 +++ b/include/dolphin/gx/GXGeometry.h
-@@ -23,11 +23,16 @@ void GXBegin(GXPrimitive type, GXVtxFmt vtxfmt, u16 nverts);
+@@ -23,11 +23,17 @@ void GXBegin(GXPrimitive type, GXVtxFmt vtxfmt, u16 nverts);
  #endif
  void GXSetTexCoordGen2(GXTexCoordID dst_coord, GXTexGenType func, GXTexGenSrc src_param, u32 mtx, GXBool normalize,
                         u32 postmtx);
-+/* dolnative: the texgen register alone (as a display list writes it), the matrix index left as it is */
++/* dolnative: the texgen register alone (as a display list writes it), the matrix index left as it is;
++   postmtx 0xFFFFFFFF leaves the post-transform matrix and normalisation too */
 +void GXSetTexCoordGenReg(GXTexCoordID dst_coord, GXTexGenType func, GXTexGenSrc src_param, GXBool normalize,
 +                         u32 postmtx);
  void GXSetLineWidth(u8 width, GXTexOffset texOffsets);
@@ -31,8 +32,21 @@ index 4d9d6c0..ff11168 100644
  #define GXSETARRAY(attr, data, size, stride, le) GXSetArray((attr), (data), (size), (stride), (le))
  #else
  void GXSetArray(GXAttr attr, const void* data, u8 stride);
+diff --git a/include/dolphin/gx/GXPixel.h b/include/dolphin/gx/GXPixel.h
+index db6d9d0..51d800d 100644
+--- a/include/dolphin/gx/GXPixel.h
++++ b/include/dolphin/gx/GXPixel.h
+@@ -8,6 +8,8 @@ extern "C" {
+ #endif
+ 
+ void GXSetFog(GXFogType type, f32 startz, f32 endz, f32 nearz, f32 farz, GXColor color);
++/* dolnative: the fog equation coefficients themselves (A, B, C of the hardware) */
++void GXSetFogParams(GXFogType type, f32 a, f32 b, f32 c, GXColor color);
+ void GXSetFogColor(GXColor color);
+ void GXSetFogRangeAdj(GXBool enable, u16 center, GXFogAdjTable *table);
+ void GXSetBlendMode(GXBlendMode type, GXBlendFactor src_factor, GXBlendFactor dst_factor, GXLogicOp op);
 diff --git a/include/dolphin/gx/GXTransform.h b/include/dolphin/gx/GXTransform.h
-index c902931..e6940d3 100644
+index c902931..49ac714 100644
 --- a/include/dolphin/gx/GXTransform.h
 +++ b/include/dolphin/gx/GXTransform.h
 @@ -23,6 +23,12 @@ void GXLoadPosMtxImm(f32 mtx[3][4], u32 id);
@@ -43,7 +57,7 @@ index c902931..e6940d3 100644
 +void GXLoadPosMtxIndx(u16 mtx_indx, u32 id);
 +void GXLoadNrmMtxIndx3x3(u16 mtx_indx, u32 id);
 +/* dolnative: the current position matrix and the eight texture coordinates' matrices at once (as a
-+   list sets the matrix index registers), without the texgens */
++   list sets the matrix index registers), without the texgens; a texture's 0xFF leaves its matrix */
 +void GXSetCurrentMtxIndices(u32 pn, const u8 tex[8]);
  void GXSetViewport(f32 left, f32 top, f32 wd, f32 ht, f32 nearz, f32 farz);
  void GXSetCurrentMtx(u32 id);
@@ -451,10 +465,10 @@ index 0611778..c9a3ae3 100644
  }
  }
 diff --git a/lib/dolphin/gx/GXDispList.cpp b/lib/dolphin/gx/GXDispList.cpp
-index e165cd1..e22008d 100644
+index e165cd1..28c132e 100644
 --- a/lib/dolphin/gx/GXDispList.cpp
 +++ b/lib/dolphin/gx/GXDispList.cpp
-@@ -3,8 +3,16 @@
+@@ -3,10 +3,20 @@
  
  #include "../../gx/command_processor.hpp"
  #include "../../gx/fifo.hpp"
@@ -470,8 +484,12 @@ index e165cd1..e22008d 100644
 +}
  
  static __GXData_struct sSavedGXData;
++// dolnative: display lists of the game's data translated at recompilation (tools/static_dl.py, runtime/static_dl.c)
++static bool (*sStaticDLHook)(const void* list, u32 size) = nullptr;
  
-@@ -29,6 +37,7 @@ void GXBeginDisplayList(void* list, u32 size) {
+ extern "C" {
+ void GXBeginDisplayList(void* list, u32 size) {
+@@ -29,6 +39,7 @@ void GXBeginDisplayList(void* list, u32 size) {
  }
  
  u32 GXEndDisplayList() {
@@ -479,7 +497,7 @@ index e165cd1..e22008d 100644
    // Flush any pending dirty state into the display list
    if (__gx->dirtyState != 0) {
      __GXSetDirtyState();
-@@ -48,22 +57,35 @@ u32 GXEndDisplayList() {
+@@ -48,22 +59,36 @@ u32 GXEndDisplayList() {
  }
  
  void GXCallDisplayList(const void* data, u32 nbytes) {
@@ -505,7 +523,8 @@ index e165cd1..e22008d 100644
 -  // TEMP: debugging aid
 -  // aurora::gx::fifo::drain();
 -  // aurora::gx::fifo::process(static_cast<const u8*>(data), nbytes, true);
-+  if (aurora::gx::dl::replay(data) || aurora::gx::mesh::draw(data, nbytes)) {
++  if (aurora::gx::dl::replay(data) || aurora::gx::mesh::draw(data, nbytes) ||
++      (sStaticDLHook != nullptr && sStaticDLHook(data, nbytes))) {
 +    return;
 +  }
 +  if (std::getenv("AURORA_DECODE_STATS") != nullptr) { // dolnative: which lists still reach the command processor
@@ -525,6 +544,31 @@ index e165cd1..e22008d 100644
  }
  
  void GXCallDisplayListLE(const void* data, u32 nbytes) {
+@@ -86,3 +111,24 @@ void GXCallDisplayListLE(const void* data, u32 nbytes) {
+   aurora::gx::fifo::process(static_cast<const u8*>(data), nbytes, false);
+ }
+ }
++
++extern "C" {
++void aurora_set_static_dl_hook(bool (*hook)(const void* list, u32 size)) { sStaticDLHook = hook; }
++
++// The vertices of a translated list's primitive: the state its GX calls set applies first, as at GXBegin
++void dolnative_draw_vertices(GXPrimitive prim, GXVtxFmt fmt, u32 nVerts, const u8* data, u32 size) {
++  if (__gx->dirtyState != 0) {
++    __GXSetDirtyState();
++  }
++  aurora::gx::fifo::drain();
++  aurora::gx::draw_vertices(prim, fmt, nVerts, data, size);
++}
++
++u32 dolnative_vertex_size(GXVtxFmt fmt) {
++  if (__gx->dirtyState != 0) {
++    __GXSetDirtyState();
++  }
++  aurora::gx::fifo::drain();
++  return aurora::gx::vertex_size(fmt);
++}
++}
 diff --git a/lib/dolphin/gx/GXExtra.cpp b/lib/dolphin/gx/GXExtra.cpp
 index 8cb2b59..9862004 100644
 --- a/lib/dolphin/gx/GXExtra.cpp
@@ -650,7 +694,7 @@ index c196cf6..5ca10d0 100644
    const auto clearAlpha = clear && g_gxState.alphaUpdate;
    const auto clearDepth = clear && g_gxState.depthUpdate;
 diff --git a/lib/dolphin/gx/GXGeometry.cpp b/lib/dolphin/gx/GXGeometry.cpp
-index 4e3f698..028fdb7 100644
+index 4e3f698..a6cbfc1 100644
 --- a/lib/dolphin/gx/GXGeometry.cpp
 +++ b/lib/dolphin/gx/GXGeometry.cpp
 @@ -1,5 +1,9 @@
@@ -857,7 +901,7 @@ index 4e3f698..028fdb7 100644
  
    u32 reg = 0;
    u32 row = 5;
-@@ -328,70 +400,71 @@ void GXSetTexCoordGen2(GXTexCoordID dst, GXTexGenType type, GXTexGenSrc src, u32
+@@ -328,70 +400,73 @@ void GXSetTexCoordGen2(GXTexCoordID dst, GXTexGenType type, GXTexGenSrc src, u32
      break;
    }
  
@@ -909,8 +953,10 @@ index 4e3f698..028fdb7 100644
 +    tcg.src = rowToSrc[GET_REG_FIELD(reg, 5, 7)];
    }
 -  __GXSetMatrixIndex(static_cast<GXAttr>(dst + 1));
-+  tcg.postMtx = static_cast<GXPTTexMtx>(((postMtx - 64) & 0x3F) + 64);
-+  tcg.normalize = normalize;
++  if (postMtx != 0xFFFFFFFFu) { // dolnative: GXSetTexCoordGenReg without the dual texture register
++    tcg.postMtx = static_cast<GXPTTexMtx>(((postMtx - 64) & 0x3F) + 64);
++    tcg.normalize = normalize;
++  }
 +  g_gxState.stateDirty = true;
  }
  
@@ -1342,10 +1388,10 @@ index 84c3cfc..9c1a160 100644
  }
  };
 diff --git a/lib/dolphin/gx/GXPixel.cpp b/lib/dolphin/gx/GXPixel.cpp
-index 7483010..174d658 100644
+index 7483010..a90beed 100644
 --- a/lib/dolphin/gx/GXPixel.cpp
 +++ b/lib/dolphin/gx/GXPixel.cpp
-@@ -1,232 +1,150 @@
+@@ -1,232 +1,163 @@
  #include "gx.hpp"
  #include "__gx.h"
 +#include "../../gx/direct.hpp"
@@ -1374,7 +1420,11 @@ index 7483010..174d658 100644
 +    fog.b = farZ / (farZ - nearZ);
 +    fog.c = startZ / (endZ - startZ);
    }
--
++  fog.type = type;
++  fog.color = {color.r / 255.f, color.g / 255.f, color.b / 255.f, 1.f};
++  g_gxState.stateDirty = true;
++}
+ 
 -  // Normalize B mantissa
 -  f32 B_mant = B;
 -  u32 B_expn = 0;
@@ -1434,6 +1484,14 @@ index 7483010..174d658 100644
 -  GX_WRITE_RAS_REG(fog3);
 -  GX_WRITE_RAS_REG(fogclr);
 -  __gx->bpSent = 1;
++// dolnative: the fog equation's coefficients themselves (a list sets them so), A = n*f/((f-n)*(e-s)), B = f/(f-n),
++// C = s/(e-s)
++void GXSetFogParams(GXFogType type, float a, float b, float c, GXColor color) {
++  GX_DIRECT(GXSetFogParams(type, a, b, c, color));
++  auto& fog = g_gxState.fog;
++  fog.a = a;
++  fog.b = b;
++  fog.c = c;
 +  fog.type = type;
 +  fog.color = {color.r / 255.f, color.g / 255.f, color.b / 255.f, 1.f};
 +  g_gxState.stateDirty = true;
@@ -2184,7 +2242,7 @@ index 1564911..a194ea5 100644
  }
  }
 diff --git a/lib/dolphin/gx/GXTransform.cpp b/lib/dolphin/gx/GXTransform.cpp
-index 5f97ad8..9355172 100644
+index 5f97ad8..397a4f7 100644
 --- a/lib/dolphin/gx/GXTransform.cpp
 +++ b/lib/dolphin/gx/GXTransform.cpp
 @@ -1,5 +1,9 @@
@@ -2197,7 +2255,7 @@ index 5f97ad8..9355172 100644
  #include "dolphin/mtx/GeoTypes.h"
  
  static inline void CacheProjectionVector(const f32* ptr, GXProjectionType type) {
-@@ -22,68 +26,126 @@ void GXSetProjection(const void* mtx_, GXProjectionType type) {
+@@ -22,68 +26,130 @@ void GXSetProjection(const void* mtx_, GXProjectionType type) {
        mtx[2][2],
        mtx[2][3],
    };
@@ -2354,9 +2412,13 @@ index 5f97ad8..9355172 100644
 +  std::memcpy(tex.data(), tex_, sizeof(tex));
 +  GX_DIRECT(GXSetCurrentMtxIndices(pn, tex.data()));
 +  SET_REG_FIELD(0, __gx->matIdxA, 6, 0, pn);
-+  for (u32 i = 0; i < 4; ++i) {
-+    SET_REG_FIELD(0, __gx->matIdxA, 6, 6 + i * 6, tex[i]);
-+    SET_REG_FIELD(0, __gx->matIdxB, 6, i * 6, tex[i + 4]);
++  for (u32 i = 0; i < 4; ++i) { // 0xFF: left as it is
++    if (tex[i] != 0xFF) {
++      SET_REG_FIELD(0, __gx->matIdxA, 6, 6 + i * 6, tex[i]);
++    }
++    if (tex[i + 4] != 0xFF) {
++      SET_REG_FIELD(0, __gx->matIdxB, 6, i * 6, tex[i + 4]);
++    }
 +  }
 +  __GXSetMatrixIndex(GX_VA_PNMTXIDX);
 +  __GXSetMatrixIndex(GX_VA_TEX4MTXIDX);
@@ -2368,7 +2430,7 @@ index 5f97ad8..9355172 100644
    SET_REG_FIELD(0, __gx->matIdxA, 6, 0, id);
    __GXSetMatrixIndex(GX_VA_PNMTXIDX);
  }
-@@ -91,25 +153,22 @@ void GXSetCurrentMtx(u32 id) {
+@@ -91,25 +157,22 @@ void GXSetCurrentMtx(u32 id) {
  void GXLoadTexMtxImm(const void* mtx_, u32 id, GXTexMtxType type) {
    CHECK((id >= GX_TEXMTX0 && id <= GX_IDENTITY) || (id >= GX_PTTEXMTX0 && id <= GX_PTIDENTITY), "invalid tex mtx {}",
          id);
@@ -2406,7 +2468,7 @@ index 5f97ad8..9355172 100644
  }
  
  void GXSetViewport(float left, float top, float width, float height, float nearZ, float farZ) {
-@@ -117,44 +176,28 @@ void GXSetViewport(float left, float top, float width, float height, float nearZ
+@@ -117,44 +180,28 @@ void GXSetViewport(float left, float top, float width, float height, float nearZ
  }
  
  void GXSetViewportJitter(float left, float top, float width, float height, float nearZ, float farZ, u32 field) {
@@ -2464,7 +2526,7 @@ index 5f97ad8..9355172 100644
  }
  
  void GXProject(f32 x, f32 y, f32 z, const f32 mtx[3][4], const f32* pm, const f32* vp, f32* sx,
-@@ -184,9 +227,6 @@ void GXProject(f32 x, f32 y, f32 z, const f32 mtx[3][4], const f32* pm, const f3
+@@ -184,9 +231,6 @@ void GXProject(f32 x, f32 y, f32 z, const f32 mtx[3][4], const f32* pm, const f3
    *sz = vp[5] + (wc * (zc * (vp[5] - vp[4])));
  }
  
@@ -2948,7 +3010,7 @@ index d1ed04c..839cb0d 100644
      converted = DecodeTiled<TextureDecoderIA4>(width, height, mips, data);
      break;
 diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
-index 9748556..7b60232 100644
+index 9748556..5ea9276 100644
 --- a/lib/gx/command_processor.cpp
 +++ b/lib/gx/command_processor.cpp
 @@ -1,4 +1,5 @@
@@ -3040,7 +3102,7 @@ index 9748556..7b60232 100644
 +    key = 0x80;
 +  }
 +  ++counts[key];
-+  if ((++total & (total - 1)) == 0 && total >= 4096) {
++  if ((++total & (total - 1)) == 0 && total >= 16) {
 +    std::string line;
 +    for (u32 k = 0; k < counts.size(); ++k) {
 +      if (counts[k] == 0) continue;

@@ -182,6 +182,8 @@ void vi_start(void) {
     aurora_initialize(0, NULL, &config);
     extern void aurora_set_guest_memory(const void* base, unsigned size); /* patched Aurora */
     aurora_set_guest_memory(ppc_mem, 0x01800000); /* CP array bases in display lists (J3D) */
+    extern void static_dl_init(void);
+    static_dl_init(); /* the game's own display lists, translated at recompilation */
     while (!aurora_begin_frame()) aurora_update();
 }
 

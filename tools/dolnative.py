@@ -205,6 +205,9 @@ def main():
                              "--natives", os.path.join(ROOT, "runtime"), "--iso", args.iso]
              + (["--config", os.path.join(config_dir, "config.yml")] if config_dir else [])
              + (["--trace", args.trace] if args.trace else []), log=log)
+        step("game display lists", [sys.executable, os.path.join(ROOT, "tools", "static_dl.py"), os.path.join(game, "main.dol"),
+                                    symbols, os.path.join(gen, "static_dl.c"), "--iso", args.iso]
+             + (["--config", os.path.join(config_dir, "config.yml")] if config_dir else []), log=log)
         step("model meshes", [sys.executable, os.path.join(ROOT, "tools", "j3d_meshes.py"), args.iso,
                               os.path.join(game, "meshes.bin")], log=log)
         env = msvc_env()
