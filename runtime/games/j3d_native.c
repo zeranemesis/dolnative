@@ -352,6 +352,7 @@ static int j3d_skip(const char* name) {
    PPC_NATIVE(diffMatColor__21J3DColorBlockLightOffFv) PPC_NATIVE(diffColorChan__21J3DColorBlockLightOffFv)
    PPC_NATIVE(diffMatColor__20J3DColorBlockLightOnFv) PPC_NATIVE(diffAmbColor__20J3DColorBlockLightOnFv)
    PPC_NATIVE(diffColorChan__20J3DColorBlockLightOnFv) PPC_NATIVE(diffLightObj__20J3DColorBlockLightOnFUl)
+   PPC_NATIVE(diff__21J3DColorBlockLightOffFUl) PPC_NATIVE(diff__20J3DColorBlockLightOnFUl)
    PPC_NATIVE(diffTexMtx__21J3DTexGenBlockPatchedFv) PPC_NATIVE(diffTexGen__21J3DTexGenBlockPatchedFv)
    PPC_NATIVE(diff__15J3DIndBlockFullFUl) PPC_NATIVE(diffFog__14J3DPEBlockFullFv)
    PPC_NATIVE(diffBlend__14J3DPEBlockFullFv) PPC_NATIVE(diffBlend__16J3DPEBlockFogOffFv)
@@ -700,6 +701,23 @@ J3D_BLOCK(diffLightObj__20J3DColorBlockLightOnFUl) {
     for (uint32_t i = 0; i < c->r[4]; i++) {
         uint32_t l = ld32(self + 0x20 + 4 * i);
         if (l) light_load(l, i);
+    }
+}
+/* diff(flags): the blocks above by J3DDiffFlag (MatColor 1, ColorChan 2, AmbColor 4, light count bits 4-7);
+   MKDD's J3D has diffColorChan inlined there, so without these its channels went out as raw GD bytes */
+J3D_BLOCK(diff__21J3DColorBlockLightOffFUl) {
+    uint32_t flags = c->r[4];
+    if (flags & 1) diffMatColor__21J3DColorBlockLightOffFv_gx(c, self);
+    if (flags & 2) diffColorChan__21J3DColorBlockLightOffFv_gx(c, self);
+}
+J3D_BLOCK(diff__20J3DColorBlockLightOnFUl) {
+    uint32_t flags = c->r[4], lights = (flags & 0xF0) >> 4;
+    if (flags & 4) diffAmbColor__20J3DColorBlockLightOnFv_gx(c, self);
+    if (flags & 1) diffMatColor__20J3DColorBlockLightOnFv_gx(c, self);
+    if (flags & 2) diffColorChan__20J3DColorBlockLightOnFv_gx(c, self);
+    if (lights) {
+        c->r[4] = lights;
+        diffLightObj__20J3DColorBlockLightOnFUl_gx(c, self);
     }
 }
 

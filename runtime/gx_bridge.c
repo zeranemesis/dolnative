@@ -432,6 +432,16 @@ void gx_pipe_xf(uint32_t addr, uint32_t v) {
     }
 }
 
+/* CALL_DL written by the game (Hudson's MP6): its list as GXCallDisplayList runs it (recorded calls, translated
+   list, or the command processor); the console's physical address */
+uint32_t gx_pipe_dl_addr;
+void gx_pipe_call_dl(uint32_t addr, uint32_t size) {
+    gx_pipe_bytes += 9;
+    addr &= 0x01FFFFFF;
+    if (!size || addr >= 0x01800000 || size > 0x01800000 - addr) return;
+    GXCallDisplayList(ppc_host(addr), size);
+}
+
 /* ---- array forms (J3D): their translation would only fill the SDK's own state, which Aurora never reads */
 /* GXSetVtxDescv(GXVtxDescList*): {attr, type} pairs up to GX_VA_NULL */
 PPC_NATIVE(GXSetVtxDescv) {

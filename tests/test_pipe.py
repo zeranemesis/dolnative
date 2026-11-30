@@ -46,4 +46,7 @@ assert "gx_pipe" not in body and body.count("st16(") == 2, body
 body = run([addi(12, 0, 8), lis(11, 0xCC01), (16 << 26) | (12 << 21) | (2 << 16) | 20, stb(12, 11, P),
             addi(0, 0, 0xA1), stb(0, 11, P), stw(4, 11, P), BLR])
 assert "gx_pipe_cp(0xA1u, c->r[4]);" in body, body
+# CALL_DL (MP6): address and size, the address register reused before the size is written
+body = run([addi(10, 0, 0x40), lis(9, 0xCC01), stb(10, 9, P), stw(3, 9, P), addi(3, 0, 0), stw(4, 9, P), BLR])
+assert "gx_pipe_dl_addr = c->r[3];" in body and "gx_pipe_call_dl(gx_pipe_dl_addr, c->r[4]);" in body, body
 print("pipe: ok")

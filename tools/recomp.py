@@ -596,7 +596,8 @@ class Recompiler:
 
     # ---- register writes the game inlined into the GX pipe --------------
     def pipe_commands(self, fn):
-        """{address: C} for the stores of whole CP (0x08 reg value) and XF (0x10 n-1 addr values) commands written
+        """{address: C} for the stores of whole CP (0x08 reg value), XF (0x10 n-1 addr values) and CALL_DL (0x40 addr size)
+        commands written
         to 0xCC008000 in a straight line, with the opcode, register and address bytes constant (li / lis / addi):
         they become gx_pipe_cp / gx_pipe_xf calls (GX calls), the header stores nothing. Anything else (a command
         cut by a label or a call, vertex data) stays a pipe store."""
@@ -609,9 +610,18 @@ class Recompiler:
         def match():
             """True while the pending stores can still be a command (or one was just taken)."""
             v0 = pending[0][3]
-            if pending[0][1] != 1 or v0 not in (0x08, 0x10):
+            if pending[0][1] != 1 or v0 not in (0x08, 0x10, 0x40):
                 return False
             if len(pending) == 1:
+                return True
+            if v0 == 0x40:  # CALL_DL: physical address, size
+                if pending[-1][1] != 4:
+                    return False
+                if len(pending) == 3:
+                    out[pending[0][0]] = "/* pipe: CALL_DL */"
+                    out[pending[1][0]] = f"gx_pipe_dl_addr = {R(pending[1][2])};"
+                    out[pending[2][0]] = f"gx_pipe_call_dl(gx_pipe_dl_addr, {R(pending[2][2])});"
+                    flush()
                 return True
             if v0 == 0x08:
                 if len(pending) == 2:
