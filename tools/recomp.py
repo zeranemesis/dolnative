@@ -905,13 +905,15 @@ def main():
     with open(os.path.join(args.out, "funcs.h"), "w", encoding="utf-8") as out:
         out.write("#pragma once\n#include \"ppc.h\"\n")
         for f in funcs:
-            out.write(f"void {f.cname}(PPCContext* __restrict c); /* 0x{f.addr:08X} {f.name} */\n")
+            comment = f.name.replace("*/", "* /")
+            out.write(f"void {f.cname}(PPCContext* __restrict c); /* 0x{f.addr:08X} {comment} */\n")
             if f.native:
                 out.write(f"void {f.cname}_orig(PPCContext* __restrict c);\n")
     with open(os.path.join(args.out, "table.c"), "w", encoding="utf-8") as out:
         out.write('#include "funcs.h"\n\nconst PPCFuncEntry ppc_funcs[] = {\n')
         for f in funcs:
-            out.write(f'    {{0x{f.addr:08X}u, {f.cname}, "{f.name}"}},\n')
+            cstr = f.name.replace("\\", "\\\\").replace('"', '\\"')  # names from other decomps may hold these
+            out.write(f'    {{0x{f.addr:08X}u, {f.cname}, "{cstr}"}},\n')
         out.write(f"}};\nconst unsigned ppc_func_count = {len(funcs)};\n")
         out.write("\nconst PPCRelSection ppc_rel_sections[] = {\n")
         for mid, sec, vb, size in rel_sections:

@@ -291,13 +291,86 @@ def lists_of(symbols, sections):
             yield name, sec, off, size
 
 
+def called_lists(img, symbols):
+    """(address, size) of the lists the DOL's code calls with constant arguments: GXCallDisplayList(list, size)
+    with r3 from lis/addi (or r2/r13 plus an offset) and r4 from li, a few instructions before the call"""
+    funcs = {name: addr for name, sec, addr, size, rest in recomp.rel_symbols(symbols) if "type:function" in rest}
+    target = funcs.get("GXCallDisplayList")
+    if target is None:
+        return []
+
+    def run(start, n, regs):
+        for k in range(n):
+            w = img.word(start + 4 * k)
+            if w is None:
+                return
+            op, d, a, imm = w >> 26, (w >> 21) & 31, (w >> 16) & 31, w & 0xFFFF
+            simm = imm - 0x10000 if imm & 0x8000 else imm
+            if op == 15:  # lis / addis
+                regs[d] = ((imm << 16) + (regs.get(a, 0) if a else 0)) & 0xFFFFFFFF if (a == 0 or a in regs) else None
+            elif op == 14:  # li / addi
+                regs[d] = (simm + (regs[a] if a else 0)) & 0xFFFFFFFF if (a == 0 or regs.get(a) is not None) else None
+            elif op == 24:  # ori
+                regs[a] = (regs[d] | imm) if regs.get(d) is not None else None
+            elif op == 31 and (w >> 1) & 0x3FF == 444 and d == (w >> 11) & 31:  # mr
+                regs[a] = regs.get(d)
+            elif op == 18 or op == 16 or op == 19:  # a branch: what was known before is not any more
+                for r in list(regs):
+                    if r not in (2, 13):
+                        regs[r] = None
+            elif op in (32, 33, 34, 35, 40, 41, 42, 43, 46, 7, 12, 13, 28, 29, 20, 21, 23) or op == 31:
+                regs[d if op not in (24, 28, 29, 20, 21, 23) else a] = None  # other writes: unknown
+
+    base = {}
+    if "__init_registers" in funcs:  # the small data bases
+        r = {}
+        run(funcs["__init_registers"], 16, r)
+        base = {k: v for k, v in r.items() if k in (2, 13) and v is not None}
+    found = set()
+    for seg_base, data in img.segs:
+        for off in range(0, len(data) - 3, 4):
+            w = struct.unpack_from(">I", data, off)[0]
+            if w >> 26 != 18 or w & 3 != 1:
+                continue
+            li = w & 0x3FFFFFC
+            li = li - 0x4000000 if li & 0x2000000 else li
+            if seg_base + off + li != target:
+                continue
+            regs = dict(base)
+            run(seg_base + off - 4 * 12, 12, regs)
+            addr, size = regs.get(3), regs.get(4)
+            if addr and size and 0 < size <= 0x4000 and addr & 31 == 0:
+                found.add((addr, size))
+    # a table of lists (TP's and MKDD's JParticle: GXCallDisplayList(p_dl[type], size)): the words next to a pointer
+    # to a list found above that point at other 32-byte-aligned data of the program, with the same size
+    known = {a: n for a, n in found}
+    for seg_base, data in img.segs:
+        for off in range(0, len(data) - 3, 4):
+            if struct.unpack_from(">I", data, off)[0] not in known:
+                continue
+            size = known[struct.unpack_from(">I", data, off)[0]]
+            for k in (-2, -1, 1, 2):
+                o = off + 4 * k
+                if 0 <= o <= len(data) - 4:
+                    a = struct.unpack_from(">I", data, o)[0]
+                    if a & 31 == 0 and a not in known and any(b <= a < b + len(d) for b, d in img.segs):
+                        found.add((a, size))
+    return sorted(found)
+
+
 def collect(dol, symbols, iso, config):
     img = recomp.load_dol(dol)
     out = []  # (module, section, address or offset, name, bytes)
+    seen = set()
     for name, sec, addr, size in lists_of(symbols, (".data", ".rodata", ".sdata", ".sdata2")):
         data = next((d[addr - base:addr - base + size] for base, d in img.segs if base <= addr < base + len(d)), None)
         if data and len(data) == size:
             out.append((0, 0, addr, name, data))
+            seen.add(addr)
+    for addr, size in called_lists(img, symbols):
+        data = next((d[addr - base:addr - base + size] for base, d in img.segs if base <= addr < base + len(d)), None)
+        if addr not in seen and data and len(data) == size:
+            out.append((0, 0, addr, f"list_{addr:08X}", data))
     if iso and config:
         import disc
         import rarc

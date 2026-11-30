@@ -465,7 +465,7 @@ index 0611778..c9a3ae3 100644
  }
  }
 diff --git a/lib/dolphin/gx/GXDispList.cpp b/lib/dolphin/gx/GXDispList.cpp
-index e165cd1..28c132e 100644
+index e165cd1..e1e90e4 100644
 --- a/lib/dolphin/gx/GXDispList.cpp
 +++ b/lib/dolphin/gx/GXDispList.cpp
 @@ -3,10 +3,20 @@
@@ -497,7 +497,7 @@ index e165cd1..28c132e 100644
    // Flush any pending dirty state into the display list
    if (__gx->dirtyState != 0) {
      __GXSetDirtyState();
-@@ -48,22 +59,36 @@ u32 GXEndDisplayList() {
+@@ -48,22 +59,45 @@ u32 GXEndDisplayList() {
  }
  
  void GXCallDisplayList(const void* data, u32 nbytes) {
@@ -523,9 +523,18 @@ index e165cd1..28c132e 100644
 -  // TEMP: debugging aid
 -  // aurora::gx::fifo::drain();
 -  // aurora::gx::fifo::process(static_cast<const u8*>(data), nbytes, true);
-+  if (aurora::gx::dl::replay(data) || aurora::gx::mesh::draw(data, nbytes) ||
-+      (sStaticDLHook != nullptr && sStaticDLHook(data, nbytes))) {
++  if (aurora::gx::dl::replay(data) || aurora::gx::mesh::draw(data, nbytes)) {
 +    return;
++  }
++  if (sStaticDLHook != nullptr) {
++    // a list of the game's data sets the GPU's registers, not the SDK's copy of them (as dl::replay for GD lists)
++    static __GXData_struct saved;
++    std::memcpy(&saved, __gx, sizeof(saved));
++    const bool ran = sStaticDLHook(data, nbytes);
++    if (ran) {
++      std::memcpy(__gx, &saved, sizeof(saved));
++      return;
++    }
 +  }
 +  if (std::getenv("AURORA_DECODE_STATS") != nullptr) { // dolnative: which lists still reach the command processor
 +    static std::vector<std::pair<const void*, u32>> seen;
@@ -544,7 +553,7 @@ index e165cd1..28c132e 100644
  }
  
  void GXCallDisplayListLE(const void* data, u32 nbytes) {
-@@ -86,3 +111,24 @@ void GXCallDisplayListLE(const void* data, u32 nbytes) {
+@@ -86,3 +120,24 @@ void GXCallDisplayListLE(const void* data, u32 nbytes) {
    aurora::gx::fifo::process(static_cast<const u8*>(data), nbytes, false);
  }
  }
@@ -2242,7 +2251,7 @@ index 1564911..a194ea5 100644
  }
  }
 diff --git a/lib/dolphin/gx/GXTransform.cpp b/lib/dolphin/gx/GXTransform.cpp
-index 5f97ad8..397a4f7 100644
+index 5f97ad8..ae24c55 100644
 --- a/lib/dolphin/gx/GXTransform.cpp
 +++ b/lib/dolphin/gx/GXTransform.cpp
 @@ -1,5 +1,9 @@
@@ -2255,7 +2264,7 @@ index 5f97ad8..397a4f7 100644
  #include "dolphin/mtx/GeoTypes.h"
  
  static inline void CacheProjectionVector(const f32* ptr, GXProjectionType type) {
-@@ -22,68 +26,130 @@ void GXSetProjection(const void* mtx_, GXProjectionType type) {
+@@ -22,68 +26,127 @@ void GXSetProjection(const void* mtx_, GXProjectionType type) {
        mtx[2][2],
        mtx[2][3],
    };
@@ -2411,17 +2420,14 @@ index 5f97ad8..397a4f7 100644
 +  std::array<u8, 8> tex;
 +  std::memcpy(tex.data(), tex_, sizeof(tex));
 +  GX_DIRECT(GXSetCurrentMtxIndices(pn, tex.data()));
-+  SET_REG_FIELD(0, __gx->matIdxA, 6, 0, pn);
-+  for (u32 i = 0; i < 4; ++i) { // 0xFF: left as it is
++  // the transform unit's registers only (J3D writes them itself): the SDK's own matrix indices stay as they are
++  g_gxState.currentPnMtx = pn / 3;
++  for (u32 i = 0; i < 8; ++i) { // 0xFF: left as it is
 +    if (tex[i] != 0xFF) {
-+      SET_REG_FIELD(0, __gx->matIdxA, 6, 6 + i * 6, tex[i]);
-+    }
-+    if (tex[i + 4] != 0xFF) {
-+      SET_REG_FIELD(0, __gx->matIdxB, 6, i * 6, tex[i + 4]);
++      g_gxState.tcgs[i].mtx = static_cast<GXTexMtx>(tex[i]);
 +    }
 +  }
-+  __GXSetMatrixIndex(GX_VA_PNMTXIDX);
-+  __GXSetMatrixIndex(GX_VA_TEX4MTXIDX);
++  g_gxState.stateDirty = true;
  }
  
  void GXSetCurrentMtx(u32 id) {
@@ -2430,7 +2436,7 @@ index 5f97ad8..397a4f7 100644
    SET_REG_FIELD(0, __gx->matIdxA, 6, 0, id);
    __GXSetMatrixIndex(GX_VA_PNMTXIDX);
  }
-@@ -91,25 +157,22 @@ void GXSetCurrentMtx(u32 id) {
+@@ -91,25 +154,22 @@ void GXSetCurrentMtx(u32 id) {
  void GXLoadTexMtxImm(const void* mtx_, u32 id, GXTexMtxType type) {
    CHECK((id >= GX_TEXMTX0 && id <= GX_IDENTITY) || (id >= GX_PTTEXMTX0 && id <= GX_PTIDENTITY), "invalid tex mtx {}",
          id);
@@ -2468,7 +2474,7 @@ index 5f97ad8..397a4f7 100644
  }
  
  void GXSetViewport(float left, float top, float width, float height, float nearZ, float farZ) {
-@@ -117,44 +180,28 @@ void GXSetViewport(float left, float top, float width, float height, float nearZ
+@@ -117,44 +177,28 @@ void GXSetViewport(float left, float top, float width, float height, float nearZ
  }
  
  void GXSetViewportJitter(float left, float top, float width, float height, float nearZ, float farZ, u32 field) {
@@ -2526,7 +2532,7 @@ index 5f97ad8..397a4f7 100644
  }
  
  void GXProject(f32 x, f32 y, f32 z, const f32 mtx[3][4], const f32* pm, const f32* vp, f32* sx,
-@@ -184,9 +231,6 @@ void GXProject(f32 x, f32 y, f32 z, const f32 mtx[3][4], const f32* pm, const f3
+@@ -184,9 +228,6 @@ void GXProject(f32 x, f32 y, f32 z, const f32 mtx[3][4], const f32* pm, const f3
    *sz = vp[5] + (wc * (zc * (vp[5] - vp[4])));
  }
  
@@ -3423,14 +3429,15 @@ index 9748556..5ea9276 100644
 +} // namespace aurora::gx
 diff --git a/lib/gx/direct.cpp b/lib/gx/direct.cpp
 new file mode 100644
-index 0000000..8899516
+index 0000000..b36edbd
 --- /dev/null
 +++ b/lib/gx/direct.cpp
-@@ -0,0 +1,302 @@
+@@ -0,0 +1,316 @@
 +#include "direct.hpp"
 +
 +#include "command_processor.hpp"
 +#include "fifo.hpp"
++#include "../dolphin/gx/__gx.h"
 +
 +#include <absl/container/flat_hash_map.h>
 +#include <cstring>
@@ -3453,6 +3460,7 @@ index 0000000..8899516
 +};
 +struct Recording {
 +  std::vector<Step> steps;
++  bool gd = false; // written through GD (J3D): on the console its registers bypass the SDK's own copy of the state
 +};
 +std::vector<Recording> sRecordings;
 +absl::flat_hash_map<const void*, u32> sIdOfBuffer; // a buffer built again reuses its recording
@@ -3498,6 +3506,7 @@ index 0000000..8899516
 +  sCurrentId = it->second;
 +  sCurrent = &sRecordings[sCurrentId];
 +  sCurrent->steps.clear();
++  sCurrent->gd = false;
 +  sList = static_cast<u8*>(list);
 +  sListSize = size;
 +}
@@ -3531,6 +3540,13 @@ index 0000000..8899516
 +  }
 +  fifo::drain();
 +  ++sReplaying;
++  // a GD list sets the GPU's registers, not the SDK's copy of them: the SDK's state (and what it has yet to
++  // send) is as before it, so a later partial SDK call resends the game's values, not the list's
++  const bool gd = sRecordings[id].gd;
++  static __GXData_struct saved;
++  if (gd) {
++    std::memcpy(&saved, __gx, sizeof(saved));
++  }
 +  for (const auto& step : sRecordings[id].steps) {
 +    if (step.call) {
 +      step.call();
@@ -3539,9 +3555,13 @@ index 0000000..8899516
 +      fifo::process(step.bytes.data(), static_cast<u32>(step.bytes.size()), true);
 +    }
 +  }
++  if (gd) {
++    std::memcpy(__gx, &saved, sizeof(saved));
++  }
 +  --sReplaying;
 +  return true;
 +}
++void mark_gd() noexcept { sCurrent->gd = true; }
 +} // namespace aurora::gx::dl
 +
 +namespace aurora::gx::vtx {
@@ -3726,8 +3746,8 @@ index 0000000..8899516
 +
 +// dolnative: a list written through GD (the SDK's list library, J3D) is recorded without what
 +// GXBeginDisplayList adds (SDK state pending, saved context): on the console GD writes only its own bytes
-+namespace aurora::gx::dl { extern bool sGdList; }
-+extern "C" void dolnative_gd_begin(void* list, u32 size) { aurora::gx::fifo::begin_display_list(static_cast<u8*>(list), size); aurora::gx::dl::sGdList = true; }
++namespace aurora::gx::dl { extern bool sGdList; void mark_gd() noexcept; }
++extern "C" void dolnative_gd_begin(void* list, u32 size) { aurora::gx::fifo::begin_display_list(static_cast<u8*>(list), size); aurora::gx::dl::sGdList = true; aurora::gx::dl::mark_gd(); }
 +extern "C" u32 dolnative_gd_end() { aurora::gx::dl::sGdList = false; return aurora::gx::fifo::end_display_list(); }
 diff --git a/lib/gx/direct.hpp b/lib/gx/direct.hpp
 new file mode 100644
