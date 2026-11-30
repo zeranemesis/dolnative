@@ -464,7 +464,8 @@ static void tex_no_load(uint32_t map, uint16_t no) {
     if (ld32(timg + 0x1C) == 0) return; /* a texture the stage or another model gives later (mDoExt_setup*Texture) */
     uint8_t fmt = ld8(timg) & 0x0F, wrap_s = ld8(timg + 6), wrap_t = ld8(timg + 7), mip = ld8(timg + 0x10);
     uint16_t w = ld16(timg + 2), h = ld16(timg + 4);
-    void* image = ppc_host(timg + ld32(timg + 0x1C));
+    uint32_t guest_image = timg + ld32(timg + 0x1C);
+    void* image = ppc_host(guest_image);
     GXTexObj obj;
     memset(&obj, 0, sizeof obj);
     if (ld8(timg + 8)) { /* colour-indexed: its palette goes to the TLUT named after the map */
@@ -472,10 +473,12 @@ static void tex_no_load(uint32_t map, uint16_t no) {
         memset(&tlut, 0, sizeof tlut);
         GXInitTexObjCI(&obj, image, w, h, (GXCITexFmt)fmt, (GXTexWrapMode)wrap_s, (GXTexWrapMode)wrap_t, mip, map);
         GXInitTlutObj(&tlut, ppc_host(timg + ld32(timg + 0xC)), (GXTlutFmt)ld8(timg + 9), ld16(timg + 0xA));
+        gx_canon_tlut(&tlut, timg + ld32(timg + 0xC), ld8(timg + 9), ld16(timg + 0xA));
         GXLoadTlut(&tlut, map);
     } else {
         GXInitTexObj(&obj, image, w, h, (GXTexFmt)fmt, (GXTexWrapMode)wrap_s, (GXTexWrapMode)wrap_t, mip);
     }
+    gx_canon_tex(&obj, guest_image, w, h, fmt, mip); /* else a new GPU texture at every draw */
     GXInitTexObjLOD(&obj, (GXTexFilter)ld8(timg + 0x14), (GXTexFilter)ld8(timg + 0x15), (int8_t)ld8(timg + 0x16) * 0.125f,
                     (int8_t)ld8(timg + 0x17) * 0.125f, (int16_t)ld16(timg + 0x1A) * 0.01f, ld8(timg + 0x12),
                     ld8(timg + 0x11), (GXAnisotropy)ld8(timg + 0x13));

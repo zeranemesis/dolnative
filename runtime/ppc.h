@@ -137,7 +137,11 @@ static inline uint64_t fctiw(double x, int trunc) {
 static inline double fsel(double a, double b, double c) { return a >= 0.0 ? b : c; }
 
 /* Paired-single quantized load/store, GQR layout: ld scale 29-24, ld type 18-16, st scale 13-8, st type 2-0. */
-static inline double psq_scale(uint32_t s) { return ldexp(1.0, (int32_t)(s << 26) >> 26); }
+/* 2^scale (6-bit signed): built from its exponent bits, exact as ldexp but without the call */
+static inline double psq_scale(uint32_t s) {
+    uint64_t b = (uint64_t)(1023 + ((int32_t)(s << 26) >> 26)) << 52;
+    return u2d(b);
+}
 static inline int psq_size(uint32_t type) { return type == 4 || type == 6 ? 1 : type == 5 || type == 7 ? 2 : 4; }
 static inline double psq_ld1(uint32_t a, uint32_t type, uint32_t scale) {
     switch (type) {

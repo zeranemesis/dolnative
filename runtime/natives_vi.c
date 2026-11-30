@@ -119,7 +119,10 @@ static void present(void) {
             t_prev = now;
             n_sec++;
             if (now.QuadPart - t_sec.QuadPart >= f.QuadPart) {
-                fprintf(stderr, "perf: %u img/s, worst gap %.1f ms, retrace %u\n", n_sec, worst, retrace_count);
+                extern unsigned aurora_textures_created; /* GPU textures made over that second (Aurora) */
+                fprintf(stderr, "perf: %u img/s, worst gap %.1f ms, retrace %u, %u textures made\n", n_sec, worst,
+                        retrace_count, aurora_textures_created);
+                aurora_textures_created = 0;
                 t_sec = now;
                 n_sec = 0;
                 worst = 0;

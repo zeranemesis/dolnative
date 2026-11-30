@@ -109,6 +109,12 @@ static void canonicalize(void* obj, uint64_t key, const uint8_t* bytes, size_t s
 
 static void destroy_tex(void* o) { GXDestroyTexObj((GXTexObj*)o); }
 static void destroy_tlut(void* o) { GXDestroyTlutObj((GXTlutObj*)o); }
+void gx_canon_tlut(GXTlutObj* obj, uint32_t lut, uint32_t fmt, uint32_t n) {
+    if (lut && (lut & 0x01FFFFFF) + 2 * n <= 0x01800000) {
+        uint64_t key = (uint64_t)lut << 32 ^ (uint64_t)n << 4 ^ fmt ^ 0x8000000000000000ull;
+        canonicalize(obj, key, ppc_host(lut), 2 * n, TLUTOBJ_ID, TLUTOBJ_VERSION, destroy_tlut, sizeof(GXTlutObj));
+    }
+}
 
 /* Destinations of GXCopyTex: their pixels exist only on the GPU (Aurora finds the copy by its address), so the
    guest bytes there say nothing about the texture and must not pick a cached one. */
@@ -129,7 +135,7 @@ static int is_copy_dst(uint32_t a) {
     return 0;
 }
 
-static void canon_tex(GXTexObj* obj, uint32_t image, uint32_t w, uint32_t h, uint32_t fmt, uint32_t mip) {
+void gx_canon_tex(GXTexObj* obj, uint32_t image, uint32_t w, uint32_t h, uint32_t fmt, uint32_t mip) {
     if (!image || is_copy_dst(image)) return;
     static int trace = -1;
     if (trace < 0) trace = getenv("DOLN_TRACE_TEX") != NULL;
@@ -153,7 +159,7 @@ PPC_NATIVE(GXInitTexObj) {
     GXTexObj* t = twin_init(&tex_pool, c->r[3]);
     GXInitTexObj(t, host_or_null(c->r[4]), (u16)c->r[5], (u16)c->r[6],
                  (GXTexFmt)c->r[7], (GXTexWrapMode)c->r[8], (GXTexWrapMode)c->r[9], (GXBool)c->r[10]);
-    canon_tex(t, c->r[4], c->r[5] & 0xFFFF, c->r[6] & 0xFFFF, c->r[7], c->r[10] & 0xFF);
+    gx_canon_tex(t, c->r[4], c->r[5] & 0xFFFF, c->r[6] & 0xFFFF, c->r[7], c->r[10] & 0xFF);
 }
 /* GXInitTexObjCI(obj, image, w, h, fmt, wrap_s, wrap_t, mipmap, tlut_name): the 9th argument is on the stack */
 PPC_NATIVE(GXInitTexObjCI) {
@@ -161,7 +167,7 @@ PPC_NATIVE(GXInitTexObjCI) {
     GXInitTexObjCI(t, host_or_null(c->r[4]), (u16)c->r[5], (u16)c->r[6],
                    (GXCITexFmt)c->r[7], (GXTexWrapMode)c->r[8], (GXTexWrapMode)c->r[9], (GXBool)c->r[10],
                    ld32(c->r[1] + 8));
-    canon_tex(t, c->r[4], c->r[5] & 0xFFFF, c->r[6] & 0xFFFF, c->r[7], c->r[10] & 0xFF);
+    gx_canon_tex(t, c->r[4], c->r[5] & 0xFFFF, c->r[6] & 0xFFFF, c->r[7], c->r[10] & 0xFF);
 }
 /* GXInitTexObjLOD(obj, min, mag, min_lod, max_lod, lod_bias, bias_clamp, edge_lod, aniso) */
 PPC_NATIVE(GXInitTexObjLOD) {
@@ -184,10 +190,7 @@ PPC_NATIVE(GXInitTlutObj) {
     GXTlutObj* t = twin_init(&tlut_pool, c->r[3]);
     uint32_t lut = c->r[4], n = c->r[6] & 0xFFFF;
     GXInitTlutObj(t, host_or_null(lut), (GXTlutFmt)c->r[5], (u16)n);
-    if (lut && (lut & 0x01FFFFFF) + 2 * n <= 0x01800000) {
-        uint64_t key = (uint64_t)lut << 32 ^ (uint64_t)n << 4 ^ c->r[5] ^ 0x8000000000000000ull;
-        canonicalize(t, key, ppc_host(lut), 2 * n, TLUTOBJ_ID, TLUTOBJ_VERSION, destroy_tlut, sizeof(GXTlutObj));
-    }
+    gx_canon_tlut(t, lut, c->r[5], n);
 }
 PPC_NATIVE(GXLoadTlut) { GXLoadTlut(twin_get(&tlut_pool, c->r[3]), c->r[4]); }
 

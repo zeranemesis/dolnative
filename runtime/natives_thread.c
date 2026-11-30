@@ -125,6 +125,25 @@ void thread_dump(void) {
     }
 }
 
+/* Every thread waits: sleep until the next event, 1 ms at most (other host threads, DVD or sound, may queue
+   work meanwhile), on a high-resolution timer: no spinning near the deadline as Sleep's coarseness needed */
+static void idle_wait(LONGLONG ticks, LONGLONG freq) {
+    static HANDLE timer;
+    static int tried;
+    if (!tried) {
+        tried = 1;
+        timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+    }
+    LONGLONG hns = ticks * 10000000 / freq; /* 100 ns units */
+    if (hns > 10000) hns = 10000;
+    if (hns <= 0) return;
+    if (!timer) { Sleep(1); return; } /* before Windows 10 1803 */
+    LARGE_INTEGER due;
+    due.QuadPart = -hns;
+    SetWaitableTimer(timer, &due, 0, NULL, NULL, FALSE);
+    WaitForSingleObject(timer, INFINITE);
+}
+
 static void block(void) {
     static LARGE_INTEGER freq;
     if (!freq.QuadPart) QueryPerformanceFrequency(&freq);
@@ -156,7 +175,7 @@ static void block(void) {
         LARGE_INTEGER now;
         QueryPerformanceCounter(&now);
         ppc_park();
-        if (!next || (next - now.QuadPart) * 1000 / freq.QuadPart > 2) Sleep(1); /* else spin: Sleep is coarse */
+        idle_wait(next ? next - now.QuadPart : freq.QuadPart, freq.QuadPart);
         ppc_unpark();
     }
 }

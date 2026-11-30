@@ -481,7 +481,7 @@ index 0611778..c9a3ae3 100644
  }
  }
 diff --git a/lib/dolphin/gx/GXDispList.cpp b/lib/dolphin/gx/GXDispList.cpp
-index e165cd1..e1e90e4 100644
+index e165cd1..66cd793 100644
 --- a/lib/dolphin/gx/GXDispList.cpp
 +++ b/lib/dolphin/gx/GXDispList.cpp
 @@ -3,10 +3,20 @@
@@ -552,7 +552,7 @@ index e165cd1..e1e90e4 100644
 +      return;
 +    }
 +  }
-+  if (std::getenv("AURORA_DECODE_STATS") != nullptr) { // dolnative: which lists still reach the command processor
++  if (static const bool stats = std::getenv("AURORA_DECODE_STATS") != nullptr; stats) { // dolnative: which lists still reach the command processor
 +    static std::vector<std::pair<const void*, u32>> seen;
 +    bool known = false;
 +    for (const auto& e : seen) known |= e.first == data;
@@ -3023,20 +3023,41 @@ index db245d0..6e772a2 100644
  
  extern AuroraStats g_stats;
 diff --git a/lib/gfx/texture.cpp b/lib/gfx/texture.cpp
-index 013afc0..6f0bd11 100644
+index 013afc0..34b60dd 100644
 --- a/lib/gfx/texture.cpp
 +++ b/lib/gfx/texture.cpp
-@@ -53,6 +53,9 @@ bool setup_swizzle(wgpu::TextureComponentSwizzleDescriptor& swizzle, u32 format)
+@@ -1,3 +1,4 @@
++#include <cstdlib>
+ #include "common.hpp"
+ 
+ #include "../internal.hpp"
+@@ -53,12 +54,25 @@ bool setup_swizzle(wgpu::TextureComponentSwizzleDescriptor& swizzle, u32 format)
  }
  } // namespace
  
 +extern "C" char g_lastTextureConversion[128];
 +char g_lastTextureConversion[128];
++extern "C" unsigned aurora_textures_created; // dolnative: textures made per second (DOLN_PERF)
++unsigned aurora_textures_created;
 +
  TextureHandle new_static_texture_2d(uint32_t width, uint32_t height, uint32_t mips, u32 format, ArrayRef<uint8_t> data,
                                      bool tlut, const char* label) noexcept {
    ZoneScoped;
-@@ -67,6 +70,9 @@ TextureHandle new_static_texture_2d(uint32_t width, uint32_t height, uint32_t mi
+ 
+   auto handle = new_dynamic_texture_2d(width, height, mips, format, label);
+   auto& ref = *handle;
++  ++aurora_textures_created;
++  if (static const bool trace = std::getenv("AURORA_TRACE_TEXNEW") != nullptr; trace) { // dolnative debugging
++    static unsigned n;
++    if (n++ % 50 == 0) {
++      Log.warn("texture made: {} {}x{} fmt {} mips {} data {}", label ? label : "", width, height, format, mips,
++               static_cast<const void*>(data.data()));
++    }
++  }
+ 
+   ConvertedTexture converted;
+   if (ref.gxFormat != InvalidTextureFormat) {
+@@ -67,6 +81,9 @@ TextureHandle new_static_texture_2d(uint32_t width, uint32_t height, uint32_t mi
        CHECK(ref.mipCount == 1, "new_static_texture_2d[{}]: expected tlut mipCount 1, got {}", label, ref.mipCount);
        converted = convert_tlut(ref.gxFormat, ref.size.width, data);
      } else {
@@ -3558,10 +3579,10 @@ index 9748556..d7b16ab 100644
 +} // namespace aurora::gx
 diff --git a/lib/gx/direct.cpp b/lib/gx/direct.cpp
 new file mode 100644
-index 0000000..b36edbd
+index 0000000..501a603
 --- /dev/null
 +++ b/lib/gx/direct.cpp
-@@ -0,0 +1,316 @@
+@@ -0,0 +1,317 @@
 +#include "direct.hpp"
 +
 +#include "command_processor.hpp"
@@ -3839,7 +3860,8 @@ index 0000000..b36edbd
 +    while (k < size && b[k] == 0) ++k;
 +    if (k < size && b[k] >= 0x80 && b[k] < 0xC0) {
 +      ++sGeom;
-+      if (getenv("DOLN_MESH_DUMP") && sSeen.emplace(list, size).second && sSeen.size() < 40) {
++      static const bool dump = getenv("DOLN_MESH_DUMP") != nullptr;
++      if (dump && sSeen.emplace(list, size).second && sSeen.size() < 40) {
 +        FILE* f = fopen(fmt::format("miss_{:p}_{}.bin", list, size).c_str(), "wb");
 +        fwrite(list, 1, size, f);
 +        fclose(f);

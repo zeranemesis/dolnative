@@ -156,20 +156,66 @@ static void count(uint64_t a, int self) {
         }
     }
 }
-static int by_self(const void* a, const void* b) { return (int)((const Sample*)b)->self - (int)((const Sample*)a)->self; }
-static int by_total(const void* a, const void* b) { return (int)((const Sample*)b)->total - (int)((const Sample*)a)->total; }
-static void print_addr(const char* kind, const Sample* s) {
+/* per function: the symbol (the PDB names the translated g_* functions too; system DLLs by their exports) */
+typedef struct { char name[160]; unsigned self, total; } FnSample;
+static FnSample fn_samples[4096];
+static int fn_count;
+static int by_fn_self(const void* a, const void* b) { return (int)((const FnSample*)b)->self - (int)((const FnSample*)a)->self; }
+static int by_fn_total(const void* a, const void* b) { return (int)((const FnSample*)b)->total - (int)((const FnSample*)a)->total; }
+static void fn_name(uint64_t addr, char* out, size_t size) {
     HMODULE mod = NULL;
-    char name[MAX_PATH] = "?";
-    GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)s->addr, &mod);
-    if (mod) GetModuleFileNameA(mod, name, sizeof name);
-    fprintf(stderr, "  profile %s %u %u %s 0x%llx\n", kind, s->self, s->total, strrchr(name, '\\') ? strrchr(name, '\\') + 1 : name,
-            (unsigned long long)(s->addr - (uintptr_t)mod));
+    char path[MAX_PATH] = "?";
+    GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)addr, &mod);
+    if (mod) GetModuleFileNameA(mod, path, sizeof path);
+    const char* m = strrchr(path, '\\') ? strrchr(path, '\\') + 1 : path;
+    char buf[sizeof(SYMBOL_INFO) + 256];
+    SYMBOL_INFO* sym = (SYMBOL_INFO*)buf;
+    sym->SizeOfStruct = sizeof(SYMBOL_INFO);
+    sym->MaxNameLen = 255;
+    DWORD64 disp = 0;
+    if (SymFromAddr(GetCurrentProcess(), addr, &disp, sym)) snprintf(out, size, "%s!%s", m, sym->Name);
+    else snprintf(out, size, "%s!0x%llx", m, (unsigned long long)(addr - (uintptr_t)mod));
+}
+static void profile_report(unsigned n) {
+    static int sym_ready;
+    if (!sym_ready) {
+        SymSetOptions(SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS);
+        sym_ready = SymInitialize(GetCurrentProcess(), NULL, TRUE) ? 1 : -1;
+    }
+    fn_count = 0;
+    unsigned frames = 0;
+    for (unsigned i = 0; i < (1u << 16); i++) {
+        if (!samples[i].addr) continue;
+        char name[160];
+        fn_name(samples[i].addr, name, sizeof name);
+        int k = 0;
+        while (k < fn_count && strcmp(fn_samples[k].name, name)) k++;
+        if (k == fn_count) {
+            if (fn_count == 4096) continue;
+            strcpy(fn_samples[fn_count].name, name);
+            fn_samples[fn_count].self = fn_samples[fn_count].total = 0;
+            fn_count++;
+        }
+        fn_samples[k].self += samples[i].self;
+        fn_samples[k].total += samples[i].total; /* a function twice in one stack counts twice: recursion only */
+        frames += samples[i].self;
+    }
+    fprintf(stderr, "profile: %u samples\n", frames);
+    qsort(fn_samples, fn_count, sizeof(FnSample), by_fn_self);
+    for (int i = 0; i < 30 && i < fn_count; i++)
+        fprintf(stderr, "  profile self %5.1f%% %s\n", 100.0 * fn_samples[i].self / frames, fn_samples[i].name);
+    qsort(fn_samples, fn_count, sizeof(FnSample), by_fn_total);
+    for (int i = 0; i < 40 && i < fn_count; i++)
+        fprintf(stderr, "  profile total %5.1f%% %s\n", 100.0 * fn_samples[i].total / frames, fn_samples[i].name);
+    (void)n;
 }
 static DWORD WINAPI profiler(void* arg) {
     (void)arg;
     timeBeginPeriod(1);
-    Sleep(10000); /* not while the graphics device starts: suspending a thread in its loader locks hangs */
+    /* DOLN_PROFILE=<seconds>: when sampling starts (10 at least: not while the graphics device starts, suspending a
+       thread in its loader locks hangs) */
+    int start = atoi(getenv("DOLN_PROFILE"));
+    Sleep((start < 10 ? 10 : start) * 1000);
     for (unsigned n = 1;; n++) {
         Sleep(1);
         SuspendThread(game_thread);
@@ -187,13 +233,7 @@ static DWORD WINAPI profiler(void* arg) {
         }
         ResumeThread(game_thread);
         if (n % 8000) continue; /* ~10 s with Sleep's granularity */
-        static Sample sorted[1 << 16];
-        memcpy(sorted, samples, sizeof samples);
-        fprintf(stderr, "profile: %u samples\n", n);
-        qsort(sorted, 1 << 16, sizeof(Sample), by_self);
-        for (int i = 0; i < 25 && sorted[i].self; i++) print_addr("self", &sorted[i]);
-        qsort(sorted, 1 << 16, sizeof(Sample), by_total);
-        for (int i = 0; i < 40 && sorted[i].total; i++) print_addr("total", &sorted[i]);
+        profile_report(n);
         memset(samples, 0, sizeof samples);
     }
 }
