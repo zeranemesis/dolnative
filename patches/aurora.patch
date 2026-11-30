@@ -63,26 +63,42 @@ index c902931..49ac714 100644
  void GXSetCurrentMtx(u32 id);
  void GXSetViewportJitter(f32 left, f32 top, f32 wd, f32 ht, f32 nearz, f32 farz, u32 field);
 diff --git a/lib/aurora.cpp b/lib/aurora.cpp
-index dc5ae5b..3f488b1 100644
+index dc5ae5b..a22f8a5 100644
 --- a/lib/aurora.cpp
 +++ b/lib/aurora.cpp
-@@ -15,6 +15,9 @@
+@@ -15,6 +15,10 @@
  #include "input.hpp"
  #include "internal.hpp"
  #include "window.hpp"
 +namespace aurora::gx {
 +extern bool g_traceDraws;
++extern int g_debugRenderIndex;
 +}
  
  #include <SDL3/SDL_filesystem.h>
  #include <magic_enum.hpp>
-@@ -199,6 +202,17 @@ const AuroraEvent* update() noexcept {
+@@ -22,6 +26,11 @@
+ #include "system_info.hpp"
+ #include "tracy/Tracy.hpp"
+ 
++namespace aurora::gx {
++extern int g_debugStopA8; // dolnative debugging (AURORA_DEBUG_STOP_A8)
++extern int g_debugDrawIndex;
++}
++
+ namespace aurora {
+ AuroraConfig g_config;
+ uint32_t g_sdlCustomEventsStart;
+@@ -199,6 +208,20 @@ const AuroraEvent* update() noexcept {
  }
  
  bool begin_frame() noexcept {
 +  { // dolnative debugging: the frame after AURORA_TRACE_DRAWS (a file name) appears logs its draws, once
 +    static const char* trigger = std::getenv("AURORA_TRACE_DRAWS");
 +    aurora::gx::g_traceDraws = false;
++    aurora::gx::g_debugStopA8 = 0;
++    aurora::gx::g_debugDrawIndex = 0;
++    aurora::gx::g_debugRenderIndex = 0;
 +    if (trigger != nullptr) {
 +      if (FILE* f = std::fopen(trigger, "rb")) {
 +        std::fclose(f);
@@ -630,7 +646,7 @@ index 8cb2b59..9862004 100644
  }
  }
 diff --git a/lib/dolphin/gx/GXFrameBuffer.cpp b/lib/dolphin/gx/GXFrameBuffer.cpp
-index c196cf6..5ca10d0 100644
+index c196cf6..23bc344 100644
 --- a/lib/dolphin/gx/GXFrameBuffer.cpp
 +++ b/lib/dolphin/gx/GXFrameBuffer.cpp
 @@ -1,5 +1,6 @@
@@ -648,7 +664,18 @@ index c196cf6..5ca10d0 100644
  namespace {
  aurora::Vec2<uint32_t> scale_copy_dst(u32 logicalWidth, u32 logicalHeight) {
    if (g_gxState.viewportPolicy == AURORA_VIEWPORT_NATIVE) {
-@@ -119,33 +121,21 @@ void GXSetTexCopyDst(u16 wd, u16 ht, GXTexFmt fmt, GXBool mipmap) {
+@@ -31,6 +33,10 @@ aurora::Vec2<uint32_t> scale_copy_dst(u32 logicalWidth, u32 logicalHeight) {
+ }
+ } // namespace
+ 
++namespace aurora::gx {
++extern int g_debugStopA8;
++}
++
+ extern "C" {
+ GXRenderModeObj GXNtsc480IntDf = {
+     VI_TVMODE_NTSC_INT,
+@@ -119,33 +125,21 @@ void GXSetTexCopyDst(u16 wd, u16 ht, GXTexFmt fmt, GXBool mipmap) {
  u32 GXSetDispCopyYScale(f32 vscale) { return 0; }
  
  void GXSetCopyClear(GXColor color, u32 depth) {
@@ -691,17 +718,35 @@ index c196cf6..5ca10d0 100644
  
  void GXCopyTex(void* dest, GXBool clear) {
    aurora::gx::fifo::drain();
-@@ -192,6 +182,10 @@ void GXCopyTex(void* dest, GXBool clear) {
-         .color = wgpu::Color{0.f, 0.f, 0.f, g_gxState.dstAlpha / 255.f},
-     });
+@@ -177,20 +171,14 @@ void GXCopyTex(void* dest, GXBool clear) {
    }
+   auto& handle = it->second;
+ 
+-  if (g_gxState.alphaUpdate && g_gxState.dstAlpha != UINT32_MAX) {
+-    if (!clear) {
+-      // TODO: figure out the right behavior here.
+-      // should the copy have a specific alpha value but the EFB remains untouched?
+-    }
+-    // Overwrite alpha before resolving
+-    aurora::gfx::push_draw_command(aurora::gfx::clear::DrawData{
+-        .pipeline = aurora::gfx::pipeline_ref(aurora::gfx::clear::PipelineConfig{
+-            .clearColor = false,
+-            .clearAlpha = true,
+-            .clearDepth = false,
+-        }),
+-        .color = wgpu::Color{0.f, 0.f, 0.f, g_gxState.dstAlpha / 255.f},
+-    });
++  // dolnative: the copy reads the EFB as it is. The constant destination alpha (GXSetDstAlpha) is what the pixel
++  // engine writes for the pixels drawn after it, not the alpha a copy reads (MKDD copies its shadow alpha with it set)
++  if (texCopyFmt == GX_CTF_A8) { // dolnative debugging (AURORA_DEBUG_STOP_A8)
++    aurora::gx::g_debugStopA8 = 1;
++  }
 +  if (aurora::gx::g_traceDraws) {
 +    Log.warn("copy tex {} {}x{} fmt {} clear {} (z update {})", dest, dstWidth, dstHeight, underlying(texCopyFmt), clear,
 +             g_gxState.depthUpdate);
-+  }
+   }
    const auto clearColor = clear && g_gxState.colorUpdate;
    const auto clearAlpha = clear && g_gxState.alphaUpdate;
-   const auto clearDepth = clear && g_gxState.depthUpdate;
 diff --git a/lib/dolphin/gx/GXGeometry.cpp b/lib/dolphin/gx/GXGeometry.cpp
 index 4e3f698..a6cbfc1 100644
 --- a/lib/dolphin/gx/GXGeometry.cpp
@@ -2917,6 +2962,36 @@ index 2d7f795..145a9cf 100644
    return rumbleSupport;
  }
  
+diff --git a/lib/gfx/common.cpp b/lib/gfx/common.cpp
+index eff0c65..b8960c4 100644
+--- a/lib/gfx/common.cpp
++++ b/lib/gfx/common.cpp
+@@ -105,6 +105,9 @@ inline HashType xxh3_hash(const wgpu::SamplerDescriptor& input, HashType seed) {
+ }
+ } // namespace aurora
+ 
++namespace aurora::gx {
++extern bool g_traceDraws;
++}
+ namespace aurora::gfx {
+ namespace {
+ struct CachedBindGroup {
+@@ -787,7 +790,14 @@ void push_draw_command(rmlui::DrawData data) {
+ 
+ template <>
+ PipelineRef pipeline_ref(const gx::PipelineConfig& config) {
+-  return find_pipeline(ShaderType::GX, config, [=] { return create_pipeline(config); });
++  const auto ref = find_pipeline(ShaderType::GX, config, [=] { return create_pipeline(config); });
++  if (::aurora::gx::g_traceDraws) { // dolnative debugging: what each traced render's pipeline writes
++    Log.warn("pipeline {:x}: blend {} {} {} color {} alpha {} dstalpha {} depth {}/{}/{}", static_cast<uint64_t>(ref),
++             underlying(config.blendMode), underlying(config.blendFacSrc), underlying(config.blendFacDst),
++             config.colorUpdate, config.alphaUpdate, static_cast<int>(config.dstAlpha), config.depthCompare,
++             underlying(config.depthFunc), config.depthUpdate);
++  }
++  return ref;
+ }
+ 
+ #ifdef AURORA_ENABLE_RMLUI
 diff --git a/lib/gfx/common.hpp b/lib/gfx/common.hpp
 index db245d0..6e772a2 100644
 --- a/lib/gfx/common.hpp
@@ -3016,7 +3091,7 @@ index d1ed04c..839cb0d 100644
      converted = DecodeTiled<TextureDecoderIA4>(width, height, mips, data);
      break;
 diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
-index 9748556..5ea9276 100644
+index 9748556..d7b16ab 100644
 --- a/lib/gx/command_processor.cpp
 +++ b/lib/gx/command_processor.cpp
 @@ -1,4 +1,5 @@
@@ -3025,10 +3100,16 @@ index 9748556..5ea9276 100644
  
  #include "../gfx/common.hpp"
  #include "dolphin/gx/GXAurora.h"
-@@ -15,9 +16,27 @@
+@@ -15,9 +16,33 @@
  #include <cstring>
  #include <optional>
  
++namespace aurora::gx {
++extern int g_debugStopA8; // dolnative debugging (AURORA_DEBUG_STOP_A8)
++extern int g_debugDrawIndex;
++extern bool g_traceDraws;
++}
++
 +// Where the console's main memory is on the host, for CP array base registers written with physical
 +// addresses (a static recompilation keeps the console's memory as one block).
 +namespace aurora::gx {
@@ -3053,7 +3134,7 @@ index 9748556..5ea9276 100644
  static u16 prepare_idx_buffer(ByteBuffer& buf, GXPrimitive prim, u16 vtxStart, u16 vtxCount) {
    u16 numIndices = 0;
    if (prim == GX_QUADS) {
-@@ -220,6 +239,30 @@ static std::optional<TexBpRegMapping> decode_tex_bp_reg(u32 regId) {
+@@ -220,6 +245,30 @@ static std::optional<TexBpRegMapping> decode_tex_bp_reg(u32 regId) {
    return std::nullopt;
  }
  
@@ -3084,7 +3165,7 @@ index 9748556..5ea9276 100644
  // Helper to convert packed RGBA8 to Vec4<float>
  static Vec4<float> unpack_color(u32 packed) {
    return {
-@@ -372,6 +415,40 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian);
+@@ -372,6 +421,40 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian);
  static void handle_draw(u8 cmd, const u8* data, u32& pos, u32 size, bool bigEndian);
  static void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian);
  
@@ -3125,7 +3206,7 @@ index 9748556..5ea9276 100644
  void process(const u8* data, u32 size, bool bigEndian) {
    ZoneScoped;
    u32 pos = 0;
-@@ -379,6 +456,9 @@ void process(const u8* data, u32 size, bool bigEndian) {
+@@ -379,6 +462,9 @@ void process(const u8* data, u32 size, bool bigEndian) {
    while (pos < size) {
      u8 cmd = data[pos++];
      u8 opcode = cmd & CP_OPCODE_MASK;
@@ -3135,7 +3216,7 @@ index 9748556..5ea9276 100644
      // Log.warn("Processing opcode {:02x} at pos {} (size {})", opcode, pos - 1, size);
  
      switch (opcode) {
-@@ -422,9 +502,8 @@ void process(const u8* data, u32 size, bool bigEndian) {
+@@ -422,9 +508,8 @@ void process(const u8* data, u32 size, bool bigEndian) {
        u16 len = (addrLen >> 12) + 1;
        u16 dstAddr = addrLen & 0x0FFF;
        if (!copy_xf_data(dstAddr, srcData, len, bigEndian)) {
@@ -3147,7 +3228,7 @@ index 9748556..5ea9276 100644
        }
        pos += 4;
        break;
-@@ -433,8 +512,30 @@ void process(const u8* data, u32 size, bool bigEndian) {
+@@ -433,8 +518,30 @@ void process(const u8* data, u32 size, bool bigEndian) {
      case CP_CMD_CALL_DL: {
        // Call display list: 8 bytes (address + size)
        CHECK(pos + 8 <= size, "call DL read overrun");
@@ -3179,7 +3260,7 @@ index 9748556..5ea9276 100644
        break;
      }
  
-@@ -502,8 +603,7 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -502,8 +609,7 @@ static void handle_bp(u32 value, bool bigEndian) {
      g_gxState.bpRegCache[0xFE] = 0x00FFFFFF;
      const u32 merged = (g_gxState.bpRegCache[regId] & ~ssMask) | (value & ssMask);
      value = (regId << 24) | (merged & 0x00FFFFFF);
@@ -3189,7 +3270,7 @@ index 9748556..5ea9276 100644
      g_gxState.bpRegCache[regId] = value;
    }
  
-@@ -795,9 +895,34 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -795,9 +901,34 @@ static void handle_bp(u32 value, bool bigEndian) {
        slot.loadTlut0 = g_gxState.bpRegCache[0x64];
        slot.numEntries = static_cast<u16>(bp_get(value, 10, 10) + 1);
      }
@@ -3224,7 +3305,7 @@ index 9748556..5ea9276 100644
    // Alpha compare (0xF3)
    case 0xF3: {
      g_gxState.alphaCompare.ref0 = bp_get(value, 8, 0);
-@@ -1101,9 +1226,13 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -1101,9 +1232,13 @@ static void handle_bp(u32 value, bool bigEndian) {
          break;
        case TexBpRegMapping::Kind::Image3:
          slot.image3 = value;
@@ -3239,7 +3320,7 @@ index 9748556..5ea9276 100644
          break;
        case TexBpRegMapping::Kind::Image1:
        case TexBpRegMapping::Kind::Image2:
-@@ -1112,9 +1241,8 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -1112,9 +1247,8 @@ static void handle_bp(u32 value, bool bigEndian) {
        }
        g_gxState.stateDirty = true;
      } else {
@@ -3251,7 +3332,7 @@ index 9748556..5ea9276 100644
      }
      break;
    }
-@@ -1241,7 +1369,25 @@ static void handle_cp(u8 addr, u32 value, bool bigEndian) {
+@@ -1241,7 +1375,25 @@ static void handle_cp(u8 addr, u32 value, bool bigEndian) {
      }
      // Array base addresses (0xA0-0xAF)
      else if (addr >= 0xA0 && addr <= 0xAF) {
@@ -3278,7 +3359,7 @@ index 9748556..5ea9276 100644
      }
      // Array strides (0xB0-0xBF)
      else if (addr >= 0xB0 && addr <= 0xBF) {
-@@ -1282,9 +1428,7 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1282,9 +1434,7 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
        u32 reg = xfAddr + i;
        u32 val = read_u32(xfData + i * 4, bigEndian);
  
@@ -3289,7 +3370,7 @@ index 9748556..5ea9276 100644
        if (reg <= 0x19)
          g_gxState.xfRegCache[reg] = val;
  
-@@ -1480,9 +1624,8 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1480,9 +1630,8 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
              g_gxState.stateDirty = true;
            }
          } else {
@@ -3301,7 +3382,7 @@ index 9748556..5ea9276 100644
          }
          break;
        }
-@@ -1542,6 +1685,45 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
+@@ -1542,6 +1691,45 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
  // Draw command handler - parses vertices inline and caches results
  static ByteBuffer handle_draw_idx_buf;
  
@@ -3347,7 +3428,7 @@ index 9748556..5ea9276 100644
  static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* data, u32& pos, u32 size) {
    ZoneScoped;
    u32 vtxSize;
-@@ -1554,6 +1736,8 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
+@@ -1554,6 +1742,8 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
    if (pos + totalVtxBytes > size)
      UNLIKELY { handle_draw_overrun(totalVtxBytes, data, pos, size); }
  
@@ -3356,7 +3437,51 @@ index 9748556..5ea9276 100644
    auto* lastDraw = !g_gxState.stateDirty ? gfx::get_last_draw_command<DrawData>() : nullptr;
    const bool canMerge = lastDraw != nullptr && prim != GX_LINES && prim != GX_LINESTRIP && prim != GX_POINTS &&
                          lastDraw->instanceCount == 1;
-@@ -1732,16 +1916,7 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1642,6 +1832,43 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
+     }
+   }
+ 
++  { // dolnative debugging: AURORA_DEBUG_STOP_A8 draws nothing after the draw that follows an A8 texture copy
++    static const bool stop = std::getenv("AURORA_DEBUG_STOP_A8") != nullptr;
++    if (stop && ::aurora::gx::g_debugStopA8 == 1) {
++      ::aurora::gx::g_debugStopA8 = 2;
++    } else if (stop && ::aurora::gx::g_debugStopA8 == 2) {
++      return;
++    }
++  }
++  { // dolnative debugging: AURORA_DEBUG_ONLY_DRAWS=i,j,k-l keeps those draws of each frame (and all after an A8 copy)
++    static const char* only = std::getenv("AURORA_DEBUG_ONLY_DRAWS");
++    const int index = ::aurora::gx::g_debugDrawIndex++;
++    if (::aurora::gx::g_traceDraws)
++      Log.warn("draw index {}: dstAlpha {} blend {} {} {} color {} alpha {} prim {} verts {}", index,
++               static_cast<int>(g_gxState.dstAlpha), underlying(g_gxState.blendMode), underlying(g_gxState.blendFacSrc),
++               underlying(g_gxState.blendFacDst), g_gxState.colorUpdate, g_gxState.alphaUpdate, underlying(prim), vtxCount);
++    if (only != nullptr && ::aurora::gx::g_debugStopA8 == 0) {
++      bool keep = false;
++      for (const char* p = only; *p;) {
++        char* end;
++        const long a = std::strtol(p, &end, 10);
++        long b = a;
++        if (*end == '-') b = std::strtol(end + 1, &end, 10);
++        keep |= index >= a && index <= b;
++        p = *end ? end + 1 : end;
++      }
++      if (!keep) return;
++      if (::aurora::gx::g_traceDraws)
++        Log.warn("kept draw {}: dstAlpha {} blend {} {} {} color {} alpha {} prim {} verts {}", index,
++                 static_cast<int>(g_gxState.dstAlpha), underlying(g_gxState.blendMode), underlying(g_gxState.blendFacSrc),
++                 underlying(g_gxState.blendFacDst), g_gxState.colorUpdate, g_gxState.alphaUpdate, underlying(prim),
++                 vtxCount);
++    }
++  }
++  if (static const bool noVolumes = std::getenv("AURORA_DEBUG_NO_ALPHA_ONLY") != nullptr; // dolnative debugging:
++      noVolumes && !g_gxState.colorUpdate && g_gxState.alphaUpdate) {                   // no alpha-only draws
++    return;
++  }
+   PipelineConfig config{};
+   populate_pipeline_config(config, prim, fmt);
+   const auto info = build_shader_info(config.shaderConfig);
+@@ -1732,16 +1959,7 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
      bool le = data[pos] == 1;
      pos += 1;
  
@@ -3374,12 +3499,14 @@ index 9748556..5ea9276 100644
    } else if (subCmd == GX_LOAD_AURORA_TEXOBJ) {
      CHECK(pos + 34 <= size, "GX_LOAD_AURORA_TEXOBJ read overrun");
      const auto texMapId = data[pos];
-@@ -1850,3 +2025,52 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1850,3 +2068,54 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
  }
  
  } // namespace aurora::gx::fifo
 +
 +namespace aurora::gx {
++int g_debugStopA8 = 0;
++int g_debugDrawIndex = 0;
 +using fifo::Log;
 +
 +// dolnative: an array of vertex data set by GXSetArray (direct) or by the Aurora command (display lists)
@@ -3917,7 +4044,7 @@ index 01a63e5..5ae3348 100644
  }
  
 diff --git a/lib/gx/gx.cpp b/lib/gx/gx.cpp
-index 9ca9036..54501e6 100644
+index 9ca9036..274918e 100644
 --- a/lib/gx/gx.cpp
 +++ b/lib/gx/gx.cpp
 @@ -215,6 +215,8 @@ gfx::TextureHandle resolve_static_palette_texture(const GXTexObj_& obj, const GX
@@ -4000,7 +4127,18 @@ index 9ca9036..54501e6 100644
      case GX_LO_CLEAR:
        colorBlendComponent = {
            .operation = wgpu::BlendOperation::Add,
-@@ -645,6 +698,15 @@ wgpu::RenderPipeline build_pipeline(const PipelineConfig& config, ArrayRef<wgpu:
+@@ -600,6 +653,10 @@ static inline wgpu::BlendState to_blend_state(GXBlendMode mode, GXBlendFactor sr
+ 
+ static inline wgpu::ColorWriteMask to_write_mask(bool colorUpdate, bool alphaUpdate) {
+   wgpu::ColorWriteMask writeMask = wgpu::ColorWriteMask::None;
++  if (static const bool noVolumes = std::getenv("AURORA_DEBUG_NO_ALPHA_ONLY") != nullptr; // dolnative debugging
++      noVolumes && !colorUpdate) {
++    return writeMask;
++  }
+   if (colorUpdate) {
+     writeMask |= wgpu::ColorWriteMask::Red | wgpu::ColorWriteMask::Green | wgpu::ColorWriteMask::Blue;
+   }
+@@ -645,6 +702,15 @@ wgpu::RenderPipeline build_pipeline(const PipelineConfig& config, ArrayRef<wgpu:
    };
    const auto blendState =
        to_blend_state(config.blendMode, config.blendFacSrc, config.blendFacDst, config.blendOp, config.dstAlpha);
@@ -4016,7 +4154,7 @@ index 9ca9036..54501e6 100644
    const std::array colorTargets{wgpu::ColorTargetState{
        .format = g_graphicsConfig.surfaceConfiguration.format,
        .blend = &blendState,
-@@ -777,6 +839,7 @@ u8 comp_cnt_count(GXAttr attr, GXCompCnt cnt) noexcept {
+@@ -777,6 +843,7 @@ u8 comp_cnt_count(GXAttr attr, GXCompCnt cnt) noexcept {
    Log.fatal("comp_cnt_count: Unsupported attr/cnt {} {}", attr, cnt);
  }
  
@@ -4024,10 +4162,20 @@ index 9ca9036..54501e6 100644
  void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXVtxFmt fmt) noexcept {
    ZoneScoped;
  
-@@ -859,6 +922,10 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
+@@ -859,6 +926,20 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
    if (g_gxState.alphaCompare) {
      config.shaderConfig.alphaCompare = g_gxState.alphaCompare;
    }
++  { // dolnative: the pixel engine writes the constant destination alpha in place of the fragment's; the blend
++    // (constant × source alpha) gives it when the shader outputs alpha 1, which a colour blend reading the source
++    // alpha cannot have.
++    // shortcut: a blend on source alpha with destination alpha on writes constant × alpha, dual-source blending would fix it
++    const auto readsSrcAlpha = [](GXBlendFactor f) { return f == GX_BL_SRCALPHA || f == GX_BL_INVSRCALPHA; };
++    config.shaderConfig.dstAlphaOne =
++        g_gxState.dstAlpha != UINT32_MAX &&
++        !(g_gxState.blendMode == GX_BM_BLEND &&
++          (readsSrcAlpha(g_gxState.blendFacSrc) || readsSrcAlpha(g_gxState.blendFacDst)));
++  }
 +  if (g_gxState.zTexOp != GX_ZT_DISABLE && config.shaderConfig.tevStageCount != 0) {
 +    config.shaderConfig.zTexture = static_cast<u8>(g_gxState.zTexOp | g_gxState.zTexFmt << 2);
 +    config.shaderConfig.zTexBias = g_gxState.zTexBias;
@@ -4035,7 +4183,7 @@ index 9ca9036..54501e6 100644
    const auto cullMode = config.shaderConfig.lineMode == 0 ? g_gxState.cullMode : GX_CULL_NONE;
    const auto [polygonOffset, polygonOffsetScale] = polygon_offset_for_cull_mode(cullMode);
    config = {
-@@ -879,6 +946,39 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
+@@ -879,6 +960,40 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
        .alphaUpdate = g_gxState.alphaUpdate,
        .colorUpdate = g_gxState.colorUpdate,
    };
@@ -4043,11 +4191,12 @@ index 9ca9036..54501e6 100644
 +    const auto& vp = g_gxState.logicalViewport;
 +    const auto& p = g_gxState.proj;
 +    Log.warn("draw {:016x} prim {} vp {}x{}+{}+{} z {:.4f}..{:.4f} proj {} z*{:.5f}+{:.5f} depth {}/{}/{} blend {} {} {} "
-+             "color {} alpha {}",
++             "color {} alpha {} dstalpha {}",
 +             xxh3_hash(config.shaderConfig), underlying(primitive), vp.width, vp.height, vp.left, vp.top, vp.znear,
 +             vp.zfar, underlying(g_gxState.projType), p.m2[2], p.m2[3], config.depthCompare,
 +             underlying(config.depthFunc), config.depthUpdate, underlying(config.blendMode),
-+             underlying(config.blendFacSrc), underlying(config.blendFacDst), config.colorUpdate, config.alphaUpdate);
++             underlying(config.blendFacSrc), underlying(config.blendFacDst), config.colorUpdate, config.alphaUpdate,
++             static_cast<int>(config.dstAlpha));
 +    for (u32 ch = 0; ch < 2; ++ch) { // lit channels: the lights they take
 +      const auto& cc = g_gxState.colorChannelConfig[ch];
 +      if (!cc.lightingEnabled || ch >= g_gxState.numChans) continue;
@@ -4076,7 +4225,7 @@ index 9ca9036..54501e6 100644
  
  GXBindGroups build_bind_groups(const ShaderInfo& info) noexcept {
 diff --git a/lib/gx/gx.hpp b/lib/gx/gx.hpp
-index 287bbd7..ad4e40a 100644
+index 287bbd7..0e7534b 100644
 --- a/lib/gx/gx.hpp
 +++ b/lib/gx/gx.hpp
 @@ -45,6 +45,8 @@ constexpr float GX_LARGE_NUMBER = -1048576.0f;
@@ -4120,16 +4269,19 @@ index 287bbd7..ad4e40a 100644
    AuroraViewportPolicy viewportPolicy = AURORA_VIEWPORT_FIT;
    gfx::Viewport logicalViewport{0.f, 0.f, 640.f, 480.f, 0.f, 1.f};
    gfx::Viewport renderViewport{0.f, 0.f, 640.f, 480.f, 0.f, 1.f};
-@@ -448,7 +461,7 @@ struct ShaderConfig {
+@@ -447,8 +460,9 @@ struct ShaderConfig {
+   u8 fogType = GX_FOG_NONE;
    u8 vtxStride = 0;
    u8 lineMode : 2 = 0; // 1 = GX_LINES, 2 = GX_LINESTRIP, 3 = GX_POINTS
-   u8 pad1 : 6 = 0;
+-  u8 pad1 : 6 = 0;
 -  u8 pad2 = 0;
++  u8 dstAlphaOne : 1 = 0; // dolnative: alpha 1 out, so that the constant destination alpha is written as it is
++  u8 pad1 : 5 = 0;
 +  u8 zTexture = 0; // dolnative: GXZTexOp | format << 2
    std::array<AttrConfig, MaxVtxAttr> attrs;
    std::array<TevSwap, MaxTevSwap> tevSwapTable;
    std::array<TevStage, MaxTevStages> tevStages;
-@@ -458,6 +471,7 @@ struct ShaderConfig {
+@@ -458,6 +472,7 @@ struct ShaderConfig {
    AlphaCompare alphaCompare;
    std::array<IndStage, MaxIndStages> indStages{};
    u32 numIndStages = 0;
@@ -4137,6 +4289,56 @@ index 287bbd7..ad4e40a 100644
  
    bool operator==(const ShaderConfig& rhs) const { return memcmp(this, &rhs, sizeof(*this)) == 0; }
  };
+diff --git a/lib/gx/pipeline.cpp b/lib/gx/pipeline.cpp
+index a5088fd..baaab5d 100644
+--- a/lib/gx/pipeline.cpp
++++ b/lib/gx/pipeline.cpp
+@@ -1,5 +1,9 @@
++#include <cstdio>
++#include <cstdlib>
+ #include "pipeline.hpp"
+ 
++#include <cstdlib>
++
+ #include "../webgpu/gpu.hpp"
+ #include "gx_fmt.hpp"
+ #include "shader_info.hpp"
+@@ -14,8 +18,24 @@ wgpu::RenderPipeline create_pipeline(const PipelineConfig& config) {
+   return build_pipeline(config, {}, shader, "GX Pipeline");
+ }
+ 
++extern bool g_traceDraws;
++int g_debugRenderIndex = 0;
+ void render(const DrawData& data, const wgpu::RenderPassEncoder& pass) {
+-  if (!gfx::bind_pipeline(data.pipeline, pass)) {
++  const bool bound = gfx::bind_pipeline(data.pipeline, pass);
++  const int renderIndex = g_debugRenderIndex++;
++  if (g_traceDraws) { // dolnative debugging: what reaches the GPU, in order
++    Log.warn("render {} pipeline {:x} dstAlpha {} bound {} vtx {} idx {}", renderIndex, static_cast<uint64_t>(data.pipeline),
++             static_cast<int>(data.dstAlpha), bound, data.vtxCount, data.indexCount);
++  }
++  // dolnative debugging: AURORA_DEBUG_SKIP_RENDERS=a-b leaves out those renders of each frame
++  if (static const char* skip = std::getenv("AURORA_DEBUG_SKIP_RENDERS"); skip != nullptr) {
++    int a = 0, b = -1;
++    std::sscanf(skip, "%d-%d", &a, &b);
++    if (renderIndex >= a && renderIndex <= b) {
++      return;
++    }
++  }
++  if (!bound) {
+     return;
+   }
+ 
+@@ -26,7 +46,8 @@ void render(const DrawData& data, const wgpu::RenderPassEncoder& pass) {
+   }
+   pass.SetIndexBuffer(gfx::g_indexBuffer, wgpu::IndexFormat::Uint16, data.idxRange.offset, data.idxRange.size);
+   if (data.dstAlpha != UINT32_MAX) {
+-    const wgpu::Color color{0.f, 0.f, 0.f, data.dstAlpha / 255.f};
++    static const bool one = std::getenv("AURORA_DEBUG_DSTA_ONE") != nullptr; // dolnative debugging
++    const wgpu::Color color{0.f, 0.f, 0.f, one ? 1.0 : data.dstAlpha / 255.f};
+     pass.SetBlendConstant(&color);
+   }
+   if (data.indexCount == 0) {
 diff --git a/lib/gx/pipeline.hpp b/lib/gx/pipeline.hpp
 index 474c85c..b3fcb2b 100644
 --- a/lib/gx/pipeline.hpp
@@ -4151,7 +4353,7 @@ index 474c85c..b3fcb2b 100644
    uint32_t version = GXPipelineConfigVersion;
    uint32_t msaaSamples = 1;
 diff --git a/lib/gx/shader.cpp b/lib/gx/shader.cpp
-index 3671ed5..17d7dee 100644
+index 3671ed5..0dc728b 100644
 --- a/lib/gx/shader.cpp
 +++ b/lib/gx/shader.cpp
 @@ -379,10 +379,15 @@ static std::string tev_color_op(GXTevOp op, std::string_view bias, std::string_v
@@ -4279,10 +4481,13 @@ index 3671ed5..17d7dee 100644
      if (tcg.type == GX_TG_MTX2x4 || tcg.type == GX_TG_MTX3x4) {
        if (info.indexAttr.test(GX_VA_TEX0MTXIDX + i)) {
          vtxXfrAttrs += fmt::format("\n    var tc{0}_tmp = tc{0} * ubuf.postex_mtx[in_texmtxidx{0} / 3u];", i);
-@@ -1563,6 +1581,50 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+@@ -1563,6 +1581,72 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
    if constexpr (EnableNormalVisualization) {
      fragmentFn += "\n    prev = vec4f(in.nrm, prev.a);";
    }
++  if (config.dstAlphaOne) { // the blend multiplies the constant destination alpha by this (gx.cpp to_blend_state)
++    fragmentFn += "\n    prev.a = 1.0;";
++  }
 +  // Z texture (dolnative): the last stage's texel as a 24-bit depth (Z8: one byte, Z16: two, Z24X8: three, as
 +  // the console's decoders put them), plus the bias; added to the rasterized depth or replacing it
 +  std::string fragOutType = "@location(0) vec4f", fragReturn = "prev";
@@ -4309,7 +4514,9 @@ index 3671ed5..17d7dee 100644
 +  }
 +  // dolnative debugging: AURORA_DEBUG_FRAG=ras shows the rasterized colour 0 (vertex colour / lighting) in
 +  // place of the TEV result, =white plain white
-+  if (const char* dbg = std::getenv("AURORA_DEBUG_FRAG")) {
++  const char* dbgOnly = std::getenv("AURORA_DEBUG_FRAG_ONLY"); // a shader hash: the debug mode for it alone
++  if (const char* dbg = std::getenv("AURORA_DEBUG_FRAG");
++      dbg != nullptr && (dbgOnly == nullptr || fmt::format("{:016x}", xxh3_hash(config)) == dbgOnly)) {
 +    if (std::string_view(dbg) == "ras" && fragmentFnPre.find("rast0") != std::string::npos) {
 +      fragmentFn += "\n    prev = vec4f(rast0.rgb, prev.a);";
 +    } else if (std::string_view(dbg).starts_with("id")) { // the shader's hash as a colour: its AURORA_DUMP_WGSL
@@ -4322,6 +4529,23 @@ index 3671ed5..17d7dee 100644
 +    } else if (dbg[0] == 's' && dbg[1] >= '0' && dbg[1] <= '7' && // sN: what stage N samples
 +               fragmentFnPre.find(fmt::format("var sampled{} ", dbg[1])) != std::string::npos) {
 +      fragmentFn += fmt::format("\n    prev = vec4f(sampled{}.rgb, prev.a);", dbg[1]);
++    } else if (dbg[0] == 'a' && dbg[1] >= '0' && dbg[1] <= '7' && // aN: the alpha stage N samples, opaque grey
++               fragmentFnPre.find(fmt::format("var sampled{} ", dbg[1])) != std::string::npos) {
++      fragmentFn += fmt::format("\n    prev = vec4f(vec3f(sampled{}.a), 1.0);", dbg[1]);
++    } else if (std::string_view(dbg) == "redk" && // red with the alpha the stages give, blended (textured draws)
++               fragmentFnPre.find("var sampled0 ") != std::string::npos) {
++      fragmentFn += "\n    prev = vec4f(1.0, 0.0, 0.0, prev.a);";
++    } else if (std::string_view(dbg) == "noop") { // a different shader doing the same (pipeline cache checks)
++      fragmentFn += "\n    prev = prev;";
++    } else if (std::string_view(dbg) == "halfa" && // alpha 0.5, blended (textured draws only)
++               fragmentFnPre.find("var sampled0 ") != std::string::npos) {
++      fragmentFn += "\n    prev = vec4f(prev.rgb, 0.5);";
++    } else if (std::string_view(dbg) == "outc" && // the colour the stages give, opaque (textured draws only)
++               fragmentFnPre.find("var sampled0 ") != std::string::npos) {
++      fragmentFn += "\n    prev = vec4f(prev.rgb, 1.0);";
++    } else if (std::string_view(dbg) == "outa" && // the alpha the stages give, opaque grey (textured draws only)
++               fragmentFnPre.find("var sampled0 ") != std::string::npos) {
++      fragmentFn += "\n    prev = vec4f(vec3f(prev.a), 1.0);";
 +    } else if (std::string_view(dbg).starts_with("tev") && // tevN: the colour stage N gives
 +               fragmentFn.find(fmt::format("let tev_color{} ", dbg[3])) != std::string::npos) {
 +      fragmentFn += fmt::format("\n    prev = vec4f(tev_color{}, prev.a);", dbg[3]);
@@ -4330,7 +4554,7 @@ index 3671ed5..17d7dee 100644
  
    const auto shaderSource = fmt::format(R"""(
  fn bswap32(v: u32, le: bool) -> u32 {{
-@@ -1921,15 +1983,21 @@ fn vs_main(
+@@ -1921,15 +2005,21 @@ fn vs_main(
  }}
  
  @fragment
