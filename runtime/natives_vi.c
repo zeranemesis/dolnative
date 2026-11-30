@@ -199,7 +199,9 @@ static void retrace(PPCContext* c) {
         fprintf(stderr, "vi: retrace %u pre %08X post %08X copied %d next fb %08X\n", retrace_count, pre_cb, post_cb,
                 gx_frame_copied, next_fb);
     current_fb = next_fb;
-    if (retrace_count % 50 == 0) {
+    static int watch_every = -1; /* DOLN_WATCH_EVERY: retraces between two DOLN_WATCH lines (50) */
+    if (watch_every < 0) watch_every = getenv("DOLN_WATCH_EVERY") ? atoi(getenv("DOLN_WATCH_EVERY")) : 50;
+    if (watch_every > 0 && retrace_count % watch_every == 0) {
         extern void ppc_watch(PPCContext* c);
         ppc_watch(c);
     }

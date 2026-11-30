@@ -305,8 +305,12 @@ PPC_NATIVE(OSYieldThread) {
     if (t && t != cur && t->prio <= cur->prio) switch_to(t);
 }
 
+/* A thread that is over: a detached one goes back to state 0, as the SDK does (OSSetIdleFunction makes its
+   thread again only then: MP4's second movie was never decoded), a joinable one waits as MORIBUND */
+static int ended_state(Thread* t) { return ld16(t->guest + T_ATTR) & ATTR_DETACH ? 0 : MORIBUND; }
+
 PPC_NATIVE(OSExitThread) {
-    cur->state = MORIBUND;
+    cur->state = ended_state(cur);
     st32(cur->guest + T_VAL, c->r[3]);
     sync(cur);
     c->r[3] = cur->guest + T_JOIN;
@@ -319,7 +323,7 @@ PPC_NATIVE(OSCancelThread) {
     Thread* t = find(c->r[3]);
     if (!t) return;
     if (t == cur) { c->r[3] = 0; g_OSExitThread(c); return; }
-    t->state = MORIBUND;
+    t->state = ended_state(t);
     sync(t);
     c->r[3] = t->guest + T_JOIN;
     g_OSWakeupThread(c);
@@ -329,7 +333,7 @@ PPC_NATIVE(OSCancelThread) {
 PPC_NATIVE(OSJoinThread) {
     Thread* t = find(c->r[3]);
     uint32_t out = c->r[4];
-    if (!t) { c->r[3] = 0; return; }
+    if (!t || ld16(t->guest + T_ATTR) & ATTR_DETACH) { c->r[3] = 0; return; } /* detached: not joinable (SDK) */
     while (t->state != MORIBUND) {
         c->r[3] = t->guest + T_JOIN;
         g_OSSleepThread(c);
@@ -360,6 +364,11 @@ PPC_NATIVE(OSGetThreadPriority) {
 PPC_NATIVE(OSDisableScheduler) { c->r[3] = (uint32_t)sched_disabled++; }
 PPC_NATIVE(OSEnableScheduler) { c->r[3] = (uint32_t)sched_disabled; if (sched_disabled > 0) sched_disabled--; }
 PPC_NATIVE(__OSReschedule) { (void)c; reschedule(); }
-PPC_NATIVE(OSIsThreadTerminated) { Thread* t = find(c->r[3]); c->r[3] = !t || t->state == MORIBUND; }
+PPC_NATIVE(OSIsThreadTerminated) { Thread* t = find(c->r[3]); c->r[3] = !t || t->state == MORIBUND || t->state == 0; }
 PPC_NATIVE(OSIsThreadSuspended) { Thread* t = find(c->r[3]); c->r[3] = t && t->suspend > 0; }
-PPC_NATIVE(OSDetachThread) { (void)c; }
+PPC_NATIVE(OSDetachThread) {
+    Thread* t = find(c->r[3]);
+    if (!t) return;
+    st16(t->guest + T_ATTR, ld16(t->guest + T_ATTR) | ATTR_DETACH);
+    if (t->state == MORIBUND) { t->state = 0; sync(t); }
+}
