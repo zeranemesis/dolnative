@@ -83,6 +83,14 @@ static void play(uint32_t addr, uint32_t len, int rate) {
     uint32_t n = len / 2 > 8192 ? 8192 : len / 2;
     for (uint32_t i = 0; i < n; i++) buf[i] = (int16_t)ld16(addr + 2 * i);
     SDL_PutAudioStreamData(out, buf, (int)(n * 2));
+    static FILE* dump; /* DOLN_AUDIO_DUMP=<file.raw>: what is played, 16-bit stereo at the AI rate (debugging) */
+    static int dump_checked;
+    if (!dump_checked) {
+        dump_checked = 1;
+        const char* path = getenv("DOLN_AUDIO_DUMP");
+        if (path) dump = fopen(path, "wb");
+    }
+    if (dump) fwrite(buf, 2, n, dump);
 }
 
 /* Plays the blocks that are due and calls the DMA callback for each, as interrupts on the current thread;
