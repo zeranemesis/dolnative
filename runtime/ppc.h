@@ -87,6 +87,9 @@ static inline uint64_t ld64(uint32_t a) { uint64_t v; memcpy(&v, ppc_host(a), 8)
 /* Stores to 0xCC008000 are the game's own GX calls inlined by the SDK headers (GXPosition3f32...):
    they go to the renderer's command buffer, like the SDK functions do. */
 void ppc_gx_pipe(uint32_t a, uint64_t v, int size);
+/* Whole CP / XF register writes the recompiler found among those stores (tools/recomp.py pipe_commands) */
+void gx_pipe_cp(uint32_t reg, uint32_t v);
+void gx_pipe_xf(uint32_t addr, uint32_t v);
 #define PPC_PIPE(a) __builtin_expect((a >> 24) == 0xCC, 0)
 static inline void st8(uint32_t a, uint8_t v)   { if (PPC_PIPE(a)) { ppc_gx_pipe(a, v, 1); return; } *ppc_host(a) = v; }
 static inline void st16(uint32_t a, uint16_t v) { if (PPC_PIPE(a)) { ppc_gx_pipe(a, v, 2); return; } v = __builtin_bswap16(v); memcpy(ppc_host(a), &v, 2); }

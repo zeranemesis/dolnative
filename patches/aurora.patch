@@ -2296,7 +2296,7 @@ index 1564911..a194ea5 100644
  }
  }
 diff --git a/lib/dolphin/gx/GXTransform.cpp b/lib/dolphin/gx/GXTransform.cpp
-index 5f97ad8..ae24c55 100644
+index 5f97ad8..c30f890 100644
 --- a/lib/dolphin/gx/GXTransform.cpp
 +++ b/lib/dolphin/gx/GXTransform.cpp
 @@ -1,5 +1,9 @@
@@ -2309,7 +2309,7 @@ index 5f97ad8..ae24c55 100644
  #include "dolphin/mtx/GeoTypes.h"
  
  static inline void CacheProjectionVector(const f32* ptr, GXProjectionType type) {
-@@ -22,68 +26,127 @@ void GXSetProjection(const void* mtx_, GXProjectionType type) {
+@@ -22,68 +26,129 @@ void GXSetProjection(const void* mtx_, GXProjectionType type) {
        mtx[2][2],
        mtx[2][3],
    };
@@ -2466,8 +2466,10 @@ index 5f97ad8..ae24c55 100644
 +  std::memcpy(tex.data(), tex_, sizeof(tex));
 +  GX_DIRECT(GXSetCurrentMtxIndices(pn, tex.data()));
 +  // the transform unit's registers only (J3D writes them itself): the SDK's own matrix indices stay as they are
-+  g_gxState.currentPnMtx = pn / 3;
-+  for (u32 i = 0; i < 8; ++i) { // 0xFF: left as it is
++  if (pn != 0xFF) { // 0xFF: left as it is, as each texture matrix below
++    g_gxState.currentPnMtx = pn / 3;
++  }
++  for (u32 i = 0; i < 8; ++i) {
 +    if (tex[i] != 0xFF) {
 +      g_gxState.tcgs[i].mtx = static_cast<GXTexMtx>(tex[i]);
 +    }
@@ -2481,7 +2483,7 @@ index 5f97ad8..ae24c55 100644
    SET_REG_FIELD(0, __gx->matIdxA, 6, 0, id);
    __GXSetMatrixIndex(GX_VA_PNMTXIDX);
  }
-@@ -91,25 +154,22 @@ void GXSetCurrentMtx(u32 id) {
+@@ -91,25 +156,22 @@ void GXSetCurrentMtx(u32 id) {
  void GXLoadTexMtxImm(const void* mtx_, u32 id, GXTexMtxType type) {
    CHECK((id >= GX_TEXMTX0 && id <= GX_IDENTITY) || (id >= GX_PTTEXMTX0 && id <= GX_PTIDENTITY), "invalid tex mtx {}",
          id);
@@ -2519,7 +2521,7 @@ index 5f97ad8..ae24c55 100644
  }
  
  void GXSetViewport(float left, float top, float width, float height, float nearZ, float farZ) {
-@@ -117,44 +177,28 @@ void GXSetViewport(float left, float top, float width, float height, float nearZ
+@@ -117,44 +179,28 @@ void GXSetViewport(float left, float top, float width, float height, float nearZ
  }
  
  void GXSetViewportJitter(float left, float top, float width, float height, float nearZ, float farZ, u32 field) {
@@ -2577,7 +2579,7 @@ index 5f97ad8..ae24c55 100644
  }
  
  void GXProject(f32 x, f32 y, f32 z, const f32 mtx[3][4], const f32* pm, const f32* vp, f32* sx,
-@@ -184,9 +228,6 @@ void GXProject(f32 x, f32 y, f32 z, const f32 mtx[3][4], const f32* pm, const f3
+@@ -184,9 +230,6 @@ void GXProject(f32 x, f32 y, f32 z, const f32 mtx[3][4], const f32* pm, const f3
    *sz = vp[5] + (wc * (zc * (vp[5] - vp[4])));
  }
  

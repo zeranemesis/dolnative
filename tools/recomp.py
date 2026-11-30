@@ -594,6 +594,98 @@ class Recompiler:
             return out + (f" {R(a)} = ea; }}" if xo6 in (38, 39) else " }")
         raise Unsupported(f"op4 xo {xo}")
 
+    # ---- register writes the game inlined into the GX pipe --------------
+    def pipe_commands(self, fn):
+        """{address: C} for the stores of whole CP (0x08 reg value) and XF (0x10 n-1 addr values) commands written
+        to 0xCC008000 in a straight line, with the opcode, register and address bytes constant (li / lis / addi):
+        they become gx_pipe_cp / gx_pipe_xf calls (GX calls), the header stores nothing. Anything else (a command
+        cut by a label or a call, vertex data) stays a pipe store."""
+        out, consts, pending = {}, {}, []
+        STORES = {38: 1, 44: 2, 36: 4}  # stb sth stw (update forms are left alone)
+
+        def flush():
+            pending.clear()
+
+        def match():
+            """True while the pending stores can still be a command (or one was just taken)."""
+            v0 = pending[0][3]
+            if pending[0][1] != 1 or v0 not in (0x08, 0x10):
+                return False
+            if len(pending) == 1:
+                return True
+            if v0 == 0x08:
+                if len(pending) == 2:
+                    return pending[1][1] == 1 and pending[1][3] is not None
+                (_, _, _, reg), (a2, s2, r2, _) = pending[1], pending[2]
+                if s2 != 4:
+                    return False
+                for a1, *_ in pending[:2]:
+                    out[a1] = f"/* pipe: CP 0x{reg:02X} */"
+                out[a2] = f"gx_pipe_cp(0x{reg:02X}u, {R(r2)});"
+                flush()
+                return True
+            if len(pending) in (2, 3):
+                return pending[-1][1] == 2 and pending[-1][3] is not None
+            n, addr = pending[1][3] + 1, pending[2][3]
+            if pending[-1][1] != 4:
+                return False
+            if len(pending) - 3 == n:  # whole: replaced only now, a cut command keeps all its stores
+                for a3, *_ in pending[:3]:
+                    out[a3] = f"/* pipe: XF 0x{addr:04X} */"
+                for i, (a4, _, r4, _) in enumerate(pending[3:]):
+                    out[a4] = f"gx_pipe_xf(0x{addr + i:04X}u, {R(r4)});"
+                flush()
+            return True
+
+        def add(store):
+            pending.append(store)
+            if pending and not match():  # not a command: the last store may begin the next one
+                del pending[:-1]
+                if not match():
+                    flush()
+
+        for addr in range(fn.addr, fn.end, 4):
+            w = self.img.word(addr)
+            if w is None:
+                break
+            if addr in fn.labels or addr in self.code_relocs:
+                consts.clear()
+                flush()
+            op = w >> 26
+            d, a = (w >> 21) & 31, (w >> 16) & 31
+            simm = s16(w & 0xFFFF)
+            if op in STORES and consts.get(a) == 0xCC010000 and simm == -0x8000:
+                add((addr, STORES[op], d, consts.get(d)))
+                continue
+            if op in (52, 53, 54, 55) and consts.get(a) == 0xCC010000:  # floats: data, not a register write
+                flush()
+                continue
+            if op in STORES or op in (52, 53, 54, 55) or op == 11 or op == 10:  # other stores, compares: nothing written
+                continue
+            if op == 14:  # addi / li
+                v = simm if a == 0 else (consts[a] + simm if a in consts else None)
+            elif op == 15:  # addis / lis
+                v = (w & 0xFFFF) << 16 if a == 0 else (consts[a] + ((w & 0xFFFF) << 16) if a in consts else None)
+            else:
+                v = None
+            if op in (14, 15):
+                if v is None:
+                    consts.pop(d, None)
+                else:
+                    consts[d] = v & 0xFFFFFFFF
+                continue
+            if op in (16, 18, 19):  # a command never spans a branch; a call leaves only r1, r2 and r13-r31 known
+                flush()
+                if w & 1:
+                    for r in [0] + list(range(3, 13)):
+                        consts.pop(r, None)
+                continue
+            # anything else may write rD or rA (and a pipe store in between keeps its place: no reordering)
+            consts.pop(d, None)
+            consts.pop(a, None)
+        # a command left unfinished at the end keeps its stores (only finished ones are in out)
+        return out
+
     # ---- one function ---------------------------------------------------
     def function(self, fn):
         lines = []
@@ -607,6 +699,9 @@ class Recompiler:
             except Unsupported as e:
                 fn.errors.append(f"0x{addr:08X} ({w:08X}): {e}")
                 lines.append((addr, f'ppc_fatal(c, 0x{addr:08X}u, "untranslated: {e}"); return;'))
+        pipe = self.pipe_commands(fn)
+        if pipe:
+            lines = [(a, pipe.get(a, c)) for a, c in lines]
         suffix = "_orig" if fn.native else ""
         out = [f"/* {fn.name} */", f"void {fn.cname}{suffix}(PPCContext* __restrict c) {{"]
         if fn.errors:  # never half-translated: the whole function must be replaced by native code

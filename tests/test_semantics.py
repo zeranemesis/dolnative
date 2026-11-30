@@ -91,6 +91,8 @@ def main(out):
 #include "ppc.h"
 const PPCFuncEntry ppc_funcs[1] = {{0}};
 const unsigned ppc_func_count = 0;
+const PPCVar ppc_vars[1];
+const unsigned ppc_var_count = 0;
 const PPCRelSection ppc_rel_sections[1];
 const unsigned ppc_rel_section_count = 0;
 const PPCRelModule ppc_rel_modules[1];

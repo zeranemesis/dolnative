@@ -355,14 +355,77 @@ PPC_NATIVE(GXReadPixMetric) { for (int i = 3; i <= 8; i++) st32(c->r[i], 0); }
 
 /* ---- the write-gather pipe: only 0xCC008000 is a GX entry point; any other register is a bug here */
 size_t gx_pipe_bytes; /* written to the pipe since the last present */
+/* debugging: DOLN_PIPE_STATS=1 prints which recompiled functions write to the pipe (nearest function below the
+   return address; a native writing through st32 shows as its neighbour) */
+static void pipe_stat(void* ret, int size) {
+    static int on = -1;
+    if (on < 0) on = getenv("DOLN_PIPE_STATS") != NULL;
+    if (!on) return;
+    enum { N = 512 };
+    static void* addr[N];
+    static uint64_t bytes[N];
+    static uint64_t total;
+    unsigned h = (unsigned)(((uintptr_t)ret >> 2) * 2654435761u) % N;
+    while (addr[h] && addr[h] != ret) h = (h + 1) % N;
+    addr[h] = ret;
+    bytes[h] += size;
+    if ((++total & 0xFFFFF) != 0) return;
+    /* per function: the entry with the highest host address not above the return address */
+    const char* names[N]; uint64_t sums[N]; int n = 0;
+    for (int i = 0; i < N; i++) {
+        if (!addr[i]) continue;
+        const char* best = "?"; uintptr_t bestfn = 0;
+        for (unsigned f = 0; f < ppc_func_count; f++) {
+            uintptr_t fn = (uintptr_t)ppc_funcs[f].fn;
+            if (fn <= (uintptr_t)addr[i] && fn > bestfn) { bestfn = fn; best = ppc_funcs[f].name; }
+        }
+        int k = 0;
+        while (k < n && names[k] != best) k++;
+        if (k == n) { names[n] = best; sums[n++] = 0; }
+        sums[k] += bytes[i];
+    }
+    fprintf(stderr, "pipe: %llu writes\n", (unsigned long long)total);
+    for (int k = 0; k < n; k++) fprintf(stderr, "pipe:   %10llu bytes %s\n", (unsigned long long)sums[k], names[k]);
+}
+
 void ppc_gx_pipe(uint32_t a, uint64_t v, int size) {
     gx_pipe_bytes += size;
+    pipe_stat(__builtin_return_address(0), size);
     if ((a & 0xFFFFF000u) != 0xCC008000u) ppc_hardware_access(a);
     switch (size) {
     case 1: GXCmd1u8((u8)v); break;
     case 2: GXCmd1u16((u16)v); break;
     case 4: GXCmd1u32((u32)v); break;
     default: GXCmd1u64(v); break;
+    }
+}
+
+/* A register write the game inlined, as the GX call that sets it; the others go to the pipe as they were.
+   Matrix indices: CP 0x30 / XF 0x1018 hold the position and texture 0-3 matrices, CP 0x40 / XF 0x1019 texture 4-7
+   (6 bits each). CP 0xA0-0xAB: an attribute's array, a physical address. */
+static void pipe_mtx_indices(int b, uint32_t v) {
+    uint8_t tex[8];
+    memset(tex, 0xFF, sizeof tex);
+    for (int i = 0; i < 4; i++) tex[b * 4 + i] = (v >> (6 * i + (b ? 0 : 6))) & 0x3F;
+    GXSetCurrentMtxIndices(b ? 0xFF : v & 0x3F, tex);
+}
+void gx_pipe_cp(uint32_t reg, uint32_t v) {
+    gx_pipe_bytes += 6;
+    if (reg == 0x30 || reg == 0x40) {
+        pipe_mtx_indices(reg == 0x40, v);
+    } else if (reg >= 0xA0 && reg <= 0xAB) {
+        uint32_t off = v & 0x01FFFFFF;
+        GXSetArrayBase((GXAttr)(GX_VA_POS + reg - 0xA0), host_or_null(v), off < 0x01800000 ? 0x80000000u | (0x01800000 - off) : 0, false);
+    } else {
+        GXCmd1u8(0x08); GXCmd1u8((u8)reg); GXCmd1u32(v);
+    }
+}
+void gx_pipe_xf(uint32_t addr, uint32_t v) {
+    gx_pipe_bytes += 9;
+    if (addr == 0x1018 || addr == 0x1019) {
+        pipe_mtx_indices(addr == 0x1019, v);
+    } else {
+        GXCmd1u8(0x10); GXCmd1u16(0); GXCmd1u16((u16)addr); GXCmd1u32(v);
     }
 }
 
