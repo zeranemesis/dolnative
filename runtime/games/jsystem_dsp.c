@@ -11,6 +11,7 @@
    being read (0x70, streams).
    shortcut: the whole frame is mixed when the command comes, so channel updates apply per frame, not per
    subframe; effect buses (reverb sends), filters and oscillator channels are left out. */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -29,7 +30,8 @@ enum { SUBFRAME = 80, CH_SIZE = 0x180, BUS_LEFT = 0x0D00, BUS_RIGHT = 0x0D60 };
 enum { C_ACTIVE = 0x000, C_FINISHED = 0x002, C_PITCH = 0x004, C_START = 0x008, C_PAUSE = 0x00C, C_OUT = 0x010,
        C_BLOCK_SAMPLES = 0x064, C_POSITION = 0x068, C_STREAM_ADDR = 0x070, C_REMAINING = 0x074,
        C_BLOCK_BYTES = 0x100, C_LOOP = 0x102, C_LAST = 0x104, C_PENULT = 0x106, C_FORCED_STOP = 0x10A,
-       C_LOOP_START = 0x110, C_END = 0x114, C_BASE = 0x118 };
+       C_LOOP_START = 0x110, C_END = 0x114, C_BASE = 0x118, C_AUTO_PAN_DOLBY = 0x050, C_AUTO_INIT_VOLUME = 0x054,
+       C_AUTO_VOLUME = 0x056, C_AUTO_SET = 0x058 };
 
 /* JASDsp::DSPADPCM_FILTER: the coefficient pairs of the 4- and 2-bit ADPCM (index in each block's header) */
 static const int16_t afc_coef[16][2] = {
@@ -99,14 +101,32 @@ static void mix_channel(uint32_t ch, Voice* v, int32_t* left, int32_t* right, ui
     if (!base && bytes < 4) return; /* an oscillator, not a wave */
     uint32_t remaining = ld32(ch + C_REMAINING), pos = end - remaining, step = (uint32_t)ld16(ch + C_PITCH) << 4;
     int32_t* bus[6];
-    int32_t vol[6], dvol[6];
-    for (int o = 0; o < 6; o++) {
-        uint32_t oc = ch + C_OUT + 8 * o, b = ld16(oc);
-        bus[o] = b == BUS_LEFT ? left : b == BUS_RIGHT ? right : NULL;
-        int32_t target = (int16_t)ld16(oc + 2), current = (int16_t)ld16(oc + 4);
-        vol[o] = current * 256;
-        dvol[o] = (target - current) * 256 / (int32_t)count;
-        st16(oc + 4, (uint16_t)target); /* the ramp ends with the frame */
+    int32_t vol[6] = {0}, dvol[6] = {0};
+    if (ld16(ch + C_AUTO_SET)) {
+        /* auto mixer (JAudio2's "Dolby" mode, setAutoMixer): one volume and a pan 0-127, split here into left
+           and right with a constant-power law; the outputs per bus are not used then.
+           shortcut: the dolby (surround) and effect parts of the auto mixer are left out */
+        int32_t target = ld16(ch + C_AUTO_VOLUME), current = ld16(ch + C_AUTO_INIT_VOLUME);
+        int pan = ld16(ch + C_AUTO_PAN_DOLBY) >> 8;
+        if (pan > 127) pan = 127;
+        double angle = pan / 127.0 * 1.5707963267948966;
+        double gain[2] = {cos(angle), sin(angle)};
+        for (int o = 0; o < 6; o++) bus[o] = NULL;
+        for (int o = 0; o < 2; o++) {
+            bus[o] = o ? right : left;
+            vol[o] = (int32_t)(current * gain[o] * 256);
+            dvol[o] = ((int32_t)(target * gain[o] * 256) - vol[o]) / (int32_t)count;
+        }
+        st16(ch + C_AUTO_INIT_VOLUME, (uint16_t)target); /* the ramp ends with the frame */
+    } else {
+        for (int o = 0; o < 6; o++) {
+            uint32_t oc = ch + C_OUT + 8 * o, b = ld16(oc);
+            bus[o] = b == BUS_LEFT ? left : b == BUS_RIGHT ? right : NULL;
+            int32_t target = (int16_t)ld16(oc + 2), current = (int16_t)ld16(oc + 4);
+            vol[o] = current * 256;
+            dvol[o] = (target - current) * 256 / (int32_t)count;
+            st16(oc + 4, (uint16_t)target); /* the ramp ends with the frame */
+        }
     }
     int finished = 0;
     for (uint32_t i = 0; i < count && !finished; i++) {
@@ -162,7 +182,9 @@ static void mix_frame(uint32_t subframes, uint32_t out_left, uint32_t out_right,
         for (uint32_t i = 0; i < n; i++) sum += left[i] < 0 ? -left[i] : left[i];
         fprintf(stderr, "jaudio: frame %u, %u channels (table %08X), active %u paused %u finished %u, level %u, mean |left| %d\n",
                 frames, channel_count, channel_table, active, paused, finished, level, (int)(sum / n));
-        if (getenv("DOLN_TRACE_SND")[0] == '2' && frames % 600 == 0) /* =2: each active channel, every 600 frames */
+        static unsigned from = 0; /* DOLN_TRACE_SND_FROM=<frame>: from there, the channels at every line */
+        if (!from) from = getenv("DOLN_TRACE_SND_FROM") ? (unsigned)atoi(getenv("DOLN_TRACE_SND_FROM")) : ~0u;
+        if (getenv("DOLN_TRACE_SND")[0] == '2' && (frames % 600 == 0 || (frames >= from && frames < from + 600)))
             for (uint32_t k = 0; channel_table && k < channel_count && k < 64; k++) {
                 uint32_t ch = channel_table + k * CH_SIZE;
                 if (!ld16(ch + C_ACTIVE)) continue;
