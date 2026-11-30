@@ -88,6 +88,8 @@ def shape_lists(j3d):
     count = struct.unpack_from(">I", j3d, 0x0C)[0]
     off = 0x20
     for _ in range(count):
+        if off + 8 > len(j3d):  # a model shorter than its header says (SMS, TWW): what is there
+            break
         tag, size = struct.unpack_from(">4sI", j3d, off)
         if tag == b"SHP1":
             s = off
@@ -138,7 +140,12 @@ def walk(name, data, out, stats):
     if data[:4] != b"J3D2":
         return
     stats["models"] += 1
-    for dl, vsize in shape_lists(data):
+    try:
+        lists = list(shape_lists(data))
+    except struct.error:  # a model this reading does not understand: its lists stay drawn as they are
+        stats["unconverted"] += 1
+        return
+    for dl, vsize in lists:
         h = fnv1a(dl)
         if h in out:
             continue

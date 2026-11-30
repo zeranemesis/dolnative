@@ -196,6 +196,8 @@ def main():
                 step("names from calls", [sys.executable, os.path.join(ROOT, "tools", "call_names.py")]
                      + (["--dsy", dsy] if dsy and os.path.exists(dsy) else [])
                      + [os.path.join(game, "main.dol"), symbols, symbols] + pairs, log=log)
+            step("OS names", [sys.executable, os.path.join(ROOT, "tools", "os_names.py"), os.path.join(game, "main.dol"),
+                              symbols, symbols], log=log)
         step("function list", [sys.executable, os.path.join(ROOT, "tools", "symbols_to_map.py"), symbols,
                                os.path.join(game, "main.map")], log=log)
         gen = os.path.join(game, "gen")

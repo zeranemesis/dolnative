@@ -799,13 +799,15 @@ def load_rels(iso, config, img, funcs, used):
     """Adds every REL of the decomp config: code at its virtual address, functions, relocations."""
     import disc
     import rarc
-    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(config))))
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(config)))) if config else None
     files = disc.list_files(iso)
     on_disc = {f.lower(): f for f in files}
     archives = {}
     mods = []
     next_vb = REL_VBASE
-    for m in read_config_modules(config):
+    listed = read_config_modules(config) if config else [{"object": f, "auto": True} for f in files
+                                                          if f.lower().endswith((".rel", ".rel.szs"))]
+    for m in listed:
         # "files/dll/x.rel" or "orig/<version>/files/dll/x.rel"; disc names are case-insensitive like the DVD API
         obj = m["object"].replace("\\", "/")
         inner = None
@@ -826,7 +828,7 @@ def load_rels(iso, config, img, funcs, used):
                 continue
         data = rarc.yaz0(data)
         rel = parse_rel(data)
-        rel["name"] = os.path.splitext(os.path.basename(m["object"]))[0]
+        rel["name"] = os.path.basename(m["object"]).split(".")[0]
         rel["conf"] = m
         # module ids are not unique (MP4: almost every REL is module 1), so a REL is known by its index here
         rel["index"] = len(mods) + 1
@@ -869,6 +871,13 @@ def load_rels(iso, config, img, funcs, used):
             if size and ex:
                 img.add(rel["vbase"][i], data[off:off + size])
                 sections.append((mid, i, rel["vbase"][i], size))
+        if rel["conf"].get("auto"):
+            for va, size in rel_functions(rel, data, data_relocs, code_relocs, jumptables):
+                f = Func(va, size, f"{rel['name']}:fn_{va:08X}", c_name(f"{rel['name']}_fn_{va:08X}", va, used))
+                sec = next(i for i, b in rel["vbase"].items() if b <= va < b + rel["sections"][i][1])
+                f.module, f.section, f.sec_vbase = mid, sec, rel["vbase"][sec]
+                funcs.append(f)
+            continue
         names = split_sections(os.path.join(root, rel["conf"]["splits"]))
         index = [i for i, (off, size, ex) in enumerate(rel["sections"]) if size]
         if len(names) != len(index):
@@ -891,6 +900,66 @@ def load_rels(iso, config, img, funcs, used):
                     jumptables.append([e.target for e in entries])
     funcs.sort(key=lambda f: f.addr)
     return code_relocs, jumptables, sections, modules
+
+
+def rel_functions(rel, data, data_relocs, code_relocs, jumptables):
+    """[(address, size)] of a REL's functions without a decomp: section starts, the module's entry points,
+    every relocated call or jump into its code, function pointers that land on a frame setup, unrelocated
+    calls inside a section, and code after a function's end; switch tables (runs of code addresses in the
+    data landing in one place) are added to jumptables and their cases are not functions."""
+    PROLOGUE = lambda w: (w & 0xFFFF0000) == 0x94210000 or w == 0x7C0802A6  # noqa: E731
+    ENDS = lambda w: w == 0x4E800020 or (w >> 26 == 18 and not w & 1) or w == 0x4C000064 or w == 0  # noqa: E731
+    vb, secs = rel["vbase"], rel["sections"]
+    word = {}
+    for i, (off, size, ex) in enumerate(secs):
+        if size and ex and off:
+            for k in range(0, size - 3, 4):
+                word[vb[i] + k] = struct.unpack_from(">I", data, off + k)[0]
+    starts = {vb[i] for i, (off, size, ex) in enumerate(secs) if size and ex and off}
+    h = struct.unpack_from(">12I4B3I", data, 0)
+    for sec, off in zip(h[12:15], h[16:19]):  # prolog, epilog, unresolved
+        if sec in vb and secs[sec][2] and vb[sec] + off in word:
+            starts.add(vb[sec] + off)
+    own = lambda r: r.target is not None and r.target in word  # noqa: E731
+    lo, hi = min(word, default=0), max(word, default=0) + 4
+    for src, r in code_relocs.items():
+        if lo - 0x100000 < src < hi + 0x100000 and own(r) and r.type == R_REL24:
+            starts.add(r.target)
+        elif own(r) and PROLOGUE(word[r.target]) and r.type in (R_ADDR16_LO, R_ADDR16_HA):
+            starts.add(r.target)
+    # data: runs of code addresses are switch tables, single ones function pointers
+    ptrs = sorted(a for a, r in data_relocs.items() if own(r))
+    run = []
+    for a in ptrs + [None]:
+        if run and (a is None or a != run[-1] + 4):
+            targets = [data_relocs[x].target for x in run]
+            if len(run) >= 3 and max(targets) - min(targets) < 0x4000:
+                jumptables.append(targets)
+            else:
+                starts.update(t for t in targets if PROLOGUE(word[t]) or ENDS(word.get(t - 4, 0)))
+            run = []
+        if a is not None:
+            run.append(a)
+    relocated = set(code_relocs)
+    for a, w in word.items():
+        if w >> 26 == 18 and w & 1 and a not in relocated:  # bl inside the section
+            li = w & 0x03FFFFFC
+            t = (a + (li - (1 << 26) if li & 0x02000000 else li)) & 0xFFFFFFFF
+            if t in word:
+                starts.add(t)
+        if ENDS(w) and a + 4 in word and PROLOGUE(word[a + 4]):
+            starts.add(a + 4)
+        if w == 0 and a + 4 in word and word[a + 4] != 0 and ENDS(word.get(a - 4, 0)):
+            starts.add(a + 4)
+    ordered = sorted(x for x in starts if word.get(x, 0) != 0)
+    sec_end = lambda x: next(vb[i] + secs[i][1] for i in vb if vb[i] <= x < vb[i] + secs[i][1])  # noqa: E731
+    out = []
+    for k, x in enumerate(ordered):
+        e = min(ordered[k + 1] if k + 1 < len(ordered) else sec_end(x), sec_end(x))
+        while e - 4 > x and word.get(e - 4) == 0:
+            e -= 4
+        out.append((x, e - x))
+    return out
 
 
 def find_jumptables(img, funcs):
@@ -989,7 +1058,7 @@ def main():
     for base, size in (read_jumptables(args.symbols) if args.symbols else []):
         jumptables.append([img.word(base + i) for i in range(0, size, 4)])
     code_relocs, rel_sections, rel_modules = {}, [], []
-    if args.iso and args.config:
+    if args.iso:  # with a config, the RELs it lists; without, every REL on the disc
         code_relocs, rel_jt, rel_sections, rel_modules = load_rels(args.iso, args.config, img, funcs, used)
         jumptables += rel_jt
     jumptables += find_jumptables(img, funcs)

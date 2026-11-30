@@ -307,7 +307,7 @@ def called_lists(img, symbols):
             op, d, a, imm = w >> 26, (w >> 21) & 31, (w >> 16) & 31, w & 0xFFFF
             simm = imm - 0x10000 if imm & 0x8000 else imm
             if op == 15:  # lis / addis
-                regs[d] = ((imm << 16) + (regs.get(a, 0) if a else 0)) & 0xFFFFFFFF if (a == 0 or a in regs) else None
+                regs[d] = ((imm << 16) + (regs[a] if a else 0)) & 0xFFFFFFFF if (a == 0 or regs.get(a) is not None) else None
             elif op == 14:  # li / addi
                 regs[d] = (simm + (regs[a] if a else 0)) & 0xFFFFFFFF if (a == 0 or regs.get(a) is not None) else None
             elif op == 24:  # ori
