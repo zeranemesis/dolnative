@@ -16,9 +16,10 @@
 extern "C" {
 void VISetFrameBufferScale(float scale);
 void AuroraSetViewportPolicy(int policy); // 0 fit, 1 stretch
+void aurora_enable_vsync(bool enabled);
 }
 
-static bool g_open, g_was_open, g_fps, g_fullscreen;
+static bool g_open, g_was_open, g_fps, g_fullscreen, g_vsync;
 static SDL_Window* g_window;
 static int g_scale, g_aspect, g_msaa, g_aniso; // indexes into the lists below
 
@@ -101,6 +102,7 @@ extern "C" void overlay_start(SDL_Window* window) {
   g_aniso = index_of(kAnisoNames, std::getenv("DOLN_ANISOTROPY"));
   g_fullscreen = std::getenv("DOLN_FULLSCREEN") && std::atoi(std::getenv("DOLN_FULLSCREEN"));
   g_fps = std::getenv("DOLN_FPS") && std::atoi(std::getenv("DOLN_FPS"));
+  g_vsync = std::getenv("DOLN_VSYNC") && std::atoi(std::getenv("DOLN_VSYNC"));
 }
 
 // a window event: 1 when it opened or closed the menu (F1)
@@ -155,6 +157,8 @@ extern "C" void overlay_draw(void) {
     if (g_window) SDL_SetWindowFullscreen(g_window, g_fullscreen);
     save_setting("fullscreen", g_fullscreen ? "1" : "0");
   }
+  if (ImGui::Checkbox("Synchronisation verticale (VSync)", &g_vsync))
+    aurora_enable_vsync(g_vsync), save_setting("vsync", g_vsync ? "1" : "0");
   if (ImGui::Checkbox("Images par seconde", &g_fps)) save_setting("fps", g_fps ? "1" : "0");
   ImGui::SeparatorText("Au prochain lancement");
   if (combo("Anticrénelage (MSAA)", g_msaa, kMsaaShown)) save_setting("msaa", kMsaaNames[g_msaa]);

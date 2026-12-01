@@ -195,7 +195,7 @@ static void aurora_log(AuroraLogLevel level, const char* module, const char* msg
 /* Enhancements, all off unless asked (the menu sets them; without them the game looks as on the console):
      DOLN_SCALE=1..8  render at that multiple of the console's 640x480, or "window": the window's pixels
      DOLN_ASPECT=stretch  fill the window instead of keeping 4:3 with bars
-     DOLN_MSAA=2|4|8  DOLN_ANISOTROPY=2..16  DOLN_FULLSCREEN=1 */
+     DOLN_MSAA=2|4|8  DOLN_ANISOTROPY=2..16  DOLN_FULLSCREEN=1  DOLN_VSYNC=1  DOLN_FPS=1 (a counter) */
 static int env_int(const char* name, int fallback) {
     const char* v = getenv(name);
     return v && *v ? atoi(v) : fallback;
@@ -222,7 +222,8 @@ void vi_start(void) {
     config.windowPosY = -1;
     config.windowWidth = 1280;
     config.windowHeight = 960;
-    config.vsync = false; /* the game is paced by the retrace clock above */
+    /* the game is paced by the retrace clock above; DOLN_VSYNC=1 also waits for the screen (no tearing) */
+    config.vsync = env_int("DOLN_VSYNC", 0) != 0;
     /* Aurora's user folder: settings, shader caches, memory card images */
     static char user[MAX_PATH];
     const char* appdata = getenv("APPDATA");

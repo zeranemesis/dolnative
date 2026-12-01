@@ -226,7 +226,7 @@ static std::vector<Game> find_games(const std::vector<std::wstring>& folders) {
 }
 
 // ---- the settings, kept in menu.json; each one an index into its values, 0 the console's look ----
-enum { SCALE, ASPECT, MSAA, ANISOTROPY, FULLSCREEN, FPS, kChoices };
+enum { SCALE, ASPECT, MSAA, ANISOTROPY, FULLSCREEN, VSYNC, FPS, kChoices };
 struct Choice {
   const char* key;                    // in menu.json
   const wchar_t* label;
@@ -247,6 +247,9 @@ static const Choice kChoiceList[kChoices] = {
    L"Des textures plus nettes quand on les voit de biais (sols, routes, murs)."},
   {"fullscreen", L"Plein écran", {"0", "1"}, {L"Non", L"Oui"},
    L"Le jeu démarre en plein écran."},
+  {"vsync", L"Synchronisation verticale", {"0", "1"}, {L"Désactivée", L"Activée"},
+   L"Attend le balayage de l'écran avant d'afficher une image : plus de déchirure horizontale, "
+   L"un peu plus de latence. Sur un écran à 60 Hz, un jeu PAL à 50 Hz saccade un peu."},
   {"fps", L"Images par seconde", {"0", "1"}, {L"Masquées", L"Affichées"},
    L"Un compteur d'images par seconde dans le coin de l'image."},
 };
@@ -641,6 +644,7 @@ int main(int argc, char** argv) {
     pass(L"DOLN_MSAA", c[MSAA] ? kChoiceList[MSAA].names[c[MSAA]] : nullptr);
     pass(L"DOLN_ANISOTROPY", c[ANISOTROPY] ? kChoiceList[ANISOTROPY].names[c[ANISOTROPY]] : nullptr);
     pass(L"DOLN_FULLSCREEN", c[FULLSCREEN] ? "1" : nullptr);
+    pass(L"DOLN_VSYNC", c[VSYNC] ? "1" : nullptr);
     pass(L"DOLN_FPS", c[FPS] ? "1" : nullptr);
     if (!settings.dolphintool.empty()) SetEnvironmentVariableW(L"DOLPHINTOOL", settings.dolphintool.c_str());
     SetEnvironmentVariableW(L"PYTHONIOENCODING", L"utf-8");
