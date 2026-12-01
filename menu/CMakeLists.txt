@@ -1,0 +1,20 @@
+cmake_minimum_required(VERSION 3.25)
+project(dolnative_menu LANGUAGES CXX)
+
+# The game menu: the discs of a few folders (banner and title read from the disc), the enhancement settings,
+# and a game prepared and launched through tools/dolnative.py, the menu coming back when it closes.
+# A project of its own (no game needed). SDL3: the one the games' build fetched, or -DSDL3_DIR=<SDL3>/cmake.
+# Windows only (text drawn by GDI, games run in a job). `python tools/dolnative.py` builds and opens it.
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(NOT SDL3_DIR AND EXISTS "$ENV{LOCALAPPDATA}/dolnative/build/_deps/sdl3_prebuilt-src/cmake")
+  set(SDL3_DIR "$ENV{LOCALAPPDATA}/dolnative/build/_deps/sdl3_prebuilt-src/cmake")
+endif()
+find_package(SDL3 REQUIRED CONFIG)
+add_executable(dolnative_menu WIN32 menu.cpp)
+target_link_libraries(dolnative_menu PRIVATE SDL3::SDL3 gdi32 ole32 shell32)
+get_filename_component(DOLN_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
+target_compile_definitions(dolnative_menu PRIVATE DOLN_ROOT="${DOLN_ROOT}" UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS)
+target_compile_options(dolnative_menu PRIVATE /W4 /utf-8)
+add_custom_command(TARGET dolnative_menu POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:SDL3::SDL3> "$<TARGET_FILE_DIR:dolnative_menu>")

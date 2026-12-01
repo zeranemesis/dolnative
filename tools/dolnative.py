@@ -1,4 +1,5 @@
 """Run a GameCube game natively: python tools/dolnative.py game.iso --decomp <decomp checkout> [--no-run]
+Without a disc: the game menu (menu/), built then opened.
 
 First run: reads the DOL and RELs from the disc, translates them to C, compiles them with the runtime into
 an executable kept in %LOCALAPPDATA%\\dolnative\\games\\<game id>-<DOL hash>. Later runs start it at once.
@@ -138,7 +139,7 @@ def step(title, cmd, env=None, log=None):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("iso")
+    ap.add_argument("iso", nargs="?", help="the disc (.iso, .gcm, .rvz, .zip...); none: the game menu")
     ap.add_argument("--decomp", help="decomp-toolkit checkout of this game (symbols); without one the functions are "
                     "found in the DOL and named from the games built before with a decomp")
     ap.add_argument("--no-run", action="store_true")
@@ -147,6 +148,13 @@ def main():
     args = ap.parse_args()
 
     cache = os.path.join(os.environ["LOCALAPPDATA"], "dolnative")
+    if not args.iso:  # the menu: built (incrementally), then opened apart from this console
+        build, env = os.path.join(cache, "build-menu"), msvc_env()
+        step("menu configuration", ["cmake", "-S", os.path.join(ROOT, "menu"), "-B", build, "-G", "Ninja",
+                                    "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_CXX_COMPILER=clang-cl"], env=env)
+        step("menu compilation", ["cmake", "--build", build], env=env)
+        subprocess.Popen([os.path.join(build, "dolnative_menu.exe")], cwd=build, close_fds=True)
+        return
     args.iso = plain_iso(os.path.abspath(args.iso), cache)
     print(f"disc: {args.iso}", flush=True)
     dol = disc.dol_bytes(args.iso)

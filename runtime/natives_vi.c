@@ -160,8 +160,29 @@ static void aurora_log(AuroraLogLevel level, const char* module, const char* msg
     }
 }
 
+/* Enhancements, all off unless asked (the menu sets them; without them the game looks as on the console):
+     DOLN_SCALE=1..8  render at that multiple of the console's 640x480, or "window": the window's pixels
+     DOLN_ASPECT=stretch  fill the window instead of keeping 4:3 with bars
+     DOLN_MSAA=2|4|8  DOLN_ANISOTROPY=2..16  DOLN_FULLSCREEN=1 */
+static int env_int(const char* name, int fallback) {
+    const char* v = getenv(name);
+    return v && *v ? atoi(v) : fallback;
+}
+extern void VISetFrameBufferScale(float scale);   /* Aurora extensions (dolphin/vi.h, dolphin/gx/GXAurora.h) */
+extern void AuroraSetViewportPolicy(int policy); /* 0 fit, 1 stretch */
+
+static void apply_enhancements(void) {
+    const char* scale = getenv("DOLN_SCALE");
+    if (!scale || strcmp(scale, "window")) VISetFrameBufferScale((float)env_int("DOLN_SCALE", 1));
+    const char* aspect = getenv("DOLN_ASPECT");
+    AuroraSetViewportPolicy(aspect && !strcmp(aspect, "stretch") ? 1 : 0);
+}
+
 void vi_start(void) {
     AuroraConfig config = {0};
+    config.msaa = (uint32_t)env_int("DOLN_MSAA", 1);
+    config.maxTextureAnisotropy = (uint16_t)env_int("DOLN_ANISOTROPY", 1); /* Aurora's own default would be 16 */
+    config.startFullscreen = env_int("DOLN_FULLSCREEN", 0) != 0;
     config.logCallback = aurora_log;
     config.appName = "dolnative";
     config.windowPosX = -1;
@@ -183,6 +204,7 @@ void vi_start(void) {
     }
     aurora_set_game_name((const char*)ppc_host(0x80000000));
     aurora_initialize(0, NULL, &config);
+    apply_enhancements();
     extern void aurora_set_guest_memory(const void* base, unsigned size); /* patched Aurora */
     aurora_set_guest_memory(ppc_mem, 0x01800000); /* CP array bases in display lists (J3D) */
     extern void static_dl_init(void);

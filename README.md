@@ -38,6 +38,28 @@ Les images RVZ, WIA et GCZ sont converties une fois en ISO par le
 `DolphinTool.exe` de Dolphin (dans le PATH, `Program Files\Dolphin*` ou la
 variable `DOLPHINTOOL`), dans `%LOCALAPPDATA%\dolnative\discs`.
 
+### Le menu
+
+`python tools\dolnative.py` sans disque compile puis ouvre le menu des jeux
+(`menu/`). Il liste les disques de `C:\GC` et des dossiers ajoutés dans ses
+réglages, avec la bannière et le titre lus sur le disque (une archive .zip
+ou .7z ne les montre qu'après son premier lancement). Entrée lance le jeu :
+la préparation s'affiche étape par étape, puis le menu se cache pendant la
+partie et revient quand le jeu se ferme. Manette ou clavier : ↑↓ choisir,
+Entrée/A jouer, R/Y réglages, Échap/B retour.
+
+Les réglages d'amélioration sont tous désactivés par défaut. Ils sont gardés
+dans `%LOCALAPPDATA%\dolnative\menu.json` et passés au jeu par des variables
+qu'il lit aussi lancé à la main :
+
+| Réglage | Variable | Valeurs |
+|---|---|---|
+| Résolution du rendu | `DOLN_SCALE` | 1 (console 640×480) à 4, `window` |
+| Format de l'image | `DOLN_ASPECT` | 4:3 (défaut), `stretch` |
+| Anticrénelage | `DOLN_MSAA` | 1, 2, 4, 8 |
+| Filtrage anisotrope | `DOLN_ANISOTROPY` | 1 à 16 |
+| Plein écran | `DOLN_FULLSCREEN` | 0, 1 |
+
 Clavier (port 1) : X = A, C = B, V = X, F = Y, Entrée = Start, Z = Z,
 Q = L, E = R, flèches = stick, I/J/K/L = croix. Les manettes sont reconnues
 par SDL. Carte mémoire : `%APPDATA%\dolnative\MemoryCardA.<région>.raw`
@@ -65,6 +87,7 @@ code traduit.
 ## Contenu
 
 - `tools/dolnative.py` : le lanceur (ISO → traduction → compilation → cache).
+- `menu/` : le menu des jeux et des réglages (SDL3, projet CMake à part).
 - `tools/recomp.py` : traduit le DOL et les REL en C. Écrit aussi
   `report.txt`, la liste des fonctions qui touchent encore au matériel.
 - `runtime/` : le runtime (OS, threads, DVD, VI, PAD, CARD, AR, GX vers
