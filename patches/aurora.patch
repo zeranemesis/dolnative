@@ -2965,7 +2965,7 @@ index 2d7f795..145a9cf 100644
  }
  
 diff --git a/lib/gfx/common.cpp b/lib/gfx/common.cpp
-index eff0c65..ba538aa 100644
+index eff0c65..739211f 100644
 --- a/lib/gfx/common.cpp
 +++ b/lib/gfx/common.cpp
 @@ -105,6 +105,9 @@ inline HashType xxh3_hash(const wgpu::SamplerDescriptor& input, HashType seed) {
@@ -2978,19 +2978,23 @@ index eff0c65..ba538aa 100644
  namespace aurora::gfx {
  namespace {
  struct CachedBindGroup {
-@@ -364,7 +367,11 @@ static void enqueue_op(FramePacket& frame, size_t frameSlot, uint32_t opIndex) {
+@@ -364,7 +367,15 @@ static void enqueue_op(FramePacket& frame, size_t frameSlot, uint32_t opIndex) {
    });
  }
  
-+void (*g_beforePassEnqueue)() = nullptr; // dolnative widescreen: places the HUD before its uniforms are sent
++void (*g_beforePassEnqueue)(bool toTexture) = nullptr; // dolnative widescreen: fixes the pass's uniforms first
 +uint8_t* uniform_data(uint32_t offset) { return current_frame_packet().uniforms.data() + offset; }
 +
  static void enqueue_pass(FramePacket& frame, size_t frameSlot, uint32_t passIndex) {
-+  if (g_beforePassEnqueue) g_beforePassEnqueue();
++  if (g_beforePassEnqueue && passIndex < frame.renderPasses.size()) {
++    // a pass copied in part to a texture (shadows, reflections): what it drew was not for the screen
++    const auto& pass = frame.renderPasses[passIndex];
++    g_beforePassEnqueue(pass.resolveTarget && static_cast<uint32_t>(pass.resolveRect.width) * 10 < pass.targetSize.width * 9);
++  }
    seal_pass(frame, passIndex);
    const auto opIndex = static_cast<uint32_t>(frame.ops.size());
    frame.ops.emplace_back(capture_frame_op(frame, FrameOpType::RenderPass, passIndex));
-@@ -787,7 +794,14 @@ void push_draw_command(rmlui::DrawData data) {
+@@ -787,7 +798,14 @@ void push_draw_command(rmlui::DrawData data) {
  
  template <>
  PipelineRef pipeline_ref(const gx::PipelineConfig& config) {
@@ -3007,7 +3011,7 @@ index eff0c65..ba538aa 100644
  
  #ifdef AURORA_ENABLE_RMLUI
 diff --git a/lib/gfx/common.hpp b/lib/gfx/common.hpp
-index db245d0..985560c 100644
+index db245d0..b249ab6 100644
 --- a/lib/gfx/common.hpp
 +++ b/lib/gfx/common.hpp
 @@ -152,6 +152,8 @@ private:
@@ -3038,7 +3042,7 @@ index db245d0..985560c 100644
    return push_indices(reinterpret_cast<const uint8_t*>(data.data()), data.size() * sizeof(T), alignment);
  }
  Range push_uniform(const uint8_t* data, size_t length);
-+extern void (*g_beforePassEnqueue)(); // dolnative widescreen (gx/shader_info.cpp)
++extern void (*g_beforePassEnqueue)(bool toTexture); // dolnative widescreen (gx/shader_info.cpp)
 +uint8_t* uniform_data(uint32_t offset); // the current frame's uniforms, writable until their pass is enqueued
  template <typename T>
  static Range push_uniform(const T& data) {
@@ -4836,10 +4840,10 @@ index 3671ed5..0dc728b 100644
    return shaderSource;
  }
 diff --git a/lib/gx/shader_info.cpp b/lib/gx/shader_info.cpp
-index bb9ddec..8508823 100644
+index bb9ddec..cf7841b 100644
 --- a/lib/gx/shader_info.cpp
 +++ b/lib/gx/shader_info.cpp
-@@ -4,6 +4,66 @@
+@@ -4,6 +4,81 @@
  
  #include <tracy/Tracy.hpp>
  
@@ -4852,17 +4856,31 @@ index bb9ddec..8508823 100644
 +} // namespace aurora::gx::fifo
 +
 +namespace {
-+// HUD at the edges: the orthographic draws of the pass being recorded, placed together when it is sent. Draws
-+// whose rectangles touch form one piece (a panel and its labels, a text and its icons); a piece across the middle
-+// stays there, one in the outer quarter of the 4:3 picture keeps its distance to the nearer edge of the screen.
++// The widened draws of the pass being recorded, fixed when it is sent:
++// - a pass copied in part to a texture (shadow, reflection) drew for that texture, not for the screen: its draws get
++//   their projection back as the game set it;
++// - HUD at the edges: the orthographic draws touching each other form one piece (a panel and its labels, a text and
++//   its icons); a piece across the middle stays there, one in the outer quarter of the 4:3 picture keeps its
++//   distance to the nearer edge of the screen.
 +struct WsDraw {
-+  uint32_t proj; // byte offset of the projection in the frame's uniforms
-+  float box[4];  // x0, x1, y0, y1 in clip space, before widening
++  uint32_t proj;  // byte offset of the projection in the frame's uniforms
++  float orig[3];  // the game's m0[0], m0[2], m0[3]
++  float box[4];   // HUD piece: x0, x1, y0, y1 in clip space, before widening
++  bool hud;
 +};
 +std::vector<WsDraw> g_wsDraws;
 +
-+void widescreen_place() {
++void widescreen_place(bool toTexture) {
 +  using namespace aurora::gx::fifo;
++  if (toTexture) {
++    for (const WsDraw& d : g_wsDraws) {
++      float* m0 = reinterpret_cast<float*>(aurora::gfx::uniform_data(d.proj));
++      m0[0] = d.orig[0], m0[2] = d.orig[1], m0[3] = d.orig[2];
++    }
++    g_wsDraws.clear();
++    return;
++  }
++  std::erase_if(g_wsDraws, [](const WsDraw& d) { return !d.hud; });
 +  const size_t n = g_wsDraws.size();
 +  if (n == 0) return;
 +  std::vector<uint32_t> group(n);
@@ -4886,10 +4904,11 @@ index bb9ddec..8508823 100644
 +  const float k = g_wsK;
 +  for (uint32_t i = 0; i < n; ++i) {
 +    const uint32_t r = root(i);
-+    const float c = (lo[r] + hi[r]) / 2;
++    // only a piece already against a side of the 4:3 picture (its outer edge in the last tenth) follows the screen's
++    // edge: HUD panels sit there; cursors and markers over the 3D (MP4 puzzle hands) stay where the 3D is
 +    float off = 0.f;
-+    if (lo[r] > 0.f && c > 0.5f) off = (1.f - k * (1.f - hi[r])) - k * hi[r];        // keeps its right margin
-+    else if (hi[r] < 0.f && c < -0.5f) off = (-1.f + k * (1.f + lo[r])) - k * lo[r]; // keeps its left margin
++    if (lo[r] > 0.f && hi[r] >= 0.8f) off = (1.f - k * (1.f - hi[r])) - k * hi[r];          // keeps its right margin
++    else if (hi[r] < 0.f && lo[r] <= -0.8f) off = (-1.f + k * (1.f + lo[r])) - k * lo[r]; // keeps its left margin
 +    if (off != 0.f) reinterpret_cast<float*>(aurora::gfx::uniform_data(g_wsDraws[i].proj))[3] += off;
 +  }
 +  g_wsDraws.clear();
@@ -4906,7 +4925,7 @@ index bb9ddec..8508823 100644
  namespace aurora::gx {
  // TODO: remove, just for testing
  bool enableLodBias = true;
-@@ -27,44 +87,46 @@ Vec4<float> texture_size_bias(const gfx::TextureBind& tex) {
+@@ -27,44 +102,46 @@ Vec4<float> texture_size_bias(const gfx::TextureBind& tex) {
    return {width, height, tex.texObj.lod_bias() + vpBias, 0.0f};
  }
  
@@ -4960,7 +4979,7 @@ index bb9ddec..8508823 100644
      }
      break;
    case GX_CC_KONST:
-@@ -74,28 +136,28 @@ void color_arg_reg_info(GXTevColorArg arg, const TevStage& stage, ShaderInfo& in
+@@ -74,28 +151,28 @@ void color_arg_reg_info(GXTevColorArg arg, const TevStage& stage, ShaderInfo& in
      case GX_TEV_KCSEL_K0_G:
      case GX_TEV_KCSEL_K0_B:
      case GX_TEV_KCSEL_K0_A:
@@ -4993,7 +5012,7 @@ index bb9ddec..8508823 100644
        break;
      default:
        break;
-@@ -110,34 +172,34 @@ void alpha_arg_reg_info(GXTevAlphaArg arg, const TevStage& stage, ShaderInfo& in
+@@ -110,34 +187,34 @@ void alpha_arg_reg_info(GXTevAlphaArg arg, const TevStage& stage, ShaderInfo& in
    switch (arg) {
    case GX_CA_APREV:
      if (!info.writesTevReg.test(GX_TEVPREV)) {
@@ -5035,7 +5054,7 @@ index bb9ddec..8508823 100644
      }
      break;
    case GX_CA_KONST:
-@@ -146,25 +208,25 @@ void alpha_arg_reg_info(GXTevAlphaArg arg, const TevStage& stage, ShaderInfo& in
+@@ -146,25 +223,25 @@ void alpha_arg_reg_info(GXTevAlphaArg arg, const TevStage& stage, ShaderInfo& in
      case GX_TEV_KASEL_K0_G:
      case GX_TEV_KASEL_K0_B:
      case GX_TEV_KASEL_K0_A:
@@ -5065,7 +5084,7 @@ index bb9ddec..8508823 100644
        break;
      default:
        break;
-@@ -192,9 +254,9 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -192,9 +269,9 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
    for (int attr = 0; attr < config.attrs.size(); attr++) {
      const auto attrType = config.attrs[attr].attrType;
      if ((attr == GX_VA_PNMTXIDX || (attr >= GX_VA_TEX0MTXIDX && attr <= GX_VA_TEX7MTXIDX)) && attrType == GX_DIRECT) {
@@ -5077,7 +5096,7 @@ index bb9ddec..8508823 100644
      }
    }
  
-@@ -209,7 +271,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -209,7 +286,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      color_arg_reg_info(stage.colorPass.b, stage, info);
      color_arg_reg_info(stage.colorPass.c, stage, info);
      color_arg_reg_info(stage.colorPass.d, stage, info);
@@ -5086,7 +5105,7 @@ index bb9ddec..8508823 100644
  
      // Alpha pass
      alpha_arg_reg_info(stage.alphaPass.a, stage, info);
-@@ -219,8 +281,8 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -219,8 +296,8 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      if (!info.writesTevReg.test(stage.alphaOp.outReg)) {
        // If we're writing alpha to a register that's not been
        // written to in the shader, load from uniform buffer
@@ -5097,7 +5116,7 @@ index bb9ddec..8508823 100644
      }
    }
    for (int i = 0; i < config.tevStageCount; ++i) {
-@@ -233,27 +295,31 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -233,27 +310,31 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      const bool usesTevTexCoord = stage.indTexMtxId != GX_ITM_OFF || stage.indTexWrapS != GX_ITW_OFF ||
                                   stage.indTexWrapT != GX_ITW_OFF || stage.indTexAddPrev;
      if (usesTevTexCoord && stage.texCoordId != GX_TEXCOORD_NULL) {
@@ -5138,7 +5157,7 @@ index bb9ddec..8508823 100644
      }
    }
  
-@@ -264,7 +330,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -264,7 +345,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      }
      const auto& tcg = config.tcgs[i];
      if (tcg.type >= GX_TG_BUMP0 && tcg.type <= GX_TG_BUMP7) {
@@ -5147,7 +5166,7 @@ index bb9ddec..8508823 100644
        info.lightingEnabled = true;
      }
    }
-@@ -309,7 +375,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -309,7 +390,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      const auto& tcg = config.tcgs[i];
      if (tcg.postMtx != GX_PTIDENTITY) {
        u32 postMtxIdx = (tcg.postMtx - GX_PTTEXMTX0) / 3;
@@ -5156,7 +5175,7 @@ index bb9ddec..8508823 100644
      }
    }
    if (info.usesPTTexMtx.any())
-@@ -327,6 +393,14 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -327,6 +408,14 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
    if (info.uniformSize > MaxUniformSize) {
      Log.fatal("Uniform size exceeds maximum: {} > {}", info.uniformSize, MaxUniformSize);
    }
@@ -5171,21 +5190,36 @@ index bb9ddec..8508823 100644
    return info;
  }
  
-@@ -398,7 +472,22 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
+@@ -398,7 +487,37 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
        buf.append<u32>(line_texcoord_mask());
      }
    }
 -  buf.append(g_gxState.proj);
-+  size_t projAt = SIZE_MAX; // where this draw's projection is, when the HUD placement moves it later
++  size_t projAt = SIZE_MAX; // where this draw's projection is, when its pass is fixed later (widescreen_place)
++  bool hud = false;
 +  if (fifo::g_wsK < 0.999f) { // dolnative widescreen: see command_processor.cpp
 +    auto proj = g_gxState.proj;
-+    if (g_gxState.projType == GX_PERSPECTIVE) {
-+      // the 3D scene sees wider; not the small viewports of render-to-texture passes (shadows, reflections)
-+      if (g_gxState.logicalViewport.width >= 200.f) proj.m0[0] *= fifo::g_wsK, proj.m0[2] *= fifo::g_wsK;
-+    } else if (g_gxState.logicalViewport.width >= 200.f) {
++    const float k = fifo::g_wsK;
++    const auto& vp = g_gxState.logicalViewport;
++    constexpr float efb = 640.f; // shortcut: the console's EFB width; a game with a narrower EFB is seen as split
++    projAt = buf.size();
++    if (vp.width < 0.9f * efb) {
++      // A viewport narrower than the picture (split screen, a picture in the picture) keeps its place in the 4:3
++      // picture, 3D and 2D alike, so the 2D over it stays on it (MP4 puzzle hands): full-picture x X becomes k X,
++      // and in the viewport's clip space c (X = a + b c) that is c' = k c + (k - 1) a / b.
++      const float a = (vp.left + vp.width / 2) / (efb / 2) - 1.f, b = std::max(vp.width, 1.f) / efb;
++      const float off = (k - 1.f) * a / b;
++      if (g_gxState.projType == GX_PERSPECTIVE) {
++        proj.m0[0] *= k, proj.m0[2] = proj.m0[2] * k - off; // w = -z: the shift goes with -z
++      } else {
++        proj.m0[0] *= k, proj.m0[3] = proj.m0[3] * k + off;
++      }
++    } else if (g_gxState.projType == GX_PERSPECTIVE) {
++      proj.m0[0] *= k, proj.m0[2] *= k; // the 3D scene sees wider
++    } else {
 +      proj.m0[0] *= fifo::g_wsOrthoK;
 +      proj.m0[3] = proj.m0[3] * fifo::g_wsOrthoK + fifo::g_wsOrthoOffset;
-+      if (fifo::g_wsPending) projAt = buf.size();
++      hud = fifo::g_wsPending;
 +    }
 +    fifo::g_wsPending = false;
 +    buf.append(proj);
@@ -5195,15 +5229,16 @@ index bb9ddec..8508823 100644
  
    for (int i = 0; i < MaxPnMtx; i++) {
      buf.append(g_gxState.pnMtx[i].pos);
-@@ -482,6 +571,12 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
+@@ -482,6 +601,13 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
      buf.append(texture_size_bias(tex));
    }
    g_gxState.stateDirty = false;
 -  return gfx::push_uniform(buf.data(), buf.size());
 +  const auto range = gfx::push_uniform(buf.data(), buf.size());
 +  if (projAt != SIZE_MAX) {
-+    WsDraw d{static_cast<uint32_t>(range.offset + projAt), {}};
-+    std::copy(fifo::g_wsBox, fifo::g_wsBox + 4, d.box);
++    const auto& p = g_gxState.proj;
++    WsDraw d{static_cast<uint32_t>(range.offset + projAt), {p.m0[0], p.m0[2], p.m0[3]}, {}, hud};
++    if (hud) std::copy(fifo::g_wsBox, fifo::g_wsBox + 4, d.box);
 +    g_wsDraws.push_back(d);
 +  }
 +  return range;
