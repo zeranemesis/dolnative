@@ -1148,7 +1148,7 @@ def main():
     jumptables += find_jumptables(img, funcs)
     natives = read_natives(args.natives) if args.natives else set()
     for f in funcs:
-        f.native = f.cname == "g_" + f.name and f.name in natives
+        f.native = f.cname[2:] in natives  # by C name: a REL's "m406Dll:fn_1_6A44" is g_m406Dll_fn_1_6A44
     rc = Recompiler(img, funcs, jumptables, args.setjmp.split(","), code_relocs)
     rc.trace = re.compile(args.trace) if args.trace else None
     os.makedirs(args.out, exist_ok=True)

@@ -61,13 +61,19 @@ static void launch_target(PPCContext* c, int target) {
             st16(p + 6, (uint16_t)(i / 2));  /* group: 0,0,1,1 */
             st16(p + 8, (uint16_t)(i != 0)); /* iscom: P1 human, P2-P4 CPU */
         }
-        uint32_t init_fn = ppc_func_addr("CharMotionInit");
-        if (init_fn) {
-            for (int i = 0; i < 4; i++) {
-                c->r[3] = (uint32_t)i;
-                ppc_call_indirect(c, init_fn);
-            }
+        /* as the minigame mode does before a minigame (mgmodedll minigame.c): character data closed, then each
+           player's motion folder read and its motions set up, and the first two players' model folders read */
+        static const uint32_t mot_dir[4] = {0x5F0000, 0x1A0000, 0x6D0000, 0x8A0000}; /* MARIO..YOSHI MOT */
+        static const uint32_t mdl_dir[4] = {0x5E0000, 0x190000, 0x6C0000, 0x890000}; /* MARIO..YOSHI MDL1 */
+        uint32_t close_mdl = ppc_func_addr("CharModelDataClose"), close_data = ppc_func_addr("CharDataClose");
+        uint32_t dir_read = ppc_func_addr("HuDataDirRead"), init_fn = ppc_func_addr("CharMotionInit");
+        if (close_mdl) { c->r[3] = (uint32_t)-1; ppc_call_indirect(c, close_mdl); }
+        if (close_data) { c->r[3] = (uint32_t)-1; ppc_call_indirect(c, close_data); }
+        for (int i = 0; i < 4; i++) {
+            if (dir_read) { c->r[3] = mot_dir[i]; ppc_call_indirect(c, dir_read); }
+            if (init_fn) { c->r[3] = (uint32_t)i; ppc_call_indirect(c, init_fn); }
         }
+        for (int i = 0; dir_read && i < 2; i++) { c->r[3] = mdl_dir[i]; ppc_call_indirect(c, dir_read); }
     }
     uint32_t mg_fn = ppc_func_addr("omMgIndexGet");
     if (mg_fn && !memcmp(ppc_host(0x80000000), "GMPE01", 6)) {
