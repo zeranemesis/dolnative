@@ -77,7 +77,7 @@ static void launch_target(PPCContext* c, int target) {
     }
     uint32_t mg_fn = ppc_func_addr("omMgIndexGet");
     if (mg_fn && !memcmp(ppc_host(0x80000000), "GMPE01", 6)) {
-        c->r[3] = (uint32_t)target;
+        c->r[3] = (uint32_t)(target == 3 ? 9 : target); /* instDll explains the next minigame: give it m401 */
         ppc_call_indirect(c, mg_fn);
         st16(0x8018FCF8u + 0x34u, (uint16_t)c->r[3]); /* GWSystem.mg_next */
     }
@@ -103,6 +103,10 @@ static void launch_target(PPCContext* c, int target) {
 void hudson_warp_tick(PPCContext* c) {
     if (warp_stage == 1) {
         if (--warp_wait > 0) return;
+        /* the zone's own fade-in is refused while selmenuDll's still runs (m406 then starts its avalanche early) */
+        uint32_t wipe = ppc_var("wipeData");
+        if (!wipe && !memcmp(ppc_host(0x80000000), "GMPE01", 6)) wipe = 0x80192360u;
+        if (wipe && ld8(wipe + 0x4A)) return; /* WipeState.stat */
         int target = sweep_ids[sweep_pos];
         launch_target(c, target);
         if (sweep_pos + 1 < sweep_count) {
