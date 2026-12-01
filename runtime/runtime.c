@@ -46,16 +46,28 @@ void ppc_call_name(PPCContext* ctx, const char* name) {
     ppc_call_indirect(ctx, addr);
 }
 
+/* Direct-mapped cache for indirect calls (vtables, REL callbacks); cleared on OSUnlink. */
+#define PPC_ICACHE_MASK 4095u
+static struct { uint32_t addr; PPCFunc fn; } ppc_icache[PPC_ICACHE_MASK + 1];
+void ppc_icache_invalidate(void) { memset(ppc_icache, 0, sizeof ppc_icache); }
+
 /* Function pointers and computed branches: only real function entries are accepted, never an interpreter. */
 void ppc_call_indirect(PPCContext* ctx, uint32_t addr) {
     extern uint32_t ppc_rel_virtual(uint32_t addr);
     if (addr == PPC_NOP_FUNC) return;
+    uint32_t slot = (addr >> 2) & PPC_ICACHE_MASK;
+    if (__builtin_expect(ppc_icache[slot].addr == addr && ppc_icache[slot].fn != NULL, 1)) {
+        ppc_icache[slot].fn(ctx);
+        return;
+    }
     const PPCFuncEntry* f = find_func(addr);
     if (!f && addr < 0x90000000u) {
         uint32_t v = ppc_rel_virtual(addr); /* code of a REL, where the game loaded it */
         if (v) f = find_func(v);
     }
     if (!f) ppc_fatal(ctx, addr, "indirect call to an address that is not a function");
+    ppc_icache[slot].addr = addr;
+    ppc_icache[slot].fn = f->fn;
     f->fn(ctx);
 }
 
@@ -99,6 +111,7 @@ void ppc_run_deferred(PPCContext* c) {
 
 void ppc_fatal(PPCContext* ctx, uint32_t addr, const char* what) {
     fprintf(stderr, "dolnative: %s at 0x%08X (lr 0x%08X in %s)\n", what, addr, ctx->lr, ppc_func_name_at(ctx->lr));
+    fprintf(stderr, "dolnative: r3 0x%08X r4 0x%08X r5 0x%08X r6 0x%08X r1 0x%08X\n", ctx->r[3], ctx->r[4], ctx->r[5], ctx->r[6], ctx->r[1]);
     /* DOLN_PEEK=addr[*],...: words to show when stopping; "*" also shows 64 bytes where that word points */
     for (const char* s = getenv("DOLN_PEEK"); s && *s;) {
         char* end;
@@ -149,6 +162,7 @@ void ppc_hardware_access(uint32_t addr) {
     fprintf(stderr, "dolnative: hardware register 0x%08X touched, called from %s (lr 0x%08X): "
                     "that SDK function needs a native replacement\n",
             addr, c ? ppc_func_name_at(c->lr) : "?", c ? c->lr : 0);
+    if (c) fprintf(stderr, "dolnative: r3 0x%08X r4 0x%08X r5 0x%08X r6 0x%08X\n", c->r[3], c->r[4], c->r[5], c->r[6]);
     /* the guest call chain: each frame's back chain at 0(r1), its caller's lr saved at 4 */
     for (uint32_t sp = c ? c->r[1] : 0, i = 0; sp && i < 12; i++) {
         uint32_t next = ld32(sp);

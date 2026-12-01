@@ -4227,10 +4227,56 @@ index 01a63e5..5ae3348 100644
  }
  
 diff --git a/lib/gx/gx.cpp b/lib/gx/gx.cpp
-index 9ca9036..274918e 100644
+index 9ca9036..356964a 100644
 --- a/lib/gx/gx.cpp
 +++ b/lib/gx/gx.cpp
-@@ -215,6 +215,8 @@ gfx::TextureHandle resolve_static_palette_texture(const GXTexObj_& obj, const GX
+@@ -78,6 +78,7 @@ struct TlutObjectCache {
+   CachedTlutTextureEntry tlutTexture;
+   absl::flat_hash_map<DynamicPaletteKey, DynamicPaletteEntry> dynamicPaletteTextures;
+   absl::flat_hash_set<u32> staticTextureUsers;
++  absl::flat_hash_map<u32, CachedTextureEntry> staticPaletteTextures;
+ };
+ 
+ absl::flat_hash_map<u32, CachedTextureEntry> s_textureObjectCaches;
+@@ -88,6 +89,7 @@ void do_clear_static_texture_cache() noexcept {
+   s_textureObjectCaches.clear();
+   for (auto& [_, cache] : s_tlutObjectCaches) {
+     cache.staticTextureUsers.clear();
++    cache.staticPaletteTextures.clear();
+   }
+ }
+ 
+@@ -144,6 +146,7 @@ gfx::TextureHandle get_tlut_texture(const GXTlutObj_& tlut) {
+       s_textureObjectCaches.erase(texObjId);
+     }
+     cache.staticTextureUsers.clear();
++    cache.staticPaletteTextures.clear();
+   }
+ 
+   const auto handle = gfx::new_static_texture_2d(
+@@ -197,12 +200,15 @@ gfx::TextureHandle resolve_static_palette_texture(const GXTexObj_& obj, const GX
+     do_clear_static_texture_cache();
+   }
+ 
+-  if (obj.texObjId != 0) {
+-    if (const auto it = s_textureObjectCaches.find(obj.texObjId); it != s_textureObjectCaches.end()) {
+-      const auto& entry = it->second;
+-      if (entry.handle && entry.texDataVersion == obj.texDataVersion && entry.tlutObjId == tlut.tlutObjId &&
+-          entry.tlutDataVersion == tlut.tlutDataVersion) {
+-        return entry.handle;
++  if (obj.texObjId != 0 && tlut.tlutObjId != 0) {
++    if (const auto tit = s_tlutObjectCaches.find(tlut.tlutObjId); tit != s_tlutObjectCaches.end()) {
++      if (const auto it = tit->second.staticPaletteTextures.find(obj.texObjId);
++          it != tit->second.staticPaletteTextures.end()) {
++        const auto& entry = it->second;
++        if (entry.handle && entry.texDataVersion == obj.texDataVersion &&
++            entry.tlutDataVersion == tlut.tlutDataVersion) {
++          return entry.handle;
++        }
+       }
+     }
+   }
+@@ -215,6 +221,8 @@ gfx::TextureHandle resolve_static_palette_texture(const GXTexObj_& obj, const GX
          obj.format(), obj.width(), obj.height(), obj.mip_count(), {static_cast<const u8*>(obj.data), UINT32_MAX},
          tlut.format, tlut.numEntries, {static_cast<const u8*>(tlut.data), static_cast<size_t>(tlut.numEntries) * 2});
      if (converted.data.empty()) {
@@ -4239,7 +4285,32 @@ index 9ca9036..274918e 100644
        return {};
      }
      handle =
-@@ -456,8 +458,16 @@ void resolve_sampled_textures(const ShaderInfo& info) noexcept {
+@@ -222,8 +230,12 @@ gfx::TextureHandle resolve_static_palette_texture(const GXTexObj_& obj, const GX
+                                    {converted.data.data(), converted.data.size()}, false, "GX Static Palette Texture");
+     handle->hasArbitraryMips = converted.hasArbitraryMips;
+   }
+-  if (!obj.no_cache() && !tlut.no_cache()) {
+-    store_cached_texture(obj, handle, tlut.tlutObjId, tlut.tlutDataVersion);
++  if (!obj.no_cache() && !tlut.no_cache() && obj.texObjId != 0 && tlut.tlutObjId != 0) {
++    auto& entry = s_tlutObjectCaches[tlut.tlutObjId].staticPaletteTextures[obj.texObjId];
++    entry.handle = handle;
++    entry.texDataVersion = obj.texDataVersion;
++    entry.tlutObjId = tlut.tlutObjId;
++    entry.tlutDataVersion = tlut.tlutDataVersion;
+   }
+   return handle;
+ }
+@@ -365,6 +377,9 @@ void evict_texture_object(u32 texObjId) noexcept {
+     clear_texture_dependency(texObjId, it->second.tlutObjId);
+     s_textureObjectCaches.erase(it);
+   }
++  for (auto& [_, cache] : s_tlutObjectCaches) {
++    cache.staticPaletteTextures.erase(texObjId);
++  }
+   // If there is a loaded slot with this ID, mark it as no_cache to avoid inserting it when it's resolved.
+   // This also handles the case where the texture was created, loaded, and immediately destroyed before we resolved it.
+   for (auto& obj : g_gxState.loadedTextures) {
+@@ -456,8 +471,16 @@ void resolve_sampled_textures(const ShaderInfo& info) noexcept {
      const GXState::CopyTextureRef* copyRef = copyIt != g_gxState.copyTextures.end() ? &copyIt->second : nullptr;
      if (is_palette_format(obj.format())) {
        const auto tlutIdx = static_cast<size_t>(obj.tlut);
@@ -4258,7 +4329,7 @@ index 9ca9036..274918e 100644
          if (tlut.data != nullptr) {
            if (copyRef != nullptr) {
              handle = resolve_dynamic_palette_texture(obj, *copyRef, tlut);
-@@ -557,7 +567,50 @@ static inline wgpu::BlendState to_blend_state(GXBlendMode mode, GXBlendFactor sr
+@@ -557,7 +580,50 @@ static inline wgpu::BlendState to_blend_state(GXBlendMode mode, GXBlendFactor sr
      break;
    case GX_BM_LOGIC:
      switch (op) {
@@ -4310,7 +4381,7 @@ index 9ca9036..274918e 100644
      case GX_LO_CLEAR:
        colorBlendComponent = {
            .operation = wgpu::BlendOperation::Add,
-@@ -600,6 +653,10 @@ static inline wgpu::BlendState to_blend_state(GXBlendMode mode, GXBlendFactor sr
+@@ -600,6 +666,10 @@ static inline wgpu::BlendState to_blend_state(GXBlendMode mode, GXBlendFactor sr
  
  static inline wgpu::ColorWriteMask to_write_mask(bool colorUpdate, bool alphaUpdate) {
    wgpu::ColorWriteMask writeMask = wgpu::ColorWriteMask::None;
@@ -4321,7 +4392,7 @@ index 9ca9036..274918e 100644
    if (colorUpdate) {
      writeMask |= wgpu::ColorWriteMask::Red | wgpu::ColorWriteMask::Green | wgpu::ColorWriteMask::Blue;
    }
-@@ -645,6 +702,15 @@ wgpu::RenderPipeline build_pipeline(const PipelineConfig& config, ArrayRef<wgpu:
+@@ -645,6 +715,15 @@ wgpu::RenderPipeline build_pipeline(const PipelineConfig& config, ArrayRef<wgpu:
    };
    const auto blendState =
        to_blend_state(config.blendMode, config.blendFacSrc, config.blendFacDst, config.blendOp, config.dstAlpha);
@@ -4337,7 +4408,7 @@ index 9ca9036..274918e 100644
    const std::array colorTargets{wgpu::ColorTargetState{
        .format = g_graphicsConfig.surfaceConfiguration.format,
        .blend = &blendState,
-@@ -777,6 +843,7 @@ u8 comp_cnt_count(GXAttr attr, GXCompCnt cnt) noexcept {
+@@ -777,6 +856,7 @@ u8 comp_cnt_count(GXAttr attr, GXCompCnt cnt) noexcept {
    Log.fatal("comp_cnt_count: Unsupported attr/cnt {} {}", attr, cnt);
  }
  
@@ -4345,7 +4416,7 @@ index 9ca9036..274918e 100644
  void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXVtxFmt fmt) noexcept {
    ZoneScoped;
  
-@@ -859,6 +926,20 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
+@@ -859,6 +939,20 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
    if (g_gxState.alphaCompare) {
      config.shaderConfig.alphaCompare = g_gxState.alphaCompare;
    }
@@ -4366,7 +4437,7 @@ index 9ca9036..274918e 100644
    const auto cullMode = config.shaderConfig.lineMode == 0 ? g_gxState.cullMode : GX_CULL_NONE;
    const auto [polygonOffset, polygonOffsetScale] = polygon_offset_for_cull_mode(cullMode);
    config = {
-@@ -879,6 +960,40 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
+@@ -879,6 +973,40 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
        .alphaUpdate = g_gxState.alphaUpdate,
        .colorUpdate = g_gxState.colorUpdate,
    };

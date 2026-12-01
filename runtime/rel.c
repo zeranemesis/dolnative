@@ -50,6 +50,7 @@ static void linked(PPCContext* c, uint32_t m) {
 }
 
 PPC_NATIVE(OSUnlink) {
+    extern void ppc_icache_invalidate(void);
     uint32_t m = c->r[3];
     g_OSUnlink_orig(c);
     for (unsigned i = 0; i < PPC_REL_MAX_MODULES; i++)
@@ -57,6 +58,7 @@ PPC_NATIVE(OSUnlink) {
             loaded_header[i] = 0;
             memset(&RB(i, 0), 0, PPC_REL_MAX_SECTIONS * sizeof(uint32_t));
         }
+    ppc_icache_invalidate();
 }
 
 /* Where the code at a guest address was translated, or 0 if it is in no linked REL. */

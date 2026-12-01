@@ -22,7 +22,17 @@ PPC_NATIVE(DSPCheckInit) { c->r[3] = 1; }
 PPC_NATIVE(DSPReset) { (void)c; }
 PPC_NATIVE(DSPHalt) { (void)c; }
 PPC_NATIVE(DSPUnhalt) { (void)c; }
-PPC_NATIVE(DSPAddTask) { (void)c; }
+/* The task never runs, but its init callback (DSPTaskInfo +0x28) is what the console calls once the
+   microcode booted: AX (Melee) spins until it has run. */
+PPC_NATIVE(DSPAddTask) {
+    uint32_t task = c->r[3], init_cb = ld32(task + 0x28);
+    if (init_cb) {
+        PPCContext saved = *c;
+        ppc_call_indirect(c, init_cb);
+        *c = saved;
+    }
+    c->r[3] = task;
+}
 PPC_NATIVE(DSPCancelTask) { (void)c; }
 PPC_NATIVE(DSPAssertTask) { (void)c; }
 PPC_NATIVE(DSPCheckMailToDSP) { c->r[3] = 0; }
@@ -35,12 +45,13 @@ PPC_NATIVE(DSPGetDMAStatus) { c->r[3] = 0; }
    it (MP4's THP player); with MusyX native, the first caller gets PPC_NOP_FUNC, a guest "function" that
    ppc_call_indirect returns from at once. */
 uint32_t ai_callback = PPC_NOP_FUNC, ai_dma_addr, ai_dma_len, ai_running;
+int ai_dma_fresh; /* set by AIInitDMA, consumed by HuTHPPCM16Mix so stale buffers are never replayed */
 int musyx_active; /* set by musyx.c's sndInit: MusyX then drives the AI */
 static uint32_t silence; /* what the previous AI buffer held: MusyX mixes elsewhere */
 static int dsp_rate_48k = 1; /* what this runtime always answered before (MP4 THP relies on it) */
 
 PPC_NATIVE(AIInit) { (void)c; }
-PPC_NATIVE(AIInitDMA) { ai_dma_addr = c->r[3]; ai_dma_len = c->r[4]; }
+PPC_NATIVE(AIInitDMA) { ai_dma_addr = c->r[3]; ai_dma_len = c->r[4]; ai_dma_fresh = 1; }
 PPC_NATIVE(AIStartDMA) { (void)c; ai_running = 1; }
 PPC_NATIVE(AIStopDMA) { (void)c; ai_running = 0; }
 PPC_NATIVE(AIRegisterDMACallback) { uint32_t old = ai_callback; ai_callback = c->r[3]; c->r[3] = old; }

@@ -79,8 +79,13 @@ static void WINAPI fresh_start(void* p) {
     Fresh a = fresh_args;
     a.restore(a.c, a.buf);
     a.c->r[3] = a.status ? a.status : 1;
-    ppc_call_indirect(a.c, a.c->lr);
-    ppc_fatal(a.c, a.buf, "a coroutine's entry function returned");
+    /* The jump set lr to the entry itself, which its prologue saved: returning branches to it again with the
+       stack back where the jump left it (MP7's processes rely on that), as on the console. */
+    for (;;) {
+        uint32_t entry = a.c->lr, sp = a.c->r[1];
+        ppc_call_indirect(a.c, entry);
+        if (a.c->r[1] != sp) ppc_fatal(a.c, a.buf, "a coroutine's entry function returned with another stack");
+    }
 }
 
 void ppc_longjmp(PPCContext* c, uint32_t g, uint32_t status, uint32_t lr, uint32_t sp, PpcRestoreFn restore) {

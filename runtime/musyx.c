@@ -90,6 +90,18 @@ static uint16_t sw16(uint16_t v) { return __builtin_bswap16(v); }
 
 static int fits(uint32_t off, uint32_t size, uint32_t need) { return off <= size && need <= size - off; }
 
+/* End offset of a MusyX controller stream (pitchBend / modulation), matching GetStreamValue in seq.c. */
+static uint32_t stream_end(const uint8_t* base, uint32_t off, uint32_t size) {
+    uint32_t p = off;
+    while (p + 2 <= size) {
+        if (base[p] == 0x80 && base[p + 1] == 0x00) return p + 2;
+        p += (base[p] & 0x80) ? 2 : 1;
+        if (p + 1 > size) break;
+        p += (base[p] & 0x80) ? 2 : 1;
+    }
+    return p < size ? p : size;
+}
+
 /* msmMusSwapSongData (PartyBoard, src/msm/msmmus.c), returning how far it read: the copy is cut there. */
 static uint32_t swap_song(uint8_t* base, uint32_t size) {
     ARR* arr = (ARR*)base;
@@ -98,9 +110,11 @@ static uint32_t swap_song(uint8_t* base, uint32_t size) {
     if (arr->info & 0x80000000u) {
         for (int t = 0; t < 16; t++) SWAP32(arr->loopPoint[t]);
         SWAP32(arr->tsTab);
+        if (arr->tsTab && fits(arr->tsTab, size, 64) && arr->tsTab + 64 > end) end = arr->tsTab + 64;
     } else {
         SWAP32(arr->loopPoint[0]);
     }
+    if (arr->tmTab && fits(arr->tmTab, size, 64) && arr->tmTab + 64 > end) end = arr->tmTab + 64;
     if (!fits(arr->tTab, size, 64 * 4) || !fits(arr->pTab, size, 4)) return size;
     uint32_t* tracks = (uint32_t*)(base + arr->tTab);
     uint32_t maxPattern = 0;
@@ -108,8 +122,12 @@ static uint32_t swap_song(uint8_t* base, uint32_t size) {
     if (arr->tTab + 256 > end) end = arr->tTab + 256;
     for (int t = 0; t < 64; t++) {
         uint32_t off = tracks[t];
-        if (!off || off >= arr->pTab || !fits(off, size, sizeof(TENTRY))) continue;
-        uint32_t stop = arr->pTab;
+        if (!off || !fits(off, size, sizeof(TENTRY))) continue;
+        int dup = 0;
+        for (int k = 0; k < t; k++) if (tracks[k] == off) { dup = 1; break; }
+        if (dup) continue;
+        uint32_t stop = size;
+        if (arr->pTab > off && arr->pTab < stop) stop = arr->pTab;
         for (int k = 0; k < 64; k++) if (tracks[k] > off && tracks[k] < stop) stop = tracks[k];
         TENTRY* e = (TENTRY*)(base + off);
         while ((uint8_t*)e + sizeof *e <= base + stop) {
@@ -129,6 +147,9 @@ static uint32_t swap_song(uint8_t* base, uint32_t size) {
     for (uint32_t p = 0; p <= maxPattern; p++) {
         uint32_t off = patterns[p];
         if (!off || !fits(off, size, sizeof(SEQ_PATTERN))) continue;
+        int dup = 0;
+        for (uint32_t k = 0; k < p; k++) if (patterns[k] == off) { dup = 1; break; }
+        if (dup) continue;
         uint32_t stop = size;
         for (uint32_t k = 0; k <= maxPattern; k++) if (patterns[k] > off && patterns[k] < stop) stop = patterns[k];
         SEQ_PATTERN* pat = (SEQ_PATTERN*)(base + off);
@@ -148,8 +169,14 @@ static uint32_t swap_song(uint8_t* base, uint32_t size) {
             }
         }
         uint32_t reached = (uint32_t)((uint8_t*)n - base);
-        if (pat->pitchBend > reached) reached = pat->pitchBend + 0x1000; /* controller data after the notes */
-        if (pat->modulation > reached) reached = pat->modulation + 0x1000;
+        if (pat->pitchBend && pat->pitchBend < size) {
+            uint32_t se = stream_end(base, pat->pitchBend, size);
+            if (se > reached) reached = se;
+        }
+        if (pat->modulation && pat->modulation < size) {
+            uint32_t se = stream_end(base, pat->modulation, size);
+            if (se > reached) reached = se;
+        }
         if (reached > end) end = reached;
     }
     if (arr->mTrack && fits(arr->mTrack, size, sizeof(MTRACK_DATA))) {
@@ -227,14 +254,24 @@ PPC_NATIVE(sndSeqContinue) { MXV(sndSeqContinue(c->r[3])); }
 PPC_NATIVE(sndSeqVolume) { MXV(sndSeqVolume((u8)c->r[3], (u16)c->r[4], c->r[5], (u8)c->r[6])); }
 PPC_NATIVE(sndSeqSpeed) { MXV(sndSeqSpeed(c->r[3], (u16)c->r[4])); }
 PPC_NATIVE(sndSeqMute) { MXV(sndSeqMute(c->r[3], c->r[4], c->r[5])); }
+PPC_NATIVE(sndSeqLoop) { c->r[3] = MX(sndSeqLoop(c->r[3], c->r[4] != 0)); }
+PPC_NATIVE(sndSeqLoopEx) { c->r[3] = MX(sndSeqLoopEx(c->r[3], (u8)c->r[4], c->r[5] != 0)); }
+PPC_NATIVE(sndSeqGetLoopCnt) { c->r[3] = MX(sndSeqGetLoopCnt(c->r[3])); }
+PPC_NATIVE(sndSeqGetLoopCntEx) { c->r[3] = MX(sndSeqGetLoopCntEx(c->r[3], (u8)c->r[4])); }
 PPC_NATIVE(sndSeqGetValid) { c->r[3] = MX(sndSeqGetValid(c->r[3])); }
 PPC_NATIVE(sndSeqGetMidiCtrl) { c->r[3] = MX(sndSeqGetMidiCtrl(c->r[3], (u8)c->r[4], (u8)c->r[5])); }
+PPC_NATIVE(sndSeqGetMidiCtrl14) { c->r[3] = MX(sndSeqGetMidiCtrl14(c->r[3], (u8)c->r[4], (u8)c->r[5])); }
+PPC_NATIVE(sndSeqSetMidiCtrl) { c->r[3] = MX(sndSeqSetMidiCtrl(c->r[3], (u8)c->r[4], (u8)c->r[5], (u8)c->r[6])); }
+PPC_NATIVE(sndSeqSetMidiCtrl14) { c->r[3] = MX(sndSeqSetMidiCtrl14(c->r[3], (u8)c->r[4], (u8)c->r[5], (u16)c->r[6])); }
+PPC_NATIVE(sndSeqGetVolGroup) { c->r[3] = MX(sndSeqGetVolGroup(c->r[3])); }
+PPC_NATIVE(sndSeqAssignVolGroup2Track) { c->r[3] = MX(sndSeqAssignVolGroup2Track(c->r[3], (u8)c->r[4], (u8)c->r[5])); }
 
 /* ---- objects the game hands to MusyX (effect settings, emitters, listeners): MusyX keeps host pointers
    in them, so each guest object gets a host twin, found by its guest address. */
 typedef struct { uint32_t guest; void* host; } Twin;
 static Twin twins[512];
 static void* twin(uint32_t g, size_t size) {
+    if (!g) return NULL;
     for (int i = 0; i < 512; i++) if (twins[i].guest == g) return twins[i].host;
     for (int i = 0; i < 512; i++)
         if (!twins[i].guest) { twins[i].guest = g; return twins[i].host = calloc(1, size); }
@@ -316,6 +353,7 @@ static SND_FVECTOR* vec(uint32_t g, SND_FVECTOR* v) {
 /* sndAddEmitterParaEx(em, pos, dir, maxDis, comp, flags, fxid, groupid, maxVol, minVol | stack: room, para) */
 PPC_NATIVE(sndAddEmitterParaEx) {
     Emitter* e = twin(c->r[3], sizeof(Emitter));
+    if (!e) { c->r[3] = 0; return; }
     SND_FVECTOR p, d;
     SND_PARAMETER_INFO* pi = para_info(ld32(c->r[1] + 12), &e->info, e->arr, 32);
     SND_FVECTOR *pp = vec(c->r[4], &p), *dp = vec(c->r[5], &d);
@@ -325,17 +363,19 @@ PPC_NATIVE(sndAddEmitterParaEx) {
 /* sndUpdateEmitter(em, pos, dir, maxVol, room) */
 PPC_NATIVE(sndUpdateEmitter) {
     Emitter* e = twin(c->r[3], sizeof(Emitter));
+    if (!e) { c->r[3] = 0; return; }
     SND_FVECTOR p, d;
     SND_FVECTOR *pp = vec(c->r[4], &p), *dp = vec(c->r[5], &d);
     c->r[3] = MX(sndUpdateEmitter(&e->em, pp, dp, (u8)c->r[6], NULL));
 }
-PPC_NATIVE(sndRemoveEmitter) { Emitter* e = twin(c->r[3], sizeof(Emitter)); c->r[3] = MX(sndRemoveEmitter(&e->em)); }
-PPC_NATIVE(sndCheckEmitter) { Emitter* e = twin(c->r[3], sizeof(Emitter)); c->r[3] = MX(sndCheckEmitter(&e->em)); }
-PPC_NATIVE(sndEmitterVoiceID) { Emitter* e = twin(c->r[3], sizeof(Emitter)); c->r[3] = MX(sndEmitterVoiceID(&e->em)); }
+PPC_NATIVE(sndRemoveEmitter) { Emitter* e = twin(c->r[3], sizeof(Emitter)); c->r[3] = e ? MX(sndRemoveEmitter(&e->em)) : 0; }
+PPC_NATIVE(sndCheckEmitter) { Emitter* e = twin(c->r[3], sizeof(Emitter)); c->r[3] = e ? MX(sndCheckEmitter(&e->em)) : 0; }
+PPC_NATIVE(sndEmitterVoiceID) { Emitter* e = twin(c->r[3], sizeof(Emitter)); c->r[3] = e ? MX(sndEmitterVoiceID(&e->em)) : SND_ID_ERROR; }
 
 /* sndAddListenerEx(li, pos, dir, heading, up, front_sur, back_sur, soundSpeed, volPosOffset, flags, vol, room) */
 PPC_NATIVE(sndAddListenerEx) {
     SND_LISTENER* li = twin(c->r[3], sizeof(SND_LISTENER));
+    if (!li) { c->r[3] = 0; return; }
     SND_FVECTOR p, d, h, u;
     SND_FVECTOR *pp = vec(c->r[4], &p), *dp = vec(c->r[5], &d), *hp = vec(c->r[6], &h), *up = vec(c->r[7], &u);
     c->r[3] = MX(sndAddListenerEx(li, pp, dp, hp, up, (f32)c->f[1].d, (f32)c->f[2].d, (f32)c->f[3].d,
@@ -344,15 +384,16 @@ PPC_NATIVE(sndAddListenerEx) {
 /* sndUpdateListener(li, pos, dir, heading, up, vol, room) */
 PPC_NATIVE(sndUpdateListener) {
     SND_LISTENER* li = twin(c->r[3], sizeof(SND_LISTENER));
+    if (!li) { c->r[3] = 0; return; }
     SND_FVECTOR p, d, h, u;
     SND_FVECTOR *pp = vec(c->r[4], &p), *dp = vec(c->r[5], &d), *hp = vec(c->r[6], &h), *up = vec(c->r[7], &u);
     c->r[3] = MX(sndUpdateListener(li, pp, dp, hp, up, (u8)c->r[8], NULL));
 }
-PPC_NATIVE(sndRemoveListener) { SND_LISTENER* li = twin(c->r[3], sizeof(SND_LISTENER)); c->r[3] = MX(sndRemoveListener(li)); }
+PPC_NATIVE(sndRemoveListener) { SND_LISTENER* li = twin(c->r[3], sizeof(SND_LISTENER)); c->r[3] = li ? MX(sndRemoveListener(li)) : 0; }
 /* ---- streams. MusyX asks for more data from its audio thread; the game's callback runs there, on an
    interrupt context of its own (a separate guest stack), holding the guest lock: as on the console, where
    it runs from the audio interrupt between two instructions of the game. */
-typedef struct { uint32_t guest_buf, func, user; uint8_t* host_buf; } Stream;
+typedef struct { SND_STREAMID id; uint32_t guest_buf, func, user; uint8_t* host_buf; } Stream;
 static Stream streams[64];
 static PPCContext irq_ctx;
 static uint32_t irq_stack;
@@ -386,12 +427,14 @@ static u32 stream_update(void* b1, u32 len1, void* b2, u32 len2, u32 idx) {
    took the AI callback (MP4's THP player), it runs, fills its next AI buffer (big-endian 16-bit stereo,
    handed over by AIInitDMA) and that buffer is added to MusyX's output. */
 extern uint32_t ai_callback, ai_dma_addr, ai_dma_len, ai_running;
+extern int ai_dma_fresh;
 void HuTHPPCM16Mix(s16* dest, u32 frames) {
     /* MusyX keeps the AI DMA running, as its DSP did: a game mixing on top (THP) never starts it itself */
     if (ai_callback == PPC_NOP_FUNC) return;
     ppc_guest_enter();
+    ai_dma_fresh = 0;
     run_irq(ai_callback, 0, 0, 0, 0, 0);
-    uint32_t n = !ai_dma_addr ? 0 : ai_dma_len / 4 < frames ? ai_dma_len / 4 : frames; /* set by the callback */
+    uint32_t n = (!ai_dma_fresh || !ai_dma_addr) ? 0 : ai_dma_len / 4 < frames ? ai_dma_len / 4 : frames;
     for (uint32_t i = 0; i < 2 * n; i++) {
         int v = dest[i] + (s16)ld16(ai_dma_addr + 2 * i);
         dest[i] = (s16)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
@@ -409,13 +452,19 @@ PPC_NATIVE(sndStreamAllocEx) {
     int idx = -1;
     for (int i = 0; i < 64; i++) if (!streams[i].func) { idx = i; break; }
     if (idx < 0 || adpcm) { c->r[3] = SND_ID_ERROR; return; } /* shortcut: adpcmInfo at alloc time: none in MP4 */
-    streams[idx] = (Stream){c->r[4], func, user, host(c->r[4])};
+    streams[idx] = (Stream){SND_ID_ERROR, c->r[4], func, user, host(c->r[4])};
     c->r[3] = MX(sndStreamAllocEx((u8)c->r[3], streams[idx].host_buf, c->r[5], c->r[6], (u8)c->r[7], (u8)c->r[8],
                                   (u8)c->r[9], (u8)c->r[10], (u8)auxb, (u8)studio, flags, stream_update, (u32)idx, NULL));
     if (c->r[3] == SND_ID_ERROR) streams[idx].func = 0;
+    else streams[idx].id = c->r[3];
     TRACE("stream alloc -> %08X\n", c->r[3]);
 }
-PPC_NATIVE(sndStreamFree) { MXV(sndStreamFree(c->r[3])); }
+PPC_NATIVE(sndStreamFree) {
+    SND_STREAMID id = c->r[3];
+    MXV(sndStreamFree(id));
+    for (int i = 0; i < 64; i++)
+        if (streams[i].func && streams[i].id == id) { streams[i].func = 0; streams[i].id = SND_ID_ERROR; break; }
+}
 PPC_NATIVE(sndStreamActivate) { c->r[3] = MX(sndStreamActivate(c->r[3])); }
 PPC_NATIVE(sndStreamDeactivate) { MXV(sndStreamDeactivate(c->r[3])); }
 PPC_NATIVE(sndStreamFrq) { MXV(sndStreamFrq(c->r[3], c->r[4])); }

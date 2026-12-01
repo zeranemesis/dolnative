@@ -266,3 +266,22 @@ PPC_NATIVE(DSPSendCommands2__FPUlUlPFUs_v) {
     c->r[31] = r31;
     c->r[3] = status;
 }
+
+/* JAudio1 (Luigi's Mansion, Super Mario Sunshine): the same DSP commands, sent one at a time with the
+   (commands, count) function that tools/os_names.py names; each then waits for a mail other than 0x88881357. The boot
+   task waits for one mail first. Names are ours: these games come without symbols. */
+PPC_NATIVE(JAudio1_DspBootTask) { (void)c; dsp_mail_push(0); }
+PPC_NATIVE(JAudio1_DSPSendCommands) {
+    uint32_t cmds = c->r[3], n = c->r[4], cmd = n ? ld32(cmds) : 0;
+    static int trace = -1, shown;
+    if (trace < 0) trace = getenv("DOLN_TRACE_SND") != NULL;
+    if (trace && shown++ < 12) fprintf(stderr, "jaudio1: command %08X (%u words)\n", cmd, n);
+    if (cmd >> 24 == 0x81) {
+        channel_count = cmd & 0xFFFF;
+        channel_table = n > 1 ? ld32(cmds + 4) : 0;
+    } else if (cmd >> 24 == 0x82) {
+        mix_frame((cmd >> 16) & 0xFF, n > 1 ? ld32(cmds + 4) : 0, n > 2 ? ld32(cmds + 8) : 0, cmd & 0xFFFF);
+    }
+    dsp_mail_push(0); /* the caller reads mails until one is not 0x88881357 (the DSP's "busy") */
+    c->r[3] = 0;
+}

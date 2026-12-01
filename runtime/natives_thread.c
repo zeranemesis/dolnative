@@ -135,8 +135,8 @@ static void idle_wait(LONGLONG ticks, LONGLONG freq) {
         timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
     }
     LONGLONG hns = ticks * 10000000 / freq; /* 100 ns units */
-    if (hns > 10000) hns = 10000;
-    if (hns <= 0) return;
+    if (hns > 40000) hns = 40000; /* 4 ms max: responsive to async wakeups while cutting timer syscalls 4x */
+    if (hns < 200) return;        /* < 20 us: avoid arming a kernel timer for an imminent deadline */
     if (!timer) { Sleep(1); return; } /* before Windows 10 1803 */
     LARGE_INTEGER due;
     due.QuadPart = -hns;

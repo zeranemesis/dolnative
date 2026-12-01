@@ -4,7 +4,15 @@
   lwz r3,d(r13) / blr twice then stw r3,d(r13) / blr twice on the same two variables. Identical code apart
   from the offsets, so the signature database gives them no name.
 - OSInit: the unnamed function that calls __OSInterruptInit and OSInitAlarm (Melee, Luigi's Mansion).
-- __OSReadROM: the unnamed function that starts with DCInvalidateRange and waits for an EXIDma (the fonts).
+- DSPCheckMailToDSP, DSPCheckMailFromDSP: the two 16-byte functions right before DSPReadMailFromDSP.
+- JAudio1_DSPSendCommands: the unnamed function that only waits for the mailbox and posts each word;
+  JAudio1_DspBootTask: what DspBoot calls before waiting for, reading and checking a mail (our names).
+- AIGetDMALength: the unnamed 16-byte function right after AIGetDMAStartAddr.
+- GXBeginDisplayList: the unnamed function right before GXEndDisplayList.
+- GXSetCPUFifo: the unnamed function between GXInitFifoLimits and GXSetGPFifo.
+- GXInit: the unnamed function that calls __GXInitGX (or else __GXPEInit).
+- ARGetBaseAddress, ARGetSize: the two 8-byte functions right before __ARHandler (Metroid Prime).
+- __OSReadROM:the unnamed function that starts with DCInvalidateRange and waits for an EXIDma (the fonts).
 
 python os_names.py main.dol symbols.txt out_symbols.txt
 """
@@ -58,6 +66,46 @@ def name_functions(read, lines):
                     hits.append(i)
         if len(hits) == 1:  # synchronous: the DMA is waited for (the async one passes a callback instead)
             new[hits[0]] = "__OSReadROM"
+    inner = by_name.get("__GXInitGX") or by_name.get("__GXPEInit")
+    if "GXInit" not in by_name and inner:  # their only unnamed caller (DBZ Budokai, RE Code: Veronica X)
+        hits = [i for i, n, a, s in funcs
+                if port_symbols.UNNAMED.match(n) and inner in __import__("call_names").calls(read, a, s)]
+        if len(hits) == 1:
+            new[hits[0]] = "GXInit"
+    if "DSPReadMailFromDSP" in by_name:  # dsp.c: DSPCheckMailToDSP, DSPCheckMailFromDSP, DSPReadMailFromDSP (DBZ 2)
+        k = next(j for j, f in enumerate(funcs) if f[1] == "DSPReadMailFromDSP")
+        for j, name in ((k - 1, "DSPCheckMailFromDSP"), (k - 2, "DSPCheckMailToDSP")):
+            if j >= 0 and funcs[j][3] == 16 and port_symbols.UNNAMED.match(funcs[j][1]) and name not in by_name:
+                new[funcs[j][0]] = name
+    mail = [by_name.get(n) for n in ("DSPCheckMailToDSP", "DSPCheckMailFromDSP", "DSPSendMailToDSP", "DSPReadMailFromDSP")]
+    if None not in mail and "JAudio1_DSPSendCommands" not in by_name:  # JAudio1 (LM, SMS)
+        to, frm, send, rd = mail
+        calls = {i: __import__("call_names").calls(read, a, s) for i, n, a, s in funcs if port_symbols.UNNAMED.match(n)}
+        hits = [i for i, c in calls.items() if c == [to, frm, send, to]]
+        if len(hits) == 1:
+            new[hits[0]] = "JAudio1_DSPSendCommands"
+        addr = {i: a for i, _, a, _ in funcs}
+        boot = {c[0] for c in calls.values() if len(c) >= 4 and c[1:4] == [frm, rd, frm]}
+        boot = [i for i in calls if addr[i] in boot]
+        if len(boot) == 1:
+            new[boot[0]] = "JAudio1_DspBootTask"
+    if "AIGetDMALength" not in by_name and "AIGetDMAStartAddr" in by_name:  # ai.c (TTYD)
+        k = next(j for j, f in enumerate(funcs) if f[1] == "AIGetDMAStartAddr")
+        if k + 1 < len(funcs) and funcs[k + 1][3] == 16 and port_symbols.UNNAMED.match(funcs[k + 1][1]):
+            new[funcs[k + 1][0]] = "AIGetDMALength"
+    if "GXBeginDisplayList" not in by_name and "GXEndDisplayList" in by_name:  # GXDispList.c (MP5)
+        k = next(j for j, f in enumerate(funcs) if f[1] == "GXEndDisplayList")
+        if k > 0 and port_symbols.UNNAMED.match(funcs[k - 1][1]):
+            new[funcs[k - 1][0]] = "GXBeginDisplayList"
+    if "GXSetCPUFifo" not in by_name and "GXInitFifoLimits" in by_name:  # fifo.c: ..., GXInitFifoLimits, GXSetCPUFifo (SADX)
+        k = next(j for j, f in enumerate(funcs) if f[1] == "GXInitFifoLimits")
+        if k + 2 < len(funcs) and port_symbols.UNNAMED.match(funcs[k + 1][1]) and funcs[k + 2][1] == "GXSetGPFifo":
+            new[funcs[k + 1][0]] = "GXSetCPUFifo"
+    if "__ARHandler" in by_name and "ARGetSize" not in by_name:  # ar.c: ..., ARGetBaseAddress, ARGetSize, __ARHandler
+        k = next(j for j, f in enumerate(funcs) if f[1] == "__ARHandler")
+        for j, name in ((k - 1, "ARGetSize"), (k - 2, "ARGetBaseAddress")):
+            if j >= 0 and funcs[j][3] == 8 and port_symbols.UNNAMED.match(funcs[j][1]) and name not in by_name:
+                new[funcs[j][0]] = name
     out = list(lines)
     for i, n in new.items():
         out[i] = n + out[i][out[i].index(" ="):]

@@ -300,6 +300,8 @@ static void retrace(PPCContext* c) {
     ai_poll(c);
     extern LONGLONG alarm_poll(PPCContext* c, uint32_t thread_context);
     alarm_poll(c, 0);
+    extern void hudson_warp_tick(PPCContext* c);
+    hudson_warp_tick(c);
     if (post_cb) { c->r[3] = retrace_count; ppc_call_indirect(c, post_cb); }
     c->r[3] = r3;
 }

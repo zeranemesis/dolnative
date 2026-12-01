@@ -74,6 +74,10 @@ def discover(dol):
             prev = word.get(w - 4, 0)
             if PROLOGUE(word[w]) or ENDS(prev):  # switch cases are taken out below
                 starts.add(w)
+    for a, w in word.items():  # tables in a text section (MPT's .ctors): two code pointers in a row or more
+        if not w & 3 and in_text(w) and (in_text(word.get(a + 4, 1)) or in_text(word.get(a - 4, 1))):
+            if PROLOGUE(word[w]) or ENDS(word.get(w - 4, 0)):
+                starts.add(w)
     for a, w in word.items():  # code after padding
         if w == 0 and in_text(a + 4) and word[a + 4] != 0:
             starts.add(a + 4)

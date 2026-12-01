@@ -15,25 +15,47 @@ static void put_f32s(uint32_t a, const float* v, int n) { for (int i = 0; i < n;
 #define TAG_TLUT 0x444E544Cu /* "DNTL" */
 
 typedef struct { uint32_t guest; void* host; } Twin;
-typedef struct { Twin* v; uint32_t n, cap; size_t size; uint32_t tag; } TwinPool;
-static TwinPool tex_pool = {0, 0, 0, sizeof(GXTexObj), TAG_TEX};
-static TwinPool tlut_pool = {0, 0, 0, sizeof(GXTlutObj), TAG_TLUT};
+typedef struct { Twin* v; uint32_t* htab; uint32_t n, cap, hmask; size_t size; uint32_t tag; } TwinPool;
+static TwinPool tex_pool = {0, 0, 0, 0, 0, sizeof(GXTexObj), TAG_TEX};
+static TwinPool tlut_pool = {0, 0, 0, 0, 0, sizeof(GXTlutObj), TAG_TLUT};
+
+static void twin_rehash(TwinPool* p, uint32_t hcap) {
+    free(p->htab);
+    p->htab = malloc(hcap * sizeof *p->htab);
+    memset(p->htab, 0xFF, hcap * sizeof *p->htab);
+    p->hmask = hcap - 1;
+    for (uint32_t i = 0; i < p->n; i++) {
+        uint32_t s = (p->v[i].guest * 2654435761u >> 16) & p->hmask;
+        while (p->htab[s] != UINT32_MAX) s = (s + 1) & p->hmask;
+        p->htab[s] = i;
+    }
+}
 
 /* Init: one twin per guest address (reused when the game re-inits the same object). */
 static void* twin_init(TwinPool* p, uint32_t guest) {
     uint32_t i = ld32(guest) == p->tag ? ld32(guest + 4) : UINT32_MAX;
     if (i >= p->n || p->v[i].guest != guest) {
         i = UINT32_MAX;
-        for (uint32_t k = 0; k < p->n; k++) if (p->v[k].guest == guest) { i = k; break; }
+        if (p->htab) {
+            for (uint32_t s = (guest * 2654435761u >> 16) & p->hmask;; s = (s + 1) & p->hmask) {
+                uint32_t k = p->htab[s];
+                if (k == UINT32_MAX) break;
+                if (p->v[k].guest == guest) { i = k; break; }
+            }
+        }
     }
     if (i == UINT32_MAX) {
         if (p->n == p->cap) {
             p->cap = p->cap ? p->cap * 2 : 1024;
             p->v = realloc(p->v, p->cap * sizeof *p->v);
         }
+        if (!p->htab || p->n * 2 >= p->hmask + 1) twin_rehash(p, p->htab ? (p->hmask + 1) * 2 : 2048);
         i = p->n++;
         p->v[i].guest = guest;
         p->v[i].host = calloc(1, p->size);
+        uint32_t s = (guest * 2654435761u >> 16) & p->hmask;
+        while (p->htab[s] != UINT32_MAX) s = (s + 1) & p->hmask;
+        p->htab[s] = i;
     }
     st32(guest, p->tag);
     st32(guest + 4, i);
@@ -61,18 +83,35 @@ static void* host_or_null(uint32_t a) { return a ? ppc_host(a) : NULL; }
 #define TLUTOBJ_VERSION 32
 
 static uint64_t hash_bytes(const uint8_t* p, size_t n) {
-    uint64_t h = 0x9E3779B97F4A7C15ull ^ n, v;
+    uint64_t h0 = 0x9E3779B97F4A7C15ull ^ n;
+    uint64_t h1 = 0xBF58476D1CE4E5B9ull, h2 = 0x94D049BB133111EBull, h3 = 0xFF51AFD7ED558CCDull;
     size_t i = 0;
+    for (; i + 32 <= n; i += 32) {
+        uint64_t v0, v1, v2, v3;
+        memcpy(&v0, p + i, 8);
+        memcpy(&v1, p + i + 8, 8);
+        memcpy(&v2, p + i + 16, 8);
+        memcpy(&v3, p + i + 24, 8);
+        h0 = (h0 ^ v0) * 0xFF51AFD7ED558CCDull;
+        h1 = (h1 ^ v1) * 0xC4CEB9FE1A85EC53ull;
+        h2 = (h2 ^ v2) * 0x9E3779B97F4A7C15ull;
+        h3 = (h3 ^ v3) * 0xBF58476D1CE4E5B9ull;
+    }
+    uint64_t h = h0 ^ (h1 << 1 | h1 >> 63) ^ (h2 << 7 | h2 >> 57) ^ (h3 << 13 | h3 >> 51);
     for (; i + 8 <= n; i += 8) {
+        uint64_t v;
         memcpy(&v, p + i, 8);
         h = (h ^ v) * 0xFF51AFD7ED558CCDull;
         h ^= h >> 32;
     }
     for (; i < n; i++) h = (h ^ p[i]) * 0x100000001B3ull;
+    h ^= h >> 33;
+    h *= 0xFF51AFD7ED558CCDull;
+    h ^= h >> 33;
     return h;
 }
 
-typedef struct { uint64_t key, hash; uint32_t id, version; } Canon;
+typedef struct { uint64_t key, hash; uint32_t id, version, frame; } Canon;
 static Canon canon[1 << 16];
 
 static uint32_t* field(void* obj, int off) { return (uint32_t*)((uint8_t*)obj + off); }
@@ -80,30 +119,45 @@ static uint32_t* field(void* obj, int off) { return (uint32_t*)((uint8_t*)obj + 
 /* key: what identifies an image apart from its bytes */
 static void canonicalize(void* obj, uint64_t key, const uint8_t* bytes, size_t size, int id_off, int ver_off,
                          void (*destroy)(void*), size_t obj_size) {
+    extern uint32_t vi_retrace_count(void);
     static int off = -1;
     if (off < 0) off = getenv("DOLN_NO_CANON") != NULL;
     if (!bytes || off) return;
-    uint64_t hash = hash_bytes(bytes, size);
+    uint32_t cur_frame = vi_retrace_count() + 1;
     uint32_t slot = (uint32_t)(key * 0x9E3779B97F4A7C15ull >> 48);
+    int empty_slot = -1;
     for (int probe = 0; probe < 64; probe++, slot = (slot + 1) & 0xFFFF) {
         Canon* e = &canon[slot];
-        if (e->key && e->key != key) continue;
-        if (e->key == key && e->hash == hash) {
+        if (!e->key) { empty_slot = (int)slot; break; }
+        if (e->key != key) continue;
+        if (e->frame == cur_frame) {
+            *field(obj, id_off) = e->id;      /* already verified this frame: skip hashing */
+            *field(obj, ver_off) = e->version;
+            return;
+        }
+        uint64_t hash = hash_bytes(bytes, size);
+        e->frame = cur_frame;
+        if (e->hash == hash) {
             *field(obj, id_off) = e->id;      /* same image: Aurora's cached texture */
             *field(obj, ver_off) = e->version;
             return;
         }
-        if (e->key == key) {                  /* same place, new bytes: free the old texture */
-            uint8_t old[128];
-            memcpy(old, obj, obj_size);
-            *field(old, id_off) = e->id;
-            destroy(old);
-        }
-        e->key = key;
+        uint8_t old[128];                     /* same place, new bytes: free the old texture */
+        memcpy(old, obj, obj_size);
+        *field(old, id_off) = e->id;
+        destroy(old);
         e->hash = hash;
         e->id = *field(obj, id_off);
         e->version = *field(obj, ver_off);
         return;
+    }
+    if (empty_slot >= 0) {
+        Canon* e = &canon[empty_slot];
+        e->key = key;
+        e->hash = hash_bytes(bytes, size);
+        e->id = *field(obj, id_off);
+        e->version = *field(obj, ver_off);
+        e->frame = cur_frame;
     }
 }
 
@@ -321,6 +375,7 @@ static uint32_t draw_sync_cb;
 PPC_NATIVE(GXSetDrawSyncCallback) { uint32_t o = draw_sync_cb; draw_sync_cb = c->r[3]; c->r[3] = o; }
 PPC_NATIVE(GXSetDrawSync) { ppc_defer(draw_sync_cb, c->r[3] & 0xFFFF, 0); }
 PPC_NATIVE(GXWaitDrawDone) { (void)c; GXDrawDone(); }
+PPC_NATIVE(GXAbortFrame) { (void)c; } /* resets the console's FIFO and GPU after a hang: nothing is pending here */
 /* draw done: the same interrupt, with the callback of GXSetDrawDoneCallback (TP's JUTVideo waits for it
    before it shows the next frame) */
 static uint32_t draw_done_cb;

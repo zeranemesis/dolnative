@@ -93,7 +93,8 @@ PPC_NATIVE(OSInit) {
     ppc_call1(c, "OSSetArenaLo", (dol_end + 31) & ~31u);
     ppc_call1(c, "OSSetArenaHi", NATIVE_AREA_LO);
     ppc_call_name(c, "OSInitAlarm");
-    ppc_call_name(c, "__OSModuleInit");
+    if (ppc_func_addr("__OSModuleInit")) ppc_call_name(c, "__OSModuleInit");
+    else st32(0x800030C8, 0), st32(0x800030CC, 0), st32(0x800030D0, 0); /* what it does: no module, no string table */
     ppc_call_name(c, "__OSThreadInit");
     extern void threads_init(PPCContext* main_ctx);
     threads_init(c);
@@ -103,6 +104,38 @@ PPC_NATIVE(OSInit) {
     ppc_call_name(c, "OSGetArenaHi");
     fprintf(stderr, "dolnative: arena 0x%08X - 0x%08X\n", lo, c->r[3]);
 }
+
+/* VM library (Crash Nitro Kart...): on the console, 0x7E000000+ is paged in from ARAM through the MMU.
+   Here that range is plain memory (ppc_host), so there is nothing to set up or page. */
+PPC_NATIVE(VMInit) { (void)c; }
+PPC_NATIVE(VMAlloc) { c->r[3] = (c->r[3] >> 25) == (0x7E000000u >> 25) && c->r[4] <= 0x80000000u - c->r[3]; }
+
+/* The IPL ROM holds the system fonts (Shift-JIS at 0x1AFF00, Windows-1252 at 0x1FCF00, Yay0 sheets).
+   Nintendo's ROM is not shipped: Dolphin's Apache-licensed Droid Sans fonts in the same format stand in
+   (data/font-licenses.txt). Anything else in the ROM reads as zeros. */
+static uint8_t* ipl_rom(void) {
+    static uint8_t* rom;
+    if (rom) return rom;
+    rom = calloc(1, 0x200000);
+    extern FILE* host_open_data(const char* name);
+    static const struct { const char* name; uint32_t at, max; } fonts[] = {
+        {"font_japanese.bin", 0x1AFF00, 0x4D000}, {"font_western.bin", 0x1FCF00, 0x3100}};
+    for (int i = 0; i < 2; i++) {
+        FILE* f = host_open_data(fonts[i].name);
+        if (!f) { fprintf(stderr, "dolnative: %s missing next to the executable: no system font\n", fonts[i].name); continue; }
+        fread(rom + fonts[i].at, 1, fonts[i].max, f);
+        fclose(f);
+    }
+    return rom;
+}
+PPC_NATIVE(__OSReadROM) { /* (buffer, length, offset) -> TRUE */
+    uint32_t buf = c->r[3], len = c->r[4], off = c->r[5];
+    if (off > 0x200000 || len > 0x200000 - off) { c->r[3] = 0; return; }
+    memcpy(ppc_host(buf), ipl_rom() + off, len);  // shortcut: assumes buf..buf+len stays in one memory range, as MEM1 buffers do
+    c->r[3] = 1;
+}
+
+PPC_NATIVE(OSProtectRange) { (void)c; } /* memory protection channels: a debugging aid of the hardware */
 
 PPC_NATIVE(DBInit) { (void)c; }
 PPC_NATIVE(OSGetConsoleType) { c->r[3] = 3; } /* retail */

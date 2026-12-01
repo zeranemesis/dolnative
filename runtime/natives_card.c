@@ -73,18 +73,24 @@ static void stat_in(uint32_t g, CARDStat* s) {
 
 static void done(uint32_t cb, uint32_t chan, s32 result) { ppc_defer(cb, chan, (uint32_t)result); }
 
-PPC_NATIVE(CARDInit) {
-    (void)c;
+static void card_init(void) {
+    static int done;
+    if (done++) return;
     char game[5] = {0}, maker[3] = {0};
     memcpy(game, ppc_host(0x80000000), 4);  /* boot info: game code and maker */
     memcpy(maker, ppc_host(0x80000004), 2);
     /* a raw card image, the format Dolphin uses too (Aurora's GCI folder loses a file right after creating it) */
     CARDSetLoadType(CARD_RAWIMAGE);
     CARDInit(game, maker);
+}
+PPC_NATIVE(CARDInit) {
+    card_init();
     TRACE_RESULT("CARDInit");
 }
-PPC_NATIVE(CARDProbe) { s32 m, s; c->r[3] = CARDProbeEx((s32)c->r[3], &m, &s) >= 0; TRACE_RESULT("CARDProbe"); }
+/* a probe before CARDInit crashed Aurora's card code (RE Code: Veronica X) */
+PPC_NATIVE(CARDProbe) { card_init(); s32 m, s; c->r[3] = CARDProbeEx((s32)c->r[3], &m, &s) >= 0; TRACE_RESULT("CARDProbe"); }
 PPC_NATIVE(CARDProbeEx) {
+    card_init();
     s32 m = 0, s = 0;
     s32 r = CARDProbeEx((s32)c->r[3], &m, &s);
     if (c->r[4]) st32(c->r[4], (uint32_t)m);

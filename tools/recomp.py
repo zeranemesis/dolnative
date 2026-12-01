@@ -145,6 +145,44 @@ class Recompiler:
             off = s16(w & 0xFFFC)
         return (off if w & 2 else addr + off) & 0xFFFFFFFF
 
+    def inline_save_restore(self, target):
+        """Inline CodeWarrior's _savegpr/_restgpr/_savefpr/_restfpr helpers (pure stw/lwz/stfd/lfd + blr)."""
+        if not hasattr(self, "_sr_cache"):
+            self._sr_cache = {}
+        if target in self._sr_cache:
+            return self._sr_cache[target]
+        g = self.by_addr.get(target)
+        if not g or g.native or g.name in self.setjmp_names:
+            self._sr_cache[target] = None
+            return None
+        ops = {32: "lwz", 36: "stw", 50: "lfd", 54: "stfd"}
+        stmts = []
+        a = target
+        for _ in range(20):
+            if a in self.code_relocs:
+                stmts = None
+                break
+            w = self.img.word(a)
+            if w is None:
+                stmts = None
+                break
+            if w == 0x4E800020:  # blr
+                break
+            op = w >> 26
+            ra = (w >> 16) & 31
+            rd = (w >> 21) & 31
+            if op not in ops or ra != 11 or rd < 14:
+                stmts = None
+                break
+            simm = s16(w & 0xFFFF)
+            stmts.append(self.memop(ops[op], rd, f"{R(ra)} + (uint32_t){simm}", None))
+            a += 4
+        else:
+            stmts = None
+        res = " ".join(stmts) if stmts else None
+        self._sr_cache[target] = res
+        return res
+
     def call(self, fn, target, addr):
         g = self.by_addr.get(target)
         if g and g.name in self.setjmp_names:
@@ -152,6 +190,9 @@ class Recompiler:
             return (f"c->lr = 0x{addr + 4:08X}u; {{ jmp_buf* hb = ppc_setjmp_slot(c, c->r[3]); "
                     f"if (setjmp(*hb)) ppc_setjmp_resumed(c); else {{ PPC_SETJMP_TAKEN(hb); {g.cname}(c); }} }}")
         if g:
+            sr = self.inline_save_restore(target)
+            if sr:
+                return f"c->lr = 0x{addr + 4:08X}u; {sr}"
             return f"c->lr = 0x{addr + 4:08X}u; {g.cname}(c);"
         if target == addr + 4:  # bl $+4 / bcl 20,31,$+4: reads its own address
             return f"c->lr = 0x{addr + 4:08X}u;"
@@ -163,6 +204,9 @@ class Recompiler:
             return f"goto L_{target:08X};"
         g = self.by_addr.get(target)
         if g:
+            sr = self.inline_save_restore(target)
+            if sr:
+                return f"{sr} return;"
             return f"{g.cname}(c); return;"
         raise Unsupported(f"jump into the middle of a function 0x{target:08X}")
 
@@ -696,6 +740,15 @@ class Recompiler:
         # a command left unfinished at the end keeps its stores (only finished ones are in out)
         return out
 
+    def branch_targets_in(self, fn):
+        """where the branches of fn (and its switch tables) can land"""
+        out = list(fn.jump_targets)
+        for a in range(fn.addr, fn.end, 4):
+            w = self.img.word(a)
+            if w is not None and w >> 26 in (16, 18):
+                out.append(self.branch_target(a, w))
+        return out
+
     # ---- one function ---------------------------------------------------
     def function(self, fn):
         lines = []
@@ -707,6 +760,10 @@ class Recompiler:
             try:
                 lines.append((addr, self.insn(fn, addr, w)))
             except Unsupported as e:
+                prev = self.img.word(addr - 4) if addr > fn.addr else None
+                if prev is not None and (prev == 0x4E800020 or (prev >> 26 == 18 and not prev & 1)) \
+                        and not any(addr <= t < fn.end for t in self.branch_targets_in(fn)):
+                    break  # unreachable bytes after the end (CodeWarrior's AltiVec _restvr next to _restgpr in MP7)
                 fn.errors.append(f"0x{addr:08X} ({w:08X}): {e}")
                 lines.append((addr, f'ppc_fatal(c, 0x{addr:08X}u, "untranslated: {e}"); return;'))
         pipe = self.pipe_commands(fn)
@@ -951,7 +1008,8 @@ def rel_functions(rel, data, data_relocs, code_relocs, jumptables):
     for src, r in code_relocs.items():
         if lo - 0x100000 < src < hi + 0x100000 and own(r) and r.type == R_REL24:
             starts.add(r.target)
-        elif own(r) and PROLOGUE(word[r.target]) and r.type in (R_ADDR16_LO, R_ADDR16_HA):
+        elif own(r) and (PROLOGUE(word[r.target]) or ENDS(word.get(r.target - 4, 0))) \
+                and r.type in (R_ADDR16_LO, R_ADDR16_HA):  # leaf callbacks have no frame (CNK's constructors)
             starts.add(r.target)
     # data: runs of code addresses are switch tables, single ones function pointers
     ptrs = sorted(a for a, r in data_relocs.items() if own(r))

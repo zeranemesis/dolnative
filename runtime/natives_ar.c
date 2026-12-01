@@ -62,14 +62,29 @@ PPC_NATIVE(ARQPostRequest) {
     st32(req + 0x14, dst);
     st32(req + 0x18, len);
     st32(req + 0x1C, cb);
-    if (type == 0) copy(1, src, dst, len);
-    else copy(0, dst, src, len);
     /* The copy is over when this returns, so its completion callback runs now: games spin on the
-       counter it updates (MP4: while (HuARDMACheck());) and no interrupt can break into that loop. */
-    if (cb) {
-        c->r[3] = req;
-        ppc_call_indirect(c, cb);
+       counter it updates (MP4: while (HuARDMACheck());) and no interrupt can break into that loop.
+       A callback that posts the next request (Metroid Prime's streaming) gets it run after it returns,
+       not inside it: a long chain would otherwise overflow the host stack. */
+    static uint32_t queue[256];
+    static unsigned head, tail;
+    static int busy;
+    queue[tail++ % 256] = req;
+    if (busy) return;
+    busy = 1;
+    uint32_t r3 = c->r[3];
+    while (head != tail) {
+        uint32_t q = queue[head++ % 256], qsrc = ld32(q + 0x10), qdst = ld32(q + 0x14), qlen = ld32(q + 0x18);
+        if (ld32(q + 0x08) == 0) copy(1, qsrc, qdst, qlen);
+        else copy(0, qdst, qsrc, qlen);
+        uint32_t qcb = ld32(q + 0x1C);
+        if (qcb) {
+            c->r[3] = q;
+            ppc_call_indirect(c, qcb);
+        }
     }
+    busy = 0;
+    c->r[3] = r3;
 }
 PPC_NATIVE(ARQRemoveRequest) { (void)c; }
 PPC_NATIVE(ARQRemoveOwnerRequest) { c->r[3] = 0; }

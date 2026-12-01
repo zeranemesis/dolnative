@@ -78,15 +78,25 @@ extern const char* ppc_last_native; /* for crash reports: the native that ran la
    virtual range (0x7E000000-0x7FFFFFFF, paged from ARAM on the console) as plain memory.
    Hardware registers (0xCC00xxxx) are never emulated: touching them names the guilty function. */
 #define PPC_MEM_SIZE 0x03804000u
+static const uint32_t ppc_region_off[16] = {
+    0, 0, 0, 0, 0, 0, 0, 0x01804000u, /* 0x7: VM */
+    0, 0, 0, 0, 0, 0, 0x01800000u, 0  /* 0xE: locked cache */
+};
 static inline uint8_t* ppc_host(uint32_t a) {
     if (__builtin_expect((a >> 24) == 0xCC, 0)) ppc_hardware_access(a);
-    uint32_t r = a >> 28;
-    return ppc_mem + (a & 0x01FFFFFF) + (r == 0xE ? 0x01800000u : r == 0x7 ? 0x01804000u : 0u);
+    return ppc_mem + (a & 0x01FFFFFFu) + ppc_region_off[a >> 28];
 }
-static inline uint8_t  ld8(uint32_t a)  { return *ppc_host(a); }
-static inline uint16_t ld16(uint32_t a) { uint16_t v; memcpy(&v, ppc_host(a), 2); return __builtin_bswap16(v); }
-static inline uint32_t ld32(uint32_t a) { uint32_t v; memcpy(&v, ppc_host(a), 4); return __builtin_bswap32(v); }
-static inline uint64_t ld64(uint32_t a) { uint64_t v; memcpy(&v, ppc_host(a), 8); return __builtin_bswap64(v); }
+#ifdef DOLN_FAST_MEM
+static inline uint8_t* ppc_host_rd(uint32_t a) {
+    return ppc_mem + (a & 0x01FFFFFFu) + ppc_region_off[a >> 28];
+}
+#else
+#define ppc_host_rd ppc_host
+#endif
+static inline uint8_t  ld8(uint32_t a)  { return *ppc_host_rd(a); }
+static inline uint16_t ld16(uint32_t a) { uint16_t v; memcpy(&v, ppc_host_rd(a), 2); return __builtin_bswap16(v); }
+static inline uint32_t ld32(uint32_t a) { uint32_t v; memcpy(&v, ppc_host_rd(a), 4); return __builtin_bswap32(v); }
+static inline uint64_t ld64(uint32_t a) { uint64_t v; memcpy(&v, ppc_host_rd(a), 8); return __builtin_bswap64(v); }
 /* Stores to 0xCC008000 are the game's own GX calls inlined by the SDK headers (GXPosition3f32...):
    they go to the renderer's command buffer, like the SDK functions do. */
 void ppc_gx_pipe(uint32_t a, uint64_t v, int size);
