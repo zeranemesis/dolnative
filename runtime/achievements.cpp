@@ -1,0 +1,316 @@
+// RetroAchievements through rcheevos' rc_client: the disc identified by its hash, the achievements checked
+// on the game's memory once per image, unlocks and leaderboards sent to retroachievements.org, popups and a
+// page in the in-game menu (F1). The account is entered there by the player; only the session token is kept,
+// in %LOCALAPPDATA%\dolnative\retroachievements.ini.
+//   DOLN_RA=0 turns it off; DOLN_RA_HARDCORE=1 asks for hardcore mode.
+// The server calls run on a thread of their own (WinHTTP); their answers are handed to rc_client on the game's
+// thread, where the per-image work runs.
+#define _CRT_SECURE_NO_WARNINGS
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include <winhttp.h>
+#include <imgui.h>
+#include <rc_client.h>
+#include <rc_consoles.h>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <deque>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+extern "C" uint8_t* ppc_mem;
+
+static rc_client_t* g_client;
+static bool g_hardcore, g_logging_in, g_loading;
+static std::string g_error, g_user_agent;
+static char g_name[128], g_password[128]; // the login form; the password is wiped once sent
+
+// ---- settings: the session token, never the password
+static std::string ini_path() {
+  const char* base = std::getenv("LOCALAPPDATA");
+  return base ? std::string(base) + "\\dolnative\\retroachievements.ini" : std::string();
+}
+static void save_login(const char* user, const char* token) {
+  if (FILE* f = std::fopen(ini_path().c_str(), "w")) {
+    if (user && token) std::fprintf(f, "user=%s\ntoken=%s\n", user, token);
+    std::fclose(f);
+  }
+}
+static bool load_login(std::string& user, std::string& token) {
+  FILE* f = std::fopen(ini_path().c_str(), "r");
+  if (!f) return false;
+  char line[512];
+  while (std::fgets(line, sizeof line, f)) {
+    line[std::strcspn(line, "\r\n")] = 0;
+    if (!std::strncmp(line, "user=", 5)) user = line + 5;
+    if (!std::strncmp(line, "token=", 6)) token = line + 6;
+  }
+  std::fclose(f);
+  return !user.empty() && !token.empty();
+}
+
+// ---- popups: a few seconds each, in the lower right corner
+struct Popup { std::string title, text; double until; };
+static std::deque<Popup> g_popups;
+static void popup(std::string title, std::string text) {
+  g_popups.push_back({std::move(title), std::move(text), ImGui::GetTime() + 5.0});
+  if (g_popups.size() > 4) g_popups.pop_front();
+}
+
+// ---- the server: requests on threads, answers queued for the game's thread
+struct Answer { rc_client_server_callback_t callback; void* data; std::string body; int status; };
+static std::mutex g_lock;
+static std::vector<Answer> g_answers;
+
+static std::wstring widen(const std::string& s) {
+  std::wstring w(MultiByteToWideChar(CP_UTF8, 0, s.data(), int(s.size()), nullptr, 0), L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, s.data(), int(s.size()), &w[0], int(w.size()));
+  return w;
+}
+// one HTTP request; the body and the status (RC_API_SERVER_RESPONSE_RETRYABLE_CLIENT_ERROR when it failed)
+static int http(const std::string& url, const std::string& post, const std::string& type, std::string& body) {
+  const std::wstring wurl = widen(url);
+  URL_COMPONENTS parts{};
+  parts.dwStructSize = sizeof parts;
+  wchar_t host[256], path[4096];
+  parts.lpszHostName = host, parts.dwHostNameLength = 256, parts.lpszUrlPath = path, parts.dwUrlPathLength = 4096;
+  wchar_t extra[4096];
+  parts.lpszExtraInfo = extra, parts.dwExtraInfoLength = 4096;
+  if (!WinHttpCrackUrl(wurl.c_str(), 0, 0, &parts)) return RC_API_SERVER_RESPONSE_CLIENT_ERROR;
+  int status = RC_API_SERVER_RESPONSE_RETRYABLE_CLIENT_ERROR;
+  HINTERNET session = WinHttpOpen(widen(g_user_agent).c_str(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
+  HINTERNET connect = session ? WinHttpConnect(session, host, parts.nPort, 0) : nullptr;
+  const std::wstring object = std::wstring(path) + extra;
+  HINTERNET request = connect ? WinHttpOpenRequest(connect, post.empty() ? L"GET" : L"POST", object.c_str(), nullptr,
+                                                   WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
+                                                   parts.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0)
+                              : nullptr;
+  const std::wstring header = L"Content-Type: " + widen(type.empty() ? "application/x-www-form-urlencoded" : type);
+  if (request && WinHttpSendRequest(request, post.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : header.c_str(), DWORD(-1),
+                                    post.empty() ? nullptr : (void*)post.data(), DWORD(post.size()), DWORD(post.size()), 0) &&
+      WinHttpReceiveResponse(request, nullptr)) {
+    DWORD code = 0, size = sizeof code;
+    WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &code, &size, nullptr);
+    status = int(code);
+    for (DWORD n = 0; WinHttpQueryDataAvailable(request, &n) && n;) {
+      std::string chunk(n, '\0');
+      DWORD read = 0;
+      if (!WinHttpReadData(request, &chunk[0], n, &read) || !read) break;
+      body.append(chunk.data(), read);
+    }
+  }
+  if (request) WinHttpCloseHandle(request);
+  if (connect) WinHttpCloseHandle(connect);
+  if (session) WinHttpCloseHandle(session);
+  return status;
+}
+static void RC_CCONV server_call(const rc_api_request_t* r, rc_client_server_callback_t callback, void* data, rc_client_t*) {
+  std::string url = r->url, post = r->post_data ? r->post_data : "", type = r->content_type ? r->content_type : "";
+  std::thread([url, post, type, callback, data] {
+    std::string body;
+    const int status = http(url, post, type, body);
+    std::lock_guard<std::mutex> hold(g_lock);
+    g_answers.push_back({callback, data, std::move(body), status});
+  }).detach();
+}
+static void deliver_answers() {
+  std::vector<Answer> ready;
+  {
+    std::lock_guard<std::mutex> hold(g_lock);
+    ready.swap(g_answers);
+  }
+  for (Answer& a : ready) {
+    const rc_api_server_response_t response{a.body.data(), a.body.size(), a.status};
+    a.callback(&response, a.data);
+  }
+}
+
+// ---- the game's memory: the console's 24 MiB as RetroAchievements numbers them (0 = 0x80000000)
+static uint32_t RC_CCONV read_memory(uint32_t address, uint8_t* buffer, uint32_t n, rc_client_t*) {
+  if (address >= 0x01800000u) return 0;
+  if (n > 0x01800000u - address) n = 0x01800000u - address;
+  std::memcpy(buffer, ppc_mem + address, n);
+  return n;
+}
+
+static void RC_CCONV on_event(const rc_client_event_t* e, rc_client_t*) {
+  switch (e->type) {
+  case RC_CLIENT_EVENT_ACHIEVEMENT_TRIGGERED:
+    popup("Succès débloqué (" + std::to_string(e->achievement->points) + " pts)", std::string(e->achievement->title) + " — " +
+          e->achievement->description);
+    break;
+  case RC_CLIENT_EVENT_GAME_COMPLETED: popup("Jeu terminé à 100 %", "Tous les succès sont débloqués."); break;
+  case RC_CLIENT_EVENT_LEADERBOARD_STARTED: popup("Classement commencé", e->leaderboard->title); break;
+  case RC_CLIENT_EVENT_LEADERBOARD_FAILED: popup("Classement manqué", e->leaderboard->title); break;
+  case RC_CLIENT_EVENT_LEADERBOARD_SUBMITTED:
+    popup("Classement envoyé", std::string(e->leaderboard->title) + " : " + e->leaderboard->tracker_value);
+    break;
+  case RC_CLIENT_EVENT_SERVER_ERROR: popup("RetroAchievements : erreur du serveur", e->server_error->error_message); break;
+  case RC_CLIENT_EVENT_DISCONNECTED: popup("RetroAchievements", "Hors ligne : les succès seront envoyés plus tard."); break;
+  case RC_CLIENT_EVENT_RECONNECTED: popup("RetroAchievements", "Reconnecté : les succès en attente sont envoyés."); break;
+  default: break;
+  }
+}
+
+static std::string g_disc;
+static void load_game();
+static void RC_CCONV game_loaded(int result, const char* error, rc_client_t* client, void*) {
+  g_loading = false;
+  if (result != RC_OK) {
+    g_error = error ? error : "jeu non reconnu";
+    std::fprintf(stderr, "dolnative: RetroAchievements: %s\n", g_error.c_str());
+    return;
+  }
+  const rc_client_game_t* game = rc_client_get_game_info(client);
+  rc_client_user_game_summary_t s{};
+  rc_client_get_user_game_summary(client, &s);
+  std::fprintf(stderr, "dolnative: RetroAchievements: %s, %u/%u achievements\n", game ? game->title : "?",
+               s.num_unlocked_achievements, s.num_core_achievements);
+  popup(game ? game->title : "RetroAchievements", std::to_string(s.num_unlocked_achievements) + " succès sur " +
+        std::to_string(s.num_core_achievements) + (rc_client_get_hardcore_enabled(client) ? " (hardcore)" : ""));
+}
+static void load_game() {
+  if (g_disc.empty() || g_loading || rc_client_is_game_loaded(g_client)) return;
+  g_loading = true;
+  rc_client_begin_identify_and_load_game(g_client, RC_CONSOLE_GAMECUBE, g_disc.c_str(), nullptr, 0, game_loaded, nullptr);
+}
+static void RC_CCONV logged_in(int result, const char* error, rc_client_t* client, void*) {
+  g_logging_in = false;
+  if (result != RC_OK) {
+    g_error = error ? error : "connexion refusée";
+    if (result == RC_INVALID_CREDENTIALS || result == RC_EXPIRED_TOKEN) save_login(nullptr, nullptr);
+    return;
+  }
+  g_error.clear();
+  const rc_client_user_t* user = rc_client_get_user_info(client);
+  if (user) save_login(user->username, user->token);
+  load_game();
+}
+
+extern "C" void ra_start(const char* disc_path) {
+  const char* on = std::getenv("DOLN_RA");
+  if (on && !std::strcmp(on, "0")) return;
+  g_client = rc_client_create(read_memory, server_call);
+  if (!g_client) return;
+  char clause[64] = "";
+  rc_client_get_user_agent_clause(g_client, clause, sizeof clause);
+  g_user_agent = std::string("dolnative/0.1 ") + clause;
+  rc_client_set_event_handler(g_client, on_event);
+  const char* hc = std::getenv("DOLN_RA_HARDCORE");
+  g_hardcore = hc && std::atoi(hc);
+  rc_client_set_hardcore_enabled(g_client, g_hardcore);
+  g_disc = disc_path ? disc_path : "";
+  std::string user, token;
+  if (load_login(user, token)) {
+    g_logging_in = true;
+    rc_client_begin_login_with_token(g_client, user.c_str(), token.c_str(), logged_in, nullptr);
+  }
+}
+
+// once per image the game shows; ra_idle while it is paused (the answers still arrive)
+extern "C" void ra_frame(void) {
+  if (!g_client) return;
+  deliver_answers();
+  rc_client_do_frame(g_client);
+}
+extern "C" void ra_idle(void) {
+  if (!g_client) return;
+  deliver_answers();
+  rc_client_idle(g_client);
+}
+
+// popups, over the game (overlay_draw)
+extern "C" void ra_draw_popups(void) {
+  const double now = ImGui::GetTime();
+  while (!g_popups.empty() && g_popups.front().until < now) g_popups.pop_front();
+  const ImGuiIO& io = ImGui::GetIO();
+  float y = io.DisplaySize.y - 12;
+  for (size_t i = g_popups.size(); i-- > 0;) {
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x - 12, y), ImGuiCond_Always, ImVec2(1, 1));
+    ImGui::SetNextWindowBgAlpha(0.85f);
+    char id[32];
+    std::snprintf(id, sizeof id, "##ra%zu", i);
+    ImGui::Begin(id, nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |
+                 ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
+    ImGui::TextColored(ImVec4(1.f, 0.85f, 0.3f, 1), "%s", g_popups[i].title.c_str());
+    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 24);
+    ImGui::TextUnformatted(g_popups[i].text.c_str());
+    ImGui::PopTextWrapPos();
+    y -= ImGui::GetWindowHeight() + 8;
+    ImGui::End();
+  }
+}
+
+// the RetroAchievements part of the in-game menu
+extern "C" void ra_draw_menu(void (*save_setting)(const char*, const char*)) {
+  ImGui::SeparatorText("RetroAchievements");
+  if (!g_client) {
+    ImGui::TextDisabled("Désactivés (DOLN_RA=0).");
+    return;
+  }
+  const rc_client_user_t* user = rc_client_get_user_info(g_client);
+  if (!user) {
+    ImGui::TextWrapped("Connectez-vous avec votre compte retroachievements.org.");
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 13);
+    ImGui::InputText("Identifiant", g_name, sizeof g_name);
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 13);
+    ImGui::InputText("Mot de passe", g_password, sizeof g_password, ImGuiInputTextFlags_Password);
+    ImGui::BeginDisabled(g_logging_in || !g_name[0] || !g_password[0]);
+    if (ImGui::Button(g_logging_in ? "Connexion…" : "Se connecter")) {
+      g_logging_in = true;
+      g_error.clear();
+      rc_client_begin_login_with_password(g_client, g_name, g_password, logged_in, nullptr);
+      SecureZeroMemory(g_password, sizeof g_password);
+    }
+    ImGui::EndDisabled();
+    if (!g_error.empty()) ImGui::TextColored(ImVec4(1, 0.45f, 0.45f, 1), "%s", g_error.c_str());
+    return;
+  }
+  ImGui::Text("Connecté : %s (%u points)", user->display_name, g_hardcore ? user->score : user->score_softcore);
+  ImGui::SameLine();
+  if (ImGui::SmallButton("Se déconnecter")) {
+    rc_client_logout(g_client);
+    save_login(nullptr, nullptr);
+    return;
+  }
+  bool hardcore = rc_client_get_hardcore_enabled(g_client) != 0;
+  if (ImGui::Checkbox("Mode hardcore", &hardcore)) {
+    rc_client_set_hardcore_enabled(g_client, hardcore);
+    g_hardcore = hardcore;
+    save_setting("ra_hardcore", hardcore ? "1" : "0");
+  }
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Les succès comptent double sur le site. dolnative n'étant pas un émulateur reconnu par\n"
+                      "RetroAchievements, le serveur peut refuser les succès hardcore.");
+  if (!rc_client_is_game_loaded(g_client)) {
+    ImGui::TextDisabled("%s", g_loading ? "Recherche du jeu…" : g_error.empty() ? "Aucun jeu chargé." : g_error.c_str());
+    return;
+  }
+  const rc_client_game_t* game = rc_client_get_game_info(g_client);
+  rc_client_user_game_summary_t s{};
+  rc_client_get_user_game_summary(g_client, &s);
+  ImGui::Text("%s : %u/%u succès, %u/%u points", game->title, s.num_unlocked_achievements, s.num_core_achievements,
+              s.points_unlocked, s.points_core);
+  if (!s.num_core_achievements) return;
+  rc_client_achievement_list_t* list = rc_client_create_achievement_list(
+      g_client, RC_CLIENT_ACHIEVEMENT_CATEGORY_CORE, RC_CLIENT_ACHIEVEMENT_LIST_GROUPING_PROGRESS);
+  ImGui::BeginChild("##achievements", ImVec2(ImGui::GetFontSize() * 28, ImGui::GetFontSize() * 12), ImGuiChildFlags_Borders);
+  for (uint32_t b = 0; list && b < list->num_buckets; ++b) {
+    const rc_client_achievement_bucket_t& bucket = list->buckets[b];
+    ImGui::TextDisabled("%s", bucket.label);
+    for (uint32_t i = 0; i < bucket.num_achievements; ++i) {
+      const rc_client_achievement_t* a = bucket.achievements[i];
+      const ImVec4 color = a->unlocked ? ImVec4(0.55f, 0.9f, 0.55f, 1) : ImVec4(1, 1, 1, 1);
+      ImGui::TextColored(color, "%s %s (%u)", a->unlocked ? "✓" : "·", a->title, a->points);
+      ImGui::PushTextWrapPos(0);
+      ImGui::TextDisabled("%s%s%s", a->description, a->measured_progress[0] ? " — " : "", a->measured_progress);
+      ImGui::PopTextWrapPos();
+    }
+  }
+  ImGui::EndChild();
+  rc_client_destroy_achievement_list(list);
+}

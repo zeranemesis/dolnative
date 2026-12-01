@@ -47,6 +47,19 @@ target_compile_definitions(musyx PUBLIC MUSY_TARGET=MUSY_TARGET_PC MUSY_VERSION_
 target_compile_options(musyx PRIVATE /std:clatest -Wno-everything)
 target_link_libraries(musyx PRIVATE SDL3::SDL3)
 
+# ---- rcheevos (RetroAchievements' client library, MIT): fetched once, no CMake of its own
+include(FetchContent)
+FetchContent_Declare(rcheevos GIT_REPOSITORY https://github.com/RetroAchievements/rcheevos.git GIT_TAG v12.5.0
+                     GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(rcheevos)
+file(GLOB RC_SOURCES "${rcheevos_SOURCE_DIR}/src/*.c" "${rcheevos_SOURCE_DIR}/src/rapi/*.c"
+     "${rcheevos_SOURCE_DIR}/src/rcheevos/*.c" "${rcheevos_SOURCE_DIR}/src/rhash/*.c")
+list(FILTER RC_SOURCES EXCLUDE REGEX "rc_libretro|raintegration")
+add_library(rcheevos STATIC ${RC_SOURCES})
+target_include_directories(rcheevos PUBLIC "${rcheevos_SOURCE_DIR}/include")
+target_compile_definitions(rcheevos PUBLIC RC_CLIENT_SUPPORTS_HASH PRIVATE _CRT_SECURE_NO_WARNINGS)
+target_compile_options(rcheevos PRIVATE -Wno-everything)
+
 # ---- the game
 file(GLOB GEN_SOURCES "${GEN_DIR}/*.c")
 file(GLOB RUNTIME_SOURCES runtime/*.c runtime/*.cpp runtime/games/*.c)
@@ -59,7 +72,7 @@ target_compile_options(dolnative PRIVATE -Wno-unused-label /fp:precise)
 set_source_files_properties(${RUNTIME_SOURCES} PROPERTIES COMPILE_OPTIONS /Z7)
 target_link_options(dolnative PRIVATE /DEBUG)
 target_link_libraries(dolnative PRIVATE aurora::core aurora::gx aurora::card aurora::pad aurora::vi aurora::si
-  aurora::mtx aurora::os musyx SDL3::SDL3 dbghelp winmm)
+  aurora::mtx aurora::os musyx rcheevos SDL3::SDL3 dbghelp winmm winhttp)
 
 # Runtime DLLs (SDL3, Dawn, and the D3D shader compiler Dawn loads itself) next to the executable.
 include("${AURORA_DIR}/cmake/AuroraCopyRuntimeDLLs.cmake")

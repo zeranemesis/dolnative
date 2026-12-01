@@ -14,6 +14,8 @@
 #include <string>
 
 extern "C" {
+void ra_draw_popups(void); // achievements.cpp
+void ra_draw_menu(void (*save_setting)(const char*, const char*));
 void VISetFrameBufferScale(float scale);
 void AuroraSetViewportPolicy(int policy); // 0 fit, 1 stretch
 void aurora_enable_vsync(bool enabled);
@@ -75,7 +77,17 @@ extern "C" void overlay_imgui_init(const AuroraWindowSize* size) {
   const std::string font = std::string(windir ? windir : "C:\\Windows") + "\\Fonts\\segoeui.ttf";
   if (FILE* f = std::fopen(font.c_str(), "rb")) {
     std::fclose(f);
-    io.Fonts->AddFontFromFileTTF(font.c_str(), 19.f * scale, nullptr, io.Fonts->GetGlyphRangesDefault());
+    // Latin-1, the dashes, quotes and ellipsis (U+2010-2030), the check mark (achievements)
+    static const ImWchar ranges[] = {0x0020, 0x00FF, 0x2010, 0x2030, 0x2713, 0x2713, 0};
+    io.Fonts->AddFontFromFileTTF(font.c_str(), 19.f * scale, nullptr, ranges);
+    const std::string symbols = std::string(windir ? windir : "C:\\Windows") + "\\Fonts\\seguisym.ttf";
+    if (FILE* s = std::fopen(symbols.c_str(), "rb")) { // ✓ when Segoe UI lacks it
+      std::fclose(s);
+      ImFontConfig merge;
+      merge.MergeMode = true;
+      static const ImWchar check[] = {0x2713, 0x2713, 0};
+      io.Fonts->AddFontFromFileTTF(symbols.c_str(), 19.f * scale, &merge, check);
+    }
   }
   ImGui::StyleColorsDark();
   ImGuiStyle& st = ImGui::GetStyle();
@@ -131,6 +143,7 @@ static bool combo(const char* label, int& value, const char* const (&shown)[N]) 
 // between Aurora's begin and end of a frame
 extern "C" void overlay_draw(void) {
   ImGuiIO& io = ImGui::GetIO();
+  ra_draw_popups();
   if (g_fps && !g_open) {
     ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x - 10, 10), ImGuiCond_Always, ImVec2(1, 0));
     ImGui::SetNextWindowBgAlpha(0.55f);
@@ -163,6 +176,7 @@ extern "C" void overlay_draw(void) {
   ImGui::SeparatorText("Au prochain lancement");
   if (combo("Anticrénelage (MSAA)", g_msaa, kMsaaShown)) save_setting("msaa", kMsaaNames[g_msaa]);
   if (combo("Filtrage anisotrope", g_aniso, kAnisoShown)) save_setting("anisotropy", kAnisoNames[g_aniso]);
+  ra_draw_menu(save_setting);
   ImGui::Separator();
   if (ImGui::Button("Quitter le jeu", ImVec2(ImGui::GetContentRegionAvail().x, 0))) {
     std::fprintf(stderr, "dolnative: quit from the in-game menu\n");

@@ -80,6 +80,9 @@ void overlay_start(SDL_Window* window);
 int overlay_event(const SDL_Event* e);
 int overlay_is_open(void);
 void overlay_draw(void);
+void ra_start(const char* disc_path); /* achievements.cpp */
+void ra_frame(void);
+void ra_idle(void);
 
 static void window_events(void) {
     for (const AuroraEvent* e = aurora_update(); e && e->type != AURORA_NONE; e++) {
@@ -118,6 +121,7 @@ static void present(void) {
             fprintf(stderr, "gx: %zu KB through the pipe over %u retraces\n",gx_pipe_bytes / 1024, retrace_count - last_present);
         gx_pipe_bytes = 0;
         last_present = retrace_count;
+        ra_frame();
         overlay_draw();
         aurora_end_frame();
         gx_frame_copied = 0;
@@ -161,6 +165,7 @@ static void pause(void) {
     extern void aurora_keep_frame(bool keep); /* patched Aurora: no clear of the game's image */
     aurora_keep_frame(true);
     while (overlay_is_open()) {
+        ra_idle();
         overlay_draw();
         aurora_end_frame();
         Sleep(15);
@@ -240,6 +245,8 @@ void vi_start(void) {
     AuroraInfo info = aurora_initialize(0, NULL, &config);
     apply_enhancements();
     overlay_start(info.window);
+    extern const char* host_disc_path;
+    ra_start(host_disc_path);
     extern void aurora_set_guest_memory(const void* base, unsigned size); /* patched Aurora */
     aurora_set_guest_memory(ppc_mem, 0x01800000); /* CP array bases in display lists (J3D) */
     extern void static_dl_init(void);

@@ -226,7 +226,7 @@ static std::vector<Game> find_games(const std::vector<std::wstring>& folders) {
 }
 
 // ---- the settings, kept in menu.json; each one an index into its values, 0 the console's look ----
-enum { SCALE, ASPECT, MSAA, ANISOTROPY, FULLSCREEN, VSYNC, FPS, kChoices };
+enum { SCALE, ASPECT, MSAA, ANISOTROPY, FULLSCREEN, VSYNC, FPS, RA, RA_HARDCORE, kChoices };
 struct Choice {
   const char* key;                    // in menu.json
   const wchar_t* label;
@@ -252,6 +252,12 @@ static const Choice kChoiceList[kChoices] = {
    L"un peu plus de latence. Sur un écran à 60 Hz, un jeu PAL à 50 Hz saccade un peu."},
   {"fps", L"Images par seconde", {"0", "1"}, {L"Masquées", L"Affichées"},
    L"Un compteur d'images par seconde dans le coin de l'image."},
+  {"ra", L"RetroAchievements", {"1", "0"}, {L"Activés", L"Désactivés"},
+   L"Les succès de retroachievements.org. La connexion à votre compte se fait en jeu : F1, puis « Se connecter » "
+   L"(seul le jeton de session est gardé, jamais le mot de passe). Sans compte, rien n'est envoyé."},
+  {"ra_hardcore", L"Mode hardcore", {"0", "1"}, {L"Désactivé", L"Activé"},
+   L"Les succès comptent en mode hardcore. dolnative n'étant pas un émulateur reconnu par RetroAchievements, "
+   L"le serveur peut refuser les succès hardcore."},
 };
 struct Settings {
   int choice[kChoices] = {}; // all 0: the game as the console shows it
@@ -646,6 +652,8 @@ int main(int argc, char** argv) {
     pass(L"DOLN_FULLSCREEN", c[FULLSCREEN] ? "1" : nullptr);
     pass(L"DOLN_VSYNC", c[VSYNC] ? "1" : nullptr);
     pass(L"DOLN_FPS", c[FPS] ? "1" : nullptr);
+    pass(L"DOLN_RA", c[RA] ? "0" : nullptr);
+    pass(L"DOLN_RA_HARDCORE", c[RA_HARDCORE] ? "1" : nullptr);
     if (!settings.dolphintool.empty()) SetEnvironmentVariableW(L"DOLPHINTOOL", settings.dolphintool.c_str());
     SetEnvironmentVariableW(L"PYTHONIOENCODING", L"utf-8");
     run = std::make_unique<Run>();
@@ -758,7 +766,7 @@ int main(int argc, char** argv) {
             }
         if (page == Page::Settings)
           for (int r = 0; r < kOptions; ++r)
-            if (inside(x, y, 20, 72 + r * 42.f, kW - 40, 38)) {
+            if (inside(x, y, 20, 64 + r * 33.f, kW - 40, 30)) {
               if (option == r) a = r < kChoices ? (x > kW / 2 ? RIGHT_ : LEFT_) : A;
               option = r;
             }
@@ -831,9 +839,9 @@ int main(int argc, char** argv) {
     } else if (page == Page::Settings) {
       top_bar(L"Réglages d'amélioration");
       for (int r = 0; r < kOptions; ++r) {
-        const float y = 72 + r * 42.f;
+        const float y = 64 + r * 33.f;
         const bool on = r == option;
-        fill(20, y, kW - 40, 38, on ? kAccent : kPanel, on ? 255 : 200);
+        fill(20, y, kW - 40, 30, on ? kAccent : kPanel, on ? 255 : 200);
         std::wstring label, value;
         bool changed = false;
         if (r < kChoices) {
@@ -848,17 +856,17 @@ int main(int argc, char** argv) {
           label = L"DolphinTool (disques .rvz)";
           value = settings.dolphintool.empty() ? L"cherché dans Program Files" : settings.dolphintool;
         }
-        text(36, y + 9, label, {15, 0xFFFFFF, true}, 360);
-        text(kW - 36, y + 9, value, {15, changed && !on ? kTodo : 0xFFFFFF, false, false, false, RIGHT}, 500);
+        text(36, y + 6, label, {14, 0xFFFFFF, true}, 360);
+        text(kW - 36, y + 6, value, {14, changed && !on ? kTodo : 0xFFFFFF, false, false, false, RIGHT}, 500);
       }
-      const float y = 72 + kOptions * 42.f + 10;
+      const float y = 64 + kOptions * 33.f + 6;
       std::wstring about = option < kChoices ? kChoiceList[option].about
                          : option == kChoices ? L"Les dossiers où chercher les disques (.iso, .gcm, .rvz, .wia, .gcz, .zip, .7z). "
                                                 L"Entrée : ajouter un dossier ; Suppr : retirer le dernier."
                                               : L"L'outil de Dolphin qui convertit une fois les disques compressés (.rvz) en ISO. "
                                                 L"Entrée : le choisir ; Suppr : revenir à la recherche automatique.";
       text(36, y, about, {14, 0xDDDBF5, false, false, true}, kW - 72);
-      text(36, kH - 70, L"Tout est désactivé par défaut : le jeu tel que la console l'affiche. Les réglages valent pour tous les jeux ; "
+      text(36, kH - 58, L"Tout est désactivé par défaut : le jeu tel que la console l'affiche. Les réglages valent pour tous les jeux ; "
                         L"en jeu, F1 ouvre un menu qui change l'affichage tout de suite.", {12.5f, kMuted, false, false, true}, kW - 72);
       bottom_bar(L"↑↓ Choisir    ←→ Changer    Entrée  Valider    Échap / B  Retour");
     } else if (page == Page::Launch && run) {

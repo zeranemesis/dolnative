@@ -74,11 +74,14 @@ extern const char* ppc_last_native; /* for crash reports: the native that ran la
 #error "use clang-cl: the generated code relies on __builtin_bswap and __builtin_clz"
 #endif
 
-/* MEM1 (24 MiB) at 0x8/0xC, locked cache (16 KiB) at 0xE0000000 placed after it.
+/* MEM1 (24 MiB) at 0x8/0xC, locked cache (16 KiB) at 0xE0000000 placed after it, then the VM library's
+   virtual range (0x7E000000-0x7FFFFFFF, paged from ARAM on the console) as plain memory.
    Hardware registers (0xCC00xxxx) are never emulated: touching them names the guilty function. */
+#define PPC_MEM_SIZE 0x03804000u
 static inline uint8_t* ppc_host(uint32_t a) {
     if (__builtin_expect((a >> 24) == 0xCC, 0)) ppc_hardware_access(a);
-    return ppc_mem + (a & 0x01FFFFFF) + ((a >> 28) == 0xE ? 0x01800000u : 0u);
+    uint32_t r = a >> 28;
+    return ppc_mem + (a & 0x01FFFFFF) + (r == 0xE ? 0x01800000u : r == 0x7 ? 0x01804000u : 0u);
 }
 static inline uint8_t  ld8(uint32_t a)  { return *ppc_host(a); }
 static inline uint16_t ld16(uint32_t a) { uint16_t v; memcpy(&v, ppc_host(a), 2); return __builtin_bswap16(v); }

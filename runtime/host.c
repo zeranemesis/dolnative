@@ -65,6 +65,11 @@ static LONG WINAPI on_crash(EXCEPTION_POINTERS* e) {
             (unsigned long long)((uintptr_t)e->ExceptionRecord->ExceptionAddress - (uintptr_t)GetModuleHandleA(NULL)),
             (void*)(e->ExceptionRecord->NumberParameters > 1 ? e->ExceptionRecord->ExceptionInformation[1] : 0),
             c ? c->lr : 0, c ? ppc_func_name_at(c->lr) : "?", c ? c->r[1] : 0);
+    uintptr_t data = e->ExceptionRecord->NumberParameters > 1 ? e->ExceptionRecord->ExceptionInformation[1] : 0;
+    if (data - (uintptr_t)ppc_mem < 0x10000000u) /* past guest memory: which offset the game reached */
+        fprintf(stderr, "dolnative: that is guest memory offset 0x%llX (memory ends at 0x%X)\n",
+                (unsigned long long)(data - (uintptr_t)ppc_mem), PPC_MEM_SIZE);
+    if (c) fprintf(stderr, "dolnative: r3 0x%08X r4 0x%08X r5 0x%08X r6 0x%08X\n", c->r[3], c->r[4], c->r[5], c->r[6]);
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
@@ -157,6 +162,18 @@ static void count(uint64_t a, int self) {
     }
 }
 /* per function: the symbol (the PDB names the translated g_* functions too; system DLLs by their exports) */
+const char* host_disc_path; /* the disc image, as given on the command line (RetroAchievements hashes it) */
+
+/* A file shipped next to the executable (the replacement IPL fonts...). */
+FILE* host_open_data(const char* name) {
+    char path[MAX_PATH];
+    DWORD n = GetModuleFileNameA(NULL, path, sizeof path);
+    char* slash = n ? strrchr(path, '\\') : NULL;
+    if (!slash || (size_t)(slash + 1 - path) + strlen(name) >= sizeof path) return NULL;
+    strcpy(slash + 1, name);
+    return fopen(path, "rb");
+}
+
 typedef struct { char name[160]; unsigned self, total; } FnSample;
 static FnSample fn_samples[4096];
 static int fn_count;
@@ -249,12 +266,13 @@ int main(int argc, char** argv) {
         fprintf(stderr, "usage: %s game.iso\n", argv[0]);
         return 2;
     }
+    host_disc_path = argv[1];
     disc = fopen(argv[1], "rb");
     if (!disc) {
         fprintf(stderr, "cannot open %s\n", argv[1]);
         return 1;
     }
-    ppc_mem = VirtualAlloc(NULL, 0x01804000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+    ppc_mem = VirtualAlloc(NULL, PPC_MEM_SIZE, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
     uint32_t entry = load_dol();
     if (!entry) {
         fprintf(stderr, "no DOL in %s\n", argv[1]);
