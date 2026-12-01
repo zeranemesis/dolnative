@@ -3776,10 +3776,10 @@ index 9748556..f27d164 100644
 +} // namespace aurora::gx
 diff --git a/lib/gx/direct.cpp b/lib/gx/direct.cpp
 new file mode 100644
-index 0000000..501a603
+index 0000000..3dbe396
 --- /dev/null
 +++ b/lib/gx/direct.cpp
-@@ -0,0 +1,317 @@
+@@ -0,0 +1,340 @@
 +#include "direct.hpp"
 +
 +#include "command_processor.hpp"
@@ -3808,9 +3808,15 @@ index 0000000..501a603
 +struct Recording {
 +  std::vector<Step> steps;
 +  bool gd = false; // written through GD (J3D): on the console its registers bypass the SDK's own copy of the state
++  const void* buffer = nullptr;
++  bool calledInPlace = false; // run from the buffer it was built in (not from a copy the game made of it)
 +};
 +std::vector<Recording> sRecordings;
-+absl::flat_hash_map<const void*, u32> sIdOfBuffer; // a buffer built again reuses its recording
++absl::flat_hash_map<const void*, u32> sIdOfBuffer; // the buffer's latest recording
++// Recordings a buffer built before and whose list the game may have copied away (MP4 m425 builds its 25
++// lists in one scratch buffer and keeps copies): kept, the oldest reused past a cap
++absl::flat_hash_map<const void*, std::vector<u32>> sOlderOfBuffer;
++constexpr size_t OlderCap = 256;
 +Recording* sCurrent = nullptr;
 +u8* sList = nullptr;
 +u32 sListSize = 0;
@@ -3849,11 +3855,25 @@ index 0000000..501a603
 +  const auto [it, added] = sIdOfBuffer.try_emplace(list, static_cast<u32>(sRecordings.size()));
 +  if (added) {
 +    sRecordings.emplace_back();
++  } else if (!sRecordings[it->second].calledInPlace) {
++    // built again in a buffer whose previous list was never run from there: that list may live on in a
++    // copy, so this one gets its own recording
++    auto& older = sOlderOfBuffer[list];
++    older.push_back(it->second);
++    if (older.size() > OlderCap) {
++      it->second = older.front();
++      older.erase(older.begin());
++    } else {
++      it->second = static_cast<u32>(sRecordings.size());
++      sRecordings.emplace_back();
++    }
 +  }
 +  sCurrentId = it->second;
 +  sCurrent = &sRecordings[sCurrentId];
 +  sCurrent->steps.clear();
 +  sCurrent->gd = false;
++  sCurrent->buffer = list;
++  sCurrent->calledInPlace = false;
 +  sList = static_cast<u8*>(list);
 +  sListSize = size;
 +}
@@ -3879,6 +3899,9 @@ index 0000000..501a603
 +  std::memcpy(&id, p + sizeof(Magic), sizeof(id));
 +  id = bswap(id);
 +  CHECK(id < sRecordings.size(), "display list tag names recording {} of {}", id, sRecordings.size());
++  if (sRecordings[id].buffer == list) {
++    sRecordings[id].calledInPlace = true;
++  }
 +  if (recording()) { // a list called from inside a list: the console ignores that call
 +    return true;
 +  }
