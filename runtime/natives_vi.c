@@ -74,6 +74,24 @@ static void set_field_rate(uint32_t format) {
     field_hz = hz;
 }
 
+/* the in-game menu (overlay.cpp) */
+void overlay_imgui_init(const AuroraWindowSize* size);
+void overlay_start(SDL_Window* window);
+int overlay_event(const SDL_Event* e);
+int overlay_is_open(void);
+void overlay_draw(void);
+
+static void window_events(void) {
+    for (const AuroraEvent* e = aurora_update(); e && e->type != AURORA_NONE; e++) {
+        if (e->type == AURORA_EXIT) {
+            aurora_shutdown();
+            ExitProcess(0);
+        }
+        if (e->type == AURORA_SDL_EVENT) overlay_event(&e->sdl);
+    }
+}
+static void pause(void);
+
 /* Frame boundary for Aurora: present what was copied, read window events, open the next frame. */
 static void present(void) {
     static unsigned frames;
@@ -100,6 +118,7 @@ static void present(void) {
             fprintf(stderr, "gx: %zu KB through the pipe over %u retraces\n",gx_pipe_bytes / 1024, retrace_count - last_present);
         gx_pipe_bytes = 0;
         last_present = retrace_count;
+        overlay_draw();
         aurora_end_frame();
         gx_frame_copied = 0;
         if (++frames == 1 || frames % 600 == 0) fprintf(stderr, "dolnative: frame %u presented\n", frames);
@@ -129,15 +148,28 @@ static void present(void) {
             }
         }
     }
-    for (const AuroraEvent* e = aurora_update(); e && e->type != AURORA_NONE; e++)
-        if (e->type == AURORA_EXIT) {
-            aurora_shutdown();
-            ExitProcess(0);
-        }
-    while (!aurora_begin_frame()) {
-        for (const AuroraEvent* e = aurora_update(); e && e->type != AURORA_NONE; e++)
-            if (e->type == AURORA_EXIT) ExitProcess(0);
+    window_events();
+    while (!aurora_begin_frame()) window_events();
+    if (overlay_is_open()) pause();
+}
+
+/* The in-game menu (overlay.cpp) is open: the game waits here, the menu drawn over its last image, and the
+   retrace clock skips the time spent (the game does not run fast to catch it up). */
+static void pause(void) {
+    LARGE_INTEGER t0, t1;
+    QueryPerformanceCounter(&t0);
+    extern void aurora_keep_frame(bool keep); /* patched Aurora: no clear of the game's image */
+    aurora_keep_frame(true);
+    while (overlay_is_open()) {
+        overlay_draw();
+        aurora_end_frame();
+        Sleep(15);
+        window_events();
+        while (!aurora_begin_frame()) window_events();
     }
+    aurora_keep_frame(false);
+    QueryPerformanceCounter(&t1);
+    start.QuadPart += t1.QuadPart - t0.QuadPart;
 }
 
 /* Aurora's messages through this program's own stderr (its default printer may not reach it). */
@@ -183,6 +215,7 @@ void vi_start(void) {
     config.msaa = (uint32_t)env_int("DOLN_MSAA", 1);
     config.maxTextureAnisotropy = (uint16_t)env_int("DOLN_ANISOTROPY", 1); /* Aurora's own default would be 16 */
     config.startFullscreen = env_int("DOLN_FULLSCREEN", 0) != 0;
+    config.imGuiInitCallback = overlay_imgui_init;
     config.logCallback = aurora_log;
     config.appName = "dolnative";
     config.windowPosX = -1;
@@ -203,8 +236,9 @@ void vi_start(void) {
         config.userPath = user;
     }
     aurora_set_game_name((const char*)ppc_host(0x80000000));
-    aurora_initialize(0, NULL, &config);
+    AuroraInfo info = aurora_initialize(0, NULL, &config);
     apply_enhancements();
+    overlay_start(info.window);
     extern void aurora_set_guest_memory(const void* base, unsigned size); /* patched Aurora */
     aurora_set_guest_memory(ppc_mem, 0x01800000); /* CP array bases in display lists (J3D) */
     extern void static_dl_init(void);

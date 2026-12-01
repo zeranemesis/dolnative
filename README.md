@@ -59,6 +59,14 @@ qu'il lit aussi lancé à la main :
 | Anticrénelage | `DOLN_MSAA` | 1, 2, 4, 8 |
 | Filtrage anisotrope | `DOLN_ANISOTROPY` | 1 à 16 |
 | Plein écran | `DOLN_FULLSCREEN` | 0, 1 |
+| Images par seconde | `DOLN_FPS` | 0, 1 |
+
+En jeu, **F1** met en pause et ouvre un menu par-dessus la dernière image :
+reprendre, changer tout de suite la résolution, le format, le plein écran
+et le compteur d'images, régler l'anticrénelage et l'anisotrope pour le
+prochain lancement, ou quitter le jeu (retour au menu des jeux). Flèches ou
+croix pour se déplacer, ←→ pour changer une valeur, Entrée/A pour valider,
+F1 ou Échap pour reprendre. Ces changements sont gardés dans `menu.json`.
 
 Clavier (port 1) : X = A, C = B, V = X, F = Y, Entrée = Start, Z = Z,
 Q = L, E = R, flèches = stick, I/J/K/L = croix. Les manettes sont reconnues

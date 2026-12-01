@@ -226,7 +226,7 @@ static std::vector<Game> find_games(const std::vector<std::wstring>& folders) {
 }
 
 // ---- the settings, kept in menu.json; each one an index into its values, 0 the console's look ----
-enum { SCALE, ASPECT, MSAA, ANISOTROPY, FULLSCREEN, kChoices };
+enum { SCALE, ASPECT, MSAA, ANISOTROPY, FULLSCREEN, FPS, kChoices };
 struct Choice {
   const char* key;                    // in menu.json
   const wchar_t* label;
@@ -247,6 +247,8 @@ static const Choice kChoiceList[kChoices] = {
    L"Des textures plus nettes quand on les voit de biais (sols, routes, murs)."},
   {"fullscreen", L"Plein écran", {"0", "1"}, {L"Non", L"Oui"},
    L"Le jeu démarre en plein écran."},
+  {"fps", L"Images par seconde", {"0", "1"}, {L"Masquées", L"Affichées"},
+   L"Un compteur d'images par seconde dans le coin de l'image."},
 };
 struct Settings {
   int choice[kChoices] = {}; // all 0: the game as the console shows it
@@ -639,6 +641,7 @@ int main(int argc, char** argv) {
     pass(L"DOLN_MSAA", c[MSAA] ? kChoiceList[MSAA].names[c[MSAA]] : nullptr);
     pass(L"DOLN_ANISOTROPY", c[ANISOTROPY] ? kChoiceList[ANISOTROPY].names[c[ANISOTROPY]] : nullptr);
     pass(L"DOLN_FULLSCREEN", c[FULLSCREEN] ? "1" : nullptr);
+    pass(L"DOLN_FPS", c[FPS] ? "1" : nullptr);
     if (!settings.dolphintool.empty()) SetEnvironmentVariableW(L"DOLPHINTOOL", settings.dolphintool.c_str());
     SetEnvironmentVariableW(L"PYTHONIOENCODING", L"utf-8");
     run = std::make_unique<Run>();
@@ -652,6 +655,7 @@ int main(int argc, char** argv) {
     run.reset();
     running = -1;
     page = Page::Home;
+    settings = load_settings(); // the in-game menu (F1) may have changed them
     rescan(); // a first launch converted the disc: its banner can be read now
   };
   auto change = [&](int delta) { // the chosen setting's value
@@ -850,8 +854,8 @@ int main(int argc, char** argv) {
                                               : L"L'outil de Dolphin qui convertit une fois les disques compressés (.rvz) en ISO. "
                                                 L"Entrée : le choisir ; Suppr : revenir à la recherche automatique.";
       text(36, y, about, {14, 0xDDDBF5, false, false, true}, kW - 72);
-      text(36, kH - 70, L"Tout est désactivé par défaut : le jeu tel que la console l'affiche. Les réglages valent pour tous les jeux "
-                        L"et s'appliquent au prochain lancement.", {12.5f, kMuted, false, false, true}, kW - 72);
+      text(36, kH - 70, L"Tout est désactivé par défaut : le jeu tel que la console l'affiche. Les réglages valent pour tous les jeux ; "
+                        L"en jeu, F1 ouvre un menu qui change l'affichage tout de suite.", {12.5f, kMuted, false, false, true}, kW - 72);
       bottom_bar(L"↑↓ Choisir    ←→ Changer    Entrée  Valider    Échap / B  Retour");
     } else if (page == Page::Launch && run) {
       const Game& g = games[size_t(running)];
