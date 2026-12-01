@@ -17,7 +17,7 @@ extern "C" {
 void ra_draw_popups(void); // achievements.cpp
 void ra_draw_menu(void (*save_setting)(const char*, const char*));
 void VISetFrameBufferScale(float scale);
-void AuroraSetViewportPolicy(int policy); // 0 fit, 1 stretch
+void vi_set_aspect(int mode); // natives_vi.c: 4:3, stretched, widescreen, widescreen with the HUD at the edges
 void aurora_enable_vsync(bool enabled);
 }
 
@@ -27,8 +27,8 @@ static int g_scale, g_aspect, g_msaa, g_aniso; // indexes into the lists below
 
 static const char* kScaleNames[] = {"1", "2", "3", "4", "window"};
 static const char* kScaleShown[] = {"Console 640×480", "2× (1280×960)", "3× (1920×1440)", "4× (2560×1920)", "Taille de la fenêtre"};
-static const char* kAspectNames[] = {"fit", "stretch"};
-static const char* kAspectShown[] = {"4:3 (console)", "Étirée à la fenêtre"};
+static const char* kAspectNames[] = {"fit", "stretch", "wide", "wide-hud"};
+static const char* kAspectShown[] = {"4:3 (console)", "Étirée à la fenêtre", "Écran large, HUD centré", "Écran large, HUD aux bords"};
 static const char* kMsaaNames[] = {"1", "2", "4", "8"};
 static const char* kMsaaShown[] = {"Désactivé", "2×", "4×", "8×"};
 static const char* kAnisoNames[] = {"1", "2", "4", "8", "16"};
@@ -165,7 +165,7 @@ extern "C" void overlay_draw(void) {
   ImGui::SeparatorText("Affichage");
   if (combo("Résolution du rendu", g_scale, kScaleShown)) apply_scale(), save_setting("scale", kScaleNames[g_scale]);
   if (combo("Format de l'image", g_aspect, kAspectShown))
-    AuroraSetViewportPolicy(g_aspect), save_setting("aspect", kAspectNames[g_aspect]);
+    vi_set_aspect(g_aspect), save_setting("aspect", kAspectNames[g_aspect]);
   if (ImGui::Checkbox("Plein écran", &g_fullscreen)) {
     if (g_window) SDL_SetWindowFullscreen(g_window, g_fullscreen);
     save_setting("fullscreen", g_fullscreen ? "1" : "0");

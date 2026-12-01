@@ -94,6 +94,7 @@ static void window_events(void) {
     }
 }
 static void pause(void);
+static void widescreen_update(void);
 
 /* Frame boundary for Aurora: present what was copied, read window events, open the next frame. */
 static void present(void) {
@@ -155,6 +156,7 @@ static void present(void) {
     window_events();
     while (!aurora_begin_frame()) window_events();
     if (overlay_is_open()) pause();
+    widescreen_update(); /* the window may have changed shape */
 }
 
 /* The in-game menu (overlay.cpp) is open: the game waits here, the menu drawn over its last image, and the
@@ -199,7 +201,7 @@ static void aurora_log(AuroraLogLevel level, const char* module, const char* msg
 
 /* Enhancements, all off unless asked (the menu sets them; without them the game looks as on the console):
      DOLN_SCALE=1..8  render at that multiple of the console's 640x480, or "window": the window's pixels
-     DOLN_ASPECT=stretch  fill the window instead of keeping 4:3 with bars
+     DOLN_ASPECT=stretch|wide|wide-hud  the picture's shape (see vi_set_aspect)
      DOLN_MSAA=2|4|8  DOLN_ANISOTROPY=2..16  DOLN_FULLSCREEN=1  DOLN_VSYNC=1  DOLN_FPS=1 (a counter) */
 static int env_int(const char* name, int fallback) {
     const char* v = getenv(name);
@@ -208,11 +210,32 @@ static int env_int(const char* name, int fallback) {
 extern void VISetFrameBufferScale(float scale);   /* Aurora extensions (dolphin/vi.h, dolphin/gx/GXAurora.h) */
 extern void AuroraSetViewportPolicy(int policy); /* 0 fit, 1 stretch */
 
+/* The picture's shape (DOLN_ASPECT): 0 "fit" 4:3 with bars, 1 "stretch", 2 "wide" (widescreen, HUD kept in the
+   middle 4:3), 3 "wide-hud" (widescreen, HUD near the sides carried to the screen's edges). Widescreen fills the
+   window and patched Aurora widens the 3D and places the 2D (aurora_set_widescreen). */
+static int aspect_mode;
+extern void aurora_set_widescreen(float k, int hud);
+extern void AuroraGetRenderSize(uint32_t* width, uint32_t* height);
+static void widescreen_update(void) {
+    uint32_t w = 0, h = 0;
+    if (aspect_mode >= 2) AuroraGetRenderSize(&w, &h);
+    aurora_set_widescreen(aspect_mode >= 2 && w && h ? 4.f * (float)h / (3.f * (float)w) : 1.f, aspect_mode == 3);
+}
+void vi_set_aspect(int mode) { /* also from the in-game menu */
+    aspect_mode = mode;
+    AuroraSetViewportPolicy(mode ? 1 : 0);
+    widescreen_update();
+}
+
 static void apply_enhancements(void) {
     const char* scale = getenv("DOLN_SCALE");
     if (!scale || strcmp(scale, "window")) VISetFrameBufferScale((float)env_int("DOLN_SCALE", 1));
     const char* aspect = getenv("DOLN_ASPECT");
-    AuroraSetViewportPolicy(aspect && !strcmp(aspect, "stretch") ? 1 : 0);
+    static const char* names[] = {"fit", "stretch", "wide", "wide-hud"};
+    int mode = 0;
+    for (int i = 0; aspect && i < 4; i++)
+        if (!strcmp(aspect, names[i])) mode = i;
+    vi_set_aspect(mode);
 }
 
 void vi_start(void) {
