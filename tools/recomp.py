@@ -742,6 +742,8 @@ def parse_rel(data):
         off, size = struct.unpack_from(">2I", data, secoff + 8 * i)
         sections.append((off & ~1, size, off & 1))
     relocs = []  # (source section, offset in it, type, target module, target section, addend)
+    if nsec > 32 or secoff + 8 * nsec > len(data) or imp_off + imp_size > len(data):
+        raise struct.error("not a REL")
     for i in range(imp_size // 8):
         target_module, p = struct.unpack_from(">2I", data, imp_off + 8 * i)
         sec = pos = 0
@@ -805,8 +807,18 @@ def load_rels(iso, config, img, funcs, used):
     archives = {}
     mods = []
     next_vb = REL_VBASE
-    listed = read_config_modules(config) if config else [{"object": f, "auto": True} for f in files
-                                                          if f.lower().endswith((".rel", ".rel.szs"))]
+    if config:
+        listed = read_config_modules(config)
+    else:  # every REL on the disc, and those in archives named for them (TWW, TP: files/RELS.arc)
+        listed = [{"object": f, "auto": True} for f in files if f.lower().endswith((".rel", ".rel.szs"))]
+        for f in files:
+            if f.lower().endswith(".arc") and "rel" in os.path.basename(f).lower():
+                try:
+                    inner = rarc.files(disc.read_file(iso, f, files))
+                except Exception as e:  # noqa: BLE001  not an archive this reader knows
+                    print(f"warning: {f}: {e}", file=sys.stderr)
+                    continue
+                listed += [{"object": f"{f}:{n}", "auto": True} for n in inner if n.lower().endswith(".rel")]
     for m in listed:
         # "files/dll/x.rel" or "orig/<version>/files/dll/x.rel"; disc names are case-insensitive like the DVD API
         obj = m["object"].replace("\\", "/")
@@ -827,7 +839,15 @@ def load_rels(iso, config, img, funcs, used):
                 print(f"warning: {m['object']} is not in the archive", file=sys.stderr)
                 continue
         data = rarc.yaz0(data)
-        rel = parse_rel(data)
+        try:
+            rel = parse_rel(data)
+        except struct.error:
+            rel = None
+        if rel is None or not 0 < len(rel["sections"]) <= 32:
+            if not m.get("auto"):
+                raise SystemExit(f"{m['object']}: not a REL")
+            print(f"warning: {m['object']} is not a REL", file=sys.stderr)  # SADX has such files
+            continue
         rel["name"] = os.path.basename(m["object"]).split(".")[0]
         rel["conf"] = m
         # module ids are not unique (MP4: almost every REL is module 1), so a REL is known by its index here
@@ -842,6 +862,7 @@ def load_rels(iso, config, img, funcs, used):
             raise SystemExit("the RELs do not fit in the translation's address space")
         mods.append((rel, data))
     code_relocs, data_relocs, jumptables, sections, modules = {}, {}, [], [], []
+    missing = set()
     by_id = {}
     for rel, data in mods:
         by_id.setdefault(rel["id"], []).append(rel)
@@ -853,7 +874,10 @@ def load_rels(iso, config, img, funcs, used):
             if tm not in (0, rel["id"]):
                 # a link to another REL (TP): known by its module id, which must then be unique
                 if len(by_id.get(tm, [])) != 1:
-                    raise SystemExit(f"{rel['name']} imports from module {tm}, which is not one REL of the config")
+                    if not rel["conf"].get("auto"):
+                        raise SystemExit(f"{rel['name']} imports from module {tm}, which is not one REL of the config")
+                    missing.add((rel["name"], tm))  # without a config: that link stays as the REL has it
+                    continue
                 trel = by_id[tm][0]
             target = addend if tm == 0 else (trel["vbase"][ts] + addend if ts in trel["vbase"] else None)
             src = rel["vbase"][sec] + pos
@@ -862,6 +886,8 @@ def load_rels(iso, config, img, funcs, used):
                 code_relocs[src & ~3] = r  # ADDR16 relocations point at the immediate, 2 bytes in
             else:
                 data_relocs[src] = r
+    for name, tm in sorted(missing):
+        print(f"warning: {name} imports from module {tm}, found in no REL or in several", file=sys.stderr)
     for rel, data in mods:
         mid = rel["index"]
         text = next((size for off, size, ex in rel["sections"] if ex and size), 0)

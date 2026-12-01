@@ -4,6 +4,7 @@
   lwz r3,d(r13) / blr twice then stw r3,d(r13) / blr twice on the same two variables. Identical code apart
   from the offsets, so the signature database gives them no name.
 - OSInit: the unnamed function that calls __OSInterruptInit and OSInitAlarm (Melee, Luigi's Mansion).
+- __OSReadROM: the unnamed function that starts with DCInvalidateRange and waits for an EXIDma (the fonts).
 
 python os_names.py main.dol symbols.txt out_symbols.txt
 """
@@ -47,6 +48,16 @@ def name_functions(read, lines):
                 if port_symbols.UNNAMED.match(n) and want <= set(__import__("call_names").calls(read, a, s))]
         if len(hits) == 1:
             new[hits[0]] = "OSInit"
+    if "__OSReadROM" not in by_name and all(n in by_name for n in ("DCInvalidateRange", "EXIDma", "EXISync")):
+        dc, dma, sync = by_name["DCInvalidateRange"], by_name["EXIDma"], by_name["EXISync"]
+        hits = []
+        for i, n, a, s in funcs:
+            if port_symbols.UNNAMED.match(n):
+                c = __import__("call_names").calls(read, a, s)
+                if c and c[0] == dc and any(c[k] == dma and c[k + 1] == sync for k in range(len(c) - 1)):
+                    hits.append(i)
+        if len(hits) == 1:  # synchronous: the DMA is waited for (the async one passes a callback instead)
+            new[hits[0]] = "__OSReadROM"
     out = list(lines)
     for i, n in new.items():
         out[i] = n + out[i][out[i].index(" ="):]

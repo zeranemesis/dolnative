@@ -148,6 +148,7 @@ def main():
 
     cache = os.path.join(os.environ["LOCALAPPDATA"], "dolnative")
     args.iso = plain_iso(os.path.abspath(args.iso), cache)
+    print(f"disc: {args.iso}", flush=True)
     dol = disc.dol_bytes(args.iso)
     sha1 = hashlib.sha1(dol).hexdigest()
     with open(args.iso, "rb") as f:
@@ -218,7 +219,9 @@ def main():
                                "-DCMAKE_C_COMPILER=clang-cl", "-DCMAKE_CXX_COMPILER=clang-cl", f"-DGEN_DIR={gen}"],
              env=env, log=log)
         step("compilation", ["cmake", "--build", build], env=env, log=log)
-        for f in glob.glob(os.path.join(build, "*.exe")) + glob.glob(os.path.join(build, "*.dll")):
+        for f in glob.glob(os.path.join(build, "*.exe")) + glob.glob(os.path.join(build, "*.dll")) + glob.glob(os.path.join(build, "*.pdb")):
+            shutil.copy2(f, game)
+        for f in glob.glob(os.path.join(ROOT, "runtime", "data", "*")):  # replacement IPL fonts and their license
             shutil.copy2(f, game)
         print(f"ready: {exe}")
     if not args.no_run:

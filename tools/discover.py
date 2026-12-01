@@ -54,7 +54,7 @@ def discover(dol):
                 starts.add(t)
         if w >> 26 == 15 and not (w >> 16) & 31:  # lis rX, hi ... addi rY, rX, lo: a code address = callback
             rx, hi = (w >> 21) & 31, w & 0xFFFF
-            for k in range(1, 8):
+            for k in range(1, 32):  # the compiler schedules them apart (Melee's DSP task: 15 instructions)
                 n = word.get(a + 4 * k)
                 if n is None:
                     break
