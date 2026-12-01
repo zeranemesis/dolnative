@@ -59,6 +59,7 @@ qu'il lit aussi lancé à la main :
 | Anticrénelage | `DOLN_MSAA` | 1, 2, 4, 8 |
 | Filtrage anisotrope | `DOLN_ANISOTROPY` | 1 à 16 |
 | Plein écran | `DOLN_FULLSCREEN` | 0, 1 |
+| Synchronisation verticale | `DOLN_VSYNC` | 0, 1 |
 | Images par seconde | `DOLN_FPS` | 0, 1 |
 
 En jeu, **F1** met en pause et ouvre un menu par-dessus la dernière image :
