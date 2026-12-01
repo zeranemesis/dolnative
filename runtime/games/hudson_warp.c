@@ -52,6 +52,7 @@ static void launch_target(PPCContext* c, int target) {
     PPCContext saved = *c;
     uint32_t cfg = ppc_var("GWPlayerCfg");
     if (!cfg && !memcmp(ppc_host(0x80000000), "GMPE01", 6)) cfg = 0x8018FC10u;
+    int board = target >= 89 && target <= 97;
     if (cfg) {
         for (int i = 0; i < 4; i++) {
             uint32_t p = cfg + (uint32_t)(i * 10);
@@ -67,6 +68,8 @@ static void launch_target(PPCContext* c, int target) {
         static const uint32_t mdl_dir[4] = {0x5E0000, 0x190000, 0x6C0000, 0x890000}; /* MARIO..YOSHI MDL1 */
         uint32_t close_mdl = ppc_func_addr("CharModelDataClose"), close_data = ppc_func_addr("CharDataClose");
         uint32_t dir_read = ppc_func_addr("HuDataDirRead"), init_fn = ppc_func_addr("CharMotionInit");
+        /* boards load their own: these folders on top run boards 3-5 out of memory (dvd.c:75) */
+        if (board) close_mdl = close_data = dir_read = init_fn = 0;
         if (close_mdl) { c->r[3] = (uint32_t)-1; ppc_call_indirect(c, close_mdl); }
         if (close_data) { c->r[3] = (uint32_t)-1; ppc_call_indirect(c, close_data); }
         for (int i = 0; i < 4; i++) {
@@ -81,7 +84,7 @@ static void launch_target(PPCContext* c, int target) {
         ppc_call_indirect(c, mg_fn);
         st16(0x8018FCF8u + 0x34u, (uint16_t)c->r[3]); /* GWSystem.mg_next */
     }
-    if (target >= 89 && target <= 97) {
+    if (board) {
         uint32_t bsi = ppc_func_addr("BoardSaveInit");
         uint32_t bpc = ppc_func_addr("BoardPartyConfigSet");
         if (bsi) { c->r[3] = (uint32_t)(target - 89); ppc_call_indirect(c, bsi); }
@@ -93,7 +96,8 @@ static void launch_target(PPCContext* c, int target) {
     }
     fprintf(stderr, "dolnative: MP4 warp overlay 86 -> %d\n", target);
     c->r[3] = (uint32_t)target;
-    c->r[4] = 1;
+    const char* evt = getenv("DOLN_MP4_EVT"); /* omovlevtno, e.g. the story scenes of mstory2Dll (77): 0..4 */
+    c->r[4] = evt && *evt ? (uint32_t)atoi(evt) : 1;
     c->r[5] = 0;
     c->r[6] = 0;
     g_omOvlGotoEx_orig(c);
