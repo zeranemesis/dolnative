@@ -140,4 +140,15 @@ void hudson_warp_tick(PPCContext* c) {
 }
 
 PPC_NATIVE(omOvlCallEx) { maybe_warp(c); g_omOvlCallEx_orig(c); }
-PPC_NATIVE(omOvlGotoEx) { maybe_warp(c); g_omOvlGotoEx_orig(c); }
+PPC_NATIVE(omOvlGotoEx) {
+    init_sweep();
+    if (sweep_count && c->r[3] == 77 && !memcmp(ppc_host(0x80000000), "GMPE01", 6)) {
+        /* the story debug menu (79) skips the character select: its scenes then create character 0xFFFF.
+           Mario..Yoshi, story character Mario, as the story mode leaves them */
+        uint32_t cfg = ppc_var("GWPlayerCfg");
+        if (!cfg) cfg = 0x8018FC10u;
+        for (int i = 0; i < 4; i++)
+            if (ld16(cfg + (uint32_t)(i * 10)) == 0xFFFF) st16(cfg + (uint32_t)(i * 10), (uint16_t)i);
+        if ((int8_t)ld8(0x8018FCF8u + 0x0C) < 0) st8(0x8018FCF8u + 0x0C, 0); /* GWSystem.storyChar */
+    }
+    maybe_warp(c); g_omOvlGotoEx_orig(c); }
