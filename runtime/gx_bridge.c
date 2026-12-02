@@ -567,3 +567,17 @@ PPC_NATIVE(GXGetTexObjWrapS) { c->r[3] = GXGetTexObjWrapS(twin_get(&tex_pool, c-
 PPC_NATIVE(GXGetTexObjWrapT) { c->r[3] = GXGetTexObjWrapT(twin_get(&tex_pool, c->r[3])); }
 PPC_NATIVE(GXGetTexObjMipMap) { c->r[3] = GXGetTexObjMipMap(twin_get(&tex_pool, c->r[3])); }
 PPC_NATIVE(GXGetTexObjTlut) { c->r[3] = GXGetTexObjTlut(twin_get(&tex_pool, c->r[3])); }
+/* GXGetTexObjAll(obj, &image, &w, &h, &fmt, &wrap_s, &wrap_t, &mipmap): Sunshine's TEfbCtrlTex takes the address
+   its screen copies go to from here (the sea, which refracts that copy, was black without it) */
+PPC_NATIVE(GXGetTexObjAll) {
+    GXTexObj* t = twin_get(&tex_pool, c->r[3]);
+    const uint8_t* img = GXGetTexObjData(t);
+    uint32_t guest = img && img >= ppc_mem && img < ppc_mem + 0x01800000 ? 0x80000000u | (uint32_t)(img - ppc_mem) : 0;
+    if (c->r[4]) st32(c->r[4], guest);
+    if (c->r[5]) st16(c->r[5], GXGetTexObjWidth(t));
+    if (c->r[6]) st16(c->r[6], GXGetTexObjHeight(t));
+    if (c->r[7]) st32(c->r[7], GXGetTexObjFmt(t));
+    if (c->r[8]) st32(c->r[8], GXGetTexObjWrapS(t));
+    if (c->r[9]) st32(c->r[9], GXGetTexObjWrapT(t));
+    if (c->r[10]) st8(c->r[10], GXGetTexObjMipMap(t));
+}
