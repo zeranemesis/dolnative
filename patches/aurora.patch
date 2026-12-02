@@ -4816,7 +4816,7 @@ index 474c85c..b3fcb2b 100644
    uint32_t version = GXPipelineConfigVersion;
    uint32_t msaaSamples = 1;
 diff --git a/lib/gx/shader.cpp b/lib/gx/shader.cpp
-index 3671ed5..0dc728b 100644
+index 3671ed5..ba6896d 100644
 --- a/lib/gx/shader.cpp
 +++ b/lib/gx/shader.cpp
 @@ -379,10 +379,15 @@ static std::string tev_color_op(GXTevOp op, std::string_view bias, std::string_v
@@ -4944,7 +4944,21 @@ index 3671ed5..0dc728b 100644
      if (tcg.type == GX_TG_MTX2x4 || tcg.type == GX_TG_MTX3x4) {
        if (info.indexAttr.test(GX_VA_TEX0MTXIDX + i)) {
          vtxXfrAttrs += fmt::format("\n    var tc{0}_tmp = tc{0} * ubuf.postex_mtx[in_texmtxidx{0} / 3u];", i);
-@@ -1563,6 +1581,72 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+@@ -1460,8 +1478,11 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+       continue;
+     }
+ 
+-    CHECK(stage.texMapId != GX_TEXMAP_NULL, "unmapped texture for stage {}", i);
+-    CHECK(stage.texCoordId != GX_TEXCOORD_NULL, "unmapped texcoord for stage {}", i);
++    if (stage.texMapId == GX_TEXMAP_NULL || stage.texCoordId == GX_TEXCOORD_NULL) {
++      // dolnative: a stage reading a texture it has none of reads white (Sunshine's materials)
++      fragmentFnPre += fmt::format("\n    var sampled{0} = vec4f(1.0);", i);
++      continue;
++    }
+     if (uvIn.empty()) {
+       // No indirect texturing
+       uvIn = fmt::format("tex{0}_uv", underlying(stage.texCoordId));
+@@ -1563,6 +1584,72 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
    if constexpr (EnableNormalVisualization) {
      fragmentFn += "\n    prev = vec4f(in.nrm, prev.a);";
    }
@@ -5017,7 +5031,7 @@ index 3671ed5..0dc728b 100644
  
    const auto shaderSource = fmt::format(R"""(
  fn bswap32(v: u32, le: bool) -> u32 {{
-@@ -1921,15 +2005,21 @@ fn vs_main(
+@@ -1921,15 +2008,21 @@ fn vs_main(
  }}
  
  @fragment
@@ -5043,7 +5057,7 @@ index 3671ed5..0dc728b 100644
    return shaderSource;
  }
 diff --git a/lib/gx/shader_info.cpp b/lib/gx/shader_info.cpp
-index bb9ddec..4959eac 100644
+index bb9ddec..f17832e 100644
 --- a/lib/gx/shader_info.cpp
 +++ b/lib/gx/shader_info.cpp
 @@ -4,6 +4,95 @@
@@ -5142,7 +5156,7 @@ index bb9ddec..4959eac 100644
  namespace aurora::gx {
  // TODO: remove, just for testing
  bool enableLodBias = true;
-@@ -27,44 +116,46 @@ Vec4<float> texture_size_bias(const gfx::TextureBind& tex) {
+@@ -27,44 +116,47 @@ Vec4<float> texture_size_bias(const gfx::TextureBind& tex) {
    return {width, height, tex.texObj.lod_bias() + vpBias, 0.0f};
  }
  
@@ -5180,10 +5194,13 @@ index bb9ddec..4959eac 100644
      break;
    case GX_CC_TEXC:
    case GX_CC_TEXA:
-     CHECK(stage.texCoordId != GX_TEXCOORD_NULL, "tex coord not bound");
-     CHECK(stage.texMapId != GX_TEXMAP_NULL, "tex map not bound");
+-    CHECK(stage.texCoordId != GX_TEXCOORD_NULL, "tex coord not bound");
+-    CHECK(stage.texMapId != GX_TEXMAP_NULL, "tex map not bound");
 -    info.sampledTexCoords.set(stage.texCoordId);
 -    info.sampledTextures.set(stage.texMapId);
++    if (stage.texCoordId == GX_TEXCOORD_NULL || stage.texMapId == GX_TEXMAP_NULL) {
++      break; // dolnative: reads white (shader.cpp)
++    }
 +    SETCHK(info.sampledTexCoords, stage.texCoordId);
 +    SETCHK(info.sampledTextures, stage.texMapId);
      break;
@@ -5196,7 +5213,7 @@ index bb9ddec..4959eac 100644
      }
      break;
    case GX_CC_KONST:
-@@ -74,28 +165,28 @@ void color_arg_reg_info(GXTevColorArg arg, const TevStage& stage, ShaderInfo& in
+@@ -74,28 +166,28 @@ void color_arg_reg_info(GXTevColorArg arg, const TevStage& stage, ShaderInfo& in
      case GX_TEV_KCSEL_K0_G:
      case GX_TEV_KCSEL_K0_B:
      case GX_TEV_KCSEL_K0_A:
@@ -5229,7 +5246,7 @@ index bb9ddec..4959eac 100644
        break;
      default:
        break;
-@@ -110,34 +201,34 @@ void alpha_arg_reg_info(GXTevAlphaArg arg, const TevStage& stage, ShaderInfo& in
+@@ -110,34 +202,35 @@ void alpha_arg_reg_info(GXTevAlphaArg arg, const TevStage& stage, ShaderInfo& in
    switch (arg) {
    case GX_CA_APREV:
      if (!info.writesTevReg.test(GX_TEVPREV)) {
@@ -5256,10 +5273,13 @@ index bb9ddec..4959eac 100644
      }
      break;
    case GX_CA_TEXA:
-     CHECK(stage.texCoordId != GX_TEXCOORD_NULL, "tex coord not bound");
-     CHECK(stage.texMapId != GX_TEXMAP_NULL, "tex map not bound");
+-    CHECK(stage.texCoordId != GX_TEXCOORD_NULL, "tex coord not bound");
+-    CHECK(stage.texMapId != GX_TEXMAP_NULL, "tex map not bound");
 -    info.sampledTexCoords.set(stage.texCoordId);
 -    info.sampledTextures.set(stage.texMapId);
++    if (stage.texCoordId == GX_TEXCOORD_NULL || stage.texMapId == GX_TEXMAP_NULL) {
++      break; // dolnative: reads white (shader.cpp)
++    }
 +    SETCHK(info.sampledTexCoords, stage.texCoordId);
 +    SETCHK(info.sampledTextures, stage.texMapId);
      break;
@@ -5271,7 +5291,7 @@ index bb9ddec..4959eac 100644
      }
      break;
    case GX_CA_KONST:
-@@ -146,25 +237,25 @@ void alpha_arg_reg_info(GXTevAlphaArg arg, const TevStage& stage, ShaderInfo& in
+@@ -146,25 +239,25 @@ void alpha_arg_reg_info(GXTevAlphaArg arg, const TevStage& stage, ShaderInfo& in
      case GX_TEV_KASEL_K0_G:
      case GX_TEV_KASEL_K0_B:
      case GX_TEV_KASEL_K0_A:
@@ -5301,7 +5321,7 @@ index bb9ddec..4959eac 100644
        break;
      default:
        break;
-@@ -192,9 +283,9 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -192,9 +285,9 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
    for (int attr = 0; attr < config.attrs.size(); attr++) {
      const auto attrType = config.attrs[attr].attrType;
      if ((attr == GX_VA_PNMTXIDX || (attr >= GX_VA_TEX0MTXIDX && attr <= GX_VA_TEX7MTXIDX)) && attrType == GX_DIRECT) {
@@ -5313,7 +5333,7 @@ index bb9ddec..4959eac 100644
      }
    }
  
-@@ -209,7 +300,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -209,7 +302,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      color_arg_reg_info(stage.colorPass.b, stage, info);
      color_arg_reg_info(stage.colorPass.c, stage, info);
      color_arg_reg_info(stage.colorPass.d, stage, info);
@@ -5322,7 +5342,7 @@ index bb9ddec..4959eac 100644
  
      // Alpha pass
      alpha_arg_reg_info(stage.alphaPass.a, stage, info);
-@@ -219,8 +310,8 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -219,8 +312,8 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      if (!info.writesTevReg.test(stage.alphaOp.outReg)) {
        // If we're writing alpha to a register that's not been
        // written to in the shader, load from uniform buffer
@@ -5333,7 +5353,7 @@ index bb9ddec..4959eac 100644
      }
    }
    for (int i = 0; i < config.tevStageCount; ++i) {
-@@ -233,27 +324,31 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -233,27 +326,31 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      const bool usesTevTexCoord = stage.indTexMtxId != GX_ITM_OFF || stage.indTexWrapS != GX_ITW_OFF ||
                                   stage.indTexWrapT != GX_ITW_OFF || stage.indTexAddPrev;
      if (usesTevTexCoord && stage.texCoordId != GX_TEXCOORD_NULL) {
@@ -5374,7 +5394,7 @@ index bb9ddec..4959eac 100644
      }
    }
  
-@@ -264,7 +359,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -264,7 +361,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      }
      const auto& tcg = config.tcgs[i];
      if (tcg.type >= GX_TG_BUMP0 && tcg.type <= GX_TG_BUMP7) {
@@ -5383,7 +5403,7 @@ index bb9ddec..4959eac 100644
        info.lightingEnabled = true;
      }
    }
-@@ -309,7 +404,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -309,7 +406,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      const auto& tcg = config.tcgs[i];
      if (tcg.postMtx != GX_PTIDENTITY) {
        u32 postMtxIdx = (tcg.postMtx - GX_PTTEXMTX0) / 3;
@@ -5392,7 +5412,7 @@ index bb9ddec..4959eac 100644
      }
    }
    if (info.usesPTTexMtx.any())
-@@ -327,6 +422,14 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -327,6 +424,14 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
    if (info.uniformSize > MaxUniformSize) {
      Log.fatal("Uniform size exceeds maximum: {} > {}", info.uniformSize, MaxUniformSize);
    }
@@ -5407,7 +5427,7 @@ index bb9ddec..4959eac 100644
    return info;
  }
  
-@@ -398,7 +501,46 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
+@@ -398,7 +503,46 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
        buf.append<u32>(line_texcoord_mask());
      }
    }
@@ -5455,7 +5475,7 @@ index bb9ddec..4959eac 100644
  
    for (int i = 0; i < MaxPnMtx; i++) {
      buf.append(g_gxState.pnMtx[i].pos);
-@@ -482,6 +624,13 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
+@@ -482,6 +626,13 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
      buf.append(texture_size_bias(tex));
    }
    g_gxState.stateDirty = false;

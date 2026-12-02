@@ -234,7 +234,7 @@ PPC_NATIVE(OSCreateThread) {
     } else if (t->fiber) {
         DeleteFiber(t->fiber); /* the old thread on this struct is over */
     }
-    memset(ppc_host(g), 0, 0x318);
+    memset(ppc_host(g), 0, 0x310); /* OSThread of the oldest SDKs (Sunshine); 0x318 erased its heap's next block */
     t->guest = g;
     t->func = c->r[4];
     t->param = c->r[5];

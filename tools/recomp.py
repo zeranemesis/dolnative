@@ -100,11 +100,19 @@ class Recompiler:
         self.funcs = funcs
         self.by_addr = {f.addr: f for f in funcs}
         self.add_entry_points(funcs)
+        import bisect
+        addrs = [f.addr for f in funcs]  # funcs are sorted by address
         for entries in jumptables:
-            for f in funcs:
-                if all(e is not None and f.addr <= e < f.end for e in entries):
-                    f.jump_targets = sorted(set(f.jump_targets) | set(entries))
-                    break
+            if not entries or None in entries:
+                continue
+            lo, hi = min(entries), max(entries)
+            # the lowest function holding them all: an entry point's own function overlaps its host's end
+            i, f = bisect.bisect_right(addrs, lo) - 1, None
+            while i >= 0 and funcs[i].end > hi:
+                f = funcs[i]
+                i -= 1
+            if f:
+                f.jump_targets = sorted(set(f.jump_targets) | set(entries))
 
     def add_entry_points(self, funcs):
         """Code entered in the middle from another function (CodeWarrior's _savegpr_N / _restgpr_N,
@@ -775,7 +783,7 @@ class Recompiler:
             fn.native_reasons.add("untranslatable: " + fn.errors[0])
             return "\n".join(out + [f'    ppc_fatal(c, 0x{fn.addr:08X}u, "untranslatable, needs native code");', "}"])
         if self.trace and self.trace.search(fn.name):
-            out.append(f'    fprintf(stderr, "call {fn.name} r3=%08X lr=%08X\\n", c->r[3], c->lr);')
+            out.append(f'    fprintf(stderr, "call {fn.name} r3=%08X r4=%08X r5=%08X lr=%08X\\n", c->r[3], c->r[4], c->r[5], c->lr);')
         for addr, code in lines:
             if addr in fn.labels:
                 out.append(f"L_{addr:08X}:")
@@ -1111,11 +1119,13 @@ def read_natives(directory):
 
 
 def read_jumptables(path):
-    rx = re.compile(r"^jumptable_\w+ = \.[\w.]+:0x([0-9A-Fa-f]+); // .*size:0x([0-9A-Fa-f]+)")
+    # "jumptable_..." in most decomps, an anonymous "@804" in Sunshine's: the translator keeps only the tables
+    # whose entries all land in one function
+    rx = re.compile(r"^(?:jumptable_\w+|@\d+) = \.(?:data|rodata)\w*:0x([0-9A-Fa-f]+); // .*size:0x([0-9A-Fa-f]+)")
     out = []
     for line in open(path, encoding="utf-8"):
         m = rx.match(line)
-        if m:
+        if m and "data:string" not in line and int(m.group(2), 16) >= 8 and int(m.group(2), 16) % 4 == 0:
             out.append((int(m.group(1), 16), int(m.group(2), 16)))
     return out
 

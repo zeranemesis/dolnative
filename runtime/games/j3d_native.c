@@ -21,6 +21,9 @@ extern void g_makeDisplayList_private__11J3DMaterialFP17J3DDisplayListObj_orig(P
 /* GDLObj { u8* start; u32 length; u8* ptr; u8* top; } (the SDK's GD library) */
 static uint32_t gd_current;
 
+/* Sunshine's J3D (2002) is older than TP's: other layouts, its lists made by J3DDrawPacket */
+static int j3d_sms(void) { static int s = -1; if (s < 0) s = !memcmp(ppc_host(0x80000000), "GMS", 3); return s; }
+
 /* A translated function of the game, by name (0 when this game does not have it). */
 static uint32_t func(const char* name) {
     for (unsigned i = 0; i < ppc_func_count; i++)
@@ -150,6 +153,36 @@ PPC_NATIVE(endDL__17J3DDisplayListObjFv) {
     static uint32_t lists;
     if (stats_on() && (++lists & 0x3FFF) == 0) print_stats();
 }
+
+/* Sunshine: J3DDrawPacket { ...; GDLObj mGDList @0x20; J3DDisplayListObj* mpDisplayListObj @0x30 } writes the
+   material lists (J3DMaterial::makeDisplayList); beginPatch is beginDL, endPatch keeps the size */
+extern void g_beginDL__13J3DDrawPacketFv_orig(PPCContext* c);
+extern void g_endDL__13J3DDrawPacketFv_orig(PPCContext* c);
+extern void g_endPatch__13J3DDrawPacketFv_orig(PPCContext* c);
+static uint32_t draw_packet_obj;
+PPC_NATIVE(beginDL__13J3DDrawPacketFv) {
+    uint32_t packet = c->r[3];
+    g_beginDL__13J3DDrawPacketFv_orig(c); /* swaps the halves, GD writes go to the new one */
+    if (!j3d_sms() || j3d_off() || j3d_gd_session) return; /* other J3D versions: their own natives above */
+    draw_packet_obj = ld32(packet + 0x30);
+    gd_current = packet + 0x20;
+    session_list = ld32(draw_packet_obj);
+    j3d_gd_session = 1;
+    dolnative_gd_begin(ppc_host(session_list), ld32(draw_packet_obj + 12));
+}
+static void draw_packet_end(PPCContext* c, void (*orig)(PPCContext*)) {
+    if (j3d_gd_session != 1 || !draw_packet_obj) { orig(c); return; }
+    gd_flush();
+    orig(c);
+    dolnative_gd_end(); /* the list now holds the tag of its recording */
+    j3d_gd_session = 0;
+    gd_current = 0;
+    st32(draw_packet_obj + 8, 32);
+    c->r[3] = 32;
+    draw_packet_obj = 0;
+}
+PPC_NATIVE(endDL__13J3DDrawPacketFv) { draw_packet_end(c, g_endDL__13J3DDrawPacketFv_orig); }
+PPC_NATIVE(endPatch__13J3DDrawPacketFv) { draw_packet_end(c, g_endPatch__13J3DDrawPacketFv_orig); }
 
 /* J3DMatPacket::beginDiff / endDiff: the list of what changes between the shapes of a material, in the first
    shape packet's J3DDisplayListObj. TP calls beginDL/endDL there (recorded above); older J3D (MKDD) has them
@@ -320,6 +353,9 @@ static int j3d_skip(const char* name) {
     static const char* skip;
     static int checked;
     if (!checked) { skip = getenv("DOLN_J3D_SKIP"); checked = 1; }
+    /* shortcut: Sunshine's material blocks have other layouts than TP's; their bytes are recorded as written
+       until they are made native for it */
+    if (j3d_sms() && (!strncmp(name, "load__", 6) || !strncmp(name, "diff", 4))) return 1;
     for (const char* p = skip; p && *p;) { /* comma-separated prefixes */
         size_t n = strcspn(p, ",");
         if (n && strncmp(name, p, n) == 0) return 1;
@@ -906,6 +942,18 @@ PPC_NATIVE(loadPreDrawSetting__8J3DShapeCFv) {
 ENVELOPE_WRAP(drawFast__8J3DShapeCFv)
 ENVELOPE_WRAP(simpleDrawCache__8J3DShapeCFv)
 
+/* J3DShape and J3DVertexData fields: TP / MKDD, or Sunshine's older J3D (libs/JSystem in the sms decomp) */
+static const struct ShapeLayout {
+    uint8_t vcd_vat, vtx_desc, has_nbt, vtx_data;           /* J3DShape */
+    uint8_t fmt_list, pos, nrm, nbt, col, tex;              /* J3DVertexData */
+} shape_tp = {0x2C, 0x30, 0x34, 0x4C, 0x14, 0x18, 0x1C, 0x20, 0x24, 0x2C},
+  shape_sms = {0x28, 0x2C, 0x30, 0x44, 0x0C, 0x10, 0x14, 0x18, 0x1C, 0x24};
+static const struct ShapeLayout* shape_layout(void) {
+    static const struct ShapeLayout* l;
+    if (!l) l = j3d_sms() ? &shape_sms : &shape_tp;
+    return l;
+}
+
 /* An array's guest address: the size is not known, the draws grow it (as gx_bridge's GXSetArray) */
 static uint32_t array_size(uint32_t a) {
     uint32_t off = a & 0x01FFFFFF;
@@ -916,7 +964,7 @@ PPC_NATIVE(loadVtxArray__8J3DShapeCFv) {
     J3D_SKIPPABLE(loadVtxArray__8J3DShapeCFv);
     uint32_t self = c->r[3], pos = (j3d_sys(), ld32(j3dsys + 0x10C)), nrm = ld32(j3dsys + 0x110), col = ld32(j3dsys + 0x114);
     GXSetArrayBase(GX_VA_POS, pos ? ppc_host(pos) : NULL, array_size(pos), false);
-    if (!ld8(self + 0x34)) GXSetArrayBase(GX_VA_NRM, nrm ? ppc_host(nrm) : NULL, array_size(nrm), false);
+    if (!ld8(self + shape_layout()->has_nbt)) GXSetArrayBase(GX_VA_NRM, nrm ? ppc_host(nrm) : NULL, array_size(nrm), false);
     GXSetArrayBase(GX_VA_CLR0, col ? ppc_host(col) : NULL, array_size(col), false);
 }
 
@@ -927,8 +975,9 @@ PPC_NATIVE(makeVcdVatCmd__8J3DShapeFv) {
     uint32_t self = c->r[3];
     g_makeVcdVatCmd__8J3DShapeFv_orig(c);
     if (j3d_off() || j3d_gd_session || j3d_skip("makeVcdVatCmd")) return;
-    uint32_t cmd = ld32(self + 0x2C), desc = ld32(self + 0x30), vd = ld32(self + 0x4C);
-    uint32_t fmts = ld32(vd + 0x14); /* J3DVertexData::mVtxAttrFmtList { attr, cnt, type, u8 frac } (16 bytes) */
+    const struct ShapeLayout* L = shape_layout();
+    uint32_t cmd = ld32(self + L->vcd_vat), desc = ld32(self + L->vtx_desc), vd = ld32(self + L->vtx_data);
+    uint32_t fmts = ld32(vd + L->fmt_list); /* J3DVertexData::mVtxAttrFmtList { attr, cnt, type, u8 frac } (16 bytes) */
     dolnative_gd_begin(ppc_host(cmd), VCD_VAT_SIZE);
     /* GDSetVtxDescv: the whole descriptor */
     GXClearVtxDesc();
@@ -946,18 +995,18 @@ PPC_NATIVE(makeVcdVatCmd__8J3DShapeFv) {
         uint32_t i = attr - GX_VA_POS;
         if (attr == GX_VA_POS || attr == GX_VA_NRM) {
             stride[i] = type == GX_F32 ? 12 : 6;
-            array[i] = ld32(vd + (attr == GX_VA_POS ? 0x18 : 0x1C));
+            array[i] = ld32(vd + (attr == GX_VA_POS ? L->pos : L->nrm));
         } else if (attr == GX_VA_CLR0 || attr == GX_VA_CLR1) {
             stride[i] = 4;
-            array[i] = ld32(vd + 0x24 + 4 * (attr - GX_VA_CLR0));
+            array[i] = ld32(vd + L->col + 4 * (attr - GX_VA_CLR0));
         } else {
             stride[i] = type == GX_F32 ? 8 : 4;
-            array[i] = ld32(vd + 0x2C + 4 * (attr - GX_VA_TEX0));
+            array[i] = ld32(vd + L->tex + 4 * (attr - GX_VA_TEX0));
         }
     }
     if (nbt) {
         stride[GX_VA_NRM - GX_VA_POS] *= 3;
-        array[GX_VA_NRM - GX_VA_POS] = ld32(vd + 0x20);
+        array[GX_VA_NRM - GX_VA_POS] = ld32(vd + L->nbt);
     }
     for (uint32_t i = 0; i < 12; i++)
         GXSetArray((GXAttr)(GX_VA_POS + i), array[i] ? ppc_host(array[i]) : NULL, array[i] ? array_size(array[i]) : 0,
@@ -968,7 +1017,7 @@ PPC_NATIVE(makeVcdVatCmd__8J3DShapeFv) {
         uint8_t frac = ld8(f + 12);
         if (attr == GX_VA_NRM || attr == GX_VA_NBT) {
             if (cnt == GX_NRM_NBT3) GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_NBT, GX_NRM_NBT3, (GXCompType)type, frac);
-            else GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_NRM, ld8(self + 0x34) ? GX_NRM_NBT : (GXCompCnt)cnt, (GXCompType)type, frac);
+            else GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_NRM, ld8(self + L->has_nbt) ? GX_NRM_NBT : (GXCompCnt)cnt, (GXCompType)type, frac);
         } else {
             GXSetVtxAttrFmt(GX_VTXFMT0, (GXAttr)attr, (GXCompCnt)cnt, (GXCompType)type, frac);
         }

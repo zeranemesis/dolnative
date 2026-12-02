@@ -84,13 +84,18 @@ PPC_NATIVE(OSPanic) {
 
 extern uint32_t dol_end;
 
+/* crt0's main stack: Sunshine's sits right after its bss, and the SDK's arena starts above it */
+static uint32_t stack_top;
+extern void g___init_registers_orig(PPCContext* c);
+PPC_NATIVE(__init_registers) { g___init_registers_orig(c); stack_top = c->r[1]; }
+
 /* OSInit without the hardware: the same steps as the SDK's, minus exception vectors, interrupt
    controller, EXI/SI, SRAM, DSP, memory protection and the debugger, which have no meaning natively. */
 PPC_NATIVE(OSInit) {
     static int done;
     if (done++) return;
     ppc_call_name(c, "OSDisableInterrupts");
-    ppc_call1(c, "OSSetArenaLo", (dol_end + 31) & ~31u);
+    ppc_call1(c, "OSSetArenaLo", ((stack_top > dol_end ? stack_top : dol_end) + 31) & ~31u);
     ppc_call1(c, "OSSetArenaHi", NATIVE_AREA_LO);
     ppc_call_name(c, "OSInitAlarm");
     if (ppc_func_addr("__OSModuleInit")) ppc_call_name(c, "__OSModuleInit");
