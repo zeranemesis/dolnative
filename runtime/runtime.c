@@ -89,7 +89,14 @@ static unsigned deferred_head, deferred_tail;
 
 void ppc_defer(uint32_t fn, uint32_t a0, uint32_t a1) {
     if (!fn) return;
-    if (deferred_tail - deferred_head == 256) ppc_fatal(ppc_current, fn, "too many deferred callbacks");
+    /* shortcut: a full queue drops the callback (a guest thread ran far ahead of the next wait point: Sunshine's
+       audio thread, now and then, in Pinna Park); a crash there was worse than a lost audio sync. If a game hangs
+       after this warning, the waits need a drain point instead. */
+    if (deferred_tail - deferred_head == 256) {
+        static int said;
+        if (!said++) fprintf(stderr, "dolnative: deferred callbacks full, 0x%08X dropped\n", fn);
+        return;
+    }
     deferred[deferred_tail % 256].fn = fn;
     deferred[deferred_tail % 256].a0 = a0;
     deferred[deferred_tail % 256].a1 = a1;

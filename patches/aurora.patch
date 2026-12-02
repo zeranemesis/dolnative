@@ -3252,7 +3252,7 @@ index d1ed04c..839cb0d 100644
      converted = DecodeTiled<TextureDecoderIA4>(width, height, mips, data);
      break;
 diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
-index 9748556..ba55c75 100644
+index 9748556..3518ea4 100644
 --- a/lib/gx/command_processor.cpp
 +++ b/lib/gx/command_processor.cpp
 @@ -1,4 +1,11 @@
@@ -3586,7 +3586,7 @@ index 9748556..ba55c75 100644
          }
          break;
        }
-@@ -1539,9 +1731,199 @@ static u32 calculate_last_vtx_size(GXVtxFmt fmt) {
+@@ -1539,9 +1731,205 @@ static u32 calculate_last_vtx_size(GXVtxFmt fmt) {
  
  static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, gfx::Range vertRange);
  
@@ -3730,6 +3730,12 @@ index 9748556..ba55c75 100644
 +               g_gxState.copyTextures.contains(g_gxState.loadedTextures[0].data)) {
 +      k = 1.f; // the whole picture copied and drawn back (MP4 Candlelight Fright's afterimage): as wide as the copy
 +    } else if (g_wsHud || !s_wsViewports[0].empty() || !s_wsViewports[1].empty()) {
++      static const bool dbg = std::getenv("AURORA_WS_DEBUG") != nullptr;
++      static u32 said;
++      if (dbg && hi - lo >= 1.9f && said++ < 8)
++        fprintf(stderr, "ws: full-width textured draw kept 4:3: texture %ux%u, copy %d, texgens %u\n",
++                g_gxState.loadedTextures[0].width(), g_gxState.loadedTextures[0].height(),
++                (int)g_gxState.copyTextures.contains(g_gxState.loadedTextures[0].data), g_gxState.numTexGens);
 +      g_wsPending = true;
 +      g_wsBox[0] = lo, g_wsBox[1] = hi, g_wsBox[2] = ylo, g_wsBox[3] = yhi;
 +      g_gxState.stateDirty = true; // its own uniform, moved with its group when the pass is sent
@@ -3786,7 +3792,7 @@ index 9748556..ba55c75 100644
  static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* data, u32& pos, u32 size) {
    ZoneScoped;
    u32 vtxSize;
-@@ -1554,6 +1936,22 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
+@@ -1554,6 +1942,22 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
    if (pos + totalVtxBytes > size)
      UNLIKELY { handle_draw_overrun(totalVtxBytes, data, pos, size); }
  
@@ -3809,7 +3815,7 @@ index 9748556..ba55c75 100644
    auto* lastDraw = !g_gxState.stateDirty ? gfx::get_last_draw_command<DrawData>() : nullptr;
    const bool canMerge = lastDraw != nullptr && prim != GX_LINES && prim != GX_LINESTRIP && prim != GX_POINTS &&
                          lastDraw->instanceCount == 1;
-@@ -1633,6 +2031,11 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
+@@ -1633,6 +2037,11 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
        continue;
      }
      auto& array = g_gxState.arrays[i];
@@ -3821,7 +3827,7 @@ index 9748556..ba55c75 100644
      if (array.cachedRange.size > 0) {
        ranges.vaRanges[i - GX_VA_POS] = array.cachedRange;
      } else {
-@@ -1642,6 +2045,43 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
+@@ -1642,6 +2051,43 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
      }
    }
  
@@ -3865,7 +3871,7 @@ index 9748556..ba55c75 100644
    PipelineConfig config{};
    populate_pipeline_config(config, prim, fmt);
    const auto info = build_shader_info(config.shaderConfig);
-@@ -1732,16 +2172,7 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1732,16 +2178,7 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
      bool le = data[pos] == 1;
      pos += 1;
  
@@ -3883,7 +3889,7 @@ index 9748556..ba55c75 100644
    } else if (subCmd == GX_LOAD_AURORA_TEXOBJ) {
      CHECK(pos + 34 <= size, "GX_LOAD_AURORA_TEXOBJ read overrun");
      const auto texMapId = data[pos];
-@@ -1850,3 +2281,54 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1850,3 +2287,54 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
  }
  
  } // namespace aurora::gx::fifo
@@ -4832,7 +4838,7 @@ index 474c85c..b3fcb2b 100644
    uint32_t version = GXPipelineConfigVersion;
    uint32_t msaaSamples = 1;
 diff --git a/lib/gx/shader.cpp b/lib/gx/shader.cpp
-index 3671ed5..ba6896d 100644
+index 3671ed5..dcd1b1c 100644
 --- a/lib/gx/shader.cpp
 +++ b/lib/gx/shader.cpp
 @@ -379,10 +379,15 @@ static std::string tev_color_op(GXTevOp op, std::string_view bias, std::string_v
@@ -4950,17 +4956,27 @@ index 3671ed5..ba6896d 100644
      }
    }
  
-@@ -1195,7 +1212,8 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+@@ -1194,8 +1211,17 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+       vtxXfrAttrs += fmt::format("\n    var tc{} = vec4f({}, 1.0);", i, nbt_slice_local(NbtSlice::B));
      } else if (tcg.src == GX_TG_TANGENT) {
        vtxXfrAttrs += fmt::format("\n    var tc{} = vec4f({}, 1.0);", i, nbt_slice_local(NbtSlice::T));
-     } else
+-    } else
 -      UNLIKELY FATAL("unhandled tcg src {}", underlying(tcg.src));
-+      UNLIKELY FATAL("unhandled tcg src {} (texgen {}, state: {} texgens, src {})", underlying(tcg.src), i,
-+                     g_gxState.numTexGens, underlying(g_gxState.tcgs[i].src));
++    } else {
++      // dolnative: a stage sampling a texgen past those set (Sunshine's Pianta Village) reads no defined source on
++      // the console; zero here, as a fatal error would also stay in the pipeline cache and stop every later start
++      static bool warned;
++      if (!warned) {
++        warned = true;
++        Log.warn("unhandled tcg src {} (texgen {}, state: {} texgens): zero coordinates", underlying(tcg.src), i,
++                 g_gxState.numTexGens);
++      }
++      vtxXfrAttrs += fmt::format("\n    var tc{} = vec4f(0.0, 0.0, 1.0, 1.0);", i);
++    }
      if (tcg.type == GX_TG_MTX2x4 || tcg.type == GX_TG_MTX3x4) {
        if (info.indexAttr.test(GX_VA_TEX0MTXIDX + i)) {
          vtxXfrAttrs += fmt::format("\n    var tc{0}_tmp = tc{0} * ubuf.postex_mtx[in_texmtxidx{0} / 3u];", i);
-@@ -1460,8 +1478,11 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+@@ -1460,8 +1486,11 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
        continue;
      }
  
@@ -4974,7 +4990,7 @@ index 3671ed5..ba6896d 100644
      if (uvIn.empty()) {
        // No indirect texturing
        uvIn = fmt::format("tex{0}_uv", underlying(stage.texCoordId));
-@@ -1563,6 +1584,72 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+@@ -1563,6 +1592,72 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
    if constexpr (EnableNormalVisualization) {
      fragmentFn += "\n    prev = vec4f(in.nrm, prev.a);";
    }
@@ -5047,7 +5063,7 @@ index 3671ed5..ba6896d 100644
  
    const auto shaderSource = fmt::format(R"""(
  fn bswap32(v: u32, le: bool) -> u32 {{
-@@ -1921,15 +2008,21 @@ fn vs_main(
+@@ -1921,15 +2016,21 @@ fn vs_main(
  }}
  
  @fragment
@@ -5073,10 +5089,10 @@ index 3671ed5..ba6896d 100644
    return shaderSource;
  }
 diff --git a/lib/gx/shader_info.cpp b/lib/gx/shader_info.cpp
-index bb9ddec..f17832e 100644
+index bb9ddec..4fd7f90 100644
 --- a/lib/gx/shader_info.cpp
 +++ b/lib/gx/shader_info.cpp
-@@ -4,6 +4,95 @@
+@@ -4,6 +4,112 @@
  
  #include <tracy/Tracy.hpp>
  
@@ -5110,6 +5126,9 @@ index bb9ddec..f17832e 100644
 +void widescreen_place(bool toTexture) {
 +  using namespace aurora::gx::fifo;
 +  if (toTexture) {
++    static const bool dbg = std::getenv("AURORA_WS_DEBUG") != nullptr;
++    static uint32_t calls;
++    if (dbg && ++calls % 300 == 0) fprintf(stderr, "ws: a pass to a texture, %zu draws back to 4:3\n", g_wsDraws.size());
 +    for (const WsDraw& d : g_wsDraws) {
 +      float* m0 = reinterpret_cast<float*>(aurora::gfx::uniform_data(d.proj));
 +      m0[0] = d.orig[0], m0[2] = d.orig[1], m0[3] = d.orig[2];
@@ -5131,6 +5150,8 @@ index bb9ddec..f17832e 100644
 +    for (uint32_t j = i + 1; j < n; ++j) {
 +      const float* a = g_wsDraws[i].box;
 +      const float* b = g_wsDraws[j].box;
++      // a draw across the whole picture (Sunshine's screen layer under its HUD) touches everything: it joins nothing
++      if (a[1] - a[0] >= 1.9f || b[1] - b[0] >= 1.9f) continue;
 +      if (a[0] <= b[1] + gap && b[0] <= a[1] + gap && a[2] <= b[3] + gap && b[2] <= a[3] + gap) group[root(i)] = root(j);
 +    }
 +  std::vector<float> lo(n, 1e30f), hi(n, -1e30f);
@@ -5153,9 +5174,21 @@ index bb9ddec..f17832e 100644
 +    float off = 0.f, centre;
 +    if (ws_viewport_holding(lo[r], hi[r], centre)) off = (1.f - k) * centre; // over a split-screen viewport: with it
 +    else if (!g_wsHud) off = 0.f;
-+    else if (lo[r] > 0.f && hi[r] >= 0.8f) off = (1.f - k * (1.f - hi[r])) - k * hi[r];          // keeps its right margin
-+    else if (hi[r] < 0.f && lo[r] <= -0.8f) off = (-1.f + k * (1.f + lo[r])) - k * lo[r]; // keeps its left margin
++    // (on the left, a piece may reach a little past the middle: Sunshine's counters joined to its lives; a menu
++    // joined to a side panel reaches further and stays)
++    else if (lo[r] > 0.f && hi[r] >= 0.8f) off = (1.f - k * (1.f - hi[r])) - k * hi[r];                       // keeps its right margin
++    else if (hi[r] <= 0.5f && lo[r] + hi[r] < 0.f && lo[r] <= -0.8f) off = (-1.f + k * (1.f + lo[r])) - k * lo[r]; // keeps its left margin
 +    if (off != 0.f) reinterpret_cast<float*>(aurora::gfx::uniform_data(g_wsDraws[i].proj))[3] += off;
++  }
++  { // debugging: AURORA_WS_DEBUG=1 prints the HUD pieces of a pass now and then
++    static const bool dbg = std::getenv("AURORA_WS_DEBUG") != nullptr;
++    static uint32_t calls;
++    if (dbg && ++calls % 300 == 0) {
++      std::string s;
++      for (uint32_t i = 0; i < n; ++i)
++        if (root(i) == i) s += fmt::format(" [{:.2f},{:.2f}]", lo[i], hi[i]);
++      fprintf(stderr, "ws: %zu HUD draws, pieces%s\n", n, s.c_str());
++    }
 +  }
 +  g_wsDraws.clear();
 +}
@@ -5172,7 +5205,7 @@ index bb9ddec..f17832e 100644
  namespace aurora::gx {
  // TODO: remove, just for testing
  bool enableLodBias = true;
-@@ -27,44 +116,47 @@ Vec4<float> texture_size_bias(const gfx::TextureBind& tex) {
+@@ -27,44 +133,47 @@ Vec4<float> texture_size_bias(const gfx::TextureBind& tex) {
    return {width, height, tex.texObj.lod_bias() + vpBias, 0.0f};
  }
  
@@ -5229,7 +5262,7 @@ index bb9ddec..f17832e 100644
      }
      break;
    case GX_CC_KONST:
-@@ -74,28 +166,28 @@ void color_arg_reg_info(GXTevColorArg arg, const TevStage& stage, ShaderInfo& in
+@@ -74,28 +183,28 @@ void color_arg_reg_info(GXTevColorArg arg, const TevStage& stage, ShaderInfo& in
      case GX_TEV_KCSEL_K0_G:
      case GX_TEV_KCSEL_K0_B:
      case GX_TEV_KCSEL_K0_A:
@@ -5262,7 +5295,7 @@ index bb9ddec..f17832e 100644
        break;
      default:
        break;
-@@ -110,34 +202,35 @@ void alpha_arg_reg_info(GXTevAlphaArg arg, const TevStage& stage, ShaderInfo& in
+@@ -110,34 +219,35 @@ void alpha_arg_reg_info(GXTevAlphaArg arg, const TevStage& stage, ShaderInfo& in
    switch (arg) {
    case GX_CA_APREV:
      if (!info.writesTevReg.test(GX_TEVPREV)) {
@@ -5307,7 +5340,7 @@ index bb9ddec..f17832e 100644
      }
      break;
    case GX_CA_KONST:
-@@ -146,25 +239,25 @@ void alpha_arg_reg_info(GXTevAlphaArg arg, const TevStage& stage, ShaderInfo& in
+@@ -146,25 +256,25 @@ void alpha_arg_reg_info(GXTevAlphaArg arg, const TevStage& stage, ShaderInfo& in
      case GX_TEV_KASEL_K0_G:
      case GX_TEV_KASEL_K0_B:
      case GX_TEV_KASEL_K0_A:
@@ -5337,7 +5370,7 @@ index bb9ddec..f17832e 100644
        break;
      default:
        break;
-@@ -192,9 +285,9 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -192,9 +302,9 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
    for (int attr = 0; attr < config.attrs.size(); attr++) {
      const auto attrType = config.attrs[attr].attrType;
      if ((attr == GX_VA_PNMTXIDX || (attr >= GX_VA_TEX0MTXIDX && attr <= GX_VA_TEX7MTXIDX)) && attrType == GX_DIRECT) {
@@ -5349,7 +5382,7 @@ index bb9ddec..f17832e 100644
      }
    }
  
-@@ -209,7 +302,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -209,7 +319,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      color_arg_reg_info(stage.colorPass.b, stage, info);
      color_arg_reg_info(stage.colorPass.c, stage, info);
      color_arg_reg_info(stage.colorPass.d, stage, info);
@@ -5358,7 +5391,7 @@ index bb9ddec..f17832e 100644
  
      // Alpha pass
      alpha_arg_reg_info(stage.alphaPass.a, stage, info);
-@@ -219,8 +312,8 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -219,8 +329,8 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      if (!info.writesTevReg.test(stage.alphaOp.outReg)) {
        // If we're writing alpha to a register that's not been
        // written to in the shader, load from uniform buffer
@@ -5369,7 +5402,7 @@ index bb9ddec..f17832e 100644
      }
    }
    for (int i = 0; i < config.tevStageCount; ++i) {
-@@ -233,27 +326,31 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -233,27 +343,31 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      const bool usesTevTexCoord = stage.indTexMtxId != GX_ITM_OFF || stage.indTexWrapS != GX_ITW_OFF ||
                                   stage.indTexWrapT != GX_ITW_OFF || stage.indTexAddPrev;
      if (usesTevTexCoord && stage.texCoordId != GX_TEXCOORD_NULL) {
@@ -5410,7 +5443,7 @@ index bb9ddec..f17832e 100644
      }
    }
  
-@@ -264,7 +361,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -264,7 +378,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      }
      const auto& tcg = config.tcgs[i];
      if (tcg.type >= GX_TG_BUMP0 && tcg.type <= GX_TG_BUMP7) {
@@ -5419,7 +5452,7 @@ index bb9ddec..f17832e 100644
        info.lightingEnabled = true;
      }
    }
-@@ -309,7 +406,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -309,7 +423,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      const auto& tcg = config.tcgs[i];
      if (tcg.postMtx != GX_PTIDENTITY) {
        u32 postMtxIdx = (tcg.postMtx - GX_PTTEXMTX0) / 3;
@@ -5428,7 +5461,7 @@ index bb9ddec..f17832e 100644
      }
    }
    if (info.usesPTTexMtx.any())
-@@ -327,6 +424,14 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -327,6 +441,14 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
    if (info.uniformSize > MaxUniformSize) {
      Log.fatal("Uniform size exceeds maximum: {} > {}", info.uniformSize, MaxUniformSize);
    }
@@ -5443,7 +5476,7 @@ index bb9ddec..f17832e 100644
    return info;
  }
  
-@@ -398,7 +503,46 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
+@@ -398,7 +520,46 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
        buf.append<u32>(line_texcoord_mask());
      }
    }
@@ -5491,7 +5524,7 @@ index bb9ddec..f17832e 100644
  
    for (int i = 0; i < MaxPnMtx; i++) {
      buf.append(g_gxState.pnMtx[i].pos);
-@@ -482,6 +626,13 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
+@@ -482,6 +643,13 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
      buf.append(texture_size_bias(tex));
    }
    g_gxState.stateDirty = false;
