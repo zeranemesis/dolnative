@@ -106,7 +106,16 @@ static void gd_flush(void) {
     if (ptr <= start) return;
     if (drop && ptr - start == 9) { st32(gd_current + 8, start); return; }
     if (j3d_gd_session == 1) {
-        if (stats_on()) count_raw(ppc_host(start), ptr - start);
+        if (stats_on()) {
+            static const char* said[32];
+            int k = 0;
+            while (k < 32 && said[k] && said[k] != ppc_last_native) k++;
+            if (k < 32 && !said[k]) {
+                said[k] = ppc_last_native;
+                fprintf(stderr, "j3d: %u raw bytes (0x%02X...) in a list after %s\n", ptr - start, ld8(start), ppc_last_native);
+            }
+            count_raw(ppc_host(start), ptr - start);
+        }
         dolnative_gd_bytes(ppc_host(start), ptr - start);
     }
     st32(gd_current + 8, start);
@@ -353,9 +362,6 @@ static int j3d_skip(const char* name) {
     static const char* skip;
     static int checked;
     if (!checked) { skip = getenv("DOLN_J3D_SKIP"); checked = 1; }
-    /* shortcut: Sunshine's material blocks have other layouts than TP's; their bytes are recorded as written
-       until they are made native for it */
-    if (j3d_sms() && (!strncmp(name, "load__", 6) || !strncmp(name, "diff", 4))) return 1;
     for (const char* p = skip; p && *p;) { /* comma-separated prefixes */
         size_t n = strcspn(p, ",");
         if (n && strncmp(name, p, n) == 0) return 1;
@@ -404,7 +410,8 @@ static int j3d_skip(const char* name) {
    PPC_NATIVE(diffTevReg__12J3DTevBlock4Fv) PPC_NATIVE(diffTexCoordScale__12J3DTevBlock4Fv)
    PPC_NATIVE(diffTexNo__13J3DTevBlock16Fv) PPC_NATIVE(diffTevStage__13J3DTevBlock16Fv)
    PPC_NATIVE(diffTevStageIndirect__13J3DTevBlock16Fv) PPC_NATIVE(diffTevReg__13J3DTevBlock16Fv)
-   PPC_NATIVE(diffTexCoordScale__13J3DTevBlock16Fv) */
+   PPC_NATIVE(diffTexCoordScale__13J3DTevBlock16Fv)
+   Sunshine's: PPC_NATIVE(load__15J3DIndBlockFullFP11J3DTevBlock) PPC_NATIVE(GDSetGenMode2) */
 
 static GXColor color_at(uint32_t a) { GXColor k = {ld8(a), ld8(a + 1), ld8(a + 2), ld8(a + 3)}; return k; }
 static GXColorS10 color_s10_at(uint32_t a) {
@@ -491,11 +498,30 @@ static void tex_gen_block(uint32_t self, uint32_t count) {
     }
 }
 J3D_BLOCK(load__15J3DTexGenBlock4Fv) { (void)c; tex_gen_block(self, 4); }
-J3D_BLOCK(load__19J3DTexGenBlockBasicFv) { (void)c; tex_gen_block(self, 8); }
+/* Sunshine: J3DTexGenBlockBasic { u32 mTexGenNum @4; J3DTexCoord mTexCoord[8] @8 (4 bytes); J3DTexMtx* mTexMtx[8]
+   @0x28 }: every matrix it has goes to TEXMTXi (the shapes' current matrix names it), no post-transform */
+static void tex_gen_block_sms(uint32_t self) {
+    uint32_t n = ld32(self + 4);
+    for (uint32_t i = 0; i < n; i++)
+        GXSetTexCoordGenReg((GXTexCoordID)i, (GXTexGenType)ld8(self + 8 + 4 * i), (GXTexGenSrc)ld8(self + 9 + 4 * i),
+                            GX_FALSE, GX_PTIDENTITY);
+    for (uint32_t i = 0; i < 8; i++) {
+        uint32_t m = ld32(self + 0x28 + 4 * i);
+        float mtx[3][4];
+        if (!m) continue;
+        for (int k = 0; k < 12; k++) mtx[k / 4][k % 4] = f32_at(m + 0x64 + 4 * k);
+        GXLoadTexMtxImm(mtx, GX_TEXMTX0 + i * 3, (GXTexMtxType)ld8(m));
+    }
+}
+J3D_BLOCK(load__19J3DTexGenBlockBasicFv) {
+    (void)c;
+    if (j3d_sms()) tex_gen_block_sms(self);
+    else tex_gen_block(self, 8);
+}
 
 /* loadTexNo: texture texNo of the J3DTexture J3D draws with (j3dSys.mTexture) on map `map` */
 static void tex_no_load(uint32_t map, uint16_t no) {
-    uint32_t tex = j3d_sys() ? ld32(j3dsys + 0x58) : 0;
+    uint32_t tex = j3d_sys() ? ld32(j3dsys + (j3d_sms() ? 0x54 : 0x58)) : 0;
     if (!tex || no >= ld16(tex)) return;
     uint32_t timg = ld32(tex + 4) + 0x20u * no; /* J3DTexture { u16 mNum; ResTIMG* mpRes } */
     if (ld32(timg + 0x1C) == 0) return; /* a texture the stage or another model gives later (mDoExt_setup*Texture) */
@@ -566,8 +592,14 @@ static void swap_table(uint32_t t, uint8_t idx) { /* J3DTevSwapModeTable: calcTe
 }
 /* What J3DTevBlock2/4/16::load share: texture numbers, orders, colours, stages, konstant and swap tables */
 typedef struct {
-    uint32_t tex_no, ntex, order, nstage_at, stage, color, kcolor, kcsel, kasel, swap, ind, kmode;
+    uint32_t tex_no, ntex, order, nstage_at, stage, color, kcolor, kcsel, kasel, swap, ind, kmode, ind_bytes;
 } TevLayout;
+/* Sunshine's J3DIndTevStage: one byte per field, 12 bytes (stage, format, bias, matrix, wrap s/t, prev, lod, alpha) */
+static void ind_tev_stage_sms(uint32_t i, uint32_t a) {
+    GXSetTevIndirect((GXTevStageID)i, (GXIndTexStageID)ld8(a), (GXIndTexFormat)ld8(a + 1), (GXIndTexBiasSel)ld8(a + 2),
+                     (GXIndTexMtxID)ld8(a + 3), (GXIndTexWrap)ld8(a + 4), (GXIndTexWrap)ld8(a + 5), ld8(a + 6),
+                     ld8(a + 7), (GXIndTexAlphaSel)ld8(a + 8));
+}
 static void tev_block(uint32_t self, const TevLayout* L) {
     uint32_t n = ld8(self + L->nstage_at);
     for (uint32_t i = 0; i < L->ntex; i++) {
@@ -587,7 +619,8 @@ static void tev_block(uint32_t self, const TevLayout* L) {
     for (uint32_t i = 0; i < 4; i++) GXSetTevKColor((GXTevKColorID)i, color_at(self + L->kcolor + 4 * i));
     for (uint32_t i = 0; i < n; i++) {
         tev_stage(i, self + L->stage + 8 * i);
-        ind_tev_stage(i, ld32(self + L->ind + 4 * i));
+        if (L->ind_bytes) ind_tev_stage_sms(i, self + L->ind + 12 * i);
+        else ind_tev_stage(i, ld32(self + L->ind + 4 * i));
     }
     uint32_t kc = self + L->kcsel, ka = self + L->kasel;
     for (uint32_t i = 0; i < 16; i += 4) {
@@ -598,34 +631,43 @@ static void tev_block(uint32_t self, const TevLayout* L) {
         swap_table(i / 4, ld8(self + L->swap + i / 4));
     }
 }
+/* Sunshine's blocks start 4 bytes earlier and keep the indirect stages as bytes (J3DTevBlocks.hpp) */
 J3D_BLOCK(load__12J3DTevBlock1Fv) {
     (void)c;
-    uint16_t no = ld16(self + 8);
+    uint32_t b = j3d_sms() ? self - 4 : self;
+    uint16_t no = ld16(b + 8);
     if (no != 0xFFFF) tex_no_load(0, no);
-    tev_order(0, self + 0xA);
+    tev_order(0, b + 0xA);
     GXSetTevOrder(GX_TEVSTAGE1, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_COLOR_NULL);
-    tev_stage(0, self + 0xE);
-    ind_tev_stage(0, ld32(self + 0x18));
+    tev_stage(0, b + 0xE);
+    if (j3d_sms()) ind_tev_stage_sms(0, self + 0x12);
+    else ind_tev_stage(0, ld32(self + 0x18));
 }
 J3D_BLOCK(load__12J3DTevBlock2Fv) {
-    static const TevLayout L = {0x08, 2, 0x0C, 0x34, 0x35, 0x14, 0x45, 0x55, 0x57, 0x59, 0x60, 2};
+    static const TevLayout L = {0x08, 2, 0x0C, 0x34, 0x35, 0x14, 0x45, 0x55, 0x57, 0x59, 0x60, 2, 0};
+    static const TevLayout S = {0x04, 2, 0x08, 0x30, 0x31, 0x10, 0x41, 0x51, 0x53, 0x55, 0x59, 2, 1};
     (void)c;
-    tev_block(self, &L);
+    tev_block(self, j3d_sms() ? &S : &L);
 }
 J3D_BLOCK(load__12J3DTevBlock4Fv) {
-    static const TevLayout L = {0x08, 4, 0x10, 0x20, 0x21, 0x42, 0x62, 0x72, 0x76, 0x7A, 0x80, 4};
+    static const TevLayout L = {0x08, 4, 0x10, 0x20, 0x21, 0x42, 0x62, 0x72, 0x76, 0x7A, 0x80, 4, 0};
+    /* Sunshine's J3DTevBlock4 reads its konstant selections like J3DTevBlock16, past its 4 (as the console does) */
+    static const TevLayout S = {0x04, 4, 0x0C, 0x1C, 0x1D, 0x3E, 0x5E, 0x6E, 0x72, 0x76, 0x7A, 16, 1};
     (void)c;
-    tev_block(self, &L);
+    tev_block(self, j3d_sms() ? &S : &L);
 }
 J3D_BLOCK(load__13J3DTevBlock16Fv) {
-    static const TevLayout L = {0x08, 8, 0x18, 0x58, 0x59, 0xDA, 0xFA, 0x10A, 0x11A, 0x12A, 0x130, 16};
+    static const TevLayout L = {0x08, 8, 0x18, 0x58, 0x59, 0xDA, 0xFA, 0x10A, 0x11A, 0x12A, 0x130, 16, 0};
+    static const TevLayout S = {0x04, 8, 0x14, 0x54, 0x55, 0xD6, 0xF6, 0x106, 0x116, 0x126, 0x12A, 16, 1};
     (void)c;
-    tev_block(self, &L);
+    tev_block(self, j3d_sms() ? &S : &L);
 }
 
 /* J3DIndBlockFull { u8 mIndTexStageNum @4; J3DIndTexOrder[4] @5; J3DIndTexMtx[3] @0x18 (0x1C each); scales[4] @0x6C } */
-J3D_BLOCK(load__15J3DIndBlockFullFv) {
-    (void)c;
+static void ind_block_full(uint32_t self);
+J3D_BLOCK(load__15J3DIndBlockFullFv) { (void)c; ind_block_full(self); }
+J3D_BLOCK(load__15J3DIndBlockFullFP11J3DTevBlock) { (void)c; ind_block_full(self); } /* Sunshine: same layout */
+static void ind_block_full(uint32_t self) {
     uint32_t n = ld8(self + 4);
     for (uint32_t i = 0; i < n; i++) {
         uint32_t m = self + 0x18 + 0x1C * i;
@@ -690,8 +732,19 @@ static void fog(uint32_t f) {
     for (int k = 0; k < 10; k++) t.r[k] = ld16(f + 0x18 + 2 * k);
     GXSetFogRangeAdj(ld8(f + 1), ld16(f + 2), &t);
 }
+/* Sunshine: J3DPEBlockFull { J3DFog* @4; alpha @8; blend @0xC; zmode @0x10; zloc @0x12; dither @0x13 (unused) },
+   0xFFFF/0xFF leave a setting as it is */
+static void pe_full_sms(uint32_t self) {
+    if (ld32(self + 4)) fog(ld32(self + 4));
+    if (ld16(self + 8) != 0xFFFF) alpha_comp(self + 8);
+    GXSetBlendMode((GXBlendMode)ld8(self + 0xC), (GXBlendFactor)ld8(self + 0xD), (GXBlendFactor)ld8(self + 0xE),
+                   (GXLogicOp)ld8(self + 0xF));
+    if (ld16(self + 0x10) != 0xFFFF) z_mode(self + 0x10);
+    if (ld8(self + 0x12) != 0xFF) GXSetZCompLoc(ld8(self + 0x12));
+}
 J3D_BLOCK(load__14J3DPEBlockFullFv) {
     (void)c;
+    if (j3d_sms()) { pe_full_sms(self); return; }
     fog(self + 4);
     alpha_comp(self + 0x30);
     blend(self + 0x34, ld8(self + 0x3B));
@@ -705,6 +758,21 @@ extern void g_J3DGDSetGenMode__FUcUcUcUc11_GXCullMode_orig(PPCContext* c);
 PPC_NATIVE(J3DGDSetGenMode__FUcUcUcUc11_GXCullMode) {
     if (j3d_gd_session != 1 || j3d_off() || j3d_skip("J3DGDSetGenMode__")) {
         if (j3d_gd_session != 2) g_J3DGDSetGenMode__FUcUcUcUc11_GXCullMode_orig(c);
+        return;
+    }
+    gd_flush();
+    GXSetNumTexGens((uint8_t)c->r[3]);
+    GXSetNumChans((uint8_t)c->r[4]);
+    GXSetNumTevStages((uint8_t)c->r[5]);
+    GXSetNumIndStages((uint8_t)c->r[6]);
+    GXSetCullMode((GXCullMode)c->r[7]);
+}
+
+/* Sunshine's J3DMaterial::makeDisplayList: the SDK's GDSetGenMode2 */
+extern void g_GDSetGenMode2_orig(PPCContext* c);
+PPC_NATIVE(GDSetGenMode2) {
+    if (j3d_gd_session != 1 || j3d_off() || j3d_skip("GDSetGenMode2")) {
+        if (j3d_gd_session != 2) g_GDSetGenMode2_orig(c);
         return;
     }
     gd_flush();
@@ -886,6 +954,8 @@ PPC_NATIVE(J3DFifoLoadNrmMtxToTexMtx3x3__FPA3_fUl) {
 }
 /* texture cache regions: the PC has no texture memory to divide */
 PPC_NATIVE(J3DFifoLoadTexCached__F11_GXTexMapIDUl15_GXTexCacheSizeUl15_GXTexCacheSize) { (void)c; }
+/* Sunshine's name for it: TMEM regions, which the renderer has no use for */
+PPC_NATIVE(JRNLoadTexCached__F11_GXTexMapIDUl15_GXTexCacheSizeUl15_GXTexCacheSize) { (void)c; }
 
 /* matrices the arrays set by J3DSys::setModelDrawMtx / setModelNrmMtx hold (r4 slot, r5 index) */
 PPC_NATIVE(loadPosMtxIndx__6J3DSysCFiUs) {
@@ -966,6 +1036,12 @@ PPC_NATIVE(loadVtxArray__8J3DShapeCFv) {
     GXSetArrayBase(GX_VA_POS, pos ? ppc_host(pos) : NULL, array_size(pos), false);
     if (!ld8(self + shape_layout()->has_nbt)) GXSetArrayBase(GX_VA_NRM, nrm ? ppc_host(nrm) : NULL, array_size(nrm), false);
     GXSetArrayBase(GX_VA_CLR0, col ? ppc_host(col) : NULL, array_size(col), false);
+}
+/* Sunshine's loadVtxArray (inlined in J3DShape::draw) sets each array through this one: a CP write */
+PPC_NATIVE(J3DLoadArrayBasePtr__F7_GXAttrPv) {
+    J3D_SKIPPABLE(J3DLoadArrayBasePtr__F7_GXAttrPv);
+    uint32_t a = c->r[4];
+    GXSetArrayBase((GXAttr)c->r[3], a ? ppc_host(a) : NULL, array_size(a), false);
 }
 
 /* J3DShape::makeVcdVatCmd: the shape's vertex descriptor, arrays and format, kept as a list of GX calls

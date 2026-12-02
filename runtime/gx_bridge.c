@@ -486,6 +486,9 @@ void gx_pipe_cp(uint32_t reg, uint32_t v) {
         uint32_t off = v & 0x01FFFFFF;
         GXSetArrayBase((GXAttr)(GX_VA_POS + reg - 0xA0), host_or_null(v), off < 0x01800000 ? 0x80000000u | (0x01800000 - off) : 0, false);
     } else {
+        static uint8_t said[256];
+        if (!said[reg & 0xFF]++)
+            fprintf(stderr, "gx: inlined CP register 0x%02X = 0x%08X (after %s) goes to the pipe\n", reg, v, ppc_last_native);
         GXCmd1u8(0x08); GXCmd1u8((u8)reg); GXCmd1u32(v);
     }
 }

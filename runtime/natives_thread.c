@@ -6,6 +6,7 @@
    shortcut: no preemption by interrupts (alarms, retrace) inside a running thread; add it if a game
    spins waiting for a lower-priority thread. */
 #include <stdlib.h>
+#include <string.h>
 #include <windows.h>
 #include "runtime.h"
 
@@ -234,7 +235,8 @@ PPC_NATIVE(OSCreateThread) {
     } else if (t->fiber) {
         DeleteFiber(t->fiber); /* the old thread on this struct is over */
     }
-    memset(ppc_host(g), 0, 0x310); /* OSThread of the oldest SDKs (Sunshine); 0x318 erased its heap's next block */
+    /* OSThread: 0x310 bytes in Sunshine's SDK (0x318 erased its heap's next block), 0x318 in the later ones */
+    memset(ppc_host(g), 0, memcmp(ppc_host(0x80000000), "GMS", 3) ? 0x318 : 0x310);
     t->guest = g;
     t->func = c->r[4];
     t->param = c->r[5];
