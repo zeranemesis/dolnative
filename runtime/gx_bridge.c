@@ -332,6 +332,18 @@ PPC_NATIVE(GXCallDisplayList) {
     gx_pipe_bytes += c->r[4];
     if (c->r[4] > 256 * 1024)
         fprintf(stderr, "gx: display list of %u KB at 0x%08X (lr 0x%08X)\n", c->r[4] / 1024, c->r[3], c->lr);
+    /* debugging: DOLN_DL_SIZE=n names the callers of the lists of n bytes */
+    static int want = -1;
+    if (want < 0) want = getenv("DOLN_DL_SIZE") ? atoi(getenv("DOLN_DL_SIZE")) : 0;
+    if (want && c->r[4] == (uint32_t)want) {
+        static uint32_t said[16];
+        int k = 0;
+        while (k < 16 && said[k] && said[k] != c->lr) k++;
+        if (k < 16 && !said[k]) {
+            said[k] = c->lr;
+            fprintf(stderr, "gx: list 0x%08X of %u bytes from 0x%08X in %s\n", c->r[3], c->r[4], c->lr, ppc_func_name_at(c->lr));
+        }
+    }
     GXCallDisplayList(ppc_host(c->r[3]), c->r[4]);
 }
 PPC_NATIVE(GXBeginDisplayList) { GXBeginDisplayList(ppc_host(c->r[3]), c->r[4]); }
@@ -461,6 +473,22 @@ void ppc_gx_pipe(uint32_t a, uint64_t v, int size) {
     gx_pipe_bytes += size;
     pipe_stat(__builtin_return_address(0), size);
     if ((a & 0xFFFFF000u) != 0xCC008000u) ppc_hardware_access(a);
+    if (size == 1 && (v & 0xC0) == 0x80) { /* a draw begun inline (GXBegin inlined): name the writer once */
+        static void* said[16];
+        void* ret = __builtin_return_address(0);
+        int k = 0;
+        while (k < 16 && said[k] && said[k] != ret) k++;
+        if (k < 16 && !said[k]) {
+            said[k] = ret;
+            const char* best = "?"; uintptr_t bestfn = 0;
+            for (unsigned f = 0; f < ppc_func_count; f++) {
+                uintptr_t fn = (uintptr_t)ppc_funcs[f].fn;
+                if (fn <= (uintptr_t)ret && fn > bestfn) { bestfn = fn; best = ppc_funcs[f].name; }
+            }
+            fprintf(stderr, "gx: draw 0x%02X begun inline in %s (game lr 0x%08X)\n", (unsigned)v, best,
+                    ppc_current ? ppc_current->lr : 0);
+        }
+    }
     switch (size) {
     case 1: GXCmd1u8((u8)v); break;
     case 2: GXCmd1u16((u16)v); break;

@@ -1040,8 +1040,9 @@ PPC_NATIVE(loadVtxArray__8J3DShapeCFv) {
 /* Sunshine's loadVtxArray (inlined in J3DShape::draw) sets each array through this one: a CP write */
 PPC_NATIVE(J3DLoadArrayBasePtr__F7_GXAttrPv) {
     J3D_SKIPPABLE(J3DLoadArrayBasePtr__F7_GXAttrPv);
-    uint32_t a = c->r[4];
-    GXSetArrayBase((GXAttr)c->r[3], a ? ppc_host(a) : NULL, array_size(a), false);
+    /* a null base is physical address 0 on the console (the start of main memory), read without harm */
+    uint32_t a = c->r[4] ? c->r[4] : 0x80000000u;
+    GXSetArrayBase((GXAttr)c->r[3], ppc_host(a), array_size(a), false);
 }
 
 /* J3DShape::makeVcdVatCmd: the shape's vertex descriptor, arrays and format, kept as a list of GX calls

@@ -70,6 +70,22 @@ static LONG WINAPI on_crash(EXCEPTION_POINTERS* e) {
         fprintf(stderr, "dolnative: that is guest memory offset 0x%llX (memory ends at 0x%X)\n",
                 (unsigned long long)(data - (uintptr_t)ppc_mem), PPC_MEM_SIZE);
     if (c) fprintf(stderr, "dolnative: r3 0x%08X r4 0x%08X r5 0x%08X r6 0x%08X\n", c->r[3], c->r[4], c->r[5], c->r[6]);
+    /* the host stack of the fault, unwound from its context (llvm-symbolizer --relative-address names them) */
+    CONTEXT ctx = *e->ContextRecord;
+    for (int i = 0; i < 24 && ctx.Rip; i++) {
+        HMODULE mod = NULL;
+        char name[MAX_PATH] = "?";
+        GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           (LPCSTR)ctx.Rip, &mod);
+        if (mod) GetModuleFileNameA(mod, name, sizeof name);
+        fprintf(stderr, "  %s 0x%llx\n", strrchr(name, '\\') ? strrchr(name, '\\') + 1 : name,
+                (unsigned long long)(ctx.Rip - (uintptr_t)mod));
+        DWORD64 base, est;
+        PVOID hd;
+        PRUNTIME_FUNCTION fe = RtlLookupFunctionEntry(ctx.Rip, &base, NULL);
+        if (fe) RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, ctx.Rip, fe, &ctx, &hd, &est, NULL);
+        else { ctx.Rip = *(DWORD64*)ctx.Rsp; ctx.Rsp += 8; }
+    }
     return EXCEPTION_CONTINUE_SEARCH;
 }
 

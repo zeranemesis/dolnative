@@ -60,3 +60,48 @@ PPC_NATIVE(ShapePacketCallBackFunc__FP17J3DCallBackPacketi) {
     case 10: tev_s10(a, cc); tev_s10(b, dd); tev_k(0, e); break;
     }
 }
+
+/* TDLTexQuad::draw: textured quads requested this frame { u16 buffer @4, count @8; positions[2] @20 (4 vertices
+   of 3 floats per quad) }, which the game draws through a list it rewrites each frame (8 null vertices, then the
+   indices 4i+k with texture coordinates k from a table of small data). The same quads, begun here. */
+PPC_NATIVE(draw__10TDLTexQuadFv) {
+    uint32_t q = c->r[3], n = ld16(q + 8);
+    if (!n) return;
+    GXClearVtxDesc();
+    GXSetVtxDesc(GX_VA_POS, GX_INDEX16);
+    GXSetVtxDesc(GX_VA_TEX0, GX_INDEX8);
+    GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
+    GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX0, GX_TEX_ST, GX_U8, 7);
+    GXSetArray(GX_VA_POS, ppc_host(ld32(q + 20 + 4 * ld16(q + 4))), n * 48, 12, false);
+    GXSetArray(GX_VA_TEX0, ppc_host(c->r[13] - 30560), 8, 2, false);
+    GXBegin(GX_QUADS, GX_VTXFMT0, (u16)(n * 4));
+    for (uint32_t i = 0; i < n * 4; i++) {
+        GXPosition1x16((u16)i);
+        GXTexCoord1x8((u8)(i & 3));
+    }
+    GXEnd();
+}
+
+/* DOLN_SMS_STAGE=area[,episode] (testing): the first level the game starts is that one instead. Areas are the
+   tables of data/stageArc.bin (0 airport, 1 dolpic, 2 bianco, 3 ricco, 4 mamma, 5 pinnaBeach, 6 sirena,
+   7 delfino, 8 monte, 9 mare, 13 pinnaParco, 14 casino, 16 mareUndersea, 20-52 the secret levels, 55-60 the
+   bosses); episodes index the area's scenes. TApplication (gpApplication) keeps the area at +0xE, the episode
+   at +0xF; TMarDirector::setup(display, pads, area, episode) is given them and mounts the stage from them. */
+#include <stdio.h>
+#include <stdlib.h>
+extern void g_setup__12TMarDirectorFPQ26JDrama8TDisplayPP13TMarioGamePadUcUc_orig(PPCContext* c);
+PPC_NATIVE(setup__12TMarDirectorFPQ26JDrama8TDisplayPP13TMarioGamePadUcUc) {
+    static int done;
+    const char* s = getenv("DOLN_SMS_STAGE");
+    if (!done && s && *s) {
+        unsigned area = 0, episode = 0;
+        sscanf(s, "%u,%u", &area, &episode);
+        uint32_t app = ppc_var("gpApplication");
+        fprintf(stderr, "sms: stage %u,%u instead of %u,%u\n", area, episode, c->r[6] & 0xFF, c->r[7] & 0xFF);
+        if (app) { st8(app + 0xE, (uint8_t)area); st8(app + 0xF, (uint8_t)episode); }
+        c->r[6] = area;
+        c->r[7] = episode;
+        done = 1;
+    }
+    g_setup__12TMarDirectorFPQ26JDrama8TDisplayPP13TMarioGamePadUcUc_orig(c);
+}
