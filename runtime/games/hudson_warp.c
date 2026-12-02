@@ -83,6 +83,14 @@ static void launch_target(PPCContext* c, int target) {
         c->r[3] = (uint32_t)(target == 3 ? 9 : target); /* instDll explains the next minigame: give it m401 */
         ppc_call_indirect(c, mg_fn);
         st16(0x8018FCF8u + 0x34u, (uint16_t)c->r[3]); /* GWSystem.mg_next */
+        /* teams as the minigame mode sets them (free_play.c): 1 vs 3, 2 vs 2, else each alone. Two players of the
+           same start spot in m416 (1 vs 3) normalize a zero vector: NaN positions, nothing drawn */
+        int idx = (int)c->r[3];
+        if (cfg && idx >= 0 && idx < 64) {
+            uint8_t type = ld8(0x80131350u + (uint32_t)idx * 0x38u + 2u); /* mgInfoTbl[idx].type */
+            for (int i = 0; i < 4; i++)
+                st16(cfg + (uint32_t)(i * 10) + 6, (uint16_t)(type == 1 ? i != 0 : type == 2 ? i / 2 : i));
+        }
     }
     if (board) {
         uint32_t bsi = ppc_func_addr("BoardSaveInit");

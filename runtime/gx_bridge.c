@@ -193,10 +193,10 @@ void gx_canon_tex(GXTexObj* obj, uint32_t image, uint32_t w, uint32_t h, uint32_
     if (!image || is_copy_dst(image)) return;
     static int trace = -1;
     if (trace < 0) trace = getenv("DOLN_TRACE_TEX") != NULL;
-    if (trace && w * h >= 256 * 128) {
+    if (trace && w * h >= 64 * 64) {
         uint32_t nz = 0, n = w * h < 0x40000 ? w * h : 0x40000;
         for (uint32_t i = 0; i < n; i++) nz += ld8(image + i) != 0;
-        fprintf(stderr, "tex: %08X %ux%u fmt %u nonzero %u/%u\n", image, w, h, fmt, nz, n);
+        fprintf(stderr, "tex: %08X %ux%u fmt %u mip %u nonzero %u/%u\n", image, w, h, fmt, mip, nz, n);
     }
     uint32_t lods = 1;
     if (mip) for (uint32_t m = w > h ? w : h; m > 1; m >>= 1) lods++;
@@ -339,6 +339,17 @@ PPC_NATIVE(GXBeginDisplayList) { GXBeginDisplayList(ppc_host(c->r[3]), c->r[4]);
 /* ---- frame buffer copies */
 PPC_NATIVE(GXCopyDisp) { GXCopyDisp(ppc_host(c->r[3]), (GXBool)c->r[4]); gx_frame_copied = 1; }
 PPC_NATIVE(GXCopyTex) { note_copy_dst(c->r[3]); GXCopyTex(ppc_host(c->r[3]), (GXBool)c->r[4]); }
+/* memcpy out of a copy destination (MP4 Stamp Out! copies its shadow map into its rug's texture each frame): the
+   bytes there are not the copy, so the target becomes the copy too, as the decomp's PC port points it there */
+void GXAliasCopyTex(void* dest, const void* src);
+extern void g_memcpy_orig(PPCContext* c);
+PPC_NATIVE(memcpy) {
+    if (c->r[5] >= 1024 && is_copy_dst(c->r[4])) {
+        note_copy_dst(c->r[3]);
+        GXAliasCopyTex(ppc_host(c->r[3]), ppc_host(c->r[4]));
+    }
+    g_memcpy_orig(c);
+}
 /* GXSetCopyFilter(aa, sample_pattern[12][2], vf, vfilter[7]) */
 PPC_NATIVE(GXSetCopyFilter) {
     u8 sp[12][2], vf[7];
