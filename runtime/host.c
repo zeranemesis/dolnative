@@ -138,18 +138,19 @@ static DWORD WINAPI watchdog(void* arg) {
     for (int still = 0;; Sleep(1000)) {
         if (vi_frames_shown != last) { last = vi_frames_shown; still = 0; continue; }
         if (++still % 5) continue;
+        /* nothing that takes a lock while the game thread is stopped (it may hold stderr's or the heap's):
+           the frames are read then, printed once it runs again */
         SuspendThread(game_thread);
         CONTEXT ctx = {0};
         ctx.ContextFlags = CONTEXT_FULL;
         GetThreadContext(game_thread, &ctx);
         PPCContext* c = ppc_current;
-        fprintf(stderr, "watchdog: no image for %d s; last native %s; guest lr 0x%08X in %s\n", still,
-                ppc_last_native, c ? c->lr : 0, c ? ppc_func_name_at(c->lr) : "?");
-        extern void thread_dump(void);
-        thread_dump();
-        HMODULE exe = GetModuleHandleA(NULL);
-        for (int i = 0; i < 24 && ctx.Rip; i++) {
-            fprintf(stderr, "  watchdog frame 0x%llx\n",(unsigned long long)(ctx.Rip - (DWORD64)(uintptr_t)exe));
+        const char* native = ppc_last_native;
+        uint32_t lr = c ? c->lr : 0;
+        DWORD64 frames[24];
+        int n = 0;
+        while (n < 24 && ctx.Rip) {
+            frames[n++] = ctx.Rip;
             DWORD64 base;
             PRUNTIME_FUNCTION fn = RtlLookupFunctionEntry(ctx.Rip, &base, NULL);
             if (!fn) { ctx.Rip = *(DWORD64*)ctx.Rsp; ctx.Rsp += 8; continue; } /* leaf function */
@@ -157,8 +158,15 @@ static DWORD WINAPI watchdog(void* arg) {
             DWORD64 frame;
             RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, ctx.Rip, fn, &ctx, &handler, &frame, NULL);
         }
-        fflush(stderr);
         ResumeThread(game_thread);
+        fprintf(stderr, "watchdog: no image for %d s; last native %s; guest lr 0x%08X in %s\n", still, native, lr,
+                c ? ppc_func_name_at(lr) : "?");
+        extern void thread_dump(void);
+        thread_dump();
+        HMODULE exe = GetModuleHandleA(NULL);
+        for (int i = 0; i < n; i++)
+            fprintf(stderr, "  watchdog frame 0x%llx\n", (unsigned long long)(frames[i] - (DWORD64)(uintptr_t)exe));
+        fflush(stderr);
     }
 }
 
