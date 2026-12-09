@@ -14,16 +14,28 @@ typedef struct {
     int valid;        /* hb matches the guest buffer's lr/sp below */
     uint32_t lr, sp;
     void* owned;      /* fiber created for a fresh coroutine on this buffer */
+    uint64_t used;    /* last use, for recycling */
 } JmpRec;
 
 static JmpRec recs[1024];
 static int nrecs;
+static uint64_t uses;
 
 static JmpRec* rec_for(uint32_t g) {
-    for (int i = 0; i < nrecs; i++) if (recs[i].guest == g) return &recs[i];
-    if (nrecs == 1024) ppc_fatal(ppc_current, g, "too many jump buffers");
-    JmpRec* r = &recs[nrecs++];
+    for (int i = 0; i < nrecs; i++) if (recs[i].guest == g) { recs[i].used = ++uses; return &recs[i]; }
+    JmpRec* r = nrecs < 1024 ? &recs[nrecs++] : NULL;
+    if (!r) {
+        /* Killed processes never say so: their records pile up (MP5's zone sweep filled the table after ~56
+           minigames). A live process jumps to its buffer every frame it runs, so the least recently used record
+           belongs to a dead one. shortcut: a coroutine idle for 1023 other buffers' lifetimes would be lost. */
+        void* cur = GetCurrentFiber();
+        for (int i = 0; i < nrecs; i++)
+            if (recs[i].fiber != cur && recs[i].owned != cur && (!r || recs[i].used < r->used)) r = &recs[i];
+        if (!r) ppc_fatal(ppc_current, g, "too many jump buffers");
+        if (r->owned) DeleteFiber(r->owned);
+    }
     memset(r, 0, sizeof *r);
+    r->used = ++uses;
     r->guest = g;
     return r;
 }

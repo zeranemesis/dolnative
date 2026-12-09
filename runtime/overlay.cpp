@@ -17,7 +17,7 @@ extern "C" {
 void ra_draw_popups(void); // achievements.cpp
 void ra_draw_menu(void (*save_setting)(const char*, const char*));
 void VISetFrameBufferScale(float scale);
-void vi_set_aspect(int mode); // natives_vi.c: 4:3, stretched, widescreen, widescreen with the HUD at the edges
+void vi_set_aspect(int mode); // natives_vi.c: 4:3, or widescreen with the HUD at the edges
 void aurora_enable_vsync(bool enabled);
 }
 
@@ -27,8 +27,8 @@ static int g_scale, g_aspect, g_msaa, g_aniso; // indexes into the lists below
 
 static const char* kScaleNames[] = {"1", "2", "3", "4", "window"};
 static const char* kScaleShown[] = {"Console 640×480", "2× (1280×960)", "3× (1920×1440)", "4× (2560×1920)", "Taille de la fenêtre"};
-static const char* kAspectNames[] = {"fit", "stretch", "wide", "wide-hud"};
-static const char* kAspectShown[] = {"4:3 (console)", "Étirée à la fenêtre", "Écran large, HUD centré", "Écran large, HUD aux bords"};
+static const char* kAspectNames[] = {"fit", "wide-hud"};
+static const char* kAspectShown[] = {"4:3 (console)", "16:9 adaptatif"};
 static const char* kMsaaNames[] = {"1", "2", "4", "8"};
 static const char* kMsaaShown[] = {"Désactivé", "2×", "4×", "8×"};
 static const char* kAnisoNames[] = {"1", "2", "4", "8", "16"};
@@ -109,7 +109,8 @@ extern "C" void overlay_imgui_init(const AuroraWindowSize* size) {
 extern "C" void overlay_start(SDL_Window* window) {
   g_window = window;
   g_scale = index_of(kScaleNames, std::getenv("DOLN_SCALE"));
-  g_aspect = index_of(kAspectNames, std::getenv("DOLN_ASPECT"));
+  const char* aspect = std::getenv("DOLN_ASPECT");
+  g_aspect = aspect && !std::strcmp(aspect, "wide") ? 1 : index_of(kAspectNames, aspect); // "wide": the old HUD-centred one
   g_msaa = index_of(kMsaaNames, std::getenv("DOLN_MSAA"));
   g_aniso = index_of(kAnisoNames, std::getenv("DOLN_ANISOTROPY"));
   g_fullscreen = std::getenv("DOLN_FULLSCREEN") && std::atoi(std::getenv("DOLN_FULLSCREEN"));

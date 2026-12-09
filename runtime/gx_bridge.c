@@ -188,9 +188,40 @@ static int is_copy_dst(uint32_t a) {
         if (copy_dst[i] == a) return 1;
     return 0;
 }
+/* A copy written back to the game's memory (Aurora's copy to RAM) that the game then changed is drawn from those
+   bytes, as on the console, and no longer from the GPU copy */
+extern int aurora_copy_ram_modified(const void* dest);
+extern void aurora_forget_ram_copy(const void* dest);
+extern void GXDestroyCopyTex(void* dest);
+static int copy_changed_by_game(uint32_t image) {
+    if (!aurora_copy_ram_modified(ppc_host(image))) return 0;
+    GXDestroyCopyTex(ppc_host(image));
+    aurora_forget_ram_copy(ppc_host(image));
+    uint32_t a = image & 0x01FFFFFF;
+    for (int i = 0; i < 64; i++)
+        if (copy_dst[i] == a) {
+            memmove(copy_dst + i, copy_dst + i + 1, (63 - i) * sizeof copy_dst[0]);
+            copy_dst[63] = 0;
+            break;
+        }
+    return 1;
+}
+
+/* a new game module: the copies of the previous one are gone, their memory may now hold its textures (Pushy
+   Penguins' copies then drew over the next minigames' digits) */
+extern void GXDestroyPartCopies(void);
+extern int GXHasCopyTex(const void* dest);
+void gx_forget_part_copies(void) {
+    GXDestroyPartCopies();
+    int n = 0;
+    for (int i = 0; i < 64 && copy_dst[i]; i++)
+        if (GXHasCopyTex(ppc_host(copy_dst[i] | 0x80000000u))) copy_dst[n++] = copy_dst[i];
+    memset(copy_dst + n, 0, (64 - n) * sizeof copy_dst[0]);
+}
 
 void gx_canon_tex(GXTexObj* obj, uint32_t image, uint32_t w, uint32_t h, uint32_t fmt, uint32_t mip) {
-    if (!image || is_copy_dst(image)) return;
+    /* not only the 64 last destinations: Pushy Penguins bakes ~190 copies before drawing any */
+    if (!image || !copy_changed_by_game(image) && is_copy_dst(image)) return;
     static int trace = -1;
     if (trace < 0) trace = getenv("DOLN_TRACE_TEX") != NULL;
     if (trace && w * h >= 64 * 64) {
@@ -235,9 +266,49 @@ PPC_NATIVE(GXInitTexObjTlut) { GXInitTexObjTlut(twin_get(&tex_pool, c->r[3]), c-
 PPC_NATIVE(GXInitTexObjData) { GXInitTexObjData(twin_get(&tex_pool, c->r[3]), host_or_null(c->r[4])); }
 
 PPC_NATIVE(GXGetTexObjFmt) { c->r[3] = GXGetTexObjFmt(twin_get(&tex_pool, c->r[3])); }
-PPC_NATIVE(GXLoadTexObj) { GXLoadTexObj(twin_get(&tex_pool, c->r[3]), (GXTexMapID)c->r[4]); }
+/* Textures rewritten in place: Aurora converts a texture object once, but a game may write new texels and flush
+   them with DCFlushRange, then draw the same object again (MP5 Bus Buffer's dirt, redrawn every frame). The
+   flushes are kept, and a texture loaded over a newer one than it has seen is evicted, keeping its id, so it is
+   converted again from the bytes now there. */
+extern const void* GXGetTexObjDataRange(const GXTexObj* obj, u32* size);
+typedef struct { const uint8_t* p; uint32_t n, gen; } Flush;
+static Flush flushes[64];
+static uint32_t flush_gen;
+static struct { uint32_t id, gen; } tex_seen[4096];
+
+static void note_flush(uint32_t a, uint32_t n) {
+    if (!n || (a & 0x01FFFFFF) >= 0x01800000) return;
+    Flush* f = &flushes[flush_gen % 64];
+    f->p = ppc_host(a);
+    f->n = n;
+    f->gen = ++flush_gen;
+}
+PPC_NATIVE(DCFlushRange) { note_flush(c->r[3], c->r[4]); }
+PPC_NATIVE(DCFlushRangeNoSync) { note_flush(c->r[3], c->r[4]); }
+PPC_NATIVE(DCStoreRange) { note_flush(c->r[3], c->r[4]); }
+PPC_NATIVE(DCStoreRangeNoSync) { note_flush(c->r[3], c->r[4]); }
+
+static GXTexObj* tex_fresh(GXTexObj* t) {
+    uint32_t id = *field(t, TEXOBJ_ID), size;
+    if (!flush_gen || !id) return t;
+    const uint8_t* d = GXGetTexObjDataRange(t, &size);
+    if (!d) return t;
+    uint32_t slot = id & 4095, seen = tex_seen[slot].id == id ? tex_seen[slot].gen : 0, hit = 0;
+    for (int i = 0; i < 64; i++) {
+        const Flush* f = &flushes[i];
+        if (f->gen > seen && f->gen > hit && f->p < d + size && d < f->p + f->n) hit = f->gen;
+    }
+    tex_seen[slot].id = id;
+    tex_seen[slot].gen = flush_gen;
+    if (hit && seen) {   /* a texture first seen after the flush was converted from the new bytes already */
+        GXDestroyTexObj(t);
+        *field(t, TEXOBJ_ID) = id;
+    }
+    return t;
+}
+PPC_NATIVE(GXLoadTexObj) { GXLoadTexObj(tex_fresh(twin_get(&tex_pool, c->r[3])), (GXTexMapID)c->r[4]); }
 /* GXLoadTexObjPreLoaded(obj, region, id): regions are a TMEM detail Aurora does not have */
-PPC_NATIVE(GXLoadTexObjPreLoaded) { GXLoadTexObj(twin_get(&tex_pool, c->r[3]), (GXTexMapID)c->r[5]); }
+PPC_NATIVE(GXLoadTexObjPreLoaded) { GXLoadTexObj(tex_fresh(twin_get(&tex_pool, c->r[3])), (GXTexMapID)c->r[5]); }
 
 /* GXInitTlutObj(obj, lut, fmt, n_entries) */
 PPC_NATIVE(GXInitTlutObj) {
@@ -302,14 +373,39 @@ PPC_NATIVE(GXLoadLightObjImm) {
 }
 
 /* ---- matrices */
-PPC_NATIVE(GXLoadPosMtxImm) { float m[12]; get_f32s(m, c->r[3], 12); GXLoadPosMtxImm((const f32(*)[4])m, c->r[4]); }
+/* TWW's menu cloth (dMCloth_c::draw): a 3D cloth sized to cover the 4:3 picture behind the pause menus, whose sides
+   showed the scene in 16:9. From the matrix that function loads to the next projection, the 3D is enlarged at its
+   shape to the screen's width (Aurora's cover) */
+extern void aurora_set_widescreen_cover_3d(int on);
+static int cover_on;
+static void cover_from(uint32_t lr) {
+    static uint32_t lo = 1, hi;
+    if (lo == 1) {
+        lo = ppc_func_addr("draw__9dMCloth_cFf8_GXColor8_GXColorUc");
+        for (unsigned f = 0; lo && f + 1 < ppc_func_count; f++)
+            if (ppc_funcs[f].addr == lo) { hi = ppc_funcs[f + 1].addr; break; }
+    }
+    if (lr >= lo && lr < hi && !cover_on) aurora_set_widescreen_cover_3d(cover_on = 1);
+}
+static void cover_off(void) { if (cover_on) aurora_set_widescreen_cover_3d(cover_on = 0); }
+PPC_NATIVE(GXLoadPosMtxImm) {
+    float m[12];
+    get_f32s(m, c->r[3], 12);
+    cover_from(c->lr);
+    GXLoadPosMtxImm((const f32(*)[4])m, c->r[4]);
+}
 PPC_NATIVE(GXLoadNrmMtxImm) { float m[12]; get_f32s(m, c->r[3], 12); GXLoadNrmMtxImm((const f32(*)[4])m, c->r[4]); }
 PPC_NATIVE(GXLoadTexMtxImm) {
     float m[12];
     get_f32s(m, c->r[3], c->r[5] == GX_MTX2x4 ? 8 : 12);
     GXLoadTexMtxImm((const f32(*)[4])m, c->r[4], (GXTexMtxType)c->r[5]);
 }
-PPC_NATIVE(GXSetProjection) { float m[16]; get_f32s(m, c->r[3], 16); GXSetProjection((const f32(*)[4])m, (GXProjectionType)c->r[4]); }
+PPC_NATIVE(GXSetProjection) {
+    float m[16];
+    get_f32s(m, c->r[3], 16);
+    cover_off();
+    GXSetProjection((const f32(*)[4])m, (GXProjectionType)c->r[4]);
+}
 PPC_NATIVE(GXSetIndTexMtx) {
     float m[6];
     get_f32s(m, c->r[4], 6);
@@ -349,8 +445,10 @@ PPC_NATIVE(GXCallDisplayList) {
 PPC_NATIVE(GXBeginDisplayList) { GXBeginDisplayList(ppc_host(c->r[3]), c->r[4]); }
 
 /* ---- frame buffer copies */
-PPC_NATIVE(GXCopyDisp) { GXCopyDisp(ppc_host(c->r[3]), (GXBool)c->r[4]); gx_frame_copied = 1; }
-PPC_NATIVE(GXCopyTex) { note_copy_dst(c->r[3]); GXCopyTex(ppc_host(c->r[3]), (GXBool)c->r[4]); }
+extern void vi_copied_disp(void);
+PPC_NATIVE(GXCopyDisp) { GXCopyDisp(ppc_host(c->r[3]), (GXBool)c->r[4]); vi_copied_disp(); }
+extern void vi_copied_tex(void);
+PPC_NATIVE(GXCopyTex) { note_copy_dst(c->r[3]); GXCopyTex(ppc_host(c->r[3]), (GXBool)c->r[4]); vi_copied_tex(); }
 /* memcpy out of a copy destination (MP4 Stamp Out! copies its shadow map into its rug's texture each frame): the
    bytes there are not the copy, so the target becomes the copy too, as the decomp's PC port points it there */
 void GXAliasCopyTex(void* dest, const void* src);
@@ -551,6 +649,7 @@ PPC_NATIVE(GXSetVtxAttrFmtv) {
 }
 /* GXSetProjectionv(f32 v[7]): type, then the six projection terms */
 PPC_NATIVE(GXSetProjectionv) {
+    cover_off();
     f32 v[7];
     for (int i = 0; i < 7; i++) { uint32_t u = ld32(c->r[3] + 4 * i); memcpy(&v[i], &u, 4); }
     GXSetProjectionv(v);

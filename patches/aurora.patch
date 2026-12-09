@@ -63,11 +63,17 @@ index c902931..49ac714 100644
  void GXSetCurrentMtx(u32 id);
  void GXSetViewportJitter(f32 left, f32 top, f32 wd, f32 ht, f32 nearz, f32 farz, u32 field);
 diff --git a/lib/aurora.cpp b/lib/aurora.cpp
-index dc5ae5b..746f45c 100644
+index dc5ae5b..e1c3d4b 100644
 --- a/lib/aurora.cpp
 +++ b/lib/aurora.cpp
-@@ -15,6 +15,10 @@
+@@ -13,8 +13,16 @@
+ #endif
+ 
  #include "input.hpp"
++#include <cstdio>
++#include <memory>
++#include <string>
++#include <vector>
  #include "internal.hpp"
  #include "window.hpp"
 +namespace aurora::gx {
@@ -77,7 +83,7 @@ index dc5ae5b..746f45c 100644
  
  #include <SDL3/SDL_filesystem.h>
  #include <magic_enum.hpp>
-@@ -22,6 +26,11 @@
+@@ -22,6 +30,11 @@
  #include "system_info.hpp"
  #include "tracy/Tracy.hpp"
  
@@ -89,7 +95,7 @@ index dc5ae5b..746f45c 100644
  namespace aurora {
  AuroraConfig g_config;
  uint32_t g_sdlCustomEventsStart;
-@@ -199,6 +208,21 @@ const AuroraEvent* update() noexcept {
+@@ -199,6 +212,21 @@ const AuroraEvent* update() noexcept {
  }
  
  bool begin_frame() noexcept {
@@ -111,6 +117,104 @@ index dc5ae5b..746f45c 100644
    ZoneScoped;
  #ifdef AURORA_ENABLE_GX
    {
+@@ -226,6 +254,72 @@ bool begin_frame() noexcept {
+   return true;
+ }
+ 
++// dolnative: a picture of the game on request, without the desktop (captures still work in a locked session).
++// AURORA_SHOT_REQ names a request file; when it appears, holding an output path, the next image as presented (its
++// viewport, without the window's bars) is written there as PPM and the request removed.
++struct Shot {
++  wgpu::Buffer buffer;
++  uint32_t width, height, bytesPerRow;
++  bool bgra;
++  std::string path;
++};
++std::shared_ptr<Shot> shot_request(const wgpu::CommandEncoder& encoder, const webgpu::Viewport& viewport) {
++  static const char* req = std::getenv("AURORA_SHOT_REQ");
++  static uint32_t frame;
++  if (req == nullptr || ++frame % 5 != 0) return nullptr;
++  FILE* f = std::fopen(req, "rb");
++  if (f == nullptr) return nullptr;
++  char path[1024];
++  size_t n = std::fread(path, 1, sizeof path - 1, f);
++  std::fclose(f);
++  std::remove(req);
++  while (n > 0 && (path[n - 1] == '\n' || path[n - 1] == '\r' || path[n - 1] == ' ')) --n;
++  if (n == 0) return nullptr;
++  const auto& src = webgpu::resample_present_source(encoder, viewport);
++  auto shot = std::make_shared<Shot>();
++  shot->path.assign(path, n);
++  shot->width = src.size.width, shot->height = src.size.height;
++  shot->bytesPerRow = AURORA_ALIGN(shot->width * 4, 256);
++  shot->bgra = src.format == wgpu::TextureFormat::BGRA8Unorm || src.format == wgpu::TextureFormat::BGRA8UnormSrgb;
++  const wgpu::BufferDescriptor desc{
++      .label = "Shot",
++      .usage = wgpu::BufferUsage::MapRead | wgpu::BufferUsage::CopyDst,
++      .size = uint64_t{shot->bytesPerRow} * shot->height,
++  };
++  shot->buffer = g_device.CreateBuffer(&desc);
++  const wgpu::TexelCopyTextureInfo from{.texture = src.texture};
++  const wgpu::TexelCopyBufferInfo to{
++      .layout = {.offset = 0, .bytesPerRow = shot->bytesPerRow, .rowsPerImage = shot->height},
++      .buffer = shot->buffer,
++  };
++  const wgpu::Extent3D size{shot->width, shot->height, 1};
++  encoder.CopyTextureToBuffer(&from, &to, &size);
++  return shot;
++}
++void shot_write(std::shared_ptr<Shot> shot) {
++  shot->buffer.MapAsync(
++      wgpu::MapMode::Read, 0, uint64_t{shot->bytesPerRow} * shot->height, wgpu::CallbackMode::AllowSpontaneous,
++      [shot](wgpu::MapAsyncStatus status, wgpu::StringView) {
++        if (status != wgpu::MapAsyncStatus::Success) return;
++        const auto* p = static_cast<const uint8_t*>(shot->buffer.GetConstMappedRange(0, uint64_t{shot->bytesPerRow} * shot->height));
++        const std::string tmp = shot->path + ".part";
++        if (FILE* f = p ? std::fopen(tmp.c_str(), "wb") : nullptr) {
++          std::fprintf(f, "P6\n%u %u\n255\n", shot->width, shot->height);
++          std::vector<uint8_t> row(shot->width * 3);
++          for (uint32_t y = 0; y < shot->height; ++y) {
++            const uint8_t* s = p + y * shot->bytesPerRow;
++            for (uint32_t x = 0; x < shot->width; ++x, s += 4)
++              row[x * 3] = shot->bgra ? s[2] : s[0], row[x * 3 + 1] = s[1], row[x * 3 + 2] = shot->bgra ? s[0] : s[2];
++            std::fwrite(row.data(), 1, row.size(), f);
++          }
++          std::fclose(f);
++          std::remove(shot->path.c_str());
++          std::rename(tmp.c_str(), shot->path.c_str()); // whole or nothing for the one waiting for it
++        }
++        shot->buffer.Unmap();
++      });
++}
++
+ void end_frame() noexcept {
+   ZoneScoped;
+ #ifdef AURORA_ENABLE_GX
+@@ -315,12 +409,14 @@ void end_frame() noexcept {
+     } else {
+       Log.info("Skipping present; window not presentable");
+     }
++    auto shot = shot_request(encoder, viewport);
+     const wgpu::CommandBufferDescriptor cmdBufDescriptor{.label = "Redraw command buffer"};
+     const auto buffer = encoder.Finish(&cmdBufDescriptor);
+     {
+       ZoneScopedN("Queue Submit");
+       g_queue.Submit(1, &buffer);
+     }
++    if (shot) shot_write(std::move(shot));
+     if (canPresent && g_surface) {
+       ZoneScopedN("Present");
+       auto presentStatus = g_surface.Present();
+@@ -387,6 +483,9 @@ void aurora_shutdown() { aurora::shutdown(); }
+ const AuroraEvent* aurora_update() { return aurora::update(); }
+ bool aurora_begin_frame() { return aurora::begin_frame(); }
+ void aurora_end_frame() { aurora::end_frame(); }
++// dolnative: images drawn faster than they are shown pile up in one frame (natives_vi.c)
++extern "C" bool aurora_frame_nearly_full() { return aurora::gfx::frame_nearly_full(); }
++extern "C" void aurora_carry_efb() { aurora::gfx::carry_efb(); }
+ AuroraBackend aurora_get_backend() { return aurora::g_config.desiredBackend; }
+ const AuroraBackend* aurora_get_available_backends(size_t* count) {
+   if (count != nullptr) {
 diff --git a/lib/dolphin/gx/GXAurora.cpp b/lib/dolphin/gx/GXAurora.cpp
 index 833ed96..1bd451a 100644
 --- a/lib/dolphin/gx/GXAurora.cpp
@@ -596,16 +700,26 @@ index e165cd1..66cd793 100644
 +}
 +}
 diff --git a/lib/dolphin/gx/GXExtra.cpp b/lib/dolphin/gx/GXExtra.cpp
-index 8cb2b59..9862004 100644
+index 8cb2b59..209f23d 100644
 --- a/lib/dolphin/gx/GXExtra.cpp
 +++ b/lib/dolphin/gx/GXExtra.cpp
-@@ -1,30 +1,36 @@
+@@ -1,30 +1,57 @@
  #include "gx.hpp"
  #include "__gx.h"
 +#include "../../gx/direct.hpp"
  #include "dolphin/gx/GXAurora.h"
  
++#include <vector>
++
  extern "C" {
++// dolnative: the guest bytes a texture object reads, so a cache flush over them can evict its converted copy
++const void* GXGetTexObjDataRange(const GXTexObj* obj_, u32* size) {
++  const auto* obj = reinterpret_cast<const GXTexObj_*>(obj_);
++  const u32 mips = obj->mip_count();
++  *size = GXGetTexBufferSize(obj->width(), obj->height(), obj->format(), mips > 1, mips);
++  return obj->data;
++}
++
  void GXDestroyTexObj(GXTexObj* obj_) {
    auto* obj = reinterpret_cast<GXTexObj_*>(obj_);
 -  if (obj->texObjId != 0) {
@@ -645,9 +759,20 @@ index 8cb2b59..9862004 100644
 +    aurora::gx::evict_copy_texture(dest);
    }
  }
++
++// dolnative: forgets the copies that are not of the whole picture (a module's own, whose memory the next one reuses
++// for its textures); a copy of the whole picture can still be on screen in a wipe between modules
++void GXDestroyPartCopies() {
++  std::vector<const void*> dests;
++  for (const auto& [dest, _] : g_gxState.copyTextures)
++    if (!g_gxState.wholePictureCopies.contains(dest)) dests.push_back(dest);
++  for (const void* dest : dests) GXDestroyCopyTex(const_cast<void*>(dest));
++}
++
++int GXHasCopyTex(const void* dest) { return g_gxState.copyTextures.contains(dest); }
  }
 diff --git a/lib/dolphin/gx/GXFrameBuffer.cpp b/lib/dolphin/gx/GXFrameBuffer.cpp
-index c196cf6..14a527c 100644
+index c196cf6..a4ad4dc 100644
 --- a/lib/dolphin/gx/GXFrameBuffer.cpp
 +++ b/lib/dolphin/gx/GXFrameBuffer.cpp
 @@ -1,5 +1,6 @@
@@ -671,8 +796,27 @@ index c196cf6..14a527c 100644
  namespace {
  aurora::Vec2<uint32_t> scale_copy_dst(u32 logicalWidth, u32 logicalHeight) {
    if (g_gxState.viewportPolicy == AURORA_VIEWPORT_NATIVE) {
-@@ -31,6 +37,10 @@ aurora::Vec2<uint32_t> scale_copy_dst(u32 logicalWidth, u32 logicalHeight) {
+@@ -29,8 +35,29 @@ aurora::Vec2<uint32_t> scale_copy_dst(u32 logicalWidth, u32 logicalHeight) {
+   const auto scaledHeight = std::max<u32>(static_cast<u32>(std::lround(static_cast<float>(logicalHeight) * scaleY)), 1);
+   return {scaledWidth, scaledHeight};
  }
++
++// dolnative: the area a copy reads, its right and bottom ends at the last whole pixel. The scissor rounds them out, and
++// a pixel the scaled area ends in the middle of is left undrawn: copied, it showed (TP's minimap, 144 wide at 1.309:
++// a black column at its right)
++aurora::gfx::ClipRect copy_src_rect(const aurora::gfx::ClipRect& logical) {
++  auto rect = aurora::gx::map_logical_scissor(logical);
++  if (g_gxState.viewportPolicy == AURORA_VIEWPORT_NATIVE) return rect;
++  const auto [logicalFbWidth, logicalFbHeight] = aurora::gx::logical_fb_size();
++  const auto [targetWidth, targetHeight] = aurora::gfx::get_render_target_size();
++  if (logicalFbWidth == 0 || logicalFbHeight == 0) return rect;
++  const auto end = [](int32_t to, u32 target, u32 logicalFb) {
++    return static_cast<int32_t>(std::floor(static_cast<float>(to) * target / logicalFb + 0.01f));
++  };
++  rect.width = std::max(1, std::min(rect.width, end(logical.x + logical.width, targetWidth, logicalFbWidth) - rect.x));
++  rect.height = std::max(1, std::min(rect.height, end(logical.y + logical.height, targetHeight, logicalFbHeight) - rect.y));
++  return rect;
++}
  } // namespace
  
 +namespace aurora::gx {
@@ -682,7 +826,7 @@ index c196cf6..14a527c 100644
  extern "C" {
  GXRenderModeObj GXNtsc480IntDf = {
      VI_TVMODE_NTSC_INT,
-@@ -119,33 +129,22 @@ void GXSetTexCopyDst(u16 wd, u16 ht, GXTexFmt fmt, GXBool mipmap) {
+@@ -119,38 +146,27 @@ void GXSetTexCopyDst(u16 wd, u16 ht, GXTexFmt fmt, GXBool mipmap) {
  u32 GXSetDispCopyYScale(f32 vscale) { return 0; }
  
  void GXSetCopyClear(GXColor color, u32 depth) {
@@ -726,7 +870,13 @@ index c196cf6..14a527c 100644
  
  void GXCopyTex(void* dest, GXBool clear) {
    aurora::gx::fifo::drain();
-@@ -177,20 +176,20 @@ void GXCopyTex(void* dest, GXBool clear) {
+ 
+-  const auto rect = aurora::gx::map_logical_scissor(g_gxState.texCopySrc);
++  const auto rect = copy_src_rect(g_gxState.texCopySrc);
+   const auto [dstWidth, dstHeight] = scale_copy_dst(g_gxState.texCopyDstWidth, g_gxState.texCopyDstHeight);
+   const auto texCopyFmt = g_gxState.texCopyFmt;
+ 
+@@ -177,30 +193,44 @@ void GXCopyTex(void* dest, GXBool clear) {
    }
    auto& handle = it->second;
  
@@ -752,8 +902,9 @@ index c196cf6..14a527c 100644
 +  if (static const bool clog = std::getenv("AURORA_COPY_LOG") != nullptr; clog) { // dolnative debugging: each copy, once
 +    static absl::flat_hash_set<u64> seen;
 +    if (seen.insert(reinterpret_cast<u64>(dest) ^ (u64)dstWidth << 48 ^ (u64)underlying(texCopyFmt) << 40).second)
-+      Log.warn("copy: {} {}x{} fmt {} from {}x{}+{}+{} clear {}", dest, dstWidth, dstHeight, underlying(texCopyFmt),
-+               rect.width, rect.height, rect.x, rect.y, clear);
++      Log.warn("copy: {} {}x{} fmt {} from {}x{}+{}+{} clear {} efb {} alpha update {}", dest, dstWidth, dstHeight,
++               underlying(texCopyFmt), rect.width, rect.height, rect.x, rect.y, clear,
++               underlying(g_gxState.pixelFmt), g_gxState.alphaUpdate);
 +  }
 +  if (aurora::gx::g_traceDraws) {
 +    Log.warn("copy tex {} {}x{} fmt {} clear {} (z update {})", dest, dstWidth, dstHeight, underlying(texCopyFmt), clear,
@@ -761,11 +912,14 @@ index c196cf6..14a527c 100644
    }
    const auto clearColor = clear && g_gxState.colorUpdate;
    const auto clearAlpha = clear && g_gxState.alphaUpdate;
-@@ -198,9 +197,19 @@ void GXCopyTex(void* dest, GXBool clear) {
+   const auto clearDepth = clear && g_gxState.depthUpdate;
++  aurora::gfx::request_copy_readback(handle.handle, dest, g_gxState.texCopyDstWidth, g_gxState.texCopyDstHeight,
++                                     texCopyFmt, g_gxState.pixelFmt == GX_PF_RGBA6_Z24); // dolnative: copy to RAM
    aurora::gfx::resolve_pass(handle.handle, rect, clearColor, clearAlpha, clearDepth, g_gxState.clearColor,
                              aurora::gx::clear_depth_value(), texCopyFmt);
    ++handle.revision;
 +  if (g_gxState.texCopySrc.x == 0 && g_gxState.texCopySrc.width >= 600) g_gxState.wholePictureCopies.insert(dest);
++  g_gxState.copySrcs[dest] = g_gxState.texCopySrc;
    g_gxState.copyTextures[dest] = handle;
  }
  
@@ -3044,7 +3198,7 @@ index 2f87117..1570745 100644
  
  constexpr uint32_t ClearPipelineConfigVersion = 2;
 diff --git a/lib/gfx/common.cpp b/lib/gfx/common.cpp
-index eff0c65..5a098b9 100644
+index eff0c65..66bce03 100644
 --- a/lib/gfx/common.cpp
 +++ b/lib/gfx/common.cpp
 @@ -105,6 +105,9 @@ inline HashType xxh3_hash(const wgpu::SamplerDescriptor& input, HashType seed) {
@@ -3057,7 +3211,23 @@ index eff0c65..5a098b9 100644
  namespace aurora::gfx {
  namespace {
  struct CachedBindGroup {
-@@ -364,7 +367,15 @@ static void enqueue_op(FramePacket& frame, size_t frameSlot, uint32_t opIndex) {
+@@ -146,6 +149,7 @@ uint32_t g_drawCallCount = 0;
+ uint32_t g_mergedDrawCallCount = 0;
+ 
+ using CommandList = std::vector<Command>;
++struct CopyReadback;
+ struct RenderPass {
+   std::string label;
+   wgpu::TextureView colorView;
+@@ -158,6 +162,7 @@ struct RenderPass {
+   uint32_t msaaSamples = 1;
+ 
+   TextureHandle resolveTarget;
++  std::shared_ptr<CopyReadback> readback; // dolnative: copy to RAM (request_copy_readback)
+   GXTexFmt resolveFormat = GX_TF_RGBA8;
+   ClipRect resolveRect;
+   Range resolveUniformRange;
+@@ -364,7 +369,15 @@ static void enqueue_op(FramePacket& frame, size_t frameSlot, uint32_t opIndex) {
    });
  }
  
@@ -3073,7 +3243,193 @@ index eff0c65..5a098b9 100644
    seal_pass(frame, passIndex);
    const auto opIndex = static_cast<uint32_t>(frame.ops.size());
    frame.ops.emplace_back(capture_frame_op(frame, FrameOpType::RenderPass, passIndex));
-@@ -581,6 +592,9 @@ void resolve_pass(TextureHandle texture, ClipRect rect, bool clearColor, bool cl
+@@ -560,11 +573,185 @@ PipelineRef pipeline_ref(const clear::PipelineConfig& config) {
+   return find_pipeline(ShaderType::Clear, config, [=] { return create_pipeline(config); });
+ }
+ 
++// dolnative: copies to RAM. A game may read a copy's bytes back with the CPU and change them (MP5 Pushy Penguins
++// turns the opaque black around each penguin it baked into transparency), which a copy kept on the GPU never shows.
++// The copy is read back after its frame is submitted, written to the game's memory in GX layout, and the game
++// thread waits for it at the next frame (aurora_wait_copy_readbacks), as the console has it by then.
++struct CopyReadback {
++  void* dest;
++  uint32_t gxWidth, gxHeight;
++  GXTexFmt fmt;
++  bool efbHasAlpha;
++  wgpu::Buffer buffer;
++  uint32_t texWidth, texHeight, bytesPerRow;
++  bool bgra;
++  int state = 0; // 0 recorded, 1 encoded, 2 mapping, 3 done
++};
++static std::mutex g_readbackMutex;
++static std::vector<std::shared_ptr<CopyReadback>> g_readbacks;
++static std::shared_ptr<CopyReadback> g_nextReadback;
++static absl::flat_hash_map<const void*, std::vector<uint8_t>> g_ramCopies; // bytes last written per destination
++
++static bool readback_supported(GXTexFmt fmt) {
++  switch (fmt) {
++  case GX_TF_RGB5A3: case GX_TF_RGB565: case GX_TF_RGBA8: case GX_TF_I8: case GX_TF_I4: case GX_TF_IA8:
++  case GX_TF_IA4: case GX_CTF_A8: case GX_CTF_R8: case GX_CTF_G8: case GX_CTF_B8:
++    return true;
++  default:
++    return false;
++  }
++}
++
++// GX layout of a w x h copy from 8-bit RGBA texels (see the GX texture formats: tiles of 8x8 4-bit, 8x4 8-bit,
++// 4x4 16-bit texels, RGBA8 as AR then GB halves)
++static std::vector<uint8_t> encode_gx(GXTexFmt fmt, const std::vector<uint8_t>& rgba, uint32_t w, uint32_t h) {
++  const auto px = [&](uint32_t x, uint32_t y) {
++    x = std::min(x, w - 1), y = std::min(y, h - 1);
++    return &rgba[(y * w + x) * 4];
++  };
++  const auto intensity = [](const uint8_t* p) { return p[0]; }; // the conversion pass leaves it in red
++  std::vector<uint8_t> out;
++  const uint32_t bw = fmt == GX_TF_I4 ? 8 : (fmt == GX_TF_RGB5A3 || fmt == GX_TF_RGB565 || fmt == GX_TF_IA8 ||
++                                              fmt == GX_TF_RGBA8) ? 4 : 8;
++  const uint32_t bh = fmt == GX_TF_I4 ? 8 : 4;
++  for (uint32_t ty = 0; ty < h; ty += bh)
++    for (uint32_t tx = 0; tx < w; tx += bw) {
++      if (fmt == GX_TF_RGBA8) {
++        for (int half = 0; half < 2; half++)
++          for (uint32_t y = 0; y < 4; y++)
++            for (uint32_t x = 0; x < 4; x++) {
++              const uint8_t* p = px(tx + x, ty + y);
++              out.push_back(half ? p[1] : p[3]);
++              out.push_back(half ? p[2] : p[0]);
++            }
++        continue;
++      }
++      for (uint32_t y = 0; y < bh; y++)
++        for (uint32_t x = 0; x < bw; x++) {
++          const uint8_t* p = px(tx + x, ty + y);
++          const uint8_t r = p[0], g = p[1], b = p[2], a = p[3];
++          switch (fmt) {
++          case GX_TF_RGB5A3: {
++            const uint16_t v = a >= 0xE0 ? 0x8000 | (r >> 3) << 10 | (g >> 3) << 5 | b >> 3
++                                         : (a >> 5) << 12 | (r >> 4) << 8 | (g >> 4) << 4 | b >> 4;
++            out.push_back(v >> 8), out.push_back(v & 0xFF);
++            break;
++          }
++          case GX_TF_RGB565: {
++            const uint16_t v = (r >> 3) << 11 | (g >> 2) << 5 | b >> 3;
++            out.push_back(v >> 8), out.push_back(v & 0xFF);
++            break;
++          }
++          case GX_TF_IA8: out.push_back(p[1]), out.push_back(intensity(p)); break;
++          case GX_TF_IA4: out.push_back((p[1] & 0xF0) | intensity(p) >> 4); break;
++          case GX_TF_I4:
++            if (x & 1) out.back() |= intensity(p) >> 4;
++            else out.push_back(intensity(p) & 0xF0);
++            break;
++          default: out.push_back(intensity(p)); break; // I8 and the 8-bit channel copies
++          }
++        }
++    }
++  return out;
++}
++
++static void write_copy_to_ram(CopyReadback& rb) {
++  const auto* src = static_cast<const uint8_t*>(rb.buffer.GetConstMappedRange(0, rb.bytesPerRow * rb.texHeight));
++  if (src == nullptr) {
++    return;
++  }
++  // the copy may be rendered larger than the console's (internal resolution): one texel per GX texel, at its centre
++  std::vector<uint8_t> rgba(rb.gxWidth * rb.gxHeight * 4);
++  for (uint32_t y = 0; y < rb.gxHeight; y++)
++    for (uint32_t x = 0; x < rb.gxWidth; x++) {
++      const uint32_t sx = std::min(rb.texWidth - 1, (2 * x + 1) * rb.texWidth / (2 * rb.gxWidth));
++      const uint32_t sy = std::min(rb.texHeight - 1, (2 * y + 1) * rb.texHeight / (2 * rb.gxHeight));
++      const uint8_t* s = src + sy * rb.bytesPerRow + sx * 4;
++      uint8_t* d = &rgba[(y * rb.gxWidth + x) * 4];
++      d[0] = rb.bgra ? s[2] : s[0], d[1] = s[1], d[2] = rb.bgra ? s[0] : s[2];
++      d[3] = rb.efbHasAlpha || rb.fmt != GX_TF_RGB5A3 && rb.fmt != GX_TF_RGBA8 ? s[3] : 0xFF; // no EFB alpha: opaque
++    }
++  auto bytes = encode_gx(rb.fmt, rgba, rb.gxWidth, rb.gxHeight);
++  memcpy(rb.dest, bytes.data(), bytes.size());
++  std::lock_guard lock{g_readbackMutex};
++  g_ramCopies[rb.dest] = std::move(bytes);
++}
++
++static bool g_copyToRam = false;
++
++void request_copy_readback(const TextureHandle& texture, void* dest, uint32_t width, uint32_t height, GXTexFmt fmt,
++                           bool efbHasAlpha) {
++  if (!g_copyToRam || !texture || dest == nullptr || width == 0 || height == 0 || !readback_supported(fmt)) {
++    return;
++  }
++  const auto texFormat = texture->texture.GetFormat();
++  const bool bgra = texFormat == wgpu::TextureFormat::BGRA8Unorm || texFormat == wgpu::TextureFormat::BGRA8UnormSrgb;
++  if (!bgra && texFormat != wgpu::TextureFormat::RGBA8Unorm && texFormat != wgpu::TextureFormat::RGBA8UnormSrgb) {
++    return;
++  }
++  auto rb = std::make_shared<CopyReadback>();
++  rb->dest = dest, rb->gxWidth = width, rb->gxHeight = height, rb->fmt = fmt, rb->efbHasAlpha = efbHasAlpha;
++  rb->texWidth = texture->size.width, rb->texHeight = texture->size.height, rb->bgra = bgra;
++  rb->bytesPerRow = AURORA_ALIGN(rb->texWidth * 4, 256);
++  const wgpu::BufferDescriptor desc{
++      .label = "Copy Readback",
++      .usage = wgpu::BufferUsage::MapRead | wgpu::BufferUsage::CopyDst,
++      .size = uint64_t{rb->bytesPerRow} * rb->texHeight,
++  };
++  rb->buffer = g_device.CreateBuffer(&desc);
++  std::lock_guard lock{g_readbackMutex};
++  g_readbacks.push_back(rb);
++  g_nextReadback = std::move(rb);
++}
++
++static void encode_copy_readback(wgpu::CommandEncoder& cmd, const RenderPass& passInfo) {
++  auto& rb = *passInfo.readback;
++  const wgpu::TexelCopyTextureInfo src{.texture = passInfo.resolveTarget->texture};
++  const wgpu::TexelCopyBufferInfo dst{
++      .layout = {.offset = 0, .bytesPerRow = rb.bytesPerRow, .rowsPerImage = rb.texHeight},
++      .buffer = rb.buffer,
++  };
++  const wgpu::Extent3D size{rb.texWidth, rb.texHeight, 1};
++  cmd.CopyTextureToBuffer(&src, &dst, &size);
++  std::lock_guard lock{g_readbackMutex};
++  rb.state = 1;
++}
++
++static void map_copy_readbacks() {
++  std::vector<std::shared_ptr<CopyReadback>> maps;
++  {
++    std::lock_guard lock{g_readbackMutex};
++    for (auto& rb : g_readbacks)
++      if (rb->state == 1) {
++        rb->state = 2;
++        maps.push_back(rb);
++      }
++  }
++  for (auto& rb : maps) {
++    rb->buffer.MapAsync(wgpu::MapMode::Read, 0, uint64_t{rb->bytesPerRow} * rb->texHeight,
++                        wgpu::CallbackMode::AllowSpontaneous,
++                        [rb](wgpu::MapAsyncStatus status, wgpu::StringView message) {
++                          if (status == wgpu::MapAsyncStatus::Success) {
++                            write_copy_to_ram(*rb);
++                            rb->buffer.Unmap();
++                          } else {
++                            Log.warn("copy readback mapping {}: {}", magic_enum::enum_name(status), message);
++                          }
++                          std::lock_guard lock{g_readbackMutex};
++                          rb->state = 3;
++                        });
++  }
++}
++
+ void resolve_pass(TextureHandle texture, ClipRect rect, bool clearColor, bool clearAlpha, bool clearDepth,
+                   Vec4<float> clearColorValue, float clearDepthValue, GXTexFmt resolveFormat) {
+   // Resolve current render pass
+   auto& prevPass = current_render_passes()[g_currentRenderPass];
+   prevPass.resolveTarget = std::move(texture);
++  {
++    std::lock_guard lock{g_readbackMutex};
++    prevPass.readback = std::move(g_nextReadback);
++  }
+   prevPass.resolveRect = rect;
+   prevPass.resolveFormat = resolveFormat;
+   // Push UV transform uniform for tex_copy_conv (crop region in UV space)
+@@ -581,6 +768,9 @@ void resolve_pass(TextureHandle texture, ClipRect rect, bool clearColor, bool cl
  
    // Populate new render pass from previous
    const auto msaaSamples = prevPass.msaaSamples;
@@ -3083,7 +3439,7 @@ index eff0c65..5a098b9 100644
    RenderPass newPass{
        .colorView = prevPass.colorView,
        .resolveView = prevPass.resolveView,
-@@ -592,8 +606,8 @@ void resolve_pass(TextureHandle texture, ClipRect rect, bool clearColor, bool cl
+@@ -592,8 +782,8 @@ void resolve_pass(TextureHandle texture, ClipRect rect, bool clearColor, bool cl
        .msaaSamples = msaaSamples,
        .clearColorValue = clearColorValue,
        .clearDepthValue = clearDepthValue,
@@ -3094,7 +3450,7 @@ index eff0c65..5a098b9 100644
        .hasDepth = prevPass.hasDepth,
        .hasStencil = prevPass.hasStencil,
    };
-@@ -601,14 +615,14 @@ void resolve_pass(TextureHandle texture, ClipRect rect, bool clearColor, bool cl
+@@ -601,14 +791,14 @@ void resolve_pass(TextureHandle texture, ClipRect rect, bool clearColor, bool cl
    current_render_passes().emplace_back(std::move(newPass));
    ++g_currentRenderPass;
  
@@ -3112,7 +3468,7 @@ index eff0c65..5a098b9 100644
          }),
          .color =
              wgpu::Color{
-@@ -617,6 +631,8 @@ void resolve_pass(TextureHandle texture, ClipRect rect, bool clearColor, bool cl
+@@ -617,6 +807,8 @@ void resolve_pass(TextureHandle texture, ClipRect rect, bool clearColor, bool cl
                  .b = clearColorValue.z(),
                  .a = clearColorValue.w(),
              },
@@ -3121,7 +3477,7 @@ index eff0c65..5a098b9 100644
      });
    }
    push_command(CommandType::SetViewport, Command::Data{.setViewport = g_cachedViewport});
-@@ -787,7 +803,14 @@ void push_draw_command(rmlui::DrawData data) {
+@@ -787,7 +979,14 @@ void push_draw_command(rmlui::DrawData data) {
  
  template <>
  PipelineRef pipeline_ref(const gx::PipelineConfig& config) {
@@ -3137,8 +3493,118 @@ index eff0c65..5a098b9 100644
  }
  
  #ifdef AURORA_ENABLE_RMLUI
+@@ -1106,6 +1305,20 @@ void finish() {
+   }
+ }
+ 
++// dolnative: a frame past half of one of its buffers (images piling up in it: aurora_frame_nearly_full)
++bool frame_nearly_full() {
++  if (g_recordingFrame == nullptr || g_inOffscreen || g_currentRenderPass == UINT32_MAX) return false;
++  const auto& f = current_frame_packet();
++  return f.uniforms.size() > UniformBufferSize / 2 || f.verts.size() > VertexBufferSize / 2 ||
++         f.indices.size() > IndexBufferSize / 2 || f.storage.size() > StorageBufferSize / 2 ||
++         f.textureUpload.size() > TextureUploadSize / 2;
++}
++// the frame just begun draws on into the EFB as the last one left it, uncleared
++void carry_efb() {
++  auto& pass = current_render_passes()[0];
++  pass.clearColor = false, pass.clearDepth = false;
++}
++
+ void end_frame(EndFrameCallback callback) {
+   ZoneScoped;
+   ASSERT(!g_inOffscreen, "end_frame called while offscreen rendering is active");
+@@ -1118,6 +1331,13 @@ void end_frame(EndFrameCallback callback) {
+   frame.stats.lastIndexSize = frame.indices.size();
+   frame.stats.lastStorageSize = frame.storage.size();
+   frame.stats.lastTextureUploadSize = frame.textureUpload.size();
++  {
++    static const bool dbg = std::getenv("AURORA_WS_DEBUG") != nullptr;
++    static uint32_t said;
++    if (dbg && frame.uniforms.size() > (8u << 20) && said++ < 40)
++      fprintf(stderr, "ws: frame uniforms %zu bytes, %u draws (%u merged), verts %zu\n", frame.uniforms.size(),
++              g_drawCallCount, g_mergedDrawCallCount, frame.verts.size());
++  }
+ 
+   const size_t frameSlot = g_recordingFrameSlot;
+   const uint64_t frameId = frame.frameId;
+@@ -1350,10 +1570,73 @@ static void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& pa
+       };
+       cmd.CopyTextureToTexture(&src, &dst, &size);
+     }
++    if (passInfo.readback) {
++      encode_copy_readback(cmd, passInfo);
++    }
+   }
+ }
+ 
+-void after_submit() noexcept { depth_peek::after_submit(); }
++void after_submit() noexcept {
++  depth_peek::after_submit();
++  map_copy_readbacks();
++}
++
++} // namespace aurora::gfx
++
++// dolnative: copy to RAM (see CopyReadback), on for the scenes that need it
++extern "C" void aurora_set_copy_to_ram(int on) {
++  using namespace aurora::gfx;
++  g_copyToRam = on != 0;
++  if (!g_copyToRam) { // the memory goes to the next game module: stale bytes would look like the game changed a copy
++    std::lock_guard lock{g_readbackMutex};
++    g_ramCopies.clear();
++  }
++}
++
++// Waits until the copies of the frames already ended are in the game's memory
++extern "C" void aurora_wait_copy_readbacks() {
++  using namespace aurora::gfx;
++  {
++    std::lock_guard lock{g_readbackMutex};
++    std::erase_if(g_readbacks, [](const auto& rb) { return rb->state == 3; });
++    if (g_readbacks.empty()) {
++      return;
++    }
++  }
++  gpu_synchronize();
++  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
++  for (;;) {
++    {
++      std::lock_guard lock{g_readbackMutex};
++      std::erase_if(g_readbacks, [](const auto& rb) { return rb->state == 3; });
++      if (g_readbacks.empty()) {
++        return;
++      }
++      if (std::chrono::steady_clock::now() > deadline) {
++        Log.warn("{} copy readbacks never completed", g_readbacks.size());
++        g_readbacks.clear();
++        return;
++      }
++    }
++    aurora::webgpu::g_instance.ProcessEvents();
++    std::this_thread::yield();
++  }
++}
++
++// The game changed the bytes of a copy written to its memory (so it must be drawn from them)
++extern "C" int aurora_copy_ram_modified(const void* dest) {
++  using namespace aurora::gfx;
++  std::lock_guard lock{g_readbackMutex};
++  const auto it = g_ramCopies.find(dest);
++  return it != g_ramCopies.end() && memcmp(dest, it->second.data(), it->second.size()) != 0;
++}
++extern "C" void aurora_forget_ram_copy(const void* dest) {
++  using namespace aurora::gfx;
++  std::lock_guard lock{g_readbackMutex};
++  g_ramCopies.erase(dest);
++}
++
++namespace aurora::gfx {
+ 
+ void gpu_synchronize() { render_worker::synchronize(); }
+ 
 diff --git a/lib/gfx/common.hpp b/lib/gfx/common.hpp
-index db245d0..b249ab6 100644
+index db245d0..77f2a11 100644
 --- a/lib/gfx/common.hpp
 +++ b/lib/gfx/common.hpp
 @@ -152,6 +152,8 @@ private:
@@ -3158,14 +3624,33 @@ index db245d0..b249ab6 100644
 -inline constexpr uint64_t VertexBufferSize = 3145728;    // 3mb
 -inline constexpr uint64_t IndexBufferSize = 1048576;     // 1mb
 -inline constexpr uint64_t StorageBufferSize = 8388608;   // 8mb
-+inline constexpr uint64_t UniformBufferSize = 33554432;  // 32mb (dolnative: bigger scenes)
++inline constexpr uint64_t UniformBufferSize = 67108864;  // 64mb (dolnative: bigger scenes; TP's Forest Temple in 16:9 passed 32)
 +inline constexpr uint64_t VertexBufferSize = 16777216;   // 16mb
 +inline constexpr uint64_t IndexBufferSize = 8388608;     // 8mb
 +inline constexpr uint64_t StorageBufferSize = 33554432;  // 32mb
  inline constexpr uint64_t TextureUploadSize = 25165824;  // 24mb
  
  extern AuroraStats g_stats;
-@@ -284,6 +286,8 @@ static Range push_indices(ArrayRef<T> data, size_t alignment) {
+@@ -229,6 +231,8 @@ void shutdown();
+ 
+ bool begin_frame();
+ void finish();
++bool frame_nearly_full();
++void carry_efb();
+ void end_frame(EndFrameCallback callback);
+ uint32_t current_frame() noexcept;
+ void render_pass(const wgpu::RenderPassEncoder& pass, uint32_t idx);
+@@ -236,6 +240,9 @@ void after_submit() noexcept;
+ void gpu_synchronize();
+ void resolve_pass(TextureHandle texture, ClipRect rect, bool clearColor, bool clearAlpha, bool clearDepth,
+                   Vec4<float> clearColorValue, float clearDepthValue, GXTexFmt resolveFormat = GX_TF_RGBA8);
++// dolnative: the next resolve_pass also writes its copy to the game's memory at dest, in GX layout (copy to RAM)
++void request_copy_readback(const TextureHandle& texture, void* dest, uint32_t width, uint32_t height, GXTexFmt fmt,
++                           bool efbHasAlpha);
+ 
+ struct ColorPassDescriptor {
+   const char* label = nullptr;
+@@ -284,6 +291,8 @@ static Range push_indices(ArrayRef<T> data, size_t alignment) {
    return push_indices(reinterpret_cast<const uint8_t*>(data.data()), data.size() * sizeof(T), alignment);
  }
  Range push_uniform(const uint8_t* data, size_t length);
@@ -3175,7 +3660,7 @@ index db245d0..b249ab6 100644
  static Range push_uniform(const T& data) {
    return push_uniform(reinterpret_cast<const uint8_t*>(&data), sizeof(T));
 diff --git a/lib/gfx/texture.cpp b/lib/gfx/texture.cpp
-index 013afc0..34b60dd 100644
+index 013afc0..b44ee44 100644
 --- a/lib/gfx/texture.cpp
 +++ b/lib/gfx/texture.cpp
 @@ -1,3 +1,4 @@
@@ -3219,6 +3704,24 @@ index 013afc0..34b60dd 100644
        converted = convert_texture(ref.gxFormat, ref.size.width, ref.size.height, ref.mipCount, data);
      }
      if (!converted.data.empty()) {
+@@ -158,7 +175,7 @@ TextureHandle new_render_texture(uint32_t width, uint32_t height, u32 gxFormat,
+   };
+   const wgpu::TextureDescriptor textureDescriptor{
+       .label = label,
+-      .usage = wgpu::TextureUsage::TextureBinding | wgpu::TextureUsage::CopyDst | wgpu::TextureUsage::RenderAttachment,
++      .usage = wgpu::TextureUsage::TextureBinding | wgpu::TextureUsage::CopyDst | wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::CopySrc, // dolnative: CopySrc for copies read back to RAM
+       .dimension = wgpu::TextureDimension::e2D,
+       .size = size,
+       .format = wgpuFormat,
+@@ -191,7 +208,7 @@ TextureHandle new_conv_texture(uint32_t width, uint32_t height, u32 gxFormat, co
+   };
+   const wgpu::TextureDescriptor textureDescriptor{
+       .label = label,
+-      .usage = wgpu::TextureUsage::TextureBinding | wgpu::TextureUsage::RenderAttachment,
++      .usage = wgpu::TextureUsage::TextureBinding | wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::CopySrc, // dolnative: CopySrc for copies read back to RAM
+       .dimension = wgpu::TextureDimension::e2D,
+       .size = size,
+       .format = wgpuFormat,
 diff --git a/lib/gfx/texture.hpp b/lib/gfx/texture.hpp
 index ac7c91c..8dc4a45 100644
 --- a/lib/gfx/texture.hpp
@@ -3266,7 +3769,7 @@ index d1ed04c..839cb0d 100644
      converted = DecodeTiled<TextureDecoderIA4>(width, height, mips, data);
      break;
 diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
-index 9748556..c692aab 100644
+index 9748556..d8de26f 100644
 --- a/lib/gx/command_processor.cpp
 +++ b/lib/gx/command_processor.cpp
 @@ -1,4 +1,11 @@
@@ -3600,17 +4103,23 @@ index 9748556..c692aab 100644
          }
          break;
        }
-@@ -1539,9 +1731,211 @@ static u32 calculate_last_vtx_size(GXVtxFmt fmt) {
+@@ -1539,9 +1731,365 @@ static u32 calculate_last_vtx_size(GXVtxFmt fmt) {
  
  static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, gfx::Range vertRange);
  
 +// ---- dolnative widescreen (aurora_set_widescreen): the picture fills a wider screen. Perspective draws see
 +// wider (build_uniform scales their clip x by g_wsK); orthographic ones (HUD, 2D) are drawn in 4:3, except those
-+// covering the whole picture (backdrops, fades: stretched), and with g_wsHud those in the outer quarter of the
++// covering the whole picture (fades: stretched; textured backdrops: enlarged at their shape, top and bottom cut), and with g_wsHud those in the outer quarter of the
 +// 4:3 picture keep their distance to the nearer edge of the screen.
 +float g_wsK = 1.f; // (4/3) / screen aspect; 1: off
 +int g_wsHud = 0;
++int g_wsStretch3d = 0; // aurora_set_widescreen_stretch_3d
++int g_wsRows = 0;      // aurora_set_widescreen_rows
++int g_wsBackdropsZ = 0; // aurora_set_widescreen_backdrops
++int g_wsCover3d = 0;    // aurora_set_widescreen_cover_3d
 +float g_wsOrthoK = 1.f, g_wsOrthoOffset = 0.f; // the current orthographic draw's clip x scale and shift
++float g_wsOrthoKy = 1.f; // and its clip y scale: a textured backdrop widened is enlarged at its shape, never stretched
++float g_wsOrthoOffsetY = 0.f; // and its clip y shift: a strip at the top or bottom so enlarged stays on the screen
 +float g_wsPerspK = 1.f; // the current perspective draw's clip x scale (g_wsK, or less for a backdrop quad)
 +static u32 s_wsPerspDrawn; // perspective draws since the last display copy
 +
@@ -3631,7 +4140,9 @@ index 9748556..c692aab 100644
 +
 +// The draw's extent in clip x and y under the current orthographic projection (at most 64 vertices looked at).
 +float g_wsBox[4]; // the last orthographic draw's x0, x1, y0, y1, for its uniform (shader_info.cpp)
++static u32 s_wsBehind; // vertices of the last ortho_extent behind the eye (perspective)
 +bool g_wsPending; // that draw is placed with the others of its pass (HUD at the edges)
++u32 g_wsPendingCount; // such draws in the pass being recorded
 +static bool ortho_extent(GXVtxFmt fmt, const u8* verts, u16 vtxCount, u32 vtxSize, float& lo, float& hi, float& ylo,
 +                         float& yhi) {
 +  const auto& vtxFmt = g_gxState.vtxFmts[fmt];
@@ -3656,6 +4167,7 @@ index 9748556..c692aab 100644
 +  const auto& array = g_gxState.arrays[GX_VA_POS];
 +  const auto& proj = g_gxState.proj;
 +  lo = ylo = 1e30f, hi = yhi = -1e30f;
++  s_wsBehind = 0;
 +  const u32 step = vtxCount > 64 ? vtxCount / 64 : 1;
 +  for (u32 v = 0; v < vtxCount; v += step) {
 +    const u8* vtx = verts + v * vtxSize;
@@ -3679,7 +4191,10 @@ index 9748556..c692aab 100644
 +    float clip, clipY;
 +    if (g_gxState.projType == GX_PERSPECTIVE) { // normalized: divided by w = -z (points behind the eye left out)
 +      const float z = mtx.m2[0] * pos[0] + mtx.m2[1] * pos[1] + mtx.m2[2] * pos[2] + mtx.m2[3];
-+      if (z > -1e-4f) continue;
++      if (z > -1e-4f) {
++        ++s_wsBehind;
++        continue;
++      }
 +      clip = (proj.m0[0] * x + proj.m0[2] * z) / -z, clipY = (proj.m1[1] * y + proj.m1[2] * z) / -z;
 +    } else {
 +      clip = proj.m0[0] * x + proj.m0[3], clipY = proj.m1[1] * y + proj.m1[3];
@@ -3698,18 +4213,130 @@ index 9748556..c692aab 100644
 +    if (std::fabs(r.first - x0) < 0.01f && std::fabs(r.second - x1) < 0.01f) return;
 +  if (v.size() < 16) v.emplace_back(x0, x1);
 +}
++static size_t s_wsViewportsSent; // those of this image's passes already sent
 +void ws_new_frame() {
 +  s_wsViewports[1].swap(s_wsViewports[0]);
 +  s_wsViewports[0].clear();
++  s_wsViewportsSent = 0;
++}
++// A pass is sent: the viewports of one drawn for a texture split nothing on screen (MP5 bananas draws a texture in a
++// viewport over the left of the picture, which held the HUD there)
++void ws_pass_viewports(bool toTexture) {
++  if (toTexture) s_wsViewports[0].resize(std::min(s_wsViewportsSent, s_wsViewports[0].size()));
++  s_wsViewportsSent = s_wsViewports[0].size();
++}
++// A tunnel (MP5's mode menus): textured rings of a few vertices around one centre, the outer ones short of the wide
++// screen's corners, so black shows there. Found in one picture, the whole layer it is drawn in, first in the next
++// picture, is enlarged at its shape like a backdrop: every piece, or the outer rings would come apart from the inner
++// ones. One that covers the screen (story mode's) sees wider like the rest. Either way its rings are no backdrops:
++// enlarging only the outer ones would open gaps.
++struct WsRing {
++  u32 vtx; // 0: none
++  float cx, cy, hw, hh; // centre and half extent, 4:3 clip space
++};
++static std::vector<WsRing> s_wsRings; // this picture's candidates
++static WsRing s_wsTunnel{}; // the last picture's rings, if any
++static bool s_wsTunnelOn;   // short of the screen's corners: enlarged
++static bool s_wsTunnelOpen, s_wsTunnelRing; // this picture's tunnel layer still being drawn; one of its rings seen
++static void ws_find_tunnel() {
++  s_wsTunnel = {}, s_wsTunnelOn = false;
++  for (const auto& a : s_wsRings) {
++    int n = 0;
++    WsRing outer = a, inner = a;
++    for (const auto& b : s_wsRings)
++      // same shape at different sizes (MP5 minigames' strips of 8 or 12 vertices only share a centre)
++      if (b.vtx == a.vtx && std::fabs(b.cx - a.cx) < 0.05f && std::fabs(b.cy - a.cy) < 0.05f &&
++          std::fabs(b.hw * a.hh - a.hw * b.hh) < 0.15f * a.hw * b.hh) {
++        ++n;
++        if (b.hw > outer.hw) outer = b;
++        if (b.hw < inner.hw) inner = b;
++      }
++    // nested rings out past the picture's edges, top and bottom included
++    if (n < 6 || outer.hw < 1.f || outer.hw > 4.f || outer.hh < 1.2f || outer.hw < 2.f * inner.hw) continue;
++    // the wide screen's corner, seen from the centre, inside the outer ring (an octagon or rounder)?
++    const float x = 1.f / g_wsK + std::fabs(outer.cx), y = 1.f + std::fabs(outer.cy);
++    s_wsTunnel = outer;
++    s_wsTunnelOn = !(x < outer.hw && y < outer.hh && (x / outer.hw + y / outer.hh) < 1.41f);
++    static const bool dbg = std::getenv("AURORA_WS_DEBUG") != nullptr;
++    static u32 said;
++    if (dbg && said++ < 40)
++      fprintf(stderr, "ws: tunnel of %d rings of %u vertices, outer %.2f x %.2f, enlarged %d\n", n, outer.vtx, outer.hw,
++              outer.hh, s_wsTunnelOn);
++    break;
++  }
++  s_wsRings.clear();
++}
++// A wipe drawn line by line (Sunshine's iris: plain lines one pixel high, in two pieces where they cross the hole):
++// the pieces of one line together span the picture, so stretched they would widen the hole into an ellipse, and placed
++// in 4:3 they would leave the sides open. Seen in one picture (dozens of plain full-width lines), the next one's plain
++// lines are drawn from a copy of their vertices whose ends at the picture's edges stay at the screen's, the others
++// placed in 4:3 (the hole stays round).
++static u32 s_wsWipeBands;
++static bool s_wsWipe, s_wsWipeLine; // a wipe seen in the last picture; this draw is one of its lines
++static std::vector<u8> s_wsWipeVerts;
++static bool ws_wipe_verts(GXVtxFmt fmt, const u8* verts, u16 vtxCount, u32 vtxSize) {
++  const auto& pf = g_gxState.vtxFmts[fmt].attrs[GX_VA_POS];
++  if (g_gxState.vtxDesc[GX_VA_POS] != GX_DIRECT || (pf.type != GX_F32 && pf.type != GX_S16)) return false;
++  s32 mtxOff = -1, posOff = -1;
++  u32 offset = 0;
++  for (int i = GX_VA_PNMTXIDX; i <= GX_VA_TEX7; ++i) {
++    const auto desc = g_gxState.vtxDesc[i];
++    if (desc == GX_NONE) continue;
++    if (i == GX_VA_PNMTXIDX) mtxOff = static_cast<s32>(offset);
++    if (i == GX_VA_POS) posOff = static_cast<s32>(offset);
++    if (desc == GX_DIRECT) {
++      const auto attr = static_cast<GXAttr>(i);
++      offset += comp_type_size(attr, g_gxState.vtxFmts[fmt].attrs[i].type) * comp_cnt_count(attr, g_gxState.vtxFmts[fmt].attrs[i].cnt);
++    } else {
++      offset += ((i == GX_VA_NRM && g_gxState.vtxFmts[fmt].attrs[i].cnt == GX_NRM_NBT3) ? 3 : 1) * (desc == GX_INDEX16 ? 2 : 1);
++    }
++  }
++  const u32 compSize = pf.type == GX_F32 ? 4 : 2;
++  const u32 comps = pf.cnt == GX_POS_XYZ ? 3 : 2;
++  s_wsWipeVerts.assign(verts, verts + vtxCount * vtxSize);
++  for (u32 v = 0; v < vtxCount; ++v) {
++    u8* p = s_wsWipeVerts.data() + v * vtxSize + posOff;
++    float pos[3] = {0, 0, 0};
++    for (u32 c = 0; c < comps; ++c) pos[c] = read_comp(p + c * compSize, pf.type, pf.frac, false);
++    const u32 m = mtxOff >= 0 ? s_wsWipeVerts[v * vtxSize + mtxOff] / 3 : g_gxState.currentPnMtx;
++    if (m >= MaxPnMtx) return false;
++    const auto& mtx = g_gxState.pnMtx[m].pos;
++    const float a = g_gxState.proj.m0[0] * mtx.m0[0];
++    const float clip = g_gxState.proj.m0[0] * (mtx.m0[0] * pos[0] + mtx.m0[1] * pos[1] + mtx.m0[2] * pos[2] + mtx.m0[3]) +
++                       g_gxState.proj.m0[3];
++    if (std::fabs(clip) >= 0.999f) continue; // at the picture's edge: the screen's
++    if (std::fabs(a) < 1e-9f) return false;
++    const float x = pos[0] + (clip * g_wsK - clip) / a;
++    u32 bits;
++    if (pf.type == GX_F32) std::memcpy(&bits, &x, 4);
++    else bits = static_cast<u16>(static_cast<s16>(std::lround(std::ldexp(x, pf.frac))));
++    for (u32 i = 0; i < compSize; ++i) p[i] = static_cast<u8>(bits >> (8 * (compSize - 1 - i))); // big-endian
++  }
++  return true;
 +}
 +// The display copy ends a picture: the next one starts with no 3D drawn
-+void ws_copy_disp() { s_wsPerspDrawn = 0; }
++void ws_copy_disp() {
++  s_wsWipe = s_wsWipeBands >= 40, s_wsWipeBands = 0;
++  s_wsPerspDrawn = 0;
++  ws_find_tunnel();
++  s_wsTunnelOpen = s_wsTunnelOn, s_wsTunnelRing = false;
++}
 +
 +// Whether [lo, hi] is the x range of a narrow viewport (this image's or the last's), give or take a border's width
 +bool ws_viewport_framing(float lo, float hi) {
 +  for (const auto& list : s_wsViewports)
 +    for (const auto& [x0, x1] : list)
 +      if (std::fabs(lo - x0) < 0.02f && std::fabs(hi - x1) < 0.02f && x1 - x0 < 1.8f) return true;
++  return false;
++}
++
++// Whether a thin [lo, hi] lies on the border between split-screen viewports (MP5 beanstalk's black separators)
++bool ws_viewport_border(float lo, float hi) {
++  const float c = (lo + hi) / 2;
++  if (hi - lo > 0.1f || std::fabs(c) > 0.95f) return false;
++  for (const auto& list : s_wsViewports)
++    for (const auto& [x0, x1] : list)
++      if (x1 - x0 < 1.8f && (std::fabs(c - x0) < 0.03f || std::fabs(c - x1) < 0.03f)) return true;
 +  return false;
 +}
 +
@@ -3725,26 +4352,55 @@ index 9748556..c692aab 100644
 +}
 +
 +static void widescreen_ortho(GXVtxFmt fmt, const u8* verts, u16 vtxCount, u32 vtxSize) {
-+  float k = g_wsK, off = 0.f, lo, hi, ylo, yhi;
++  float k = g_wsK, off = 0.f, ky = 1.f, offY = 0.f, lo, hi, ylo, yhi;
 +  g_wsPending = false;
-+  if (ortho_extent(fmt, verts, vtxCount, vtxSize, lo, hi, ylo, yhi)) {
++  // A picture copy drawn into a corner of the picture to be copied again (TP's bloom: the half-size copy drawn in the
++  // top-left quarter, copied, shrunk again, then that corner put back from a saved copy): scratch work in the copies'
++  // space, which spans the screen, so placed like them. Its extent unread (the put-back's), the same.
++  const bool copyTex = g_gxState.numTexGens > 0 && g_gxState.copyTextures.contains(g_gxState.loadedTextures[0].data);
++  const bool known = ortho_extent(fmt, verts, vtxCount, vtxSize, lo, hi, ylo, yhi);
++  if (copyTex && (!known || ((std::fabs(lo + 1.f) < 0.01f || std::fabs(hi - 1.f) < 0.01f) &&
++                             (std::fabs(ylo + 1.f) < 0.01f || std::fabs(yhi - 1.f) < 0.01f) && hi - lo < 1.9f))) {
++    k = 1.f;
++    if (g_traceDraws && known)
++      Log.warn("  ortho x {:.3f}..{:.3f} y {:.3f}..{:.3f} k 1 (copy in a corner)", lo, hi, ylo, yhi);
++  } else if (known) {
 +    // A plain colour over the whole picture (fade, flash, tint) is stretched to the screen. A textured one drawn over
 +    // 3D stays in 4:3 like the rest: it is often a layer the 3D lines up with (MP4: puzzle frames, drawing lanes).
 +    // The others are placed with the pieces they touch when the pass is sent: over a split-screen viewport, or at
 +    // the edges.
-+    if (hi - lo >= 1.9f && g_gxState.numTexGens == 0) {
++    if (g_gxState.numTexGens == 0 && hi - lo >= 1.9f && yhi - ylo < 1.9f) ++s_wsWipeBands;
++    if (s_wsWipeLine) {
++      k = 1.f; // its vertices placed one by one (ws_wipe_verts)
++    } else if (hi - lo >= 1.9f && g_gxState.numTexGens == 0) {
 +      k = 1.f;
++    } else if (hi - lo >= 1.9f && yhi - ylo >= 1.9f && g_gxState.loadedTextures[0].width() <= 8 &&
++               g_gxState.loadedTextures[0].height() <= 8) {
++      k = 1.f; // a texture of a few texels over the whole picture is a plain colour too (TP's game over black, fades)
++    } else if (hi - lo >= 1.9f && yhi - ylo >= 1.9f && g_gxState.numTexGens > 0 && lo > -1.02f && hi < 1.02f &&
++               g_gxState.loadedTextures[0].width() >= 480 && !g_gxState.copyTextures.contains(g_gxState.loadedTextures[0].data)) {
++      // one picture over the whole screen, not a pattern (MKDD's title: logo and copyright in it): enlarged it would
++      // lose them, so it stays 4:3 with bars
 +    } else if (lo < -1.02f && hi > 1.02f) {
-+      // a textured backdrop wider than the picture (MP4 puzzle wallpaper, file select stars): widened only as much
++      // a textured backdrop wider than the picture (MP4 puzzle wallpaper, file select stars): enlarged only as much
 +      // as it takes to reach the screen's edges
-+      k = std::min(1.f, std::max(k, std::max(-1.f / lo, 1.f / hi)));
++      k = std::min(1.f, std::max(k, std::max(-1.f / lo, 1.f / hi))), ky = k / g_wsK;
++      // a strip along the top or bottom (MKDD's menu titles): enlarged from that edge, not pushed off the screen
++      if (yhi - ylo < 1.9f && (yhi > 0.8f || ylo < -0.8f)) offY = (yhi > 0.8f ? yhi : ylo) * (1.f - ky);
 +    } else if (hi - lo >= 1.9f && s_wsPerspDrawn == 0 && s_wsViewports[0].empty() && s_wsViewports[1].empty()) {
-+      k = 1.f; // a textured backdrop drawn before any 3D of a picture not split (MP4 Beach Volley mode select)
++      k = 1.f, ky = 1.f / g_wsK; // a textured backdrop drawn before any 3D of a picture not split (MP4 Beach Volley mode select)
 +    } else if (hi - lo >= 1.9f && ylo < -1.02f && yhi > 1.02f) {
-+      k = 1.f; // a layer past the top and bottom too covers the screen, not a 4:3 frame (Sunshine's pause shade)
++      k = 1.f, ky = 1.f / g_wsK; // a layer past the top and bottom too covers the screen, not a 4:3 frame (Sunshine's pause shade)
 +    } else if (hi - lo >= 1.9f && g_gxState.wholePictureCopies.contains(g_gxState.loadedTextures[0].data)) {
 +      // the whole picture copied and drawn back (MP4 Candlelight Fright's afterimage, Sunshine's pause backdrop at
 +      // half size): as wide as the copy
++      k = 1.f;
++    } else if (const auto it = g_gxState.copySrcs.find(g_gxState.loadedTextures[0].data);
++               g_gxState.numTexGens > 0 && it != g_gxState.copySrcs.end() &&
++               std::fabs((lo + 1.f) * 320.f - it->second.x) < 2.f &&
++               std::fabs((hi + 1.f) * 320.f - (it->second.x + it->second.width)) < 2.f) {
++      // a piece of the picture copied and drawn back where it was taken (Sunshine's centre square, copied and cleared
++      // every picture): placed like the copy, or the clear shows around it
 +      k = 1.f;
 +    } else if (g_wsHud || !s_wsViewports[0].empty() || !s_wsViewports[1].empty()) {
 +      static const bool dbg = std::getenv("AURORA_WS_DEBUG") != nullptr;
@@ -3755,14 +4411,15 @@ index 9748556..c692aab 100644
 +                (int)g_gxState.copyTextures.contains(g_gxState.loadedTextures[0].data), g_gxState.numTexGens,
 +                g_gxState.loadedTextures[1].data);
 +      g_wsPending = true;
++      ++g_wsPendingCount;
 +      g_wsBox[0] = lo, g_wsBox[1] = hi, g_wsBox[2] = ylo, g_wsBox[3] = yhi;
 +      g_gxState.stateDirty = true; // its own uniform, moved with its group when the pass is sent
 +    }
 +    if (g_traceDraws)
 +      Log.warn("  ortho x {:.3f}..{:.3f} y {:.3f}..{:.3f} k {:.3f} pending {}", lo, hi, ylo, yhi, k, g_wsPending);
 +  }
-+  if (k != g_wsOrthoK || off != g_wsOrthoOffset) {
-+    g_wsOrthoK = k, g_wsOrthoOffset = off;
++  if (k != g_wsOrthoK || off != g_wsOrthoOffset || ky != g_wsOrthoKy || offY != g_wsOrthoOffsetY) {
++    g_wsOrthoK = k, g_wsOrthoOffset = off, g_wsOrthoKy = ky, g_wsOrthoOffsetY = offY;
 +    g_gxState.stateDirty = true; // its own uniform: no merging with the draw before
 +  }
 +}
@@ -3812,20 +4469,66 @@ index 9748556..c692aab 100644
  static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* data, u32& pos, u32 size) {
    ZoneScoped;
    u32 vtxSize;
-@@ -1554,6 +1948,22 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
+@@ -1554,12 +2102,74 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
    if (pos + totalVtxBytes > size)
      UNLIKELY { handle_draw_overrun(totalVtxBytes, data, pos, size); }
  
 +  grow_arrays_from_indices(fmt, data + pos, vtxCount, vtxSize);
++  s_wsWipeLine = s_wsWipe && g_wsK < 0.999f && g_gxState.projType == GX_ORTHOGRAPHIC && (prim == GX_LINES || prim == GX_LINESTRIP) &&
++                 g_gxState.numTexGens == 0 && ws_wipe_verts(fmt, data + pos, vtxCount, vtxSize);
 +  if (g_wsK < 0.999f && g_gxState.projType == GX_ORTHOGRAPHIC) widescreen_ortho(fmt, data + pos, vtxCount, vtxSize);
 +  if (g_wsK < 0.999f && g_gxState.projType == GX_PERSPECTIVE) {
 +    // A textured quad over the whole height and a little wider than the picture (MP4 puzzle wallpaper) would stop
-+    // short of the screen's edges once the 3D sees wider: widened only as much as it takes to reach them
-+    float k = g_wsK, lo, hi, ylo, yhi;
++    // short of the screen's edges once the 3D sees wider: enlarged at its shape only as much as it takes to reach
++    // them (shader_info.cpp scales its height with it)
++    float k = g_wsStretch3d ? 1.f : g_wsK, lo, hi, ylo, yhi;
 +    ++s_wsPerspDrawn;
-+    if (vtxCount == 4 && g_gxState.numTexGens > 0 && ortho_extent(fmt, data + pos, vtxCount, vtxSize, lo, hi, ylo, yhi) &&
++    bool ring = false;
++    if (!g_wsStretch3d && vtxCount > 4 && vtxCount < 64 && g_gxState.numTexGens > 0 &&
++        ortho_extent(fmt, data + pos, vtxCount, vtxSize, lo, hi, ylo, yhi) && s_wsBehind == 0 && lo < 0.f &&
++        hi > 0.f && ylo < 0.f && yhi > 0.f && hi - lo > 0.5f) {
++      const WsRing r{vtxCount, (lo + hi) / 2, (ylo + yhi) / 2, (hi - lo) / 2, (yhi - ylo) / 2};
++      if (s_wsRings.size() < 64) s_wsRings.push_back(r);
++      ring = s_wsTunnel.vtx == r.vtx && std::fabs(r.cx - s_wsTunnel.cx) < 0.05f && std::fabs(r.cy - s_wsTunnel.cy) < 0.05f;
++    }
++    bool tunnel = false;
++    if (s_wsTunnelOpen) {
++      // the tunnel's layer (its centre disc, side pieces, rings and glow) ends with a depth clear over the picture
++      if (s_wsTunnelRing && vtxCount == 4 && g_gxState.numTexGens == 0 &&
++          ortho_extent(fmt, data + pos, vtxCount, vtxSize, lo, hi, ylo, yhi) && lo < -0.99f && hi > 0.99f &&
++          ylo < -0.99f && yhi > 0.99f)
++        s_wsTunnelOpen = false;
++      else if (s_wsPerspDrawn > 40) // shortcut: no clear seen early in the picture, so not that layer
++        s_wsTunnelOpen = false;
++      else
++        tunnel = true, s_wsTunnelRing |= ring;
++    }
++    if (g_wsStretch3d || tunnel || g_wsCover3d) {
++      k = 1.f; // the tunnel: enlarged at its shape (ws_find_tunnel); a cover the game names
++    } else if (vtxCount == 4 && g_gxState.numTexGens > 0 &&
++               g_gxState.wholePictureCopies.contains(g_gxState.loadedTextures[0].data) &&
++               ortho_extent(fmt, data + pos, vtxCount, vtxSize, lo, hi, ylo, yhi) && lo < -0.9f && hi > 0.9f &&
++               ylo < -0.9f && yhi > 0.9f) {
++      // the whole picture copied and drawn back over it as a quad in 3D (MP6's staff roll blur): as wide as the copy,
++      // or each picture would nest the last one in its 4:3 middle
++      k = 1.f;
++    } else if (vtxCount == 4 && g_gxState.numTexGens > 0 && ortho_extent(fmt, data + pos, vtxCount, vtxSize, lo, hi, ylo, yhi) &&
 +        ylo < -1.f && yhi > 1.f && lo < -1.02f && hi > 1.02f)
 +      k = std::min(1.f, std::max(k, std::max(-1.f / lo, 1.f / hi)));
++    else if (vtxCount > 4 && !ring && g_gxState.numTexGens > 0 && ortho_extent(fmt, data + pos, vtxCount, vtxSize, lo, hi, ylo, yhi) &&
++             s_wsBehind == 0 && ylo < -1.f && yhi > 1.f && lo < -1.02f && hi > 1.02f && hi - lo < 6.f &&
++             (!g_gxState.depthUpdate || g_wsBackdropsZ)) {
++      // a textured model in front of the eye covering the whole 4:3 picture (MP5's round title and board-preview
++      // backdrops): its edge would show at the sides, so it is enlarged to the screen's width, top and bottom cut. A sky
++      // around the eye has vertices behind it and sees wider like the rest. Nor does a tunnel's ring (ws_find_tunnel).
++      // Elsewhere only one drawn without depth writes is a backdrop: MP4's grounds (m434's pond, m442's desert) write
++      // depth and enlarged alone would come apart from the pieces around them.
++      k = 1.f;
++      static const bool dbg = std::getenv("AURORA_WS_DEBUG") != nullptr;
++      static u32 said;
++      if (dbg && said++ < 40)
++        fprintf(stderr, "ws: perspective backdrop %u vertices x %.2f..%.2f y %.2f..%.2f\n", vtxCount, lo, hi, ylo, yhi);
++    }
 +    if (k != g_wsPerspK) {
 +      g_wsPerspK = k;
 +      g_gxState.stateDirty = true; // its own uniform: no merging with the draw before
@@ -3835,7 +4538,14 @@ index 9748556..c692aab 100644
    auto* lastDraw = !g_gxState.stateDirty ? gfx::get_last_draw_command<DrawData>() : nullptr;
    const bool canMerge = lastDraw != nullptr && prim != GX_LINES && prim != GX_LINESTRIP && prim != GX_POINTS &&
                          lastDraw->instanceCount == 1;
-@@ -1633,6 +2043,11 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
+ 
+   // Push raw vertex data to buffer. Merged draws must remain byte-contiguous with the previous range.
+-  gfx::Range vertRange = gfx::push_verts(data + pos, totalVtxBytes, canMerge ? 0 : 4);
++  gfx::Range vertRange = gfx::push_verts(s_wsWipeLine ? s_wsWipeVerts.data() : data + pos, totalVtxBytes, canMerge ? 0 : 4);
+   pos += totalVtxBytes;
+ 
+   // Try to merge with previous draw call
+@@ -1633,6 +2243,11 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
        continue;
      }
      auto& array = g_gxState.arrays[i];
@@ -3847,7 +4557,7 @@ index 9748556..c692aab 100644
      if (array.cachedRange.size > 0) {
        ranges.vaRanges[i - GX_VA_POS] = array.cachedRange;
      } else {
-@@ -1642,6 +2057,44 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
+@@ -1642,6 +2257,44 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
      }
    }
  
@@ -3892,7 +4602,7 @@ index 9748556..c692aab 100644
    PipelineConfig config{};
    populate_pipeline_config(config, prim, fmt);
    const auto info = build_shader_info(config.shaderConfig);
-@@ -1732,16 +2185,7 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1732,16 +2385,7 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
      bool le = data[pos] == 1;
      pos += 1;
  
@@ -3910,7 +4620,7 @@ index 9748556..c692aab 100644
    } else if (subCmd == GX_LOAD_AURORA_TEXOBJ) {
      CHECK(pos + 34 <= size, "GX_LOAD_AURORA_TEXOBJ read overrun");
      const auto texMapId = data[pos];
-@@ -1850,3 +2294,54 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1850,3 +2494,54 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
  }
  
  } // namespace aurora::gx::fifo
@@ -4479,10 +5189,10 @@ index 01a63e5..5ae3348 100644
  }
  
 diff --git a/lib/gx/gx.cpp b/lib/gx/gx.cpp
-index 9ca9036..efcd4b3 100644
+index 9ca9036..9640993 100644
 --- a/lib/gx/gx.cpp
 +++ b/lib/gx/gx.cpp
-@@ -78,6 +78,7 @@ struct TlutObjectCache {
+@@ -78,16 +78,40 @@ struct TlutObjectCache {
    CachedTlutTextureEntry tlutTexture;
    absl::flat_hash_map<DynamicPaletteKey, DynamicPaletteEntry> dynamicPaletteTextures;
    absl::flat_hash_set<u32> staticTextureUsers;
@@ -4490,15 +5200,40 @@ index 9ca9036..efcd4b3 100644
  };
  
  absl::flat_hash_map<u32, CachedTextureEntry> s_textureObjectCaches;
-@@ -88,6 +89,7 @@ void do_clear_static_texture_cache() noexcept {
+ absl::flat_hash_map<u32, TlutObjectCache> s_tlutObjectCaches;
+ std::atomic_bool s_staticTextureCacheClearPending = false;
+ 
++// dolnative: a texture object initialised again before each draw (TP's grass and effects, MP6: a new id every time)
++// misses the cache by id: its content is looked up here, or each draw would make (and keep) a new GPU texture
++absl::flat_hash_map<u64, gfx::TextureHandle> s_contentTextures;
++
++u64 content_key(const GXTexObj_& obj, const GXTlutObj_* tlut) {
++  if (obj.data == nullptr) return 0;
++  const u32 mips = obj.mip_count();
++  const u32 size = GXGetTexBufferSize(obj.width(), obj.height(), obj.format(), mips > 1, mips);
++  u64 h = XXH3_64bits_withSeed(obj.data, size,
++                               u64{obj.width()} << 40 | u64{obj.height()} << 24 | u64{obj.format()} << 8 | mips);
++  if (tlut != nullptr && tlut->data != nullptr)
++    h = XXH3_64bits_withSeed(tlut->data, size_t{tlut->numEntries} * 2, h ^ static_cast<u64>(tlut->format));
++  return h == 0 ? 1 : h;
++}
++
++void remember_content(u64 key, const gfx::TextureHandle& handle) {
++  if (key == 0 || !handle) return;
++  if (s_contentTextures.size() >= 16384) s_contentTextures.clear(); // shortcut: dropped whole, rebuilt as drawn
++  s_contentTextures[key] = handle;
++}
++
+ void do_clear_static_texture_cache() noexcept {
    s_textureObjectCaches.clear();
++  s_contentTextures.clear();
    for (auto& [_, cache] : s_tlutObjectCaches) {
      cache.staticTextureUsers.clear();
 +    cache.staticPaletteTextures.clear();
    }
  }
  
-@@ -144,6 +146,7 @@ gfx::TextureHandle get_tlut_texture(const GXTlutObj_& tlut) {
+@@ -144,6 +168,7 @@ gfx::TextureHandle get_tlut_texture(const GXTlutObj_& tlut) {
        s_textureObjectCaches.erase(texObjId);
      }
      cache.staticTextureUsers.clear();
@@ -4506,7 +5241,30 @@ index 9ca9036..efcd4b3 100644
    }
  
    const auto handle = gfx::new_static_texture_2d(
-@@ -197,12 +200,15 @@ gfx::TextureHandle resolve_static_palette_texture(const GXTexObj_& obj, const GX
+@@ -172,8 +197,13 @@ gfx::TextureHandle resolve_static_texture(const GXTexObj_& obj) {
+     }
+   }
+ 
++  if (s_textureObjectCaches.size() > 65536) do_clear_static_texture_cache(); // ids never destroyed pile up
++
+   gfx::TextureHandle handle;
+-  if (const auto replacement = gfx::texture_replacement::find_replacement(obj); replacement.has_value()) {
++  const u64 contentKey = content_key(obj, nullptr);
++  if (const auto it = s_contentTextures.find(contentKey); contentKey != 0 && it != s_contentTextures.end()) {
++    handle = it->second;
++  } else if (const auto replacement = gfx::texture_replacement::find_replacement(obj); replacement.has_value()) {
+     handle = *replacement;
+   } else {
+ #if DEBUG
+@@ -185,6 +215,7 @@ gfx::TextureHandle resolve_static_texture(const GXTexObj_& obj) {
+     handle = gfx::new_static_texture_2d(obj.width(), obj.height(), obj.mip_count(), obj.format(),
+                                         {static_cast<const uint8_t*>(obj.data), UINT32_MAX}, false, nameStr);
+   }
++  remember_content(contentKey, handle);
+   if (!obj.no_cache()) {
+     store_cached_texture(obj, handle);
+   }
+@@ -197,24 +228,32 @@ gfx::TextureHandle resolve_static_palette_texture(const GXTexObj_& obj, const GX
      do_clear_static_texture_cache();
    }
  
@@ -4528,7 +5286,16 @@ index 9ca9036..efcd4b3 100644
        }
      }
    }
-@@ -215,6 +221,8 @@ gfx::TextureHandle resolve_static_palette_texture(const GXTexObj_& obj, const GX
+ 
+   gfx::TextureHandle handle;
+-  if (const auto replacement = gfx::texture_replacement::find_replacement(obj); replacement.has_value()) {
++  const u64 contentKey = content_key(obj, &tlut);
++  if (const auto it = s_contentTextures.find(contentKey); contentKey != 0 && it != s_contentTextures.end()) {
++    handle = it->second;
++  } else if (const auto replacement = gfx::texture_replacement::find_replacement(obj); replacement.has_value()) {
+     handle = *replacement;
+   } else {
+     auto converted = gfx::convert_texture_palette(
          obj.format(), obj.width(), obj.height(), obj.mip_count(), {static_cast<const u8*>(obj.data), UINT32_MAX},
          tlut.format, tlut.numEntries, {static_cast<const u8*>(tlut.data), static_cast<size_t>(tlut.numEntries) * 2});
      if (converted.data.empty()) {
@@ -4537,12 +5304,13 @@ index 9ca9036..efcd4b3 100644
        return {};
      }
      handle =
-@@ -222,8 +230,12 @@ gfx::TextureHandle resolve_static_palette_texture(const GXTexObj_& obj, const GX
+@@ -222,8 +261,13 @@ gfx::TextureHandle resolve_static_palette_texture(const GXTexObj_& obj, const GX
                                     {converted.data.data(), converted.data.size()}, false, "GX Static Palette Texture");
      handle->hasArbitraryMips = converted.hasArbitraryMips;
    }
 -  if (!obj.no_cache() && !tlut.no_cache()) {
 -    store_cached_texture(obj, handle, tlut.tlutObjId, tlut.tlutDataVersion);
++  remember_content(contentKey, handle);
 +  if (!obj.no_cache() && !tlut.no_cache() && obj.texObjId != 0 && tlut.tlutObjId != 0) {
 +    auto& entry = s_tlutObjectCaches[tlut.tlutObjId].staticPaletteTextures[obj.texObjId];
 +    entry.handle = handle;
@@ -4552,7 +5320,7 @@ index 9ca9036..efcd4b3 100644
    }
    return handle;
  }
-@@ -365,6 +377,9 @@ void evict_texture_object(u32 texObjId) noexcept {
+@@ -365,6 +409,9 @@ void evict_texture_object(u32 texObjId) noexcept {
      clear_texture_dependency(texObjId, it->second.tlutObjId);
      s_textureObjectCaches.erase(it);
    }
@@ -4562,7 +5330,7 @@ index 9ca9036..efcd4b3 100644
    // If there is a loaded slot with this ID, mark it as no_cache to avoid inserting it when it's resolved.
    // This also handles the case where the texture was created, loaded, and immediately destroyed before we resolved it.
    for (auto& obj : g_gxState.loadedTextures) {
-@@ -456,8 +471,16 @@ void resolve_sampled_textures(const ShaderInfo& info) noexcept {
+@@ -456,8 +503,16 @@ void resolve_sampled_textures(const ShaderInfo& info) noexcept {
      const GXState::CopyTextureRef* copyRef = copyIt != g_gxState.copyTextures.end() ? &copyIt->second : nullptr;
      if (is_palette_format(obj.format())) {
        const auto tlutIdx = static_cast<size_t>(obj.tlut);
@@ -4581,7 +5349,7 @@ index 9ca9036..efcd4b3 100644
          if (tlut.data != nullptr) {
            if (copyRef != nullptr) {
              handle = resolve_dynamic_palette_texture(obj, *copyRef, tlut);
-@@ -468,6 +491,11 @@ void resolve_sampled_textures(const ShaderInfo& info) noexcept {
+@@ -468,6 +523,11 @@ void resolve_sampled_textures(const ShaderInfo& info) noexcept {
        }
      } else if (copyRef != nullptr) {
        handle = copyRef->handle;
@@ -4593,7 +5361,7 @@ index 9ca9036..efcd4b3 100644
      } else if (obj.data != nullptr) {
        handle = resolve_static_texture(obj);
      }
-@@ -557,7 +585,50 @@ static inline wgpu::BlendState to_blend_state(GXBlendMode mode, GXBlendFactor sr
+@@ -557,7 +617,50 @@ static inline wgpu::BlendState to_blend_state(GXBlendMode mode, GXBlendFactor sr
      break;
    case GX_BM_LOGIC:
      switch (op) {
@@ -4645,7 +5413,7 @@ index 9ca9036..efcd4b3 100644
      case GX_LO_CLEAR:
        colorBlendComponent = {
            .operation = wgpu::BlendOperation::Add,
-@@ -600,6 +671,10 @@ static inline wgpu::BlendState to_blend_state(GXBlendMode mode, GXBlendFactor sr
+@@ -600,6 +703,10 @@ static inline wgpu::BlendState to_blend_state(GXBlendMode mode, GXBlendFactor sr
  
  static inline wgpu::ColorWriteMask to_write_mask(bool colorUpdate, bool alphaUpdate) {
    wgpu::ColorWriteMask writeMask = wgpu::ColorWriteMask::None;
@@ -4656,7 +5424,7 @@ index 9ca9036..efcd4b3 100644
    if (colorUpdate) {
      writeMask |= wgpu::ColorWriteMask::Red | wgpu::ColorWriteMask::Green | wgpu::ColorWriteMask::Blue;
    }
-@@ -645,6 +720,15 @@ wgpu::RenderPipeline build_pipeline(const PipelineConfig& config, ArrayRef<wgpu:
+@@ -645,6 +752,15 @@ wgpu::RenderPipeline build_pipeline(const PipelineConfig& config, ArrayRef<wgpu:
    };
    const auto blendState =
        to_blend_state(config.blendMode, config.blendFacSrc, config.blendFacDst, config.blendOp, config.dstAlpha);
@@ -4672,7 +5440,7 @@ index 9ca9036..efcd4b3 100644
    const std::array colorTargets{wgpu::ColorTargetState{
        .format = g_graphicsConfig.surfaceConfiguration.format,
        .blend = &blendState,
-@@ -777,6 +861,7 @@ u8 comp_cnt_count(GXAttr attr, GXCompCnt cnt) noexcept {
+@@ -777,6 +893,7 @@ u8 comp_cnt_count(GXAttr attr, GXCompCnt cnt) noexcept {
    Log.fatal("comp_cnt_count: Unsupported attr/cnt {} {}", attr, cnt);
  }
  
@@ -4680,7 +5448,7 @@ index 9ca9036..efcd4b3 100644
  void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXVtxFmt fmt) noexcept {
    ZoneScoped;
  
-@@ -859,6 +944,20 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
+@@ -859,6 +976,20 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
    if (g_gxState.alphaCompare) {
      config.shaderConfig.alphaCompare = g_gxState.alphaCompare;
    }
@@ -4701,7 +5469,7 @@ index 9ca9036..efcd4b3 100644
    const auto cullMode = config.shaderConfig.lineMode == 0 ? g_gxState.cullMode : GX_CULL_NONE;
    const auto [polygonOffset, polygonOffsetScale] = polygon_offset_for_cull_mode(cullMode);
    config = {
-@@ -879,6 +978,40 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
+@@ -879,6 +1010,40 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
        .alphaUpdate = g_gxState.alphaUpdate,
        .colorUpdate = g_gxState.colorUpdate,
    };
@@ -4743,7 +5511,7 @@ index 9ca9036..efcd4b3 100644
  
  GXBindGroups build_bind_groups(const ShaderInfo& info) noexcept {
 diff --git a/lib/gx/gx.hpp b/lib/gx/gx.hpp
-index 287bbd7..0e1b27f 100644
+index 287bbd7..dff1469 100644
 --- a/lib/gx/gx.hpp
 +++ b/lib/gx/gx.hpp
 @@ -7,6 +7,7 @@
@@ -4795,17 +5563,18 @@ index 287bbd7..0e1b27f 100644
    AuroraViewportPolicy viewportPolicy = AURORA_VIEWPORT_FIT;
    gfx::Viewport logicalViewport{0.f, 0.f, 640.f, 480.f, 0.f, 1.f};
    gfx::Viewport renderViewport{0.f, 0.f, 640.f, 480.f, 0.f, 1.f};
-@@ -363,6 +377,9 @@ struct GXState {
+@@ -363,6 +377,10 @@ struct GXState {
      }
    };
    absl::flat_hash_map<const void*, CopyTextureRef> copyTextures;
 +  // dolnative widescreen: where copies of the whole picture's width went, kept across cache clears (a game may draw
 +  // one back before copying to it again, as Sunshine's pause does after a window resize)
 +  absl::flat_hash_set<const void*> wholePictureCopies;
++  absl::flat_hash_map<const void*, gfx::ClipRect> copySrcs; // and where each copy was taken from (logical EFB)
    absl::flat_hash_map<CopyTextureKey, CopyTextureRef> copyTextureCache;
    bool depthCompare = true;
    bool depthUpdate = true;
-@@ -447,8 +464,9 @@ struct ShaderConfig {
+@@ -447,8 +465,9 @@ struct ShaderConfig {
    u8 fogType = GX_FOG_NONE;
    u8 vtxStride = 0;
    u8 lineMode : 2 = 0; // 1 = GX_LINES, 2 = GX_LINESTRIP, 3 = GX_POINTS
@@ -4817,7 +5586,7 @@ index 287bbd7..0e1b27f 100644
    std::array<AttrConfig, MaxVtxAttr> attrs;
    std::array<TevSwap, MaxTevSwap> tevSwapTable;
    std::array<TevStage, MaxTevStages> tevStages;
-@@ -458,6 +476,7 @@ struct ShaderConfig {
+@@ -458,6 +477,7 @@ struct ShaderConfig {
    AlphaCompare alphaCompare;
    std::array<IndStage, MaxIndStages> indStages{};
    u32 numIndStages = 0;
@@ -4889,7 +5658,7 @@ index 474c85c..b3fcb2b 100644
    uint32_t version = GXPipelineConfigVersion;
    uint32_t msaaSamples = 1;
 diff --git a/lib/gx/shader.cpp b/lib/gx/shader.cpp
-index 3671ed5..dcd1b1c 100644
+index 3671ed5..7810b9a 100644
 --- a/lib/gx/shader.cpp
 +++ b/lib/gx/shader.cpp
 @@ -379,10 +379,15 @@ static std::string tev_color_op(GXTevOp op, std::string_view bias, std::string_v
@@ -4910,7 +5679,7 @@ index 3671ed5..dcd1b1c 100644
    return clamp ? fmt::format("clamp({}, 0.0, 1.0)", expr) : fmt::format("clamp({}, -4.0, 4.0)", expr);
  }
  
-@@ -538,6 +543,10 @@ static inline std::string vtx_attr(const ShaderConfig& config, GXAttr attr) {
+@@ -538,6 +543,15 @@ static inline std::string vtx_attr(const ShaderConfig& config, GXAttr attr) {
      if (attr == GX_VA_CLR0 || attr == GX_VA_CLR1) {
        return "vec4f(0.0, 0.0, 0.0, 0.0)"s;
      }
@@ -4918,10 +5687,15 @@ index 3671ed5..dcd1b1c 100644
 +      // a texture coordinate the vertices do not carry reads as zero, as on the console (dolnative)
 +      return "vec2f(0.0, 0.0)"s;
 +    }
++    if (attr == GX_VA_POS) {
++      // no position: every vertex at the origin, nothing drawn. Fatal, one such pipeline left in the shared cache by a
++      // run that died mid-draw killed every later start of every game (dolnative)
++      return "vec3f(0.0, 0.0, 0.0)"s;
++    }
      UNLIKELY FATAL("unmapped vtx attr {}", underlying(attr));
    }
    if (attr == GX_VA_POS) {
-@@ -755,21 +764,24 @@ auto lighting_func(const ShaderConfig& config, const ColorChannelConfig& cc, u8
+@@ -755,21 +769,24 @@ auto lighting_func(const ShaderConfig& config, const ColorChannelConfig& cc, u8
      posVar = "mv_pos"sv;
    }
    std::string ambSrc, matSrc;
@@ -4956,7 +5730,7 @@ index 3671ed5..dcd1b1c 100644
    } else if (cc.matSrc == GX_SRC_REG) {
      matSrc = fmt::format("ubuf.cc{0}{1}_mat", i, alpha ? "a"sv : ""sv);
    }
-@@ -778,22 +790,24 @@ auto lighting_func(const ShaderConfig& config, const ColorChannelConfig& cc, u8
+@@ -778,22 +795,24 @@ auto lighting_func(const ShaderConfig& config, const ColorChannelConfig& cc, u8
    }
    GXDiffuseFn diffFn = cc.diffFn;
    std::string lightAttnFn;
@@ -4985,7 +5759,34 @@ index 3671ed5..dcd1b1c 100644
            var dist_attn = {1};
            attn = max(0.0, cos_attn / dist_attn);)""",
                                normal, dist_attn);
-@@ -1048,15 +1062,18 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+@@ -989,7 +1008,14 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+   if (config.lineMode == 0) {
+     vtxXfrAttrsPre += fmt::format(
+         "\n    let mv_pos = vec4f({}, 1.0) * ubuf.postex_mtx[in_pnmtxidx];"
+-        "\n    out.pos = vec4f(mv_pos, 1.0) * ubuf.proj;",
++        "\n    out.pos = vec4f(mv_pos, 1.0) * ubuf.proj;"
++        // dolnative: the console snaps every vertex to 1/16 of a pixel; pieces meant to touch (MP5's message box,
++        // drawn in strips) then do, where in float a hair's gap between them shows the picture behind at a higher
++        // resolution
++        "\n    if (out.pos.w > 0.0) {{"
++        "\n      let snap = 8.0 * max(ubuf.logical_viewport_size, vec2f(1.0));"
++        "\n      out.pos = vec4f(round(out.pos.xy / out.pos.w * snap) / snap * out.pos.w, out.pos.zw);"
++        "\n    }}",
+         vtx_attr(config, GX_VA_POS));
+   } else if (config.lineMode == 3) {
+     // GX_POINTS: expand single vertex to axis-aligned screen-space square
+@@ -1014,7 +1040,9 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+         "\n    let dir_px = select(vec2f(1.0, 0.0), normalize(delta_px), dot(delta_px, delta_px) > 1e-10);"
+         "\n    let perp_px = vec2f(-dir_px.y, dir_px.x);"
+         "\n    let line_width = ubuf.line_width * min(viewport_scale.x, viewport_scale.y);"
+-        "\n    let offset_px = perp_px * (line_width / 2.0) * select(-1.0, 1.0, (vidx & 1u) != 0u);"
++        // (a hundredth of a pixel more: lines side by side, edges computed apart, leave no row uncovered between them
++        // where an edge falls on a pixel's centre: Sunshine's iris wipe)
++        "\n    let offset_px = perp_px * (line_width / 2.0 + 0.01) * select(-1.0, 1.0, (vidx & 1u) != 0u);"
+         "\n    let offset_ndc = (offset_px * 2.0) / ubuf.render_viewport_size;"
+         "\n    let clip_base = select(clip_a, clip_b, use_b);"
+         "\n    out.pos = vec4f(clip_base.xy + offset_ndc * clip_base.w, clip_base.zw);";
+@@ -1048,15 +1076,18 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
            stage.colorOp.op, tev_bias(stage.colorOp.bias), tev_scale(stage.colorOp.scale), stage.colorOp.clamp,
            color_arg_reg(stage.colorPass.a, idx, config, stage), color_arg_reg(stage.colorPass.b, idx, config, stage),
            color_arg_reg(stage.colorPass.c, idx, config, stage), color_arg_reg(stage.colorPass.d, idx, config, stage));
@@ -5007,7 +5808,7 @@ index 3671ed5..dcd1b1c 100644
      }
    }
  
-@@ -1194,8 +1211,17 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+@@ -1194,8 +1225,17 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
        vtxXfrAttrs += fmt::format("\n    var tc{} = vec4f({}, 1.0);", i, nbt_slice_local(NbtSlice::B));
      } else if (tcg.src == GX_TG_TANGENT) {
        vtxXfrAttrs += fmt::format("\n    var tc{} = vec4f({}, 1.0);", i, nbt_slice_local(NbtSlice::T));
@@ -5027,7 +5828,7 @@ index 3671ed5..dcd1b1c 100644
      if (tcg.type == GX_TG_MTX2x4 || tcg.type == GX_TG_MTX3x4) {
        if (info.indexAttr.test(GX_VA_TEX0MTXIDX + i)) {
          vtxXfrAttrs += fmt::format("\n    var tc{0}_tmp = tc{0} * ubuf.postex_mtx[in_texmtxidx{0} / 3u];", i);
-@@ -1460,8 +1486,11 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+@@ -1460,8 +1500,11 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
        continue;
      }
  
@@ -5041,7 +5842,7 @@ index 3671ed5..dcd1b1c 100644
      if (uvIn.empty()) {
        // No indirect texturing
        uvIn = fmt::format("tex{0}_uv", underlying(stage.texCoordId));
-@@ -1563,6 +1592,72 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+@@ -1563,6 +1606,72 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
    if constexpr (EnableNormalVisualization) {
      fragmentFn += "\n    prev = vec4f(in.nrm, prev.a);";
    }
@@ -5114,7 +5915,7 @@ index 3671ed5..dcd1b1c 100644
  
    const auto shaderSource = fmt::format(R"""(
  fn bswap32(v: u32, le: bool) -> u32 {{
-@@ -1921,15 +2016,21 @@ fn vs_main(
+@@ -1921,15 +2030,21 @@ fn vs_main(
  }}
  
  @fragment
@@ -5140,22 +5941,27 @@ index 3671ed5..dcd1b1c 100644
    return shaderSource;
  }
 diff --git a/lib/gx/shader_info.cpp b/lib/gx/shader_info.cpp
-index bb9ddec..09ecc59 100644
+index bb9ddec..04b03bb 100644
 --- a/lib/gx/shader_info.cpp
 +++ b/lib/gx/shader_info.cpp
-@@ -4,6 +4,122 @@
+@@ -4,6 +4,249 @@
  
  #include <tracy/Tracy.hpp>
  
++#include <array>
 +#include <vector>
 +
 +namespace aurora::gx::fifo { // dolnative widescreen (command_processor.cpp)
-+extern float g_wsK, g_wsOrthoK, g_wsOrthoOffset, g_wsPerspK, g_wsBox[4];
-+extern int g_wsHud;
++extern float g_wsK, g_wsOrthoK, g_wsOrthoKy, g_wsOrthoOffset, g_wsOrthoOffsetY, g_wsPerspK, g_wsBox[4];
++extern int g_wsHud, g_wsStretch3d, g_wsRows, g_wsBackdropsZ, g_wsCover3d;
++void drain();
 +extern bool g_wsPending;
++extern u32 g_wsPendingCount;
 +void ws_note_viewport(float x0, float x1);
 +void ws_new_frame();
++void ws_pass_viewports(bool toTexture);
 +bool ws_viewport_holding(float lo, float hi, float& centre);
++bool ws_viewport_border(float lo, float hi);
 +bool ws_viewport_framing(float lo, float hi);
 +} // namespace aurora::gx::fifo
 +
@@ -5168,7 +5974,7 @@ index bb9ddec..09ecc59 100644
 +//   distance to the nearer edge of the screen.
 +struct WsDraw {
 +  uint32_t proj;  // byte offset of the projection in the frame's uniforms
-+  float orig[3];  // the game's m0[0], m0[2], m0[3]
++  float orig[6];  // the game's m0[0], m0[2], m0[3], m1[1], m1[2], m1[3]
 +  float box[4];   // HUD piece: x0, x1, y0, y1 in clip space, before widening
 +  bool hud;
 +};
@@ -5176,13 +5982,21 @@ index bb9ddec..09ecc59 100644
 +
 +void widescreen_place(bool toTexture) {
 +  using namespace aurora::gx::fifo;
++  {
++    static const bool dbg = std::getenv("AURORA_WS_DEBUG") != nullptr;
++    static uint32_t said;
++    if (dbg && g_wsPendingCount > 200 && said++ < 60)
++      fprintf(stderr, "ws: pass with %u HUD draws, %zu widened\n", g_wsPendingCount, g_wsDraws.size());
++    g_wsPendingCount = 0;
++  }
++  ws_pass_viewports(toTexture);
 +  if (toTexture) {
 +    static const bool dbg = std::getenv("AURORA_WS_DEBUG") != nullptr;
 +    static uint32_t calls;
 +    if (dbg && ++calls % 300 == 0) fprintf(stderr, "ws: a pass to a texture, %zu draws back to 4:3\n", g_wsDraws.size());
 +    for (const WsDraw& d : g_wsDraws) {
 +      float* m0 = reinterpret_cast<float*>(aurora::gfx::uniform_data(d.proj));
-+      m0[0] = d.orig[0], m0[2] = d.orig[1], m0[3] = d.orig[2];
++      m0[0] = d.orig[0], m0[2] = d.orig[1], m0[3] = d.orig[2], m0[5] = d.orig[3], m0[6] = d.orig[4], m0[7] = d.orig[5];
 +    }
 +    g_wsDraws.clear();
 +    return;
@@ -5200,39 +6014,140 @@ index bb9ddec..09ecc59 100644
 +  // a piece is drawn in one run: draws far apart in the pass join nothing, even touching (Sunshine's pause letters
 +  // over the corner of its counters)
 +  constexpr uint32_t run = 8;
++  // a box wholly above or below the picture: drawn there it shows nothing, and if it shows, it was measured wrong
++  // (MKDD's rolling character names): either way it stays in 4:3, joining nothing. (Off a side it is kept carried
++  // with the edge, or the wider screen would show it: MKDD's next cups waiting off the picture.)
++  const auto outside = [](const float* x) { return x[2] > 1.02f || x[3] < -1.02f; };
++  // draws inside a bigger one (a panel's digits and icons): never letters of a free-standing word
++  std::vector<bool> framed(n, false), frames(n, false); // and the bigger ones: panels, never letters either
++  for (uint32_t i = 0; i < n; ++i)
++    for (uint32_t j = 0; j < n && !framed[i]; ++j) {
++      const float* a = g_wsDraws[i].box;
++      const float* b = g_wsDraws[j].box;
++      framed[i] = j != i && b[1] - b[0] < 1.9f && (b[1] - b[0]) * (b[3] - b[2]) > (a[1] - a[0]) * (a[3] - a[2]) &&
++                  b[0] <= a[0] && a[1] <= b[1] && b[2] <= a[2] && a[3] <= b[3];
++      if (framed[i]) frames[j] = true;
++    }
 +  for (uint32_t i = 0; i < n; ++i)
 +    for (uint32_t j = i + 1; j < n && j <= i + run; ++j) {
 +      const float* a = g_wsDraws[i].box;
 +      const float* b = g_wsDraws[j].box;
 +      // a draw across the whole picture (Sunshine's screen layer under its HUD) touches everything: it joins nothing
 +      if (a[1] - a[0] >= 1.9f || b[1] - b[0] >= 1.9f) continue;
-+      if (a[0] <= b[1] + gap && b[0] <= a[1] + gap && a[2] <= b[3] + gap && b[2] <= a[3] + gap) group[root(i)] = root(j);
++      if (outside(a) || outside(b)) continue;
++      // a line down the picture (a split screen's separator) joins nothing, even crossed by a text (MP5's START!)
++      const auto line = [](const float* x) { return x[1] - x[0] < 0.05f && x[3] - x[2] > 1.f; };
++      if (line(a) || line(b)) continue;
++      const bool touching = a[0] <= b[1] + gap && b[0] <= a[1] + gap && a[2] <= b[3] + gap && b[2] <= a[3] + gap;
++      // letters of a word: about as big as each other, side by side, level or hopping (MP5's PEACH WON over a split
++      // screen, its START! and FINISH! letters bouncing in: one piece, not letters carried to the screen's edges)
++      const float ha = a[3] - a[2], hb = b[3] - b[2], over = std::min(a[3], b[3]) - std::max(a[2], b[2]);
++      const bool word = !framed[i] && !framed[j] && !frames[i] && !frames[j] && ha < 0.5f && hb < 0.5f &&
++                        ha < 1.7f * hb && hb < 1.7f * ha && over > 0.3f * std::min(ha, hb) &&
++                        a[0] <= b[1] + 0.12f && b[0] <= a[1] + 0.12f;
++      if (!touching && !word) continue;
++      if (g_wsRows && !word) { // panels side by side in a row from a side of the picture stay apart: the row is spread
++        float l = 1e30f, h = -1e30f;
++        for (uint32_t m = 0; m < n; ++m)
++          if (root(m) == root(i) || root(m) == root(j))
++            l = std::min(l, g_wsDraws[m].box[0]), h = std::max(h, g_wsDraws[m].box[1]);
++        if (h - l > 0.7f && (l <= -0.8f || h >= 0.8f)) continue;
++      }
++      group[root(i)] = root(j);
 +    }
++  if (!g_wsRows) { // like boxes in a grid (MKDD's character icons): one piece, its outer columns not off to the edges
++    std::vector<std::array<float, 4>> gb(n, {1e30f, -1e30f, 1e30f, -1e30f});
++    for (uint32_t i = 0; i < n; ++i) {
++      auto& g = gb[root(i)];
++      const float* x = g_wsDraws[i].box;
++      g = {std::min(g[0], x[0]), std::max(g[1], x[1]), std::min(g[2], x[2]), std::max(g[3], x[3])};
++    }
++    for (uint32_t r = 0; r < n; ++r)
++      for (uint32_t q = r + 1; q < n && gb[r][0] < 1e29f; ++q) { // pieces as they were before this (gb set at roots)
++        if (gb[q][0] >= 1e29f || outside(gb[q].data()) || outside(gb[r].data())) continue;
++        const auto &a = gb[r], &c = gb[q];
++        const float w = a[1] - a[0], h = a[3] - a[2];
++        const auto like = [](float a, float b) { return std::fabs(a - b) < 0.1f * std::max(a, b); };
++        const float cw = c[1] - c[0], ch = c[3] - c[2];
++        if (w < 0.05f || h < 0.05f || w > 0.5f || h > 1.2f || cw < 0.05f || ch < 0.05f || cw > 0.5f || ch > 1.2f) continue;
++        // side by side: as wide, level over most of their height (a cursor's frame and tag may stick out of one), close;
++        // small icons by their centres, which stay put while they grow in from them (MKDD's grid entering)
++        const bool small = w < 0.25f && cw < 0.25f && h < 0.25f && ch < 0.25f;
++        const bool row = like(cw, w) && std::min(a[3], c[3]) - std::max(a[2], c[2]) > 0.8f * std::min(h, ch) &&
++                         (std::max(a[0], c[0]) - std::min(a[1], c[1]) < 0.5f * std::min(w, cw) ||
++                          (small && std::fabs(a[0] + a[1] - c[0] - c[1]) < 0.6f));
++        const bool col = like(ch, h) && std::min(a[1], c[1]) - std::max(a[0], c[0]) > 0.8f * std::min(w, cw) &&
++                         (std::max(a[2], c[2]) - std::min(a[3], c[3]) < 0.5f * std::min(h, ch) ||
++                          (small && std::fabs(a[2] + a[3] - c[2] - c[3]) < 0.6f));
++        if (row || col) group[root(q)] = root(r);
++      }
++  }
 +  std::vector<float> lo(n, 1e30f), hi(n, -1e30f);
 +  for (uint32_t i = 0; i < n; ++i) {
 +    const uint32_t r = root(i);
 +    lo[r] = std::min(lo[r], g_wsDraws[i].box[0]), hi[r] = std::max(hi[r], g_wsDraws[i].box[1]);
 +  }
 +  const float k = g_wsK;
++  std::vector<float> ylo(n, 1e30f), yhi(n, -1e30f);
 +  for (uint32_t i = 0; i < n; ++i) {
 +    const uint32_t r = root(i);
-+    const WsDraw& d = g_wsDraws[i];
-+    if (ws_viewport_framing(d.box[0], d.box[1])) {
-+      // a frame around a split-screen viewport (MP4 labyrinth's coloured borders): stretched with it
-+      float* m0 = reinterpret_cast<float*>(aurora::gfx::uniform_data(d.proj));
-+      m0[0] = d.orig[0], m0[2] = d.orig[1], m0[3] = d.orig[2];
-+      continue;
-+    }
++    ylo[r] = std::min(ylo[r], g_wsDraws[i].box[2]), yhi[r] = std::max(yhi[r], g_wsDraws[i].box[3]);
++  }
++  // the offset of each piece, by its root
++  std::vector<float> offs(n, 0.f);
++  for (uint32_t r = 0; r < n; ++r) {
++    if (root(r) != r) continue;
 +    // only a piece already against a side of the 4:3 picture (its outer edge in the last tenth) follows the screen's
 +    // edge: HUD panels sit there; cursors and markers over the 3D (MP4 puzzle hands) stay where the 3D is
 +    float off = 0.f, centre;
-+    if (ws_viewport_holding(lo[r], hi[r], centre)) off = (1.f - k) * centre; // over a split-screen viewport: with it
++    if (ws_viewport_border(lo[r], hi[r])) off = (1.f - k) * (lo[r] + hi[r]) / 2; // between viewports: stays there
++    else if (ws_viewport_holding(lo[r], hi[r], centre)) off = (1.f - k) * centre; // over a split-screen viewport: with it
 +    else if (!g_wsHud) off = 0.f;
 +    // (on the left, a piece may reach a little past the middle: Sunshine's counters joined to its lives; a menu
 +    // joined to a side panel reaches further and stays)
 +    else if (lo[r] > 0.f && hi[r] >= 0.8f) off = (1.f - k * (1.f - hi[r])) - k * hi[r];                       // keeps its right margin
 +    else if (hi[r] <= 0.5f && lo[r] + hi[r] < 0.f && lo[r] <= -0.8f) off = (-1.f + k * (1.f + lo[r])) - k * lo[r]; // keeps its left margin
-+    if (off != 0.f) reinterpret_cast<float*>(aurora::gfx::uniform_data(g_wsDraws[i].proj))[3] += off;
++    else if (g_wsRows) { // between pieces at the edges, in their band (MP5's four score panels): spread with them
++      for (uint32_t q = 0; q < n && off == 0.f; ++q)
++        if (root(q) == q && q != r && (lo[q] <= -0.8f || hi[q] >= 0.8f) && ylo[q] <= yhi[r] && ylo[r] <= yhi[q])
++          off = (1.f - k) * (lo[r] + hi[r]) / 2;
++    }
++    const float box[4] = {lo[r], hi[r], ylo[r], yhi[r]};
++    offs[r] = outside(box) ? 0.f : off;
++  }
++  // a piece inside a bigger one short of the whole picture, or just under or over it within its width (MP5's score
++  // digits drawn apart from their panel, MKDD's track names in the cup panel and the character's name under it), goes
++  // with it
++  for (uint32_t r = 0; r < n; ++r)
++    for (uint32_t q = 0; q < n && root(r) == r; ++q)
++      if (root(q) == q && q != r && hi[q] - lo[q] > hi[r] - lo[r] && (g_wsRows || hi[q] - lo[q] < 1.95f) &&
++          ((lo[q] <= lo[r] && hi[r] <= hi[q] && ylo[q] <= ylo[r] && yhi[r] <= yhi[q]) ||
++           // (or a caption, a wide panel's, its ends a little past the panel's sides: TWW's pause arrows L and R; MP5
++           // as it was verified)
++           (!g_wsRows && hi[q] - lo[q] > 1.f && lo[q] - 0.05f <= lo[r] && hi[r] <= hi[q] + 0.05f &&
++            ylo[r] <= yhi[q] + 0.1f && ylo[q] - 0.1f <= yhi[r]))) {
++        offs[r] = offs[q];
++        break;
++      }
++  // a smaller piece mostly over a HUD panel carried to an edge, within its height, goes with it even drawn apart (TWW's
++  // map arrows: wide quads, the arrow at their outer end); a panel on the screen, not a layer past it (TWW's pause)
++  if (!g_wsRows)
++    for (uint32_t r = 0; r < n; ++r)
++      for (uint32_t q = 0; q < n && root(r) == r && offs[r] == 0.f; ++q)
++        if (root(q) == q && q != r && offs[q] != 0.f && hi[r] - lo[r] < hi[q] - lo[q] && hi[q] - lo[q] <= 0.6f &&
++            lo[q] >= -1.02f && hi[q] <= 1.02f &&
++            ylo[q] - gap <= ylo[r] && yhi[r] <= yhi[q] + gap &&
++            std::min(hi[r], hi[q]) - std::max(lo[r], lo[q]) >= 0.5f * (hi[r] - lo[r]))
++          offs[r] = offs[q];
++  for (uint32_t i = 0; i < n; ++i) {
++    const WsDraw& d = g_wsDraws[i];
++    float* m0 = reinterpret_cast<float*>(aurora::gfx::uniform_data(d.proj));
++    if (ws_viewport_framing(d.box[0], d.box[1])) {
++      // a frame around a split-screen viewport (MP4 labyrinth's coloured borders): stretched with it
++      m0[0] = d.orig[0], m0[2] = d.orig[1], m0[3] = d.orig[2];
++      continue;
++    }
++    m0[3] += offs[root(i)];
 +  }
 +  { // debugging: AURORA_WS_DEBUG=1 prints the HUD pieces of a pass now and then
 +    static const bool dbg = std::getenv("AURORA_WS_DEBUG") != nullptr;
@@ -5240,7 +6155,7 @@ index bb9ddec..09ecc59 100644
 +    if (dbg && ++calls % 300 == 0) {
 +      std::string s;
 +      for (uint32_t i = 0; i < n; ++i)
-+        if (root(i) == i) s += fmt::format(" [{:.2f},{:.2f}]", lo[i], hi[i]);
++        if (root(i) == i) s += fmt::format(" [{:.2f},{:.2f}]{:+.2f}", lo[i], hi[i], offs[i]);
 +      fprintf(stderr, "ws: %zu HUD draws, pieces%s\n", n, s.c_str());
 +      if (std::getenv("AURORA_WS_DEBUG")[0] == '2') // the draws of a left piece reaching past the middle
 +        for (uint32_t i = 0; i < n; ++i) {
@@ -5262,11 +6177,24 @@ index bb9ddec..09ecc59 100644
 +  aurora::gx::fifo::ws_new_frame(); // called once per image by the runtime
 +  aurora::gfx::g_beforePassEnqueue = widescreen_place;
 +}
++// on: a scene with nothing modelled past the 4:3 picture; its 3D is enlarged to the screen's width at its own shape
++// instead of seeing wider, the top and bottom cut (never stretched)
++extern "C" void aurora_set_widescreen_stretch_3d(int on) { aurora::gx::fifo::g_wsStretch3d = on; }
++// on: HUD panels in a row are spread across the screen rather than only the outer ones carried to its edges
++extern "C" void aurora_set_widescreen_rows(int on) { aurora::gx::fifo::g_wsRows = on; }
++// on: the 3D drawn from now on is a cover sized for the 4:3 picture (TWW's menu cloth): enlarged at its shape to the
++// screen's width, top and bottom cut, instead of seeing wider. The draws queued before keep the setting they had
++extern "C" void aurora_set_widescreen_cover_3d(int on) {
++  aurora::gx::fifo::drain();
++  aurora::gx::fifo::g_wsCover3d = on;
++}
++// on: a model covering the 4:3 picture is a backdrop even when it writes depth (MP5's title, skies, board previews)
++extern "C" void aurora_set_widescreen_backdrops(int on) { aurora::gx::fifo::g_wsBackdropsZ = on; }
 +
  namespace aurora::gx {
  // TODO: remove, just for testing
  bool enableLodBias = true;
-@@ -27,44 +143,47 @@ Vec4<float> texture_size_bias(const gfx::TextureBind& tex) {
+@@ -27,44 +270,47 @@ Vec4<float> texture_size_bias(const gfx::TextureBind& tex) {
    return {width, height, tex.texObj.lod_bias() + vpBias, 0.0f};
  }
  
@@ -5323,7 +6251,7 @@ index bb9ddec..09ecc59 100644
      }
      break;
    case GX_CC_KONST:
-@@ -74,28 +193,28 @@ void color_arg_reg_info(GXTevColorArg arg, const TevStage& stage, ShaderInfo& in
+@@ -74,28 +320,28 @@ void color_arg_reg_info(GXTevColorArg arg, const TevStage& stage, ShaderInfo& in
      case GX_TEV_KCSEL_K0_G:
      case GX_TEV_KCSEL_K0_B:
      case GX_TEV_KCSEL_K0_A:
@@ -5356,7 +6284,7 @@ index bb9ddec..09ecc59 100644
        break;
      default:
        break;
-@@ -110,34 +229,35 @@ void alpha_arg_reg_info(GXTevAlphaArg arg, const TevStage& stage, ShaderInfo& in
+@@ -110,34 +356,35 @@ void alpha_arg_reg_info(GXTevAlphaArg arg, const TevStage& stage, ShaderInfo& in
    switch (arg) {
    case GX_CA_APREV:
      if (!info.writesTevReg.test(GX_TEVPREV)) {
@@ -5401,7 +6329,7 @@ index bb9ddec..09ecc59 100644
      }
      break;
    case GX_CA_KONST:
-@@ -146,25 +266,25 @@ void alpha_arg_reg_info(GXTevAlphaArg arg, const TevStage& stage, ShaderInfo& in
+@@ -146,25 +393,25 @@ void alpha_arg_reg_info(GXTevAlphaArg arg, const TevStage& stage, ShaderInfo& in
      case GX_TEV_KASEL_K0_G:
      case GX_TEV_KASEL_K0_B:
      case GX_TEV_KASEL_K0_A:
@@ -5431,7 +6359,7 @@ index bb9ddec..09ecc59 100644
        break;
      default:
        break;
-@@ -192,9 +312,9 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -192,9 +439,9 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
    for (int attr = 0; attr < config.attrs.size(); attr++) {
      const auto attrType = config.attrs[attr].attrType;
      if ((attr == GX_VA_PNMTXIDX || (attr >= GX_VA_TEX0MTXIDX && attr <= GX_VA_TEX7MTXIDX)) && attrType == GX_DIRECT) {
@@ -5443,7 +6371,7 @@ index bb9ddec..09ecc59 100644
      }
    }
  
-@@ -209,7 +329,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -209,7 +456,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      color_arg_reg_info(stage.colorPass.b, stage, info);
      color_arg_reg_info(stage.colorPass.c, stage, info);
      color_arg_reg_info(stage.colorPass.d, stage, info);
@@ -5452,7 +6380,7 @@ index bb9ddec..09ecc59 100644
  
      // Alpha pass
      alpha_arg_reg_info(stage.alphaPass.a, stage, info);
-@@ -219,8 +339,8 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -219,8 +466,8 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      if (!info.writesTevReg.test(stage.alphaOp.outReg)) {
        // If we're writing alpha to a register that's not been
        // written to in the shader, load from uniform buffer
@@ -5463,7 +6391,7 @@ index bb9ddec..09ecc59 100644
      }
    }
    for (int i = 0; i < config.tevStageCount; ++i) {
-@@ -233,27 +353,31 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -233,27 +480,31 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      const bool usesTevTexCoord = stage.indTexMtxId != GX_ITM_OFF || stage.indTexWrapS != GX_ITW_OFF ||
                                   stage.indTexWrapT != GX_ITW_OFF || stage.indTexAddPrev;
      if (usesTevTexCoord && stage.texCoordId != GX_TEXCOORD_NULL) {
@@ -5504,7 +6432,7 @@ index bb9ddec..09ecc59 100644
      }
    }
  
-@@ -264,7 +388,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -264,7 +515,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      }
      const auto& tcg = config.tcgs[i];
      if (tcg.type >= GX_TG_BUMP0 && tcg.type <= GX_TG_BUMP7) {
@@ -5513,7 +6441,7 @@ index bb9ddec..09ecc59 100644
        info.lightingEnabled = true;
      }
    }
-@@ -309,7 +433,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -309,7 +560,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      const auto& tcg = config.tcgs[i];
      if (tcg.postMtx != GX_PTIDENTITY) {
        u32 postMtxIdx = (tcg.postMtx - GX_PTTEXMTX0) / 3;
@@ -5522,7 +6450,7 @@ index bb9ddec..09ecc59 100644
      }
    }
    if (info.usesPTTexMtx.any())
-@@ -327,6 +451,14 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -327,6 +578,14 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
    if (info.uniformSize > MaxUniformSize) {
      Log.fatal("Uniform size exceeds maximum: {} > {}", info.uniformSize, MaxUniformSize);
    }
@@ -5537,7 +6465,7 @@ index bb9ddec..09ecc59 100644
    return info;
  }
  
-@@ -398,7 +530,46 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
+@@ -398,14 +657,83 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
        buf.append<u32>(line_texcoord_mask());
      }
    }
@@ -5560,7 +6488,9 @@ index bb9ddec..09ecc59 100644
 +      const float a = (vp.left + vp.width / 2) / (efb / 2) - 1.f, b = vp.width / efb;
 +      proj.m0[0] *= k;
 +      if (g_gxState.projType == GX_PERSPECTIVE) {
-+        proj.m0[2] *= k;
++        if (fifo::g_wsStretch3d) proj.m0[0] = g_gxState.proj.m0[0]; // stretched with its part of the screen
++        else proj.m0[2] *= k;
++        if (fifo::g_wsStretch3d) proj.m1[1] /= k, proj.m1[2] /= k; // never stretched: its top and bottom cut
 +      } else if (fifo::g_wsPending && fifo::g_wsBox[1] - fifo::g_wsBox[0] < 1.f &&
 +                 (fifo::g_wsBox[0] < -1.05f || fifo::g_wsBox[1] > 1.05f)) {
 +        // 2D running out of the viewport it was drawn in (MP4 puzzle: the timer, drawn with the first quarter's
@@ -5569,12 +6499,19 @@ index bb9ddec..09ecc59 100644
 +      } else {
 +        proj.m0[3] *= k;
 +      }
-+      fifo::ws_note_viewport(a - b, a + b);
++      // the part of the screen is the viewport within the scissor (MP5 draws each quarter in a wider viewport, cut
++      // by the scissor at the middle)
++      const auto& sc = g_gxState.logicalScissor;
++      fifo::ws_note_viewport(std::max(a - b, sc.x / (efb / 2) - 1.f), std::min(a + b, (sc.x + sc.width) / (efb / 2) - 1.f));
 +    } else if (g_gxState.projType == GX_PERSPECTIVE) {
 +      proj.m0[0] *= fifo::g_wsPerspK, proj.m0[2] *= fifo::g_wsPerspK; // the 3D scene sees wider
++      // seeing less wide than the screen (a cropped scene, a backdrop): enlarged at its true shape, top and bottom cut
++      const float y = fifo::g_wsPerspK / k;
++      proj.m1[1] *= y, proj.m1[2] *= y;
 +    } else {
 +      proj.m0[0] *= fifo::g_wsOrthoK;
 +      proj.m0[3] = proj.m0[3] * fifo::g_wsOrthoK + fifo::g_wsOrthoOffset;
++      proj.m1[1] *= fifo::g_wsOrthoKy, proj.m1[3] = proj.m1[3] * fifo::g_wsOrthoKy + fifo::g_wsOrthoOffsetY; // a backdrop enlarged at its shape
 +      hud = fifo::g_wsPending;
 +    }
 +    fifo::g_wsPending = false;
@@ -5585,7 +6522,36 @@ index bb9ddec..09ecc59 100644
  
    for (int i = 0; i < MaxPnMtx; i++) {
      buf.append(g_gxState.pnMtx[i].pos);
-@@ -482,6 +653,13 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
+   }
+ 
++  // dolnative widescreen: a picture copy sampled where the vertex falls on the screen (a texture matrix projecting the
++  // position: TP's water reflecting the scene) spans the screen, the matrix the 4:3 picture: s scaled with the 3D
++  // about the copy's centre, s' = k s + (1 - k) q / 2, or the sides read past the copy's edge
++  auto texMtxs = g_gxState.texMtxs;
++  if (fifo::g_wsK < 0.999f && g_gxState.projType == GX_PERSPECTIVE && fifo::g_wsPerspK < 0.999f) {
++    u32 done = 0;
++    for (u32 s = 0; s < g_gxState.numTevStages; ++s) {
++      const auto& st = g_gxState.tevStages[s];
++      if (st.texCoordId >= g_gxState.numTexGens || st.texMapId >= MaxTextures) continue;
++      const auto& tcg = g_gxState.tcgs[st.texCoordId];
++      if (tcg.type != GX_TG_MTX3x4 || tcg.src != GX_TG_POS || tcg.mtx < GX_TEXMTX0 || tcg.mtx > GX_TEXMTX9 ||
++          tcg.postMtx != GX_PTIDENTITY || !g_gxState.copyTextures.contains(g_gxState.loadedTextures[st.texMapId].data))
++        continue;
++      const u32 i = (tcg.mtx - GX_TEXMTX0) / 3;
++      if (done & (1u << i)) continue;
++      done |= 1u << i;
++      const float k = fifo::g_wsPerspK;
++      auto& m = texMtxs[i];
++      for (int c = 0; c < 4; ++c) m.m0[c] = k * m.m0[c] + (1.f - k) * 0.5f * m.m2[c];
++    }
++  }
+   for (int i = 0; i < MaxTexMtx; i++) {
+-    buf.append(g_gxState.texMtxs[i]);
++    buf.append(texMtxs[i]);
+   }
+ 
+   for (int i = 0; i < MaxPnMtx; i++) {
+@@ -482,6 +810,13 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
      buf.append(texture_size_bias(tex));
    }
    g_gxState.stateDirty = false;
@@ -5593,7 +6559,7 @@ index bb9ddec..09ecc59 100644
 +  const auto range = gfx::push_uniform(buf.data(), buf.size());
 +  if (projAt != SIZE_MAX) {
 +    const auto& p = g_gxState.proj;
-+    WsDraw d{static_cast<uint32_t>(range.offset + projAt), {p.m0[0], p.m0[2], p.m0[3]}, {}, hud};
++    WsDraw d{static_cast<uint32_t>(range.offset + projAt), {p.m0[0], p.m0[2], p.m0[3], p.m1[1], p.m1[2], p.m1[3]}, {}, hud};
 +    if (hud) std::copy(fifo::g_wsBox, fifo::g_wsBox + 4, d.box);
 +    g_wsDraws.push_back(d);
 +  }

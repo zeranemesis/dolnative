@@ -55,7 +55,7 @@ qu'il lit aussi lancé à la main :
 | Réglage | Variable | Valeurs |
 |---|---|---|
 | Résolution du rendu | `DOLN_SCALE` | 1 (console 640×480) à 4, `window` |
-| Format de l'image | `DOLN_ASPECT` | 4:3 (défaut), `stretch`, `wide` (écran large, HUD au milieu), `wide-hud` (HUD aux bords) |
+| Format de l'image | `DOLN_ASPECT` | 4:3 (défaut), `wide-hud` (16:9 adaptatif : écran large, HUD aux bords, jamais étiré) |
 | Anticrénelage | `DOLN_MSAA` | 1, 2, 4, 8 |
 | Filtrage anisotrope | `DOLN_ANISOTROPY` | 1 à 16 |
 | Plein écran | `DOLN_FULLSCREEN` | 0, 1 |

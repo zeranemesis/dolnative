@@ -86,10 +86,39 @@ static int16_t fetch(Voice* v, uint32_t base, uint32_t bytes, uint32_t pos) {
     return 0;
 }
 
+/* JAudio1's DirectPCM (the streams of TWW and Sunshine, block bytes 33): PCM16 in main RAM played as it is, no
+   resampling (the ucode's source 0x20). A ring of C_END>>16 samples from C_LOOP_START, the position in C_POSITION's top
+   half, the samples left to play in C_REMAINING (all ~0: endless); the game reads the ring's remain in 0x06C's top half
+   and frees the stream buffer once the channel is finished (TWW waits for it before the stage after the legend) */
+static int render_mram_pcm16(uint32_t ch, int16_t* out, uint32_t count) {
+    st16(ch + C_START, 0);
+    if (ld16(ch + C_PAUSE)) return 0;
+    uint32_t base = ld32(ch + C_BASE), ring = ld32(ch + C_END) >> 16, pos = ld16(ch + C_POSITION);
+    uint32_t rem = ld32(ch + C_REMAINING), n = count;
+    int done = rem != 0xFFFFFFFFu && rem < count;
+    if (done) n = rem;
+    else {
+        if (rem != 0xFFFFFFFFu) rem -= count;
+        st16(ch + 0x06C, (uint16_t)(ring > pos ? ring - pos : 0));
+    }
+    uint32_t i;
+    for (i = 0; i < n; i++) {
+        if (pos >= ring) { pos = 0; base = ld32(ch + C_LOOP_START); }
+        out[i] = (int16_t)ld16(base + 2 * pos++);
+    }
+    for (; i < count; i++) out[i] = n ? out[n - 1] : 0; /* the ucode repeats the last sample */
+    st16(ch + C_POSITION, (uint16_t)pos);
+    st32(ch + C_BASE, base);
+    if (done) { rem = 0; st16(ch + C_FINISHED, 1); }
+    st32(ch + C_REMAINING, rem);
+    return 1;
+}
+
 /* count samples of the channel's wave at the output rate into out; 0 when it plays nothing (paused, an
    oscillator). Writes the fields the game reads back (finished, remaining, stream address). */
 static int render_source(uint32_t ch, Voice* v, int16_t* out, uint32_t count) {
     uint32_t bytes = ld16(ch + C_BLOCK_BYTES), base = ld32(ch + C_BASE), end = ld32(ch + C_END);
+    if (bytes == 33) return render_mram_pcm16(ch, out, count);
     int adpcm = bytes == 9 || bytes == 5;
     if (ld16(ch + C_START)) { /* playStart */
         st16(ch + C_START, 0);
@@ -216,7 +245,8 @@ static void mix_frame(uint32_t subframes, uint32_t out_left, uint32_t out_right,
                         ld32(ch + C_END), ld32(ch + C_REMAINING));
                 for (int o = 0; o < 6; o++)
                     fprintf(stderr, " %04X:%04X", ld16(ch + C_OUT + 8 * o), ld16(ch + C_OUT + 8 * o + 2));
-                fprintf(stderr, "\n");
+                fprintf(stderr, " auto %u pan/dolby %04X vol %04X\n", ld16(ch + C_AUTO_SET), ld16(ch + C_AUTO_PAN_DOLBY),
+                        ld16(ch + C_AUTO_VOLUME));
             }
     }
     for (uint32_t i = 0; i < n; i++) { /* level 0x4000 = 1 (DSP level 1, times 4) */
@@ -457,6 +487,13 @@ PPC_NATIVE(DspBoot__FPFPv_v) {
     }
 }
 PPC_NATIVE(Dsp_Running_Check__Fv) { c->r[3] = 1; }
+
+/* JASDriver::updateDSP (TP's JAudio2) times the DSP's subframe interrupts and, when one comes as late after the
+   last as the frame's first did, takes the DSP for overloaded and kills the lowest active channel. Ours come back
+   to back (a frame is mixed at once and finishDSPFrame chains the next): the intervals are alike, the DSP always
+   "overloaded", every voice killed as it starts (TP silent; MKDD shares this JAudio2).
+   There is no DSP to overload: nothing is killed (returns 0, no channel found). */
+PPC_NATIVE(killActiveChannel__13JASDSPChannelFv) { c->r[3] = 0; }
 
 /* DSPSendCommands2(u32* commands, u32 count, void (*done)(u16)) -> work slot (or 0) */
 PPC_NATIVE(DSPSendCommands2__FPUlUlPFUs_v) {

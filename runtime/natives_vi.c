@@ -155,8 +155,41 @@ static void present(void) {
     }
     window_events();
     while (!aurora_begin_frame()) window_events();
+    extern void aurora_wait_copy_readbacks(void); /* copies to RAM of the frame just ended, in the game's memory */
+    aurora_wait_copy_readbacks();
     if (overlay_is_open()) pause();
     widescreen_update(); /* the window may have changed shape */
+}
+
+/* GXCopyDisp: images copied to the screen faster than the retraces come (TP loading a stage: six before one) pile up
+   in Aurora's frame. Once past half of one of its buffers, the image just copied is shown at once. */
+void vi_copied_disp(void) {
+    extern bool aurora_frame_nearly_full(void);
+    gx_frame_copied = 1;
+    if (!aurora_frame_nearly_full()) return;
+    static unsigned said;
+    if (said++ < 5) fprintf(stderr, "dolnative: image shown early, Aurora's frame nearly full (retrace %u)\n", retrace_count);
+    present();
+}
+
+/* GXCopyTex: images drawn and never shown at all (TP after loading a stage's RELs: some 32 000 draws, its copies to
+   textures the only pass ends) pile up the same. Past half, Aurora's frame is sent to the GPU with the last image shown
+   again and the next drawing on into the EFB as the game left it (patched Aurora). */
+void vi_copied_tex(void) {
+    extern bool aurora_frame_nearly_full(void);
+    extern void aurora_carry_efb(void);
+    extern void aurora_keep_frame(bool keep);
+    extern void aurora_wait_copy_readbacks(void);
+    if (!aurora_frame_nearly_full()) return;
+    static unsigned said;
+    if (said++ < 5) fprintf(stderr, "dolnative: unshown images sent to the GPU, Aurora's frame nearly full (retrace %u)\n", retrace_count);
+    aurora_keep_frame(true);
+    aurora_end_frame();
+    window_events();
+    while (!aurora_begin_frame()) window_events();
+    aurora_carry_efb();
+    aurora_keep_frame(false);
+    aurora_wait_copy_readbacks();
 }
 
 /* The in-game menu (overlay.cpp) is open: the game waits here, the menu drawn over its last image, and the
@@ -201,7 +234,7 @@ static void aurora_log(AuroraLogLevel level, const char* module, const char* msg
 
 /* Enhancements, all off unless asked (the menu sets them; without them the game looks as on the console):
      DOLN_SCALE=1..8  render at that multiple of the console's 640x480, or "window": the window's pixels
-     DOLN_ASPECT=stretch|wide|wide-hud  the picture's shape (see vi_set_aspect)
+     DOLN_ASPECT=wide-hud  the picture's shape (see vi_set_aspect)
      DOLN_MSAA=2|4|8  DOLN_ANISOTROPY=2..16  DOLN_FULLSCREEN=1  DOLN_VSYNC=1  DOLN_FPS=1 (a counter) */
 static int env_int(const char* name, int fallback) {
     const char* v = getenv(name);
@@ -210,20 +243,75 @@ static int env_int(const char* name, int fallback) {
 extern void VISetFrameBufferScale(float scale);   /* Aurora extensions (dolphin/vi.h, dolphin/gx/GXAurora.h) */
 extern void AuroraSetViewportPolicy(int policy); /* 0 fit, 1 stretch */
 
-/* The picture's shape (DOLN_ASPECT): 0 "fit" 4:3 with bars, 1 "stretch", 2 "wide" (widescreen, HUD kept in the
-   middle 4:3), 3 "wide-hud" (widescreen, HUD near the sides carried to the screen's edges). Widescreen fills the
-   window and patched Aurora widens the 3D and places the 2D (aurora_set_widescreen). */
-static int aspect_mode;
+/* The picture's shape (DOLN_ASPECT): 0 "fit" 4:3 with bars, 1 "wide-hud" (widescreen, HUD near the sides carried to
+   the screen's edges). Widescreen fills the window and patched Aurora widens the 3D and places the 2D
+   (aurora_set_widescreen). Never stretched: the user's rule (no "stretch", no HUD kept in the middle either). */
+static int aspect_mode, rel_43; /* rel_43: the loaded REL is shown at 4:3 with bars in widescreen */
+static int rel_hud_3d; /* its 2D stays with the 3D it frames, at the 4:3 scale, none carried to the edges */
 extern void aurora_set_widescreen(float k, int hud);
 extern void AuroraGetRenderSize(uint32_t* width, uint32_t* height);
 static void widescreen_update(void) {
     uint32_t w = 0, h = 0;
-    if (aspect_mode >= 2) AuroraGetRenderSize(&w, &h);
-    aurora_set_widescreen(aspect_mode >= 2 && w && h ? 4.f * (float)h / (3.f * (float)w) : 1.f, aspect_mode == 3);
+    if (aspect_mode) AuroraGetRenderSize(&w, &h);
+    AuroraSetViewportPolicy(aspect_mode && !rel_43); /* the window filled, its render as wide as it */
+    aurora_set_widescreen(aspect_mode && !rel_43 && w && h ? 4.f * (float)h / (3.f * (float)w) : 1.f, !rel_hud_3d);
 }
+static int name_in(const char* name, const char* const* list, unsigned n) {
+    for (unsigned i = 0; i < n; i++)
+        if (!_strnicmp(name, list[i], 4)) return 1;
+    return 0;
+}
+/* Scenes with nothing modelled past the 4:3 picture would show black at the sides: in widescreen their 3D is
+   cropped instead, top and bottom cut (the HUD still placed for it), or, where that cuts the play area or the scene
+   is all 2D, the whole picture stays 4:3 with bars. MP5 minigames seen so in a sweep of every zone. */
+extern void aurora_set_widescreen_stretch_3d(int on);
+extern void aurora_set_widescreen_rows(int on);
+/* MP7 boards (w01-w06, w10): the opening flies over a board modelled only as far as the 4:3 picture (Windmillville,
+   Pyramid Park, Neon Heights black past it), so the 3D is cropped while the board camera (PAL 0x8030C7E0) is far:
+   its zoom (+0x68) is 15000-26000 there, 1500 in play */
+static int mp7_board, mp7_far;
+static void mp7_board_camera(void) {
+    if (!mp7_board || !aspect_mode) return;
+    uint32_t u = ld32(0x8030C848);
+    float zoom;
+    memcpy(&zoom, &u, 4);
+    int out = zoom > 4000.f; /* not "far": a Windows macro */
+    if (out != mp7_far) aurora_set_widescreen_stretch_3d(mp7_far = out);
+}
+void vi_rel_linked(const char* name) {
+    static const char* const crop[] = {"m503", "m504", "m506", "m510", "m515", "m523", "m534"};
+    /* cropping would cut where they play (penguins' ice, m516's floor, m521's clocks, m532's stage, m539's counters,
+       m565's star, m573's field) */
+    static const char* const bars[] = {"m505", "m516", "m521", "m532", "m539", "m552", "m565", "m573", "m574"};
+    /* MP4: m434's pond has nothing modelled at the sides and builds its water from quarter-screen views copied to
+       textures, its players black in it once widened; m412's snowfield ends at a top corner past the 4:3 picture, in
+       play too (cropped, the pond would be cut); m415's carpet too (cropped, its painted paper vanishes) */
+    static const char* const bars4[] = {"m412", "m415", "m434"};
+    /* MP7: the opening's field and the file select's sea end just past the 4:3 picture */
+    static const char* const crop7[] = {"boot", "file"};
+    int mp7 = !memcmp(ppc_host(0x80000000), "GP7", 3);
+    int mp5 = !memcmp(ppc_host(0x80000000), "GP5", 3), mp4 = !memcmp(ppc_host(0x80000000), "GMP", 3);
+    mp7_board = !memcmp(ppc_host(0x80000000), "GP7P", 4) && (name[0] | 32) == 'w' && name[1] >= '0' && name[1] <= '9';
+    mp7_far = 0;
+    aurora_set_widescreen_stretch_3d((mp5 && name_in(name, crop, sizeof crop / sizeof *crop)) ||
+                                     (mp7 && name_in(name, crop7, sizeof crop7 / sizeof *crop7)));
+    aurora_set_widescreen_rows(mp5); /* its minigames' four score panels in a row */
+    extern void aurora_set_widescreen_backdrops(int on);
+    aurora_set_widescreen_backdrops(mp5); /* its round backdrops and skies write depth; MP4's grounds do too */
+    rel_43 = (mp5 && name_in(name, bars, sizeof bars / sizeof *bars)) ||
+             (mp4 && name_in(name, bars4, sizeof bars4 / sizeof *bars4));
+    /* MP5's file select: each save's box holds a 3D bubble; carried to the edges the boxes left their bubbles */
+    rel_hud_3d = mp5 && !_strnicmp(name, "filesel", 7);
+    /* Pushy Penguins reads its baked penguin copies back with the CPU and turns their black into transparency */
+    extern void aurora_set_copy_to_ram(int on);
+    aurora_set_copy_to_ram(mp5 && !_strnicmp(name, "m505", 4));
+    extern void gx_forget_part_copies(void);
+    if (mp5) gx_forget_part_copies();
+    widescreen_update();
+}
+
 void vi_set_aspect(int mode) { /* also from the in-game menu */
     aspect_mode = mode;
-    AuroraSetViewportPolicy(mode ? 1 : 0);
     widescreen_update();
 }
 
@@ -231,11 +319,8 @@ static void apply_enhancements(void) {
     const char* scale = getenv("DOLN_SCALE");
     if (!scale || strcmp(scale, "window")) VISetFrameBufferScale((float)env_int("DOLN_SCALE", 1));
     const char* aspect = getenv("DOLN_ASPECT");
-    static const char* names[] = {"fit", "stretch", "wide", "wide-hud"};
-    int mode = 0;
-    for (int i = 0; aspect && i < 4; i++)
-        if (!strcmp(aspect, names[i])) mode = i;
-    vi_set_aspect(mode);
+    /* "wide" (HUD in the middle) was folded into it; "stretch" and anything else: 4:3 */
+    vi_set_aspect(aspect && (!strcmp(aspect, "wide-hud") || !strcmp(aspect, "wide")));
 }
 
 void vi_start(void) {
@@ -250,6 +335,8 @@ void vi_start(void) {
     config.windowPosY = -1;
     config.windowWidth = 1280;
     config.windowHeight = 960;
+    if (getenv("DOLN_WINDOW")) /* WxH: tests opening a widescreen window without the desktop */
+        sscanf(getenv("DOLN_WINDOW"), "%ux%u", &config.windowWidth, &config.windowHeight);
     /* the game is paced by the retrace clock above; DOLN_VSYNC=1 also waits for the screen (no tearing) */
     config.vsync = env_int("DOLN_VSYNC", 0) != 0;
     /* Aurora's user folder: settings, shader caches, memory card images */
@@ -293,6 +380,7 @@ static void retrace(PPCContext* c) {
         ppc_watch(c);
     }
     if (gx_frame_copied) present();
+    mp7_board_camera();
     uint32_t r3 = c->r[3];
     if (pre_cb) { c->r[3] = retrace_count; ppc_call_indirect(c, pre_cb); }
     ppc_run_deferred(c);
@@ -302,6 +390,8 @@ static void retrace(PPCContext* c) {
     alarm_poll(c, 0);
     extern void hudson_warp_tick(PPCContext* c);
     hudson_warp_tick(c);
+    extern void zelda_warp_tick(PPCContext* c, uint32_t retrace);
+    zelda_warp_tick(c, retrace_count);
     if (post_cb) { c->r[3] = retrace_count; ppc_call_indirect(c, post_cb); }
     c->r[3] = r3;
 }

@@ -53,6 +53,16 @@ def named_symbols(decomp, config_dir, game):
     return ported
 
 
+def best_named_config(decomp):
+    """The config of the decomp whose functions are best named (fewest unnamed), if most are named."""
+    def unnamed(path):
+        names = [l.split(" ", 1)[0] for l in open(path, encoding="utf-8") if "type:function" in l]
+        return sum(1 for n in names if port_symbols.UNNAMED.match(n)) / max(len(names), 1)
+    refs = [(unnamed(s), os.path.dirname(s)) for s in glob.glob(os.path.join(decomp, "config", "*", "symbols.txt"))]
+    refs = [r for r in refs if r[0] < 0.5]
+    return min(refs)[1] if refs else None
+
+
 def msvc_env():
     """The environment vcvars64.bat sets up (Windows SDK headers and libraries), plus LLVM on PATH."""
     installer = os.path.join(os.environ["ProgramFiles(x86)"], "Microsoft Visual Studio", "Installer")
@@ -183,34 +193,45 @@ def main():
                     f.write(line + "\n")
         else:
             symbols = os.path.join(game, "symbols.txt")
-            step("function discovery", [sys.executable, os.path.join(ROOT, "tools", "discover.py"),
-                                        os.path.join(game, "main.dol"), symbols], log=log)
-            for ref in open(refs, encoding="utf-8").read().splitlines() if os.path.exists(refs) else []:
-                ref_dol, ref_symbols = ref.split("|")
-                if os.path.exists(ref_dol) and os.path.exists(ref_symbols):
-                    step(f"names from {os.path.basename(os.path.dirname(ref_dol))}",
-                         [sys.executable, os.path.join(ROOT, "tools", "port_symbols.py"), ref_dol, ref_symbols,
-                          os.path.join(game, "main.dol"), symbols, symbols], log=log)
+            # names aligned beforehand on another build of the game (tools/align_names.py: MKDD from the
+            # MarioClub build) name nearly everything: kept, discovery would replace them with far fewer
+            aligned = os.path.join(game, "symbols.aligned.txt")
+            if os.path.exists(aligned):
+                shutil.copyfile(aligned, symbols)
+            else:
+                step("function discovery", [sys.executable, os.path.join(ROOT, "tools", "discover.py"),
+                                            os.path.join(game, "main.dol"), symbols], log=log)
+                for ref in open(refs, encoding="utf-8").read().splitlines() if os.path.exists(refs) else []:
+                    ref_dol, ref_symbols = ref.split("|")
+                    if os.path.exists(ref_dol) and os.path.exists(ref_symbols):
+                        step(f"names from {os.path.basename(os.path.dirname(ref_dol))}",
+                             [sys.executable, os.path.join(ROOT, "tools", "port_symbols.py"), ref_dol, ref_symbols,
+                              os.path.join(game, "main.dol"), symbols, symbols], log=log)
 
-            # then the SDK and common libraries from Dolphin's signature database, if Dolphin is installed
-            dsy = os.environ.get("DOLPHIN_SIGNATURES") or next(iter(glob.glob(os.path.join(
-                os.path.dirname(dolphin_tool() or ""), "Sys", "totaldb.dsy"))), None)
-            if dsy and os.path.exists(dsy):
-                step("names from Dolphin's signatures", [sys.executable, os.path.join(ROOT, "tools", "dsy_names.py"),
-                     dsy, os.path.join(game, "main.dol"), symbols, symbols], log=log)
-            # last, what the remaining ones call (SDK functions changed between versions keep their calls)
-            pairs = [p for ref in (open(refs, encoding="utf-8").read().splitlines() if os.path.exists(refs) else [])
-                     for p in ref.split("|") if os.path.exists(ref.split("|")[0]) and os.path.exists(ref.split("|")[1])]
-            if pairs:
-                step("names from calls", [sys.executable, os.path.join(ROOT, "tools", "call_names.py")]
-                     + (["--dsy", dsy] if dsy and os.path.exists(dsy) else [])
-                     + [os.path.join(game, "main.dol"), symbols, symbols] + pairs, log=log)
+                # then the SDK and common libraries from Dolphin's signature database, if Dolphin is installed
+                dsy = os.environ.get("DOLPHIN_SIGNATURES") or next(iter(glob.glob(os.path.join(
+                    os.path.dirname(dolphin_tool() or ""), "Sys", "totaldb.dsy"))), None)
+                if dsy and os.path.exists(dsy):
+                    step("names from Dolphin's signatures", [sys.executable, os.path.join(ROOT, "tools", "dsy_names.py"),
+                         dsy, os.path.join(game, "main.dol"), symbols, symbols], log=log)
+                # last, what the remaining ones call (SDK functions changed between versions keep their calls)
+                pairs = [p for ref in (open(refs, encoding="utf-8").read().splitlines() if os.path.exists(refs) else [])
+                         for p in ref.split("|") if os.path.exists(ref.split("|")[0]) and os.path.exists(ref.split("|")[1])]
+                if pairs:
+                    step("names from calls", [sys.executable, os.path.join(ROOT, "tools", "call_names.py")]
+                         + (["--dsy", dsy] if dsy and os.path.exists(dsy) else [])
+                         + [os.path.join(game, "main.dol"), symbols, symbols] + pairs, log=log)
+                # a decomp of another release of this game (MP5 PAL from the US one), its DOL not at hand: its
+                # names moved onto this DOL around the ones found above (tools/shift_names.py)
+                other = best_named_config(args.decomp) if args.decomp else None
+                if other:
+                    step(f"names from {os.path.basename(other)}", [sys.executable, os.path.join(ROOT, "tools", "shift_names.py"),
+                         os.path.join(game, "main.dol"), symbols, os.path.join(other, "symbols.txt"), symbols], log=log)
             step("OS names", [sys.executable, os.path.join(ROOT, "tools", "os_names.py"), os.path.join(game, "main.dol"),
                               symbols, symbols], log=log)
         step("function list", [sys.executable, os.path.join(ROOT, "tools", "symbols_to_map.py"), symbols,
                                os.path.join(game, "main.map")], log=log)
-        gen = os.path.join(game, "gen")
-        shutil.rmtree(gen, ignore_errors=True)
+        gen = os.path.join(game, "gen")  # kept: recomp.py rewrites only the files that change, the rest is not rebuilt
         step("translation", [sys.executable, os.path.join(ROOT, "tools", "recomp.py"), os.path.join(game, "main.dol"),
                              os.path.join(game, "main.map"), gen, "--symbols", symbols,
                              "--natives", os.path.join(ROOT, "runtime"), "--iso", args.iso]

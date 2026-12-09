@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <musyx/musyx.h>
 #include <musyx/seq.h>
+#include <musyx/synthdata.h>
 #include "runtime.h"
 
 static void* host(uint32_t a) { return a ? ppc_host(a) : NULL; }
@@ -39,8 +40,14 @@ PPC_NATIVE(sndInit) {
 PPC_NATIVE(sndQuit) { (void)c; MXV(sndQuit()); }
 PPC_NATIVE(sndIsInstalled) { c->r[3] = MX(sndIsInstalled()); }
 PPC_NATIVE(sndOutputMode) { MXV(sndOutputMode((SND_OUTPUTMODE)c->r[3])); }
-PPC_NATIVE(sndVolume) { MXV(sndVolume((u8)c->r[3], (u16)c->r[4], (u8)c->r[5])); }
-PPC_NATIVE(sndMasterVolume) { MXV(sndMasterVolume((u8)c->r[3], (u16)c->r[4], (u8)c->r[5], (u8)c->r[6])); }
+PPC_NATIVE(sndVolume) {
+    TRACE("volume %u time %u group %u\n", (u8)c->r[3], (u16)c->r[4], (u8)c->r[5]);
+    MXV(sndVolume((u8)c->r[3], (u16)c->r[4], (u8)c->r[5]));
+}
+PPC_NATIVE(sndMasterVolume) {
+    TRACE("master volume %u time %u music %u fx %u\n", (u8)c->r[3], (u16)c->r[4], (u8)c->r[5], (u8)c->r[6]);
+    MXV(sndMasterVolume((u8)c->r[3], (u16)c->r[4], (u8)c->r[5], (u8)c->r[6]));
+}
 
 /* sndPushGroup(prj, gid, samples, sdir, pool) */
 PPC_NATIVE(sndPushGroup) {
@@ -74,11 +81,28 @@ PPC_NATIVE(sndFXStartParaInfo) {
     uint32_t fid = c->r[3];
     SND_PARAMETER_INFO* pi = para_info(c->r[7], &info, arr, 32); /* guest memory: read under the lock */
     c->r[3] = MX(sndFXStartParaInfo((SND_FXID)c->r[3], (u8)c->r[4], (u8)c->r[5], (u8)c->r[6], pi));
-    TRACE("fx %u -> %08X\n", fid, c->r[3]);
+    if (tracing()) {
+        char ps[256] = "";
+        for (int i = 0, n = 0; pi && i < pi->numPara && n < 200; i++)
+            n += snprintf(ps + n, sizeof ps - n, " %02X:%u", arr[i].ctrl,
+                          arr[i].ctrl < 0x40 || arr[i].ctrl == 0x80 || arr[i].ctrl == 0x84 ? arr[i].paraData.value14
+                                                                                             : arr[i].paraData.value7);
+        TRACE("fx %u vol %u pan %u studio %u para%s -> %08X\n", fid, (u8)c->r[4], (u8)c->r[5], (u8)c->r[6], ps, c->r[3]);
+        extern FX_TAB* dataGetFX(u16 fid);
+        FX_TAB* fx = dataGetFX((u16)fid); /* its table entry: voice limit, default volume */
+        if (fx) TRACE("  fx tab macro %u prio %u maxVoices %u vol %u pan %u key %u vGroup %u\n", fx->macro, fx->priority,
+                      fx->maxVoices, fx->volume, fx->panning, fx->key, fx->vGroup);
+    }
 }
 PPC_NATIVE(sndFXKeyOff) { c->r[3] = MX(sndFXKeyOff(c->r[3])); }
-PPC_NATIVE(sndFXCtrl) { c->r[3] = MX(sndFXCtrl(c->r[3], (u8)c->r[4], (u8)c->r[5])); }
-PPC_NATIVE(sndFXCtrl14) { c->r[3] = MX(sndFXCtrl14(c->r[3], (u8)c->r[4], (u16)c->r[5])); }
+PPC_NATIVE(sndFXCtrl) {
+    TRACE("fx ctrl %08X %02X %u\n", c->r[3], (u8)c->r[4], (u8)c->r[5]);
+    c->r[3] = MX(sndFXCtrl(c->r[3], (u8)c->r[4], (u8)c->r[5]));
+}
+PPC_NATIVE(sndFXCtrl14) {
+    TRACE("fx ctrl14 %08X %02X %u\n", c->r[3], (u8)c->r[4], (u16)c->r[5]);
+    c->r[3] = MX(sndFXCtrl14(c->r[3], (u8)c->r[4], (u16)c->r[5]));
+}
 PPC_NATIVE(sndFXCheck) { c->r[3] = MX(sndFXCheck(c->r[3])); }
 PPC_NATIVE(sndSendMessage) { c->r[3] = MX(sndSendMessage(c->r[3], (s32)c->r[4])); }
 
@@ -246,12 +270,17 @@ PPC_NATIVE(sndSeqPlayEx) {
     uint32_t sg = c->r[3], sid = c->r[4];
     void* song = song_copy(c->r[5]);
     c->r[3] = MX(sndSeqPlayEx((SND_GROUPID)c->r[3], (SND_SONGID)c->r[4], song, pp, (u8)c->r[7]));
-    TRACE("seq group %u song %u -> %08X\n", sg, sid, c->r[3]);
+    TRACE("seq group %u song %u para %s flags %X speed %u vol %u/%u numdef %u faded %u -> %08X\n", sg, sid,
+          g ? "yes" : "no", g ? para.flags : 0, g ? para.speed : 0, g ? para.volume.target : 0, g ? para.volume.time : 0,
+          g ? para.numSeqVolDef : 0, g ? para.numFaded : 0, c->r[3]);
 }
 PPC_NATIVE(sndSeqStop) { MXV(sndSeqStop(c->r[3])); }
 PPC_NATIVE(sndSeqPause) { MXV(sndSeqPause(c->r[3])); }
 PPC_NATIVE(sndSeqContinue) { MXV(sndSeqContinue(c->r[3])); }
-PPC_NATIVE(sndSeqVolume) { MXV(sndSeqVolume((u8)c->r[3], (u16)c->r[4], c->r[5], (u8)c->r[6])); }
+PPC_NATIVE(sndSeqVolume) {
+    TRACE("seq volume %u time %u seq %08X mode %u\n", (u8)c->r[3], (u16)c->r[4], c->r[5], (u8)c->r[6]);
+    MXV(sndSeqVolume((u8)c->r[3], (u16)c->r[4], c->r[5], (u8)c->r[6]));
+}
 PPC_NATIVE(sndSeqSpeed) { MXV(sndSeqSpeed(c->r[3], (u16)c->r[4])); }
 PPC_NATIVE(sndSeqMute) { MXV(sndSeqMute(c->r[3], c->r[4], c->r[5])); }
 PPC_NATIVE(sndSeqLoop) { c->r[3] = MX(sndSeqLoop(c->r[3], c->r[4] != 0)); }
@@ -310,8 +339,8 @@ static SND_AUX_DELAY* delay(uint32_t g) {
     }
     return r;
 }
-PPC_NATIVE(sndAuxCallbackPrepareReverbSTD) { SND_AUX_REVERBSTD* r = rev_std(c->r[3]); c->r[3] = MX(sndAuxCallbackPrepareReverbSTD(r)); }
-PPC_NATIVE(sndAuxCallbackPrepareReverbHI) { SND_AUX_REVERBHI* r = rev_hi(c->r[3]); c->r[3] = MX(sndAuxCallbackPrepareReverbHI(r)); }
+PPC_NATIVE(sndAuxCallbackPrepareReverbSTD) { SND_AUX_REVERBSTD* r = rev_std(c->r[3]); TRACE("reverbSTD col %g mix %g time %g damp %g pre %g\n", r->coloration, r->mix, r->time, r->damping, r->preDelay); c->r[3] = MX(sndAuxCallbackPrepareReverbSTD(r)); }
+PPC_NATIVE(sndAuxCallbackPrepareReverbHI) { SND_AUX_REVERBHI* r = rev_hi(c->r[3]); TRACE("reverbHI col %g mix %g time %g damp %g pre %g cross %g\n", r->coloration, r->mix, r->time, r->damping, r->preDelay, r->crosstalk); c->r[3] = MX(sndAuxCallbackPrepareReverbHI(r)); }
 PPC_NATIVE(sndAuxCallbackPrepareChorus) { SND_AUX_CHORUS* r = chorus(c->r[3]); c->r[3] = MX(sndAuxCallbackPrepareChorus(r)); }
 PPC_NATIVE(sndAuxCallbackPrepareDelay) { SND_AUX_DELAY* r = delay(c->r[3]); c->r[3] = MX(sndAuxCallbackPrepareDelay(r)); }
 PPC_NATIVE(sndAuxCallbackShutdownReverbSTD) { SND_AUX_REVERBSTD* r = rev_std(c->r[3]); c->r[3] = MX(sndAuxCallbackShutdownReverbSTD(r)); }
@@ -339,6 +368,8 @@ static SND_AUX_CALLBACK aux_callback(uint32_t g, uint32_t user, void** host_user
 PPC_NATIVE(sndSetAuxProcessingCallbacks) {
     void *ua, *ub;
     SND_AUX_CALLBACK a = aux_callback(c->r[4], c->r[5], &ua), b = aux_callback(c->r[8], c->r[9], &ub);
+    TRACE("aux studio %u A %s B %s\n", (u8)c->r[3], a == sndAuxCallbackReverbHI ? "reverbHI" : a == sndAuxCallbackReverbSTD ? "reverbSTD" : a == sndAuxCallbackChorus ? "chorus" : a == sndAuxCallbackDelay ? "delay" : a ? "?" : "none",
+          b == sndAuxCallbackReverbHI ? "reverbHI" : b == sndAuxCallbackReverbSTD ? "reverbSTD" : b == sndAuxCallbackChorus ? "chorus" : b == sndAuxCallbackDelay ? "delay" : b ? "?" : "none");
     MXV(sndSetAuxProcessingCallbacks((u8)c->r[3], a, ua, (u8)c->r[6], c->r[7], b, ub, (u8)c->r[10],
                                      ld32(c->r[1] + 8)));
 }
@@ -457,7 +488,8 @@ PPC_NATIVE(sndStreamAllocEx) {
                                   (u8)c->r[9], (u8)c->r[10], (u8)auxb, (u8)studio, flags, stream_update, (u32)idx, NULL));
     if (c->r[3] == SND_ID_ERROR) streams[idx].func = 0;
     else streams[idx].id = c->r[3];
-    TRACE("stream alloc -> %08X\n", c->r[3]);
+    TRACE("stream alloc prio %u samples %u frq %u vol %u pan %u span %u auxa %u auxb %u studio %u flags %X -> %08X\n",
+          (u8)c->r[3], c->r[5], c->r[6], (u8)c->r[7], (u8)c->r[8], (u8)c->r[9], (u8)c->r[10], (u8)auxb, (u8)studio, flags, c->r[3]);
 }
 PPC_NATIVE(sndStreamFree) {
     SND_STREAMID id = c->r[3];
@@ -469,6 +501,7 @@ PPC_NATIVE(sndStreamActivate) { c->r[3] = MX(sndStreamActivate(c->r[3])); }
 PPC_NATIVE(sndStreamDeactivate) { MXV(sndStreamDeactivate(c->r[3])); }
 PPC_NATIVE(sndStreamFrq) { MXV(sndStreamFrq(c->r[3], c->r[4])); }
 PPC_NATIVE(sndStreamMixParameterEx) {
+    TRACE("stream mix %08X vol %u pan %u span %u auxa %u auxb %u\n", c->r[3], (u8)c->r[4], (u8)c->r[5], (u8)c->r[6], (u8)c->r[7], (u8)c->r[8]);
     MXV(sndStreamMixParameterEx(c->r[3], (u8)c->r[4], (u8)c->r[5], (u8)c->r[6], (u8)c->r[7], (u8)c->r[8]));
 }
 /* SND_ADPCMSTREAM_INFO: s16 coefTab[8][2], big-endian in the game */

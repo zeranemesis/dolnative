@@ -238,9 +238,10 @@ static const Choice kChoiceList[kChoices] = {
   {"scale", L"Résolution du rendu", {"1", "2", "3", "4", "window"}, {L"Console 640×480", L"2× (1280×960)", L"3× (1920×1440)", L"4× (2560×1920)", L"Taille de la fenêtre"},
    L"La résolution des images 3D, en multiple de celle de la console. « Console » garde les pixels d'origine ; "
    L"« Taille de la fenêtre » dessine à la résolution de l'écran."},
-  {"aspect", L"Format de l'image", {"fit", "stretch", "wide", "wide-hud"}, {L"4:3 (console)", L"Étirée à la fenêtre", L"Écran large, HUD centré", L"Écran large, HUD aux bords"},
-   L"4:3 garde les proportions d'origine avec des bandes sur les côtés ; « Étirée » déforme l'image. L'écran large "
-   L"montre plus de décor sur les côtés, le HUD restant au milieu en 4:3 ou, « aux bords », suivant les bords de l'écran."},
+  {"aspect", L"Format de l'image", {"fit", "wide-hud"}, {L"4:3 (console)", L"16:9 adaptatif"},
+   L"4:3 garde l'image d'origine avec des bandes sur les côtés. Le 16:9 adaptatif remplit l'écran large sans jamais "
+   L"déformer l'image : plus de décor sur les côtés, le HUD suivant les bords de l'écran (une scène sans décor hors "
+   L"cadre est recadrée ou garde ses bandes)."},
   {"msaa", L"Anticrénelage (MSAA)", {"1", "2", "4", "8"}, {L"Désactivé", L"2×", L"4×", L"8×"},
    L"Adoucit les bords en escalier des objets 3D. Plus la valeur est haute, plus la carte graphique travaille."},
   {"anisotropy", L"Filtrage anisotrope", {"1", "2", "4", "8", "16"}, {L"Désactivé", L"2×", L"4×", L"8×", L"16×"},

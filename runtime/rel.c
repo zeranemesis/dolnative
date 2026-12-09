@@ -46,6 +46,8 @@ static void linked(PPCContext* c, uint32_t m) {
     for (uint32_t s = 0; s < nsec && s < PPC_REL_MAX_SECTIONS; s++)
         RB(r->index, s) = ld32(info + 8 * s) & ~1u;
     loaded_header[r->index] = m;
+    extern void vi_rel_linked(const char* name);
+    vi_rel_linked(r->name);
     fprintf(stderr, "dolnative: REL %s linked at 0x%08X\n", r->name, RB(r->index, 1));
 }
 

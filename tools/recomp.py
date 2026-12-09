@@ -9,6 +9,7 @@ Usage: python recomp.py main.dol functions.map out_dir [--symbols symbols.txt]
 """
 import argparse
 import collections
+import io
 import os
 import re
 import struct
@@ -102,17 +103,21 @@ class Recompiler:
         self.add_entry_points(funcs)
         import bisect
         addrs = [f.addr for f in funcs]  # funcs are sorted by address
+        targets = {}
         for entries in jumptables:
             if not entries or None in entries:
                 continue
-            lo, hi = min(entries), max(entries)
-            # the lowest function holding them all: an entry point's own function overlaps its host's end
-            i, f = bisect.bisect_right(addrs, lo) - 1, None
-            while i >= 0 and funcs[i].end > hi:
-                f = funcs[i]
-                i -= 1
-            if f:
-                f.jump_targets = sorted(set(f.jump_targets) | set(entries))
+            # each case in the lowest function holding it (an entry point's own function overlaps its host's
+            # end); a table found among other code pointers may reach several functions
+            for e in entries:
+                i, f = bisect.bisect_right(addrs, e) - 1, None
+                while i >= 0 and funcs[i].end > e:
+                    f = funcs[i]
+                    i -= 1
+                if f:
+                    targets.setdefault(id(f), (f, set()))[1].add(e)
+        for f, es in targets.values():
+            f.jump_targets = sorted(set(f.jump_targets) | es)
 
     def add_entry_points(self, funcs):
         """Code entered in the middle from another function (CodeWarrior's _savegpr_N / _restgpr_N,
@@ -1019,15 +1024,32 @@ def rel_functions(rel, data, data_relocs, code_relocs, jumptables):
         elif own(r) and (PROLOGUE(word[r.target]) or ENDS(word.get(r.target - 4, 0))) \
                 and r.type in (R_ADDR16_LO, R_ADDR16_HA):  # leaf callbacks have no frame (CNK's constructors)
             starts.add(r.target)
-    # data: runs of code addresses are switch tables, single ones function pointers
+    # data: tables of code addresses. Several lie end to end (MP5's minigames: switch tables, function pointers,
+    # vtables), so a table starts where the code points into the data; it is a switch table when that code loads
+    # an entry and jumps to it (lwzx, mtctr, bctr), cases then being no functions
+    switch = {}
+    for src, r in code_relocs.items():
+        if src in word and r.type == R_ADDR16_LO and r.target is not None and r.target not in word:
+            ahead = [word.get(src + 4 * k, 0) for k in range(1, 8)]
+            switch[r.target] = switch.get(r.target, False) or any(
+                (w & 0xFC1FFFFF) == 0x7C0903A6 and 0x4E800420 in ahead[i + 1:i + 3] for i, w in enumerate(ahead))
     ptrs = sorted(a for a, r in data_relocs.items() if own(r))
     run = []
     for a in ptrs + [None]:
-        if run and (a is None or a != run[-1] + 4):
+        if run and (a is None or a != run[-1] + 4 or a in switch):
             targets = [data_relocs[x].target for x in run]
-            if len(run) >= 3 and max(targets) - min(targets) < 0x4000:
+            known = switch.get(run[0])
+            if known is None:
+                # inside a vtable: the nearest start the code builds before it is not a switch's (MP7's m701:
+                # vtable at +0xF4, two null slots, then three thunks taken for a switch table)
+                before = max((k for k in switch if run[0] - 0x100 < k <= run[0]), default=None)
+                if before is not None and switch[before] is False:
+                    known = False
+            # without code pointing at it: a run landing in one place with no stack frame opened is a switch
+            if known or (known is None and len(run) >= 3 and max(targets) - min(targets) < 0x4000
+                         and not any(PROLOGUE(word[t]) for t in targets)):
                 jumptables.append(targets)
-            else:
+            else:  # function pointers, vtables (a this-adjusting thunk has no frame: it follows a blr)
                 starts.update(t for t in targets if PROLOGUE(word[t]) or ENDS(word.get(t - 4, 0)))
             run = []
         if a is not None:
@@ -1043,6 +1065,14 @@ def rel_functions(rel, data, data_relocs, code_relocs, jumptables):
             starts.add(a + 4)
         if w == 0 and a + 4 in word and word[a + 4] != 0 and ENDS(word.get(a - 4, 0)):
             starts.add(a + 4)
+        # the runtime's _savevr/_restorevr (blr; li r12,-0xC0; stvx/lvx...; blr), never called on the Gekko: apart from
+        # the __save_fpr/__restore_fpr before them and the code after, which they would leave untranslatable (MP7's m703)
+        if w >> 16 == 0x3980 and word.get(a - 4) == 0x4E800020 \
+                and (word.get(a + 4, 0) & 0xFC0007FE) in (0x7C0001CE, 0x7C0000CE):
+            starts.add(a)
+            e = next((x for x in range(a, a + 0x100, 4) if word.get(x) == 0x4E800020), None)
+            if e is not None and e + 4 in word:
+                starts.add(e + 4)
     ordered = sorted(x for x in starts if word.get(x, 0) != 0)
     sec_end = lambda x: next(vb[i] + secs[i][1] for i in vb if vb[i] <= x < vb[i] + secs[i][1])  # noqa: E731
     out = []
@@ -1130,6 +1160,30 @@ def read_jumptables(path):
     return out
 
 
+def put(path, text):
+    """Write a generated file only when its text changes: ninja then rebuilds only what the change touched."""
+    try:
+        with open(path, encoding="utf-8") as old:
+            if old.read() == text:
+                return
+    except OSError:
+        pass
+    with open(path, "w", encoding="utf-8") as out:
+        out.write(text)
+
+
+class Unchanged(io.StringIO):
+    """A generated file written through put() when the with block ends."""
+    def __init__(self, path):
+        super().__init__()
+        self.path = path
+
+    def __exit__(self, *exc):
+        if exc[0] is None:
+            put(self.path, self.getvalue())
+        return super().__exit__(*exc)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("dol")
@@ -1167,17 +1221,17 @@ def main():
     head = '#include <stdio.h>\n#include "ppc.h"\n#include "funcs.h"\n\n'
     files = 0
     for i in range(0, len(funcs), args.per_file):
-        with open(os.path.join(args.out, f"code_{i // args.per_file:03d}.c"), "w", encoding="utf-8") as out:
-            out.write(head + "\n\n".join(bodies[i:i + args.per_file]) + "\n")
+        put(os.path.join(args.out, f"code_{i // args.per_file:03d}.c"), head + "\n\n".join(bodies[i:i + args.per_file]) + "\n")
         files += 1
-    with open(os.path.join(args.out, "funcs.h"), "w", encoding="utf-8") as out:
-        out.write("#pragma once\n#include \"ppc.h\"\n")
-        for f in funcs:
-            comment = f.name.replace("*/", "* /")
-            out.write(f"void {f.cname}(PPCContext* __restrict c); /* 0x{f.addr:08X} {comment} */\n")
-            if f.native:
-                out.write(f"void {f.cname}_orig(PPCContext* __restrict c);\n")
-    with open(os.path.join(args.out, "table.c"), "w", encoding="utf-8") as out:
+    for name in os.listdir(args.out):  # left by a run with more functions: the build compiles every .c here
+        m = re.fullmatch(r"code_(\d+)\.c", name)
+        if m and int(m.group(1)) >= files:
+            os.remove(os.path.join(args.out, name))
+    # every code file includes funcs.h: it names no natives (a <cname>_orig needs no declaration), so making a
+    # function native rebuilds only the file that holds it
+    put(os.path.join(args.out, "funcs.h"), "#pragma once\n#include \"ppc.h\"\n" + "".join(
+        f"void {f.cname}(PPCContext* __restrict c); /* 0x{f.addr:08X} {f.name.replace('*/', '* /')} */\n" for f in funcs))
+    with Unchanged(os.path.join(args.out, "table.c")) as out:
         out.write('#include "funcs.h"\n\nconst PPCFuncEntry ppc_funcs[] = {\n')
         for f in funcs:
             cstr = f.name.replace("\\", "\\\\").replace('"', '\\"')  # names from other decomps may hold these
