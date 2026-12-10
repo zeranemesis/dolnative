@@ -3,12 +3,19 @@ project(dolnative_menu LANGUAGES CXX)
 
 # The game menu: the discs of a few folders (banner and title read from the disc), the enhancement settings,
 # and a game prepared and launched through tools/dolnative.py, the menu coming back when it closes.
-# A project of its own (no game needed). SDL3: the one the games' build fetched, or -DSDL3_DIR=<SDL3>/cmake.
+# A project of its own (no game needed). SDL3: the one the games' build fetched, else downloaded,
+# or -DSDL3_DIR=<SDL3>/cmake.
 # Windows only (text drawn by GDI, games run in a job). `python tools/dolnative.py` builds and opens it.
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(NOT SDL3_DIR AND EXISTS "$ENV{LOCALAPPDATA}/dolnative/build/_deps/sdl3_prebuilt-src/cmake")
   set(SDL3_DIR "$ENV{LOCALAPPDATA}/dolnative/build/_deps/sdl3_prebuilt-src/cmake")
+elseif(NOT SDL3_DIR) # first launch, no game built yet: the same package as Aurora's
+  include(FetchContent)
+  FetchContent_Declare(sdl3_prebuilt DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    URL https://github.com/encounter/sdl3-build/releases/download/v3.4.10/SDL3-windows-amd64.tar.gz)
+  FetchContent_MakeAvailable(sdl3_prebuilt)
+  set(SDL3_DIR "${sdl3_prebuilt_SOURCE_DIR}/cmake")
 endif()
 find_package(SDL3 REQUIRED CONFIG)
 add_executable(dolnative_menu WIN32 menu.cpp)
