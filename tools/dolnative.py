@@ -9,6 +9,7 @@ DOL's SHA-1 against config/*/build.sha1.
 import argparse
 import glob
 import hashlib
+import lzma
 import os
 import shutil
 import subprocess
@@ -153,6 +154,7 @@ def main():
     ap.add_argument("--decomp", help="decomp-toolkit checkout of this game (symbols); without one the functions are "
                     "found in the DOL and named from the games built before with a decomp")
     ap.add_argument("--no-run", action="store_true")
+    ap.add_argument("--shaders", action="store_true", help="prepare the game and compile its known shaders, without running it")
     ap.add_argument("--rebuild", action="store_true", help="translate and compile again")
     ap.add_argument("--trace", help="debugging: regex of functions that print a line when called")
     args = ap.parse_args()
@@ -253,6 +255,20 @@ def main():
         for f in glob.glob(os.path.join(ROOT, "runtime", "data", "*")):  # replacement IPL fonts and their license
             shutil.copy2(f, game)
         print(f"ready: {exe}")
+    # the shaders this game uses, recorded while testing it: Aurora compiles the ones it finds next to the game
+    known, seed = os.path.join(ROOT, "runtime", "shaders", game_id + ".db.xz"), os.path.join(game, "initial_pipeline_cache.db")
+    if os.path.exists(known) and (not os.path.exists(seed) or os.path.getmtime(seed) < os.path.getmtime(known)):
+        with lzma.open(known) as src, open(seed + ".part", "wb") as dst:
+            shutil.copyfileobj(src, dst)
+        os.replace(seed + ".part", seed)
+    if args.shaders:
+        with open(exe, "rb") as f:
+            if b"DOLN_SHADERS" not in f.read():  # built before this option: it would start the game
+                sys.exit("this game was built before --shaders: --rebuild it")
+        code = subprocess.run([exe, os.path.abspath(args.iso)], cwd=game, env=dict(os.environ, DOLN_SHADERS="1")).returncode
+        if code == 0:
+            open(os.path.join(game, "shaders.done"), "w").close()
+        sys.exit(code)
     if not args.no_run:
         sys.exit(subprocess.run([exe, os.path.abspath(args.iso)], cwd=game).returncode)
 

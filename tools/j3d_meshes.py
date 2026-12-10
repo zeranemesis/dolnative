@@ -13,6 +13,7 @@ import struct
 import sys
 
 import disc
+import hsd_meshes
 import rarc
 
 FNV_OFFSET, FNV_PRIME = 0xCBF29CE484222325, 0x100000001B3
@@ -137,11 +138,12 @@ def walk(name, data, out, stats):
         for n, d in inner.items():
             walk(f"{name}:{n}", d, out, stats)
         return
-    if data[:4] != b"J3D2":
+    hsd = name.endswith((".dat", ".usd"))
+    if data[:4] != b"J3D2" and not hsd:
         return
     stats["models"] += 1
     try:
-        lists = list(shape_lists(data))
+        lists = list(hsd_meshes.lists(data) if hsd else shape_lists(data))
     except struct.error:  # a model this reading does not understand: its lists stay drawn as they are
         stats["unconverted"] += 1
         return
@@ -160,9 +162,11 @@ def convert(iso):
     out, stats = {}, {"models": 0, "unconverted": 0}
     files = disc.list_files(iso)
     with open(iso, "rb") as f:
+        hsd = f.read(3) == b"GAL"  # Melee: sysdolphin archives
         for path, (off, size) in sorted(files.items()):
             low = path.lower()
-            if not (low.endswith((".arc", ".bmd", ".bdl", ".szs", ".rarc")) or "/res/" in low):
+            if not (low.endswith((".arc", ".bmd", ".bdl", ".szs", ".rarc")) or "/res/" in low
+                    or hsd and low.endswith((".dat", ".usd"))):
                 continue
             f.seek(off)
             walk(path, f.read(size), out, stats)
@@ -183,6 +187,7 @@ def _selftest():
     dl = bytes([0x98, 0, 2, 1, 2, 3, 4, 0, 0])  # triangle strip, 2 vertices of 2 bytes, padding
     assert split(dl, 2) == [(0x98, 2, bytes([1, 2, 3, 4]))]
     assert split(bytes([0x61, 0, 0, 0, 0]), 2) is None  # a register write: not geometry
+    assert hsd_meshes.refract(bytes([0x98, 0, 1, 7, 0x1E, 0, 9, 0]), 4, 2) == bytes([0x98, 0, 1, 7, 0x1E, 7, 9, 0])
     assert add_tex_mtx_index(bytes([0x98, 0, 1, 7, 9, 0]), 2, 1) == bytes([0x98, 0, 1, 7, 7, 9, 0]) + bytes(25)
 
 

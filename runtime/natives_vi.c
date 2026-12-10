@@ -166,6 +166,11 @@ static void present(void) {
 void vi_copied_disp(void) {
     extern bool aurora_frame_nearly_full(void);
     gx_frame_copied = 1;
+    /* HAL's library (Melee) goes on to its next image after the copy, or waits for a retrace before it with an image
+       already drawn: shown at a retrace, some were incomplete or empty (a flicker). */
+    static int hsd = -1;
+    if (hsd < 0) hsd = ppc_func_addr("HSD_VICopyXFBAsync") != 0;
+    if (hsd) { present(); return; }
     if (!aurora_frame_nearly_full()) return;
     static unsigned said;
     if (said++ < 5) fprintf(stderr, "dolnative: image shown early, Aurora's frame nearly full (retrace %u)\n", retrace_count);
@@ -250,11 +255,19 @@ static int aspect_mode, rel_43; /* rel_43: the loaded REL is shown at 4:3 with b
 static int rel_hud_3d; /* its 2D stays with the 3D it frames, at the 4:3 scale, none carried to the edges */
 extern void aurora_set_widescreen(float k, int hud);
 extern void AuroraGetRenderSize(uint32_t* width, uint32_t* height);
+/* the 4:3 picture's share of the widened one's width (1: shown in 4:3) */
+float vi_wide_k(void) {
+    uint32_t w = 0, h = 0;
+    if (aspect_mode && !rel_43) AuroraGetRenderSize(&w, &h);
+    return w && h && 3 * w > 4 * h ? 4.f * (float)h / (3.f * (float)w) : 1.f;
+}
 static void widescreen_update(void) {
     uint32_t w = 0, h = 0;
     if (aspect_mode) AuroraGetRenderSize(&w, &h);
     AuroraSetViewportPolicy(aspect_mode && !rel_43); /* the window filled, its render as wide as it */
     aurora_set_widescreen(aspect_mode && !rel_43 && w && h ? 4.f * (float)h / (3.f * (float)w) : 1.f, !rel_hud_3d);
+    extern void aurora_set_widescreen_backdrops(int on);
+    if (!memcmp(ppc_host(0x80000000), "GAL", 3)) aurora_set_widescreen_backdrops(-1);
 }
 static int name_in(const char* name, const char* const* list, unsigned n) {
     for (unsigned i = 0; i < n; i++)
@@ -289,7 +302,7 @@ void vi_rel_linked(const char* name) {
     static const char* const bars4[] = {"m412", "m415", "m434"};
     /* MP7: the opening's field and the file select's sea end just past the 4:3 picture */
     static const char* const crop7[] = {"boot", "file"};
-    int mp7 = !memcmp(ppc_host(0x80000000), "GP7", 3);
+    int mp6 = !memcmp(ppc_host(0x80000000), "GP6", 3), mp7 = !memcmp(ppc_host(0x80000000), "GP7", 3);
     int mp5 = !memcmp(ppc_host(0x80000000), "GP5", 3), mp4 = !memcmp(ppc_host(0x80000000), "GMP", 3);
     mp7_board = !memcmp(ppc_host(0x80000000), "GP7P", 4) && (name[0] | 32) == 'w' && name[1] >= '0' && name[1] <= '9';
     mp7_far = 0;
@@ -299,7 +312,9 @@ void vi_rel_linked(const char* name) {
     extern void aurora_set_widescreen_backdrops(int on);
     aurora_set_widescreen_backdrops(mp5); /* its round backdrops and skies write depth; MP4's grounds do too */
     rel_43 = (mp5 && name_in(name, bars, sizeof bars / sizeof *bars)) ||
-             (mp4 && name_in(name, bars4, sizeof bars4 / sizeof *bars4));
+             (mp4 && name_in(name, bars4, sizeof bars4 / sizeof *bars4)) ||
+             /* the rules page: its film, drawn in the corner then covered by a 4:3 page, showed beside it */
+             ((mp6 || mp7) && !_strnicmp(name, "inst", 4));
     /* MP5's file select: each save's box holds a 3D bubble; carried to the edges the boxes left their bubbles */
     rel_hud_3d = mp5 && !_strnicmp(name, "filesel", 7);
     /* Pushy Penguins reads its baked penguin copies back with the CPU and turns their black into transparency */
@@ -321,6 +336,21 @@ static void apply_enhancements(void) {
     const char* aspect = getenv("DOLN_ASPECT");
     /* "wide" (HUD in the middle) was folded into it; "stretch" and anything else: 4:3 */
     vi_set_aspect(aspect && (!strcmp(aspect, "wide-hud") || !strcmp(aspect, "wide")));
+}
+
+/* DOLN_SHADERS=1 (tools/dolnative.py --shaders): compiles the shaders the game is known to use (the list merged
+   into Aurora's pipeline cache) without a window, then stops; the menu's event stops it cleanly before the end. */
+#include <aurora/gfx.h>
+static void compile_shaders(void) {
+    HANDLE stop = OpenEventA(SYNCHRONIZE, FALSE, "Local\\dolnative-shaders-stop");
+    uint32_t total = 0, left;
+    while ((left = *(volatile const uint32_t*)&aurora_get_stats()->queuedPipelines) != 0) {
+        if (left > total) total = left;
+        printf("shaders: %u/%u\n", total - left, total);
+        if (stop ? WaitForSingleObject(stop, 250) == WAIT_OBJECT_0 : (Sleep(250), 0)) break;
+    }
+    aurora_shutdown();
+    ExitProcess(left ? 3 : 0);
 }
 
 void vi_start(void) {
@@ -346,13 +376,22 @@ void vi_start(void) {
         snprintf(user, sizeof user, "%s", getenv("DOLN_USER_DIR"));
         CreateDirectoryA(user, NULL);
         config.userPath = user;
+        config.cachePath = user; /* its own shader cache: a killed test once corrupted the shared one */
     } else if (appdata) {
         snprintf(user, sizeof user, "%s\\dolnative", appdata);
         CreateDirectoryA(user, NULL);
         config.userPath = user;
+        /* each game its own shader cache: Aurora compiles all of it at every start */
+        static char shaders[MAX_PATH];
+        snprintf(shaders, sizeof shaders, "%s\\shaders", user);
+        CreateDirectoryA(shaders, NULL);
+        snprintf(shaders, sizeof shaders, "%s\\shaders\\%.6s", user, (const char*)ppc_host(0x80000000));
+        CreateDirectoryA(shaders, NULL);
+        config.cachePath = shaders;
     }
     aurora_set_game_name((const char*)ppc_host(0x80000000));
     AuroraInfo info = aurora_initialize(0, NULL, &config);
+    if (getenv("DOLN_SHADERS")) compile_shaders();
     apply_enhancements();
     overlay_start(info.window);
     extern const char* host_disc_path;
@@ -392,6 +431,8 @@ static void retrace(PPCContext* c) {
     hudson_warp_tick(c);
     extern void zelda_warp_tick(PPCContext* c, uint32_t retrace);
     zelda_warp_tick(c, retrace_count);
+    extern void melee_warp_tick(uint32_t retrace);
+    melee_warp_tick(retrace_count);
     if (post_cb) { c->r[3] = retrace_count; ppc_call_indirect(c, post_cb); }
     c->r[3] = r3;
 }

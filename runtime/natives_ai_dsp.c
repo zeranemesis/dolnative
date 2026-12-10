@@ -1,5 +1,5 @@
 /* The DSP does not exist here: tasks are accepted and never run. Each game's sound library that talks to
-   the DSP is replaced at its own level (MusyX: musyx.c; JAudio2: games/jsystem_dsp.c), and those
+   the DSP is replaced at its own level (MusyX: musyx.c; JAudio: games/jsystem_dsp.c; AX: games/ax_native.c), and those
    replacements post the DSP's mails through dsp_mail_push.
 
    The audio interface (AI): with MusyX, its mixer pulls the game's own AI DMA buffers (THP movie sound)
@@ -24,8 +24,9 @@ PPC_NATIVE(DSPHalt) { (void)c; }
 PPC_NATIVE(DSPUnhalt) { (void)c; }
 /* The task never runs, but its init callback (DSPTaskInfo +0x28) is what the console calls once the
    microcode booted: AX (Melee) spins until it has run. */
+uint32_t dsp_task; /* the last one added (games/ax_native.c) */
 PPC_NATIVE(DSPAddTask) {
-    uint32_t task = c->r[3], init_cb = ld32(task + 0x28);
+    uint32_t task = dsp_task = c->r[3], init_cb = ld32(task + 0x28);
     if (init_cb) {
         PPCContext saved = *c;
         ppc_call_indirect(c, init_cb);

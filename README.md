@@ -9,11 +9,12 @@ remplacées par du code natif, le rendu passe par
 Ce dépôt ne contient rien d'un jeu. Chacun fournit sa propre image disque,
 et la traduction se fait sur sa machine.
 
-**État : Mario Party 4 (GMPE01 Rev 1) tourne sur Windows.** Il passe la
-vidéo d'ouverture, l'écran titre et les menus, sauvegarde sur la carte
-mémoire et entre dans l'histoire, avec image et son. Aucune partie complète
-n'a encore été jouée. **Mario Party 6 (GP6P01, PAL)** arrive à l'écran titre et
-au choix de fichier. Voir [docs/PLAN.md](docs/PLAN.md).
+**État (Windows) :** huit jeux se jouent : Super Smash Bros. Melee (GALE01
+Rev 2), Mario Kart: Double Dash!! (GM4P01), Super Mario Sunshine (GMSP01),
+Twilight Princess (GZ2P01) et Mario Party 4 (GMPE01 Rev 1), 5 (GP5P01),
+6 (GP6P01) et 7 (GP7P01). The Wind Waker (GZLP01) fige pour l'instant au
+démarrage. Aucune partie complète n'a encore été jouée. Voir
+[docs/PLAN.md](docs/PLAN.md).
 
 ## Lancer un jeu
 
@@ -41,7 +42,9 @@ variable `DOLPHINTOOL`), dans `%LOCALAPPDATA%\dolnative\discs`.
 ### Le menu
 
 `python tools\dolnative.py` sans disque compile puis ouvre le menu des jeux
-(`menu/`). Il liste les disques de `C:\GC` et des dossiers ajoutés dans ses
+(`menu/`). Au premier lancement il demande le dossier des jeux, puis prépare en
+arrière-plan ceux dont les shaders sont connus (`runtime/shaders`) et les compile.
+Il liste les disques de ce dossier et de ceux ajoutés dans ses
 réglages, avec la bannière et le titre lus sur le disque (une archive .zip
 ou .7z ne les montre qu'après son premier lancement). Entrée lance le jeu :
 la préparation s'affiche étape par étape, puis le menu se cache pendant la

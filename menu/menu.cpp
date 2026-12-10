@@ -188,6 +188,20 @@ static bool is_ready(const std::string& id) {
   return false;
 }
 
+// the shaders this game is known to use (runtime/shaders), not compiled yet by its current build
+// shortcut: a disc whose ID is unknown (an archive not opened yet) is left for later, until its first launch
+static bool wants_shaders(const std::string& id) {
+  std::error_code e;
+  if (id.empty() || !fs::exists(fs::path(DOLN_ROOT) / "runtime" / "shaders" / (id + ".db.xz"), e)) return false;
+  for (const auto& d : fs::directory_iterator(cache_dir() / "games", e)) {
+    if (!d.path().filename().string().starts_with(id + "-")) continue;
+    std::error_code none;
+    const auto done = fs::last_write_time(d.path() / "shaders.done", none);
+    if (!none && done >= fs::last_write_time(d.path() / "dolnative.exe", none) && !none) return false;
+  }
+  return true;
+}
+
 static const wchar_t* kDiscExts[] = {L".iso", L".gcm", L".rvz", L".wia", L".gcz", L".zip", L".7z"};
 
 static std::vector<Game> find_games(const std::vector<std::wstring>& folders) {
@@ -262,7 +276,7 @@ static const Choice kChoiceList[kChoices] = {
 };
 struct Settings {
   int choice[kChoices] = {}; // all 0: the game as the console shows it
-  std::vector<std::wstring> folders{L"C:\\GC"};
+  std::vector<std::wstring> folders; // none yet: asked at the first launch
   std::wstring dolphintool;  // DolphinTool.exe, to convert .rvz discs (empty: DOLPHINTOOL or Program Files)
 };
 static fs::path settings_path() { return cache_dir() / "menu.json"; }
@@ -323,7 +337,8 @@ static std::wstring pick(bool folder, HWND owner) {
   FILEOPENDIALOGOPTIONS options = 0;
   dialog->GetOptions(&options);
   dialog->SetOptions(options | FOS_FORCEFILESYSTEM | (folder ? FOS_PICKFOLDERS : 0));
-  if (!folder) {
+  if (folder) dialog->SetTitle(L"Choisissez le dossier de vos jeux GameCube");
+  else {
     const COMDLG_FILTERSPEC filter{L"DolphinTool", L"DolphinTool.exe"};
     dialog->SetFileTypes(1, &filter);
   }
@@ -405,6 +420,7 @@ struct Run {
   std::vector<Step> steps;
   std::string partial;              // a line not ended yet
   bool finished = false, playing = false, cancelled = false;
+  std::wstring shaders;             // "done/all", while a game's shaders are compiled
   DWORD code = 0;
   uint64_t start = 0, step_start = 0;
 
@@ -416,6 +432,9 @@ struct Run {
       step_start = SDL_GetTicks();
     } else if (!steps.empty() && steps.back().seconds < 0 && w.starts_with(steps.back().name + L": ")) {
       steps.back().seconds = _wtoi(w.c_str() + steps.back().name.size() + 2);
+    } else if (text.starts_with("shaders: ")) {
+      shaders = w.substr(9);
+      return;
     } else if (text.starts_with("dolnative: entry ")) {
       playing = true; // the game's own first line
     }
@@ -423,7 +442,7 @@ struct Run {
     if (recent.size() > 200) recent.erase(recent.begin(), recent.begin() + 100);
   }
 
-  bool begin(std::wstring command, const fs::path& folder) {
+  bool begin(std::wstring command, const fs::path& folder, DWORD priority = NORMAL_PRIORITY_CLASS) {
     SECURITY_ATTRIBUTES inherit{sizeof inherit, nullptr, TRUE};
     HANDLE read = nullptr, write = nullptr;
     if (!CreatePipe(&read, &write, &inherit, 0)) return false;
@@ -435,7 +454,7 @@ struct Run {
     si.hStdInput = nul, si.hStdOutput = si.hStdError = write;
     PROCESS_INFORMATION pi{};
     // a console without a window: python's children (cmake, clang, the game) share it instead of opening theirs
-    const bool started = CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED,
+    const bool started = CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED | priority,
                                         nullptr, folder.c_str(), &si, &pi);
     CloseHandle(write);
     CloseHandle(nul);
@@ -582,6 +601,7 @@ static void bottom_bar(const std::wstring& hints) {
 
 int main(int argc, char** argv) {
   Settings settings = load_settings();
+  bool ask_folder = settings.folders.empty(); // the first launch
   std::vector<Game> games = find_games(settings.folders);
   bool list_only = false;
   int at_x = SDL_WINDOWPOS_CENTERED, at_y = SDL_WINDOWPOS_CENTERED;
@@ -628,7 +648,43 @@ int main(int argc, char** argv) {
   bool quit = false, hidden = false;
   uint64_t deaf_until = 0, last_window_check = 0;
 
+  // in the background, one game after the other: prepared if it was not, its known shaders compiled. Stopped
+  // while a game is launched and played (cleanly: the shader cache is shared), taken up again after it.
+  std::unique_ptr<Run> background;
+  size_t background_game = 0;
+  std::vector<std::string> background_tried; // once per opening of the menu: a failure is not repeated
+  const HANDLE stop_shaders = CreateEventW(nullptr, TRUE, FALSE, L"Local\\dolnative-shaders-stop");
+  auto start_background = [&] {
+    for (size_t i = 0; i < games.size() && !background; ++i) {
+      const std::string& id = games[i].id;
+      if (games[i].disc || !wants_shaders(id) || std::find(background_tried.begin(), background_tried.end(), id) != background_tried.end()) continue;
+      background_tried.push_back(id);
+      ResetEvent(stop_shaders);
+      if (!settings.dolphintool.empty()) SetEnvironmentVariableW(L"DOLPHINTOOL", settings.dolphintool.c_str());
+      SetEnvironmentVariableW(L"PYTHONIOENCODING", L"utf-8");
+      for (const wchar_t* name : {L"DOLN_SCALE", L"DOLN_MSAA", L"DOLN_FULLSCREEN"}) SetEnvironmentVariableW(name, nullptr);
+      background = std::make_unique<Run>();
+      background_game = i;
+      if (!background->begin(L"python -u \"" + (root / "tools" / "dolnative.py").wstring() + L"\" --shaders \"" + games[i].file.wstring() + L"\"",
+                             root, BELOW_NORMAL_PRIORITY_CLASS))
+        background.reset();
+    }
+  };
+  auto stop_background = [&] {
+    if (!background) return;
+    SetEvent(stop_shaders);
+    bool compiling;
+    {
+      std::lock_guard<std::mutex> hold(background->lock);
+      compiling = !background->shaders.empty();
+    }
+    if (compiling) WaitForSingleObject(background->process, 5000);
+    if (background->process && !background->poll()) background->cancel();
+    background.reset();
+    background_tried.pop_back();
+  };
   auto rescan = [&] {
+    stop_background(); // its game's place in the list changes
     std::string keep = games.empty() ? "" : games[size_t(selected)].id;
     for (Game& g : games) SDL_DestroyTexture(g.texture);
     games = find_games(settings.folders);
@@ -639,6 +695,7 @@ int main(int argc, char** argv) {
     top = std::max(0, selected - kRows + 1);
   };
   auto launch = [&](int i) {
+    stop_background();
     const Game& g = games[size_t(i)];
     std::wstring command = L"python -u \"" + (root / "tools" / "dolnative.py").wstring() + L"\" \"" + g.file.wstring() + L"\"";
     const int* c = settings.choice;
@@ -777,6 +834,11 @@ int main(int argc, char** argv) {
     }
 
     // the game's window up: the menu hides; dolnative.py gone: it comes back
+    if (background && background->poll()) {
+      games[background_game].ready = is_ready(games[background_game].id);
+      background.reset();
+    }
+    if (!background && !run && !ask_folder) start_background();
     if (page == Page::Launch && run) {
       const bool done = run->poll();
       if (!done && !hidden && SDL_GetTicks() - last_window_check > 500) {
@@ -835,6 +897,12 @@ int main(int argc, char** argv) {
         text(492, 430, g.file.filename().wstring(), {12.5f, kMuted}, 430);
         text(492, 456, g.ready ? L"● Prêt à jouer" : L"● Première fois : quelques minutes de préparation",
              {14, g.ready ? kReady : kTodo, true}, 430);
+      }
+      if (background) {
+        std::lock_guard<std::mutex> hold(background->lock);
+        const std::wstring what = !background->shaders.empty() ? L"compilation des shaders " + background->shaders
+                                  : background->steps.empty() ? L"lecture du disque" : step_name(background->steps.back().name);
+        text(kW - 110, 22, games[background_game].title + L" : " + what + L"…", {12.5f, kTodo, false, false, false, RIGHT}, 560);
       }
       bottom_bar(L"↑↓ Choisir    Entrée / A  Jouer    R / Y  Réglages    F5  Relire les dossiers    Échap  Quitter");
     } else if (page == Page::Settings) {
@@ -909,7 +977,14 @@ int main(int argc, char** argv) {
       bottom_bar(run->finished ? L"Entrée / A  Retour aux jeux" : L"Échap / B  Arrêter");
     }
     SDL_RenderPresent(g_renderer);
+    if (ask_folder) { // over the menu, drawn once
+      ask_folder = false;
+      const std::wstring d = pick(true, hwnd);
+      if (!d.empty()) settings.folders.push_back(d), save_settings(settings), rescan();
+      deaf_until = SDL_GetTicks() + 300;
+    }
   }
+  stop_background();
   run.reset();
   SDL_Quit();
   return 0;

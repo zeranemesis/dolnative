@@ -156,13 +156,9 @@ static void decode_block(Bits* b, const Huff* dc_h, const Huff* ac_h, const uint
     }
 }
 
-/* s32 THPVideoDecode(void* file, void* tileY, void* tileU, void* tileV, void* work) -> 0 on success */
-PPC_NATIVE(THPVideoDecode) {
-    const uint8_t* src = ppc_host(c->r[3]);
-    uint8_t* tileY = ppc_host(c->r[4]);
-    uint8_t* tileU = ppc_host(c->r[5]);
-    uint8_t* tileV = ppc_host(c->r[6]);
-    if (src[0] != 0xFF || src[1] != 0xD8) { c->r[3] = 1; return; }
+/* 0 on success */
+static uint32_t decode(const uint8_t* src, uint8_t* tileY, uint8_t* tileU, uint8_t* tileV) {
+    if (src[0] != 0xFF || src[1] != 0xD8) return 1;
 
     static Huff dc_h[4], ac_h[4];
     static uint16_t qtab[4][64];
@@ -216,7 +212,7 @@ PPC_NATIVE(THPVideoDecode) {
         }
         p = next;
     }
-    if (!scan || !width || !height) { c->r[3] = 1; return; }
+    if (!scan || !width || !height) return 1;
 
     Bits b = {scan, 0, 0};
     int32_t dc_pred[3] = {0, 0, 0};
@@ -246,5 +242,25 @@ PPC_NATIVE(THPVideoDecode) {
             }
         }
     }
-    c->r[3] = 0;
+    return 0;
+}
+
+/* s32 THPVideoDecode(void* file, void* tileY, void* tileU, void* tileV, void* work) -> 0 on success.
+   Melee has an older library, in two calls: THPVideoDecode(size, u32* status, work, file, desc) -> work reads the
+   headers, THPDec_80331340 (640 wide) or THPDec_803313D0(work, tileY, tileU, tileV) the picture; work keeps the file
+   at +0x0C. */
+PPC_NATIVE(THPVideoDecode) {
+    if (ppc_func_addr("THPDec_80331340")) {
+        st8(c->r[4], 0);
+        st32(c->r[5] + 0x0C, c->r[6]);
+        c->r[3] = c->r[5];
+        return;
+    }
+    c->r[3] = decode(ppc_host(c->r[3]), ppc_host(c->r[4]), ppc_host(c->r[5]), ppc_host(c->r[6]));
+}
+PPC_NATIVE(THPDec_80331340) {
+    decode(ppc_host(ld32(c->r[3] + 0x0C)), ppc_host(c->r[4]), ppc_host(c->r[5]), ppc_host(c->r[6]));
+}
+PPC_NATIVE(THPDec_803313D0) {
+    decode(ppc_host(ld32(c->r[3] + 0x0C)), ppc_host(c->r[4]), ppc_host(c->r[5]), ppc_host(c->r[6]));
 }

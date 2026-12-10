@@ -1191,7 +1191,7 @@ def main():
     ap.add_argument("out")
     ap.add_argument("--symbols")
     ap.add_argument("--natives", help="directory of runtime sources declaring PPC_NATIVE(name)")
-    ap.add_argument("--setjmp", default="gcsetjmp",
+    ap.add_argument("--setjmp", default="gcsetjmp,__setjmp",
                     help="comma-separated setjmp-like functions (their longjmp returns to the call site)")
     ap.add_argument("--iso", help="disc image, to translate the RELs that --config lists")
     ap.add_argument("--config", help="decomp-toolkit config.yml (REL list, their symbols and splits)")

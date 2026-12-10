@@ -70,16 +70,29 @@ static LONG WINAPI on_crash(EXCEPTION_POINTERS* e) {
         fprintf(stderr, "dolnative: that is guest memory offset 0x%llX (memory ends at 0x%X)\n",
                 (unsigned long long)(data - (uintptr_t)ppc_mem), PPC_MEM_SIZE);
     if (c) fprintf(stderr, "dolnative: r3 0x%08X r4 0x%08X r5 0x%08X r6 0x%08X\n", c->r[3], c->r[4], c->r[5], c->r[6]);
+    /* the game's own calls, from its stack; a function calling itself once */
+    uint32_t seen_lr = 0;
+    for (uint32_t sp = c ? c->r[1] : 0, n = 0; n < 24 && sp >= 0x80000000u && sp < 0x81800000u - 8 && !(sp & 3);) {
+        uint32_t next = ld32(sp);
+        if (next <= sp) break;
+        if (next < 0x81800000u - 8 && ld32(next + 4) != seen_lr) {
+            seen_lr = ld32(next + 4), n++;
+            fprintf(stderr, "  game 0x%08X in %s\n", seen_lr, ppc_func_name_at(seen_lr));
+        }
+        sp = next;
+    }
     /* the host stack of the fault, unwound from its context (llvm-symbolizer --relative-address names them) */
     CONTEXT ctx = *e->ContextRecord;
-    for (int i = 0; i < 24 && ctx.Rip; i++) {
+    DWORD64 last = 0; /* a function calling itself counts once: the calls that led to it matter more */
+    for (int i = 0; i < 40 && ctx.Rip; i += ctx.Rip != last) {
         HMODULE mod = NULL;
         char name[MAX_PATH] = "?";
         GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                            (LPCSTR)ctx.Rip, &mod);
         if (mod) GetModuleFileNameA(mod, name, sizeof name);
-        fprintf(stderr, "  %s 0x%llx\n", strrchr(name, '\\') ? strrchr(name, '\\') + 1 : name,
+        if (ctx.Rip != last) fprintf(stderr, "  %s 0x%llx\n", strrchr(name, '\\') ? strrchr(name, '\\') + 1 : name,
                 (unsigned long long)(ctx.Rip - (uintptr_t)mod));
+        last = ctx.Rip;
         DWORD64 base, est;
         PVOID hd;
         PRUNTIME_FUNCTION fe = RtlLookupFunctionEntry(ctx.Rip, &base, NULL);
@@ -280,6 +293,8 @@ static DWORD WINAPI profiler(void* arg) {
 }
 
 int main(int argc, char** argv) {
+    ULONG kept = 256 * 1024; /* so that on_crash can still run after a stack overflow */
+    SetThreadStackGuarantee(&kept);
     SetUnhandledExceptionFilter(on_crash);
     AddVectoredExceptionHandler(1, on_heap_corruption);
     _set_invalid_parameter_handler(on_bad_parameter);

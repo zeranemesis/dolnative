@@ -66,6 +66,15 @@ PPC_NATIVE(ARQPostRequest) {
        counter it updates (MP4: while (HuARDMACheck());) and no interrupt can break into that loop.
        A callback that posts the next request (Metroid Prime's streaming) gets it run after it returns,
        not inside it: a long chain would otherwise overflow the host stack. */
+    /* sysdolphin (Melee) posts from its own interrupt callbacks and changes its state after the post: its callbacks
+       come at the next wait point, as the interrupt would */
+    static int later = -1;
+    if (later < 0) later = ppc_func_addr("HSD_DevComRequest") != 0;
+    if (later) {
+        copy(type == 0, type == 0 ? src : dst, type == 0 ? dst : src, len);
+        ppc_defer(cb, req, 0);
+        return;
+    }
     static uint32_t queue[256];
     static unsigned head, tail;
     static int busy;
