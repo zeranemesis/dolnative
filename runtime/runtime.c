@@ -64,12 +64,17 @@ void ppc_call_indirect(PPCContext* ctx, uint32_t addr) {
     if (!f && addr < 0x90000000u) {
         uint32_t v = ppc_rel_virtual(addr); /* code of a REL, where the game loaded it */
         if (v) f = find_func(v);
+        if (v && !f) fprintf(stderr, "dolnative: 0x%08X is 0x%08X in the translated REL\n", addr, v);
     }
     if (!f) ppc_fatal(ctx, addr, "indirect call to an address that is not a function");
+    extern int ppc_rel_overlay_hit;
+    if (ppc_rel_overlay_hit) { ppc_rel_overlay_hit = 0; f->fn(ctx); return; } /* another overlay may take its place */
     ppc_icache[slot].addr = addr;
     ppc_icache[slot].fn = f->fn;
     f->fn(ctx);
 }
+
+uint64_t ppc_timebase(PPCContext* ctx) { (void)ctx; return ppc_clock(); }
 
 static CRITICAL_SECTION guest_lock;
 static DWORD game_thread;
@@ -84,32 +89,42 @@ void ppc_unpark(void) { if (GetCurrentThreadId() == game_thread) EnterCriticalSe
 void ppc_guest_enter(void) { EnterCriticalSection(&guest_lock); }
 void ppc_guest_leave(void) { LeaveCriticalSection(&guest_lock); }
 
-static struct { uint32_t fn, a0, a1; } deferred[256];
-static unsigned deferred_head, deferred_tail;
+typedef struct { uint32_t fn, a0, a1; } Deferred;
+static Deferred deferred_first[256], *deferred = deferred_first;
+static unsigned deferred_size = 256, deferred_head, deferred_tail;
 
 void ppc_defer(uint32_t fn, uint32_t a0, uint32_t a1) {
     if (!fn) return;
-    /* shortcut: a full queue drops the callback (a guest thread ran far ahead of the next wait point: Sunshine's
-       audio thread, now and then, in Pinna Park); a crash there was worse than a lost audio sync. If a game hangs
-       after this warning, the waits need a drain point instead. */
-    if (deferred_tail - deferred_head == 256) {
-        static int said;
-        if (!said++) fprintf(stderr, "dolnative: deferred callbacks full, 0x%08X dropped\n", fn);
-        return;
+    /* a full queue grows: a guest thread ran far ahead of the next wait point (Sunshine's audio thread during some
+       level loads), and a dropped callback (its syncDSP) left the game waiting for good */
+    if (deferred_tail - deferred_head == deferred_size) {
+        Deferred* d = malloc(2 * deferred_size * sizeof *d);
+        if (!d) { fprintf(stderr, "dolnative: deferred callbacks full, 0x%08X dropped\n", fn); return; }
+        for (unsigned k = 0; k < deferred_size; k++) d[k] = deferred[(deferred_head + k) % deferred_size];
+        if (deferred != deferred_first) free(deferred);
+        deferred = d;
+        deferred_head = 0;
+        deferred_tail = deferred_size;
+        deferred_size *= 2;
+        fprintf(stderr, "dolnative: deferred callbacks grown to %u (0x%08X, 0x%08X queued first)\n", deferred_size, d[0].fn, d[deferred_tail - 1].fn);
     }
-    deferred[deferred_tail % 256].fn = fn;
-    deferred[deferred_tail % 256].a0 = a0;
-    deferred[deferred_tail % 256].a1 = a1;
-    deferred_tail++;
+    deferred[deferred_tail++ % deferred_size] = (Deferred){fn, a0, a1};
+}
+
+/* a callback queued and not run yet that will not come any more (a FIFO breakpoint disabled before the GPU met it) */
+void ppc_defer_cancel(uint32_t fn) {
+    for (unsigned k = deferred_head; k != deferred_tail; k++)
+        if (deferred[k % deferred_size].fn == fn) deferred[k % deferred_size].fn = 0;
 }
 
 void ppc_run_deferred(PPCContext* c) {
     uint32_t r3 = c->r[3], r4 = c->r[4], lr = c->lr;
     while (deferred_head != deferred_tail) {
-        unsigned i = deferred_head++ % 256;
-        c->r[3] = deferred[i].a0;
-        c->r[4] = deferred[i].a1;
-        ppc_call_indirect(c, deferred[i].fn);
+        Deferred d = deferred[deferred_head++ % deferred_size];
+        if (!d.fn) continue;
+        c->r[3] = d.a0;
+        c->r[4] = d.a1;
+        ppc_call_indirect(c, d.fn);
     }
     c->r[3] = r3;
     c->r[4] = r4;
@@ -164,6 +179,21 @@ void ppc_watch(PPCContext* c) {
     fprintf(stderr, "\n");
 }
 
+/* set around a game's own hardware set-up run for its side effects in memory (Mario Power Tennis' GXInit): its
+   register accesses go to a scratch page */
+int ppc_hw_ignore;
+uint8_t ppc_efb[0x400000];
+int ppc_efb_poked;
+uint8_t* ppc_hardware_host(uint32_t addr) {
+    static uint8_t scratch[0x10008];
+    if ((addr >> 24) == 0xC8) { /* RE:CV draws its language menu pixel by pixel there */
+        ppc_efb_poked = 1;
+        return ppc_efb + (addr & 0x3FFFFC);
+    }
+    if (!ppc_hw_ignore) ppc_hardware_access(addr);
+    return scratch + (addr & 0xFFFF);
+}
+
 void ppc_hardware_access(uint32_t addr) {
     PPCContext* c = ppc_current;
     fprintf(stderr, "dolnative: hardware register 0x%08X touched, called from %s (lr 0x%08X): "
@@ -183,8 +213,7 @@ void ppc_hardware_access(uint32_t addr) {
 }
 
 /* Gekko timebase runs at bus clock / 4 = 40.5 MHz. */
-uint64_t ppc_timebase(PPCContext* ctx) {
-    (void)ctx;
+uint64_t ppc_clock(void) { /* the time base, for the runtime itself */
 #ifdef _WIN32
     static LARGE_INTEGER freq, start;
     LARGE_INTEGER now;

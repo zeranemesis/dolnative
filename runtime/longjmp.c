@@ -130,3 +130,52 @@ void ppc_longjmp(PPCContext* c, uint32_t g, uint32_t status, uint32_t lr, uint32
     switch_fiber(r->owned);
     ppc_fatal(c, g, "returned into a longjmp");
 }
+
+/* A game's own coroutines, which swap r1 by hand and branch to the address saved with it (Sonic Adventure's
+   njSwitchTask; recomp.py's stack_switch finds these functions). `sp` and `lr` are those the function was
+   entered with, where a later switch back (if it saved them) will land: the host's frame that called it. */
+typedef struct { void* fiber; uint32_t sp, lr; int owned; } StackTask;
+static StackTask stack_tasks[256];
+static void* stack_dead;
+
+static void WINAPI stack_start(void* p) {
+    PPCContext* c = p;
+    uint32_t to = c->ctr;
+    if (stack_dead) { DeleteFiber(stack_dead); stack_dead = NULL; }
+    for (;;) {
+        uint32_t ret = c->lr; /* where the guest's entry function returns to */
+        ppc_call_indirect(c, to);
+        to = ret;
+    }
+}
+
+void ppc_stack_jump(PPCContext* c, uint32_t target, int saves, uint32_t sp, uint32_t lr) {
+    void* cur = GetCurrentFiber();
+    StackTask *self = NULL, *to = NULL, *room = NULL;
+    for (int i = 0; i < 256; i++) {
+        StackTask* t = &stack_tasks[i];
+        if (t->fiber == cur) self = t;
+        if (!t->fiber && !room) room = t;
+    }
+    if (!self) {
+        if (!room) ppc_fatal(c, target, "too many stack tasks");
+        self = room;
+        *self = (StackTask){cur, 0, 0, 0};
+    }
+    self->sp = saves ? sp : 0;
+    self->lr = saves ? lr : 0;
+    for (int i = 0; i < 256; i++)
+        if (stack_tasks[i].fiber && stack_tasks[i].sp == c->r[1] && stack_tasks[i].lr == target) to = &stack_tasks[i];
+    if (to == self) return;
+    if (!saves) { /* this task never runs again */
+        if (self->owned) stack_dead = cur;
+        self->fiber = NULL;
+    }
+    if (!to) {
+        for (int i = 0; i < 256 && !to; i++) if (!stack_tasks[i].fiber) to = &stack_tasks[i];
+        if (!to) ppc_fatal(c, target, "too many stack tasks");
+        *to = (StackTask){CreateFiber(1u << 20, stack_start, c), 0, 0, 1};
+    }
+    switch_fiber(to->fiber);
+    if (stack_dead) { DeleteFiber(stack_dead); stack_dead = NULL; }
+}

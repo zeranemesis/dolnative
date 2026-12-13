@@ -223,12 +223,17 @@ def main():
                     step("names from calls", [sys.executable, os.path.join(ROOT, "tools", "call_names.py")]
                          + (["--dsy", dsy] if dsy and os.path.exists(dsy) else [])
                          + [os.path.join(game, "main.dol"), symbols, symbols] + pairs, log=log)
+                    step("names from their place", [sys.executable, os.path.join(ROOT, "tools", "order_names.py"),
+                         os.path.join(game, "main.dol"), symbols, symbols] + pairs, log=log)
                 # a decomp of another release of this game (MP5 PAL from the US one), its DOL not at hand: its
                 # names moved onto this DOL around the ones found above (tools/shift_names.py)
                 other = best_named_config(args.decomp) if args.decomp else None
                 if other:
                     step(f"names from {os.path.basename(other)}", [sys.executable, os.path.join(ROOT, "tools", "shift_names.py"),
                          os.path.join(game, "main.dol"), symbols, os.path.join(other, "symbols.txt"), symbols], log=log)
+                if pairs:
+                    step("names from likeness", [sys.executable, os.path.join(ROOT, "tools", "like_names.py"),
+                         os.path.join(game, "main.dol"), symbols, symbols] + pairs, log=log)
             step("OS names", [sys.executable, os.path.join(ROOT, "tools", "os_names.py"), os.path.join(game, "main.dol"),
                               symbols, symbols], log=log)
         step("function list", [sys.executable, os.path.join(ROOT, "tools", "symbols_to_map.py"), symbols,
@@ -270,7 +275,13 @@ def main():
             open(os.path.join(game, "shaders.done"), "w").close()
         sys.exit(code)
     if not args.no_run:
-        sys.exit(subprocess.run([exe, os.path.abspath(args.iso)], cwd=game).returncode)
+        import mods
+        env = mods.prepare(game_id, args.iso, game)
+        if env:
+            with open(exe, "rb") as f:
+                if b"DOLN_TEXTURES" not in f.read():
+                    sys.exit("this game was built before mods: --rebuild it, or disable its mods")
+        sys.exit(subprocess.run([exe, os.path.abspath(args.iso)], cwd=game, env=dict(os.environ, **env)).returncode)
 
 
 if __name__ == "__main__":

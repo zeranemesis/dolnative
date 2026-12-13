@@ -14,7 +14,7 @@ PPC_NATIVE(GXSetIndTexOrder) {  GXSetIndTexOrder((GXIndTexStageID)c->r[3], (GXTe
 PPC_NATIVE(GXSetIndTexCoordScale) {  GXSetIndTexCoordScale((GXIndTexStageID)c->r[3], (GXIndTexScale)c->r[4], (GXIndTexScale)c->r[5]); }
 PPC_NATIVE(GXSetTevIndirect) {  GXSetTevIndirect((GXTevStageID)c->r[3], (GXIndTexStageID)c->r[4], (GXIndTexFormat)c->r[5], (GXIndTexBiasSel)c->r[6], (GXIndTexMtxID)c->r[7], (GXIndTexWrap)c->r[8], (GXIndTexWrap)c->r[9], (GXBool)c->r[10], (GXBool)ld32(c->r[1] + 8), (GXIndTexAlphaSel)ld32(c->r[1] + 12)); }
 PPC_NATIVE(GXSetTevIndWarp) {  GXSetTevIndWarp((GXTevStageID)c->r[3], (GXIndTexStageID)c->r[4], (GXBool)c->r[5], (GXBool)c->r[6], (GXIndTexMtxID)c->r[7]); }
-PPC_NATIVE(GXSetScissor) {  GXSetScissor((u32)c->r[3], (u32)c->r[4], (u32)c->r[5], (u32)c->r[6]); }
+PPC_NATIVE(GXSetScissor) {   GXSetScissor((u32)c->r[3], (u32)c->r[4], (u32)c->r[5], (u32)c->r[6]); }
 PPC_NATIVE(GXSetCullMode) {  GXSetCullMode((GXCullMode)c->r[3]); }
 PPC_NATIVE(GXSetCoPlanar) {  GXSetCoPlanar((GXBool)c->r[3]); }
 PPC_NATIVE(GXEndDisplayList) {  c->r[3] = (uint32_t)GXEndDisplayList(); }
@@ -29,12 +29,12 @@ PPC_NATIVE(GXDrawSphere1) {  GXDrawSphere1((u8)c->r[3]); }
 PPC_NATIVE(GXColor4f32) {  GXColor4f32((float)c->f[1].d, (float)c->f[2].d, (float)c->f[3].d, (float)c->f[4].d); }
 PPC_NATIVE(GXSetCopyClear) { GXColor col0; memcpy(&col0, ppc_host(c->r[3]), 4); GXSetCopyClear(col0, (u32)c->r[4]); }
 PPC_NATIVE(GXSetDispCopyGamma) {  GXSetDispCopyGamma((GXGamma)c->r[3]); }
-PPC_NATIVE(GXSetDispCopySrc) {  GXSetDispCopySrc((u16)c->r[3], (u16)c->r[4], (u16)c->r[5], (u16)c->r[6]); }
-PPC_NATIVE(GXSetDispCopyDst) {  GXSetDispCopyDst((u16)c->r[3], (u16)c->r[4]); }
-PPC_NATIVE(GXSetDispCopyYScale) {  c->r[3] = (uint32_t)GXSetDispCopyYScale((f32)c->f[1].d); }
+PPC_NATIVE(GXSetDispCopySrc) { extern uint32_t gx_disp_src_h; gx_disp_src_h = (u16)c->r[6];   GXSetDispCopySrc((u16)c->r[3], (u16)c->r[4], (u16)c->r[5], (u16)c->r[6]); }
+PPC_NATIVE(GXSetDispCopyDst) {   GXSetDispCopyDst((u16)c->r[3], (u16)c->r[4]); }
+PPC_NATIVE(GXSetDispCopyYScale) {   extern uint32_t gx_xfb_lines(float); c->r[3] = gx_xfb_lines((f32)c->f[1].d); }
 PPC_NATIVE(GXSetPixelFmt) {  GXSetPixelFmt((GXPixelFmt)c->r[3], (GXZFmt16)c->r[4]); }
 PPC_NATIVE(GXSetTexCopySrc) {  GXSetTexCopySrc((u16)c->r[3], (u16)c->r[4], (u16)c->r[5], (u16)c->r[6]); }
-PPC_NATIVE(GXSetTexCopyDst) {  GXSetTexCopyDst((u16)c->r[3], (u16)c->r[4], (GXTexFmt)c->r[5], (GXBool)c->r[6]); }
+PPC_NATIVE(GXSetTexCopyDst) { extern void note_copy_size(uint32_t w, uint32_t h); note_copy_size((u16)c->r[3], (u16)c->r[4]); GXSetTexCopyDst((u16)c->r[3], (u16)c->r[4], (GXTexFmt)c->r[5], (GXBool)c->r[6]); }
 PPC_NATIVE(GXSetVtxDesc) {  GXSetVtxDesc((GXAttr)c->r[3], (GXAttrType)c->r[4]); }
 PPC_NATIVE(GXClearVtxDesc) {  GXClearVtxDesc(); }
 PPC_NATIVE(GXSetVtxAttrFmt) {  GXSetVtxAttrFmt((GXVtxFmt)c->r[3], (GXAttr)c->r[4], (GXCompCnt)c->r[5], (GXCompType)c->r[6], (u8)c->r[7]); }
@@ -84,9 +84,9 @@ PPC_NATIVE(GXInvalidateTexAll) {  GXInvalidateTexAll(); }
 PPC_NATIVE(GXSetTexCoordScaleManually) {  GXSetTexCoordScaleManually((GXTexCoordID)c->r[3], (GXBool)c->r[4], (u16)c->r[5], (u16)c->r[6]); }
 PPC_NATIVE(GXSetTexCoordCylWrap) {  GXSetTexCoordCylWrap((GXTexCoordID)c->r[3], (GXBool)c->r[4], (GXBool)c->r[5]); }
 PPC_NATIVE(GXSetTexCoordBias) {  GXSetTexCoordBias((GXTexCoordID)c->r[3], (GXBool)c->r[4], (GXBool)c->r[5]); }
-PPC_NATIVE(GXSetViewport) {  GXSetViewport((f32)c->f[1].d, (f32)c->f[2].d, (f32)c->f[3].d, (f32)c->f[4].d, (f32)c->f[5].d, (f32)c->f[6].d); }
+PPC_NATIVE(GXSetViewport) {   GXSetViewport((f32)c->f[1].d, (f32)c->f[2].d, (f32)c->f[3].d, (f32)c->f[4].d, (f32)c->f[5].d, (f32)c->f[6].d); }
 PPC_NATIVE(GXSetCurrentMtx) {  GXSetCurrentMtx((u32)c->r[3]); }
-PPC_NATIVE(GXSetViewportJitter) {  GXSetViewportJitter((f32)c->f[1].d, (f32)c->f[2].d, (f32)c->f[3].d, (f32)c->f[4].d, (f32)c->f[5].d, (f32)c->f[6].d, (u32)c->r[3]); }
+PPC_NATIVE(GXSetViewportJitter) {   GXSetViewportJitter((f32)c->f[1].d, (f32)c->f[2].d, (f32)c->f[3].d, (f32)c->f[4].d, (f32)c->f[5].d, (f32)c->f[6].d, (u32)c->r[3]); }
 PPC_NATIVE(GXSetClipMode) {  GXSetClipMode((GXClipMode)c->r[3]); }
 PPC_NATIVE(GXPosition3f32) {  GXPosition3f32((f32)c->f[1].d, (f32)c->f[2].d, (f32)c->f[3].d); }
 PPC_NATIVE(GXPosition3u16) {  GXPosition3u16((u16)c->r[3], (u16)c->r[4], (u16)c->r[5]); }

@@ -10,6 +10,7 @@
 static FILE* disc;
 
 int disc_read(void* dst, uint64_t offset, uint32_t size) {
+    if (offset >= MODS_BASE) return mod_read(dst, offset, size);
     if (_fseeki64(disc, (long long)offset, SEEK_SET)) return 0;
     return fread(dst, 1, size, disc) == size;
 }
@@ -112,6 +113,8 @@ static void on_abort(int sig) {
     PPCContext* c = ppc_current;
     fprintf(stderr, "dolnative: abort in or after native %s; game lr 0x%08X in %s; %u host frames:\n", ppc_last_native,
             c ? c->lr : 0, c ? ppc_func_name_at(c->lr) : "?", n);
+    extern void gx_pipe_writers(void);
+    gx_pipe_writers();
     for (USHORT i = 0; i < n; i++) {
         HMODULE mod = NULL;
         char name[MAX_PATH] = "?";

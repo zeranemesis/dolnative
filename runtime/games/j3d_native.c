@@ -23,6 +23,9 @@ static uint32_t gd_current;
 
 /* Sunshine's J3D (2002) is older than TP's: other layouts, its lists made by J3DDrawPacket */
 static int j3d_sms(void) { static int s = -1; if (s < 0) s = !memcmp(ppc_host(0x80000000), "GMS", 3); return s; }
+/* The Wind Waker's J3D (2002) sits between: TP's material blocks, but 4-byte J3DTexCoords, a J3DFog pointer in
+   J3DPEBlockFull, no J3DDrawPacket::mpTexMtxObj, and J3DSys / J3DVertexData fields elsewhere (the TWW decomp) */
+static int j3d_tww(void) { static int t = -1; if (t < 0) t = !memcmp(ppc_host(0x80000000), "GZL", 3); return t; }
 
 /* A translated function of the game, by name (0 when this game does not have it). */
 static uint32_t func(const char* name) {
@@ -204,7 +207,7 @@ PPC_NATIVE(beginDiff__12J3DMatPacketFv) {
     g_beginDiff__12J3DMatPacketFv_orig(c);
     diff_dlobj = 0;
     if (j3d_off() || j3d_gd_session) return;
-    uint32_t obj = ld32(ld32(packet + 0x28) + 0x20); /* mpInitShapePacket->mpDisplayListObj */
+    uint32_t obj = ld32(ld32(packet + (j3d_tww() ? 0x24 : 0x28)) + 0x20); /* mpInitShapePacket->mpDisplayListObj */
     if (!obj) return;
     diff_dlobj = obj;
     gd_current = gd_last_init;
@@ -231,10 +234,32 @@ PPC_NATIVE(beginPatch__17J3DDisplayListObjFv) {
     uint32_t obj = c->r[3];
     g_beginDL__17J3DDisplayListObjFv_orig(c);
     if (j3d_off()) return;
+    /* The Wind Waker's lists from model files (below): patched in place by the game's own writes, as on the console */
+    if (j3d_tww() && !made_find(ld32(obj), 0)) return;
     gd_current = gd_last_init;
     session_list = ld32(obj);
     j3d_gd_session = 2;
 }
+
+/* The Wind Waker's BDL models keep their materials' lists from the file (MDL3), which J3D patches in place
+   (texture numbers, colours) and no native makes: the command processor reads them when they are called.
+   shortcut: read at every draw; making them from the material's blocks (J3DTevBlockPatched...) would need
+   what those blocks do not keep (swap tables, konstant alpha selections, ambient colours). */
+void aurora_read_lists(_Bool on);
+#define FILE_LIST_LOAD(name)                    \
+    extern void g_##name##_orig(PPCContext* c); \
+    PPC_NATIVE(name) {                          \
+        int t = j3d_tww();                      \
+        if (t) aurora_read_lists(1);            \
+        g_##name##_orig(c);                     \
+        if (t) aurora_read_lists(0);            \
+    }
+/* PPC_NATIVE(load__18J3DPatchedMaterialFv) PPC_NATIVE(loadSharedDL__18J3DPatchedMaterialFv)
+   PPC_NATIVE(load__17J3DLockedMaterialFv) PPC_NATIVE(loadSharedDL__17J3DLockedMaterialFv) */
+FILE_LIST_LOAD(load__18J3DPatchedMaterialFv)
+FILE_LIST_LOAD(loadSharedDL__18J3DPatchedMaterialFv)
+FILE_LIST_LOAD(load__17J3DLockedMaterialFv)
+FILE_LIST_LOAD(loadSharedDL__17J3DLockedMaterialFv)
 
 /* The end of a patch (after beginPatch, or beginDL as some game code does): the list made again */
 PPC_NATIVE(endPatch__17J3DDisplayListObjFv) {
@@ -275,7 +300,7 @@ PPC_NATIVE(makeDisplayList_private__11J3DMaterialFP17J3DDisplayListObj) {
 static uint32_t j3dsys;
 static void remake_shared(PPCContext* c, uint32_t data) {
     /* J3DModelData::mMaterialTable { vtbl; u16 mMaterialNum; ...; J3DMaterial** @8; ...; J3DTexture* @0x14 } */
-    uint32_t n = ld16(data + 0x58 + 4), table = ld32(data + 0x58 + 8), texture = ld32(data + 0x58 + 0x14);
+    uint32_t n = ld16(data + 0x58 + 4), table = ld32(data + 0x58 + 8), texture = ld32(data + 0x58 + (j3d_tww() ? 0x18 : 0x14));
     if (!j3d_sys()) return;
     uint32_t was = ld32(j3dsys + 0x58);
     st32(j3dsys + 0x58, texture); /* the lists load this model's textures (j3dSys.mTexture) */
@@ -424,7 +449,7 @@ static uint32_t j3d_sys(void) {
     if (!j3dsys) j3dsys = ppc_var("j3dSys");
     return j3dsys;
 }
-static int post_tex_mtx(void) { return j3d_sys() && (ld32(j3dsys + 0x34) & 0x40000000u); }
+static int post_tex_mtx(void) { return !j3d_tww() && j3d_sys() && (ld32(j3dsys + 0x34) & 0x40000000u); }
 
 /* J3DColorChan: the XF channel register's fields (calcColorChanID) */
 static void color_chan(GXChannelID id, uint16_t v) {
@@ -485,14 +510,16 @@ static void tex_mtx_load(uint32_t m, uint32_t i) {
     if (post_tex_mtx()) GXLoadTexMtxImm(mtx, GX_PTTEXMTX0 + i * 3, GX_MTX3x4);
     else GXLoadTexMtxImm(mtx, GX_TEXMTX0 + i * 3, (GXTexMtxType)ld8(m)); /* mTexMtxInfo.mProjection */
 }
+static uint32_t tex_coord_size(void) { return j3d_tww() ? 4 : 6; }
+static uint32_t tex_mtx_at(void) { return j3d_tww() ? 0x28 : 0x38; } /* J3DTexGenBlock*::mTexMtx[8] */
 static void tex_gen_block(uint32_t self, uint32_t count) {
     for (uint32_t i = 0; i < count; i++) {
-        uint32_t m = ld32(self + 0x38 + 4 * i);
-        if (m && ld8(self + 8 + 6 * i + 2) != GX_IDENTITY) tex_mtx_load(m, i);
+        uint32_t m = ld32(self + tex_mtx_at() + 4 * i);
+        if (m && ld8(self + 8 + tex_coord_size() * i + 2) != GX_IDENTITY) tex_mtx_load(m, i);
     }
     uint32_t n = ld32(self + 4);
     for (uint32_t i = 0; i < n; i++) {
-        uint32_t tc = self + 8 + 6 * i;
+        uint32_t tc = self + 8 + tex_coord_size() * i;
         uint32_t post = post_tex_mtx() && ld8(tc + 2) != GX_IDENTITY ? GX_PTTEXMTX0 + i * 3 : GX_PTIDENTITY;
         GXSetTexCoordGenReg((GXTexCoordID)i, (GXTexGenType)ld8(tc), (GXTexGenSrc)ld8(tc + 1), GX_FALSE, post);
     }
@@ -519,11 +546,18 @@ J3D_BLOCK(load__19J3DTexGenBlockBasicFv) {
     else tex_gen_block(self, 8);
 }
 
+/* the sizes of the textures loadTexNo put on each map: J3D sets the scale of the coordinates a stage reads a map
+   with from them (patchTexNoAndTexCoordScale), and indirect texturing works in texels of that scale */
+static uint16_t map_w[8], map_h[8];
+static void coord_scale(uint32_t coord, uint32_t map) { 
+    if (coord < 8 && map < 8 && map_w[map]) GXSetTexCoordScale((GXTexCoordID)coord, map_w[map], map_h[map]);
+}
 /* loadTexNo: texture texNo of the J3DTexture J3D draws with (j3dSys.mTexture) on map `map` */
 static void tex_no_load(uint32_t map, uint16_t no) {
     uint32_t tex = j3d_sys() ? ld32(j3dsys + (j3d_sms() ? 0x54 : 0x58)) : 0;
     if (!tex || no >= ld16(tex)) return;
     uint32_t timg = ld32(tex + 4) + 0x20u * no; /* J3DTexture { u16 mNum; ResTIMG* mpRes } */
+    if (map < 8) { map_w[map] = ld16(timg + 2); map_h[map] = ld16(timg + 4); } /* as J3D, even with no image yet */
     if (ld32(timg + 0x1C) == 0) return; /* a texture the stage or another model gives later (mDoExt_setup*Texture) */
     uint8_t fmt = ld8(timg) & 0x0F, wrap_s = ld8(timg + 6), wrap_t = ld8(timg + 7), mip = ld8(timg + 0x10);
     uint16_t w = ld16(timg + 2), h = ld16(timg + 4);
@@ -550,6 +584,7 @@ static void tex_no_load(uint32_t map, uint16_t no) {
 /* J3DTevOrderInfo { coord, map, chan } */
 static void tev_order(uint32_t s, uint32_t o) {
     GXSetTevOrder((GXTevStageID)s, (GXTexCoordID)ld8(o), (GXTexMapID)ld8(o + 1), (GXChannelID)ld8(o + 2));
+    coord_scale(ld8(o), ld8(o + 1));
 }
 /* J3DTevStage: the colour and alpha combiner registers' fields (J3DTevStage::setTevStageInfo) */
 static void tev_op(uint8_t v, GXTevOp* op, GXTevBias* bias, GXTevScale* scale, GXBool* clamp, GXTevRegID* dest) {
@@ -681,9 +716,11 @@ static void ind_block_full(uint32_t self) {
         GXSetIndTexCoordScale((GXIndTexStageID)(i + 1), (GXIndTexScale)ld8(self + 0x70 + 4 * i),
                               (GXIndTexScale)ld8(self + 0x71 + 4 * i));
     }
-    for (uint32_t k = 0; k < 4; k++)
+    for (uint32_t k = 0; k < 4; k++) {
         GXSetIndTexOrder((GXIndTexStageID)k, (GXTexCoordID)(ld8(self + 5 + 4 * k) & 7),
                          (GXTexMapID)(ld8(self + 6 + 4 * k) & 7));
+        coord_scale(ld8(self + 5 + 4 * k) & 7, ld8(self + 6 + 4 * k) & 7);
+    }
 }
 
 /* PE: J3DAlphaComp { u16 id; ref0; ref1 }, J3DBlend { type, src, dst, op }, J3DZMode { u16 id } */
@@ -742,9 +779,18 @@ static void pe_full_sms(uint32_t self) {
     if (ld16(self + 0x10) != 0xFFFF) z_mode(self + 0x10);
     if (ld8(self + 0x12) != 0xFF) GXSetZCompLoc(ld8(self + 0x12));
 }
+/* The Wind Waker: { J3DFog* @4; alpha @8; blend @0xC; zmode @0x10; zloc @0x14; dither @0x15 } */
+static void pe_full_tww(uint32_t self) {
+    if (ld32(self + 4)) fog(ld32(self + 4));
+    alpha_comp(self + 8);
+    blend(self + 0xC, ld8(self + 0x15));
+    z_mode(self + 0x10);
+    GXSetZCompLoc(ld8(self + 0x14));
+}
 J3D_BLOCK(load__14J3DPEBlockFullFv) {
     (void)c;
     if (j3d_sms()) { pe_full_sms(self); return; }
+    if (j3d_tww()) { pe_full_tww(self); return; }
     fog(self + 4);
     alpha_comp(self + 0x30);
     blend(self + 0x34, ld8(self + 0x3B));
@@ -828,7 +874,7 @@ J3D_BLOCK(diff__20J3DColorBlockLightOnFUl) {
 J3D_BLOCK(diffTexMtx__21J3DTexGenBlockPatchedFv) {
     (void)c;
     for (uint32_t i = 0; i < 8; i++) {
-        uint32_t m = ld32(self + 0x38 + 4 * i);
+        uint32_t m = ld32(self + tex_mtx_at() + 4 * i);
         if (m) tex_mtx_load(m, i);
     }
 }
@@ -865,8 +911,8 @@ static void diff_tev_reg(uint32_t self, const TevDiff* d) {
     J3D_BLOCK(diffTevStageIndirect__##kind##Fv) { (void)c; diff_tev_ind(self, &table); }           \
     J3D_BLOCK(diffTevReg__##kind##Fv) { (void)c; diff_tev_reg(self, &table); }                     \
     J3D_BLOCK(diffTexCoordScale__##kind##Fv) { (void)c; (void)self; }
-/* shortcut: texture coordinate scales are not set: the PC samples normalised coordinates (the SDK sets
-   them from the texture sizes anyway); needed if a game scales coordinates by hand. */
+/* shortcut: a diff keeps the scales the last full load set (it has no stage orders here), until a material
+   changes its textures' sizes between loads */
 TEV_DIFFS(18J3DTevBlockPatched, tev_patched)
 TEV_DIFFS(12J3DTevBlock1, tev_1)
 TEV_DIFFS(12J3DTevBlock2, tev_2)
@@ -885,11 +931,21 @@ J3D_BLOCK(diff__15J3DIndBlockFullFUl) {
         GXSetIndTexOrder((GXIndTexStageID)k, (GXTexCoordID)(ld8(self + 5 + 4 * k) & 7),
                          (GXTexMapID)(ld8(self + 6 + 4 * k) & 7));
 }
-J3D_BLOCK(diffFog__14J3DPEBlockFullFv) { (void)c; fog(self + 4); }
+J3D_BLOCK(diffFog__14J3DPEBlockFullFv) {
+    (void)c;
+    if (!j3d_tww() && !j3d_sms()) fog(self + 4);
+    else if (ld32(self + 4)) fog(ld32(self + 4));
+}
 J3D_BLOCK(diffBlend__14J3DPEBlockFullFv) {
     (void)c;
-    blend(self + 0x34, ld8(self + 0x3B));
-    z_mode(self + 0x38);
+    if (j3d_sms()) {
+        blend(self + 0xC, ld8(self + 0x13));
+        z_mode(self + 0x10);
+        return;
+    }
+    int t = j3d_tww();
+    blend(self + (t ? 0xC : 0x34), ld8(self + (t ? 0x15 : 0x3B)));
+    z_mode(self + (t ? 0x10 : 0x38));
 }
 J3D_BLOCK(diffBlend__16J3DPEBlockFogOffFv) {
     (void)c;
@@ -1012,15 +1068,16 @@ PPC_NATIVE(loadPreDrawSetting__8J3DShapeCFv) {
 ENVELOPE_WRAP(drawFast__8J3DShapeCFv)
 ENVELOPE_WRAP(simpleDrawCache__8J3DShapeCFv)
 
-/* J3DShape and J3DVertexData fields: TP / MKDD, or Sunshine's older J3D (libs/JSystem in the sms decomp) */
+/* J3DShape and J3DVertexData fields: TP / MKDD, TWW, or Sunshine's older J3D (libs/JSystem in the sms decomp) */
 static const struct ShapeLayout {
     uint8_t vcd_vat, vtx_desc, has_nbt, vtx_data;           /* J3DShape */
     uint8_t fmt_list, pos, nrm, nbt, col, tex;              /* J3DVertexData */
 } shape_tp = {0x2C, 0x30, 0x34, 0x4C, 0x14, 0x18, 0x1C, 0x20, 0x24, 0x2C},
+  shape_tww = {0x2C, 0x30, 0x34, 0x4C, 0x10, 0x14, 0x18, 0x1C, 0x20, 0x28},
   shape_sms = {0x28, 0x2C, 0x30, 0x44, 0x0C, 0x10, 0x14, 0x18, 0x1C, 0x24};
 static const struct ShapeLayout* shape_layout(void) {
     static const struct ShapeLayout* l;
-    if (!l) l = j3d_sms() ? &shape_sms : &shape_tp;
+    if (!l) l = j3d_sms() ? &shape_sms : j3d_tww() ? &shape_tww : &shape_tp;
     return l;
 }
 
@@ -1032,7 +1089,8 @@ static uint32_t array_size(uint32_t a) {
 /* J3DShape::loadVtxArray: the arrays of the model being drawn (j3dSys.mVtxPos/Nrm/Col, deformed or not) */
 PPC_NATIVE(loadVtxArray__8J3DShapeCFv) {
     J3D_SKIPPABLE(loadVtxArray__8J3DShapeCFv);
-    uint32_t self = c->r[3], pos = (j3d_sys(), ld32(j3dsys + 0x10C)), nrm = ld32(j3dsys + 0x110), col = ld32(j3dsys + 0x114);
+    uint32_t v = j3d_tww() ? 0x110 : 0x10C; /* j3dSys.mVtxPos, mVtxNrm, mVtxCol */
+    uint32_t self = c->r[3], pos = (j3d_sys(), ld32(j3dsys + v)), nrm = ld32(j3dsys + v + 4), col = ld32(j3dsys + v + 8);
     GXSetArrayBase(GX_VA_POS, pos ? ppc_host(pos) : NULL, array_size(pos), false);
     if (!ld8(self + shape_layout()->has_nbt)) GXSetArrayBase(GX_VA_NRM, nrm ? ppc_host(nrm) : NULL, array_size(nrm), false);
     GXSetArrayBase(GX_VA_CLR0, col ? ppc_host(col) : NULL, array_size(col), false);

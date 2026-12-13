@@ -107,7 +107,7 @@ PPC_NATIVE(CARDMountAsync) {
     c->r[3] = (uint32_t)r;
     TRACE_RESULT("CARDMountAsync");
 }
-PPC_NATIVE(CARDUnmount) { c->r[3] = (uint32_t)CARDUnmount((s32)c->r[3]); TRACE_RESULT("CARDUnmount"); }
+PPC_NATIVE(CARDUnmount) { CARDUnmount((s32)c->r[3]); c->r[3] = 0; /* Aurora: "no card"; Paper Mario checks it */ TRACE_RESULT("CARDUnmount"); }
 PPC_NATIVE(CARDCheck) { c->r[3] = (uint32_t)CARDCheck((s32)c->r[3]); TRACE_RESULT("CARDCheck"); }
 PPC_NATIVE(CARDCheckAsync) { s32 r = CARDCheck((s32)c->r[3]); done(c->r[4], c->r[3], r); c->r[3] = (uint32_t)r; TRACE_RESULT("CARDCheckAsync"); }
 PPC_NATIVE(CARDCheckEx) {
@@ -121,6 +121,7 @@ PPC_NATIVE(CARDFreeBlocks) {
     if (c->r[4]) st32(c->r[4], (uint32_t)b);
     if (c->r[5]) st32(c->r[5], (uint32_t)f);
     c->r[3] = (uint32_t)r;
+    if (tracing()) fprintf(stderr, "card: free %d bytes, %d files\n", b, f);
     TRACE_RESULT("CARDFreeBlocks");
 }
 PPC_NATIVE(CARDGetSectorSize) {

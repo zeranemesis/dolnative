@@ -34,7 +34,7 @@ uint32_t ppc_var(const char* name);
 /* RELs: code is translated at a virtual address per module; relocated constants use RB(module, section),
    the address where the game loaded that section (filled when the game links it, runtime/rel.c). */
 typedef struct { uint32_t module, section, vbase, size; } PPCRelSection;
-typedef struct { uint32_t index, id, text_size, bss_size; const char* name; } PPCRelModule;
+typedef struct { uint32_t index, id, text_size, bss_size; const char* name; uint32_t fixed; } PPCRelModule; /* fixed: a Camelot overlay's address */
 extern const PPCRelSection ppc_rel_sections[];
 extern const unsigned ppc_rel_section_count;
 extern const PPCRelModule ppc_rel_modules[];
@@ -51,6 +51,14 @@ void ppc_call_indirect(PPCContext* ctx, uint32_t addr);
 void ppc_fatal(PPCContext* ctx, uint32_t addr, const char* what);
 void ppc_hardware_access(uint32_t addr);
 uint64_t ppc_timebase(PPCContext* ctx);
+uint64_t ppc_clock(void);
+/* a loop's branch back: the interrupts the game has not let in for a while (natives_thread.c) */
+extern volatile int ppc_late;
+void ppc_interrupt(PPCContext* ctx);
+#define PPC_POLL(c) do { if (ppc_late) ppc_interrupt(c); } while (0)
+void ppc_stack_jump(PPCContext* ctx, uint32_t target, int saves, uint32_t sp, uint32_t lr); /* longjmp.c */
+void ppc_lc_dma(void); /* natives_lc.c */
+void ppc_spin(PPCContext* ctx); /* one pass of a loop that waits for an interrupt (natives_thread.c) */
 
 /* setjmp-like guest functions (runtime/longjmp.c): the generated call site takes a host setjmp. */
 jmp_buf* ppc_setjmp_slot(PPCContext* ctx, uint32_t guest_buf);
@@ -82,8 +90,12 @@ static const uint32_t ppc_region_off[16] = {
     0, 0, 0, 0, 0, 0, 0, 0x01804000u, /* 0x7: VM */
     0, 0, 0, 0, 0, 0, 0x01800000u, 0  /* 0xE: locked cache */
 };
+uint8_t* ppc_hardware_host(uint32_t addr); /* a scratch page while ppc_hw_ignore, else ppc_hardware_access */
+extern uint8_t ppc_efb[0x400000];          /* the EFB as the CPU sees it at 0xC8000000 (GXPokeARGB): x << 2 | y << 12 */
+extern int ppc_efb_poked;
+extern int ppc_hw_ignore;
 static inline uint8_t* ppc_host(uint32_t a) {
-    if (__builtin_expect((a >> 24) == 0xCC, 0)) ppc_hardware_access(a);
+    if (__builtin_expect(((a >> 24) | 4) == 0xCC, 0)) return ppc_hardware_host(a); /* registers, and the EFB (0xC8) */
     return ppc_mem + (a & 0x01FFFFFFu) + ppc_region_off[a >> 28];
 }
 #ifdef DOLN_FAST_MEM

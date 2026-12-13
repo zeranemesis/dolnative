@@ -13,10 +13,12 @@
 #include <imgui.h>
 #include <rc_client.h>
 #include <rc_consoles.h>
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <deque>
+#include <map>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -26,6 +28,7 @@ extern "C" uint8_t* ppc_mem;
 
 static rc_client_t* g_client;
 static bool g_hardcore, g_logging_in, g_loading;
+static bool g_ask_login;
 static std::string g_error, g_user_agent;
 static char g_name[128], g_password[128]; // the login form; the password is wiped once sent
 
@@ -56,7 +59,7 @@ static bool load_login(std::string& user, std::string& token) {
 // ---- popups: a few seconds each, in the lower right corner
 struct Popup { std::string title, text; double until; };
 static std::deque<Popup> g_popups;
-static void popup(std::string title, std::string text) {
+void popup(std::string title, std::string text) {
   g_popups.push_back({std::move(title), std::move(text), ImGui::GetTime() + 5.0});
   if (g_popups.size() > 4) g_popups.pop_front();
 }
@@ -137,6 +140,7 @@ static uint32_t RC_CCONV read_memory(uint32_t address, uint8_t* buffer, uint32_t
   return n;
 }
 
+static void on_indicator(const rc_client_event_t* e);
 static void RC_CCONV on_event(const rc_client_event_t* e, rc_client_t*) {
   switch (e->type) {
   case RC_CLIENT_EVENT_ACHIEVEMENT_TRIGGERED:
@@ -152,6 +156,27 @@ static void RC_CCONV on_event(const rc_client_event_t* e, rc_client_t*) {
   case RC_CLIENT_EVENT_SERVER_ERROR: popup("RetroAchievements : erreur du serveur", e->server_error->error_message); break;
   case RC_CLIENT_EVENT_DISCONNECTED: popup("RetroAchievements", "Hors ligne : les succès seront envoyés plus tard."); break;
   case RC_CLIENT_EVENT_RECONNECTED: popup("RetroAchievements", "Reconnecté : les succès en attente sont envoyés."); break;
+  default: on_indicator(e); break;
+  }
+}
+
+// ---- what stays on screen: challenges under way, progress, leaderboard timers
+static std::map<uint32_t, std::string> g_challenges, g_trackers;
+static std::string g_progress;
+static void on_indicator(const rc_client_event_t* e) {
+  switch (e->type) {
+  case RC_CLIENT_EVENT_ACHIEVEMENT_CHALLENGE_INDICATOR_SHOW: g_challenges[e->achievement->id] = e->achievement->title; break;
+  case RC_CLIENT_EVENT_ACHIEVEMENT_CHALLENGE_INDICATOR_HIDE: g_challenges.erase(e->achievement->id); break;
+  case RC_CLIENT_EVENT_ACHIEVEMENT_PROGRESS_INDICATOR_SHOW:
+  case RC_CLIENT_EVENT_ACHIEVEMENT_PROGRESS_INDICATOR_UPDATE:
+    g_progress = std::string(e->achievement->title) + " : " + e->achievement->measured_progress;
+    break;
+  case RC_CLIENT_EVENT_ACHIEVEMENT_PROGRESS_INDICATOR_HIDE: g_progress.clear(); break;
+  case RC_CLIENT_EVENT_LEADERBOARD_TRACKER_SHOW:
+  case RC_CLIENT_EVENT_LEADERBOARD_TRACKER_UPDATE:
+    g_trackers[e->leaderboard_tracker->id] = e->leaderboard_tracker->display;
+    break;
+  case RC_CLIENT_EVENT_LEADERBOARD_TRACKER_HIDE: g_trackers.erase(e->leaderboard_tracker->id); break;
   default: break;
   }
 }
@@ -161,7 +186,9 @@ static void load_game();
 static void RC_CCONV game_loaded(int result, const char* error, rc_client_t* client, void*) {
   g_loading = false;
   if (result != RC_OK) {
-    g_error = error ? error : "jeu non reconnu";
+    g_error = result == RC_NO_GAME_LOADED ? "ce disque n'est pas reconnu par retroachievements.org"
+              : error ? error : "jeu non chargé";
+    popup("RetroAchievements", g_error);
     std::fprintf(stderr, "dolnative: RetroAchievements: %s\n", g_error.c_str());
     return;
   }
@@ -182,6 +209,7 @@ static void RC_CCONV logged_in(int result, const char* error, rc_client_t* clien
   g_logging_in = false;
   if (result != RC_OK) {
     g_error = error ? error : "connexion refusée";
+    popup("RetroAchievements", g_error);
     if (result == RC_INVALID_CREDENTIALS || result == RC_EXPIRED_TOKEN) save_login(nullptr, nullptr);
     return;
   }
@@ -204,18 +232,22 @@ extern "C" void ra_start(const char* disc_path) {
   g_hardcore = hc && std::atoi(hc);
   rc_client_set_hardcore_enabled(g_client, g_hardcore);
   g_disc = disc_path ? disc_path : "";
+  if (const char* host = std::getenv("DOLN_RA_HOST")) rc_client_set_host(g_client, host); // for tests
   std::string user, token;
   if (load_login(user, token)) {
     g_logging_in = true;
     rc_client_begin_login_with_token(g_client, user.c_str(), token.c_str(), logged_in, nullptr);
+  } else {
+    g_ask_login = true; // ImGui is not there yet
   }
 }
 
-// once per image the game shows; ra_idle while it is paused (the answers still arrive)
-extern "C" void ra_frame(void) {
+// at each image the game shows; ra_idle while it is paused (the answers still arrive). The site's conditions count
+// the console's retraces, so a game at 30 images per second counts for two each time
+extern "C" void ra_frame(uint32_t retraces) {
   if (!g_client) return;
   deliver_answers();
-  rc_client_do_frame(g_client);
+  for (uint32_t i = 0; i < std::min(retraces, 60u); ++i) rc_client_do_frame(g_client);
 }
 extern "C" void ra_idle(void) {
   if (!g_client) return;
@@ -225,6 +257,10 @@ extern "C" void ra_idle(void) {
 
 // popups, over the game (overlay_draw)
 extern "C" void ra_draw_popups(void) {
+  if (g_ask_login) {
+    g_ask_login = false;
+    popup("RetroAchievements", "F1 pour vous connecter à votre compte.");
+  }
   const double now = ImGui::GetTime();
   while (!g_popups.empty() && g_popups.front().until < now) g_popups.pop_front();
   const ImGuiIO& io = ImGui::GetIO();
@@ -243,6 +279,15 @@ extern "C" void ra_draw_popups(void) {
     y -= ImGui::GetWindowHeight() + 8;
     ImGui::End();
   }
+  if (g_challenges.empty() && g_trackers.empty() && g_progress.empty()) return;
+  ImGui::SetNextWindowPos(ImVec2(12, io.DisplaySize.y - 12), ImGuiCond_Always, ImVec2(0, 1));
+  ImGui::SetNextWindowBgAlpha(0.6f);
+  ImGui::Begin("##ra_now", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+               ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
+  for (const auto& t : g_trackers) ImGui::TextUnformatted(t.second.c_str());
+  for (const auto& c : g_challenges) ImGui::Text("Défi : %s", c.second.c_str());
+  if (!g_progress.empty()) ImGui::TextUnformatted(g_progress.c_str());
+  ImGui::End();
 }
 
 // the RetroAchievements part of the in-game menu
@@ -279,8 +324,8 @@ extern "C" void ra_draw_menu(void (*save_setting)(const char*, const char*)) {
   }
   bool hardcore = rc_client_get_hardcore_enabled(g_client) != 0;
   if (ImGui::Checkbox("Mode hardcore", &hardcore)) {
-    rc_client_set_hardcore_enabled(g_client, hardcore);
-    g_hardcore = hardcore;
+    if (hardcore) popup("Mode hardcore", "Au prochain lancement du jeu."); // turned on now, it would want a reset
+    else rc_client_set_hardcore_enabled(g_client, 0), g_hardcore = false;
     save_setting("ra_hardcore", hardcore ? "1" : "0");
   }
   if (ImGui::IsItemHovered())

@@ -529,9 +529,9 @@ PPC_NATIVE(DSPSendCommands2__FPUlUlPFUs_v) {
         break;
     case 0x82: { /* one frame of `ss` subframes: one mail, one interrupt each */
         uint32_t subframes = (cmd >> 16) & 0xFF;
-        /* Sunshine sends JAudio1's commands this way: its ucode's mixing (j1_frame) */
+        /* Sunshine and The Wind Waker send JAudio1's commands this way: its ucode's mixing (j1_frame) */
         static int sms = -1;
-        if (sms < 0) sms = !memcmp(ppc_host(0x80000000), "GMS", 3);
+        if (sms < 0) sms = !memcmp(ppc_host(0x80000000), "GMS", 3) || !memcmp(ppc_host(0x80000000), "GZL", 3);
         if (sms) j1_frame(subframes, n > 1 ? ld32(cmds + 4) : 0, n > 2 ? ld32(cmds + 8) : 0, (int16_t)(cmd & 0xFFFF));
         else mix_frame(subframes, n > 1 ? ld32(cmds + 4) : 0, n > 2 ? ld32(cmds + 8) : 0, cmd & 0xFFFF);
         for (uint32_t i = 0; i < subframes; i++) {
@@ -540,7 +540,11 @@ PPC_NATIVE(DSPSendCommands2__FPUlUlPFUs_v) {
         }
         break;
     }
-    default: /* halt release and others: nothing to do without a DSP */
+    default: /* halt release and others (e.g. Wind Waker 0x8D DsetDolbyDelay): complete immediately */
+        if (n && done && finish_work) {
+            c->r[3] = cmd >> 16;
+            ppc_call_indirect(c, finish_work);
+        }
         break;
     }
     c->lr = lr;
@@ -564,6 +568,9 @@ PPC_NATIVE(JAudio1_DSPSendCommands) {
         j1_fx = n > 4 ? ld32(cmds + 16) : 0;
     } else if (cmd >> 24 == 0x82) {
         j1_frame((cmd >> 16) & 0xFF, n > 1 ? ld32(cmds + 4) : 0, n > 2 ? ld32(cmds + 8) : 0, (int16_t)(cmd & 0xFFFF));
+        /* one DSP interrupt per subframe: what the library's handler calls (tools/os_names.py) */
+        if (!request_cb) request_cb = func("JAudio1_DspIrq");
+        for (uint32_t i = (cmd >> 16) & 0xFF; i; i--) ppc_defer(request_cb, 0, 0);
     }
     dsp_mail_push(0); /* the caller reads mails until one is not 0x88881357 (the DSP's "busy") */
     c->r[3] = 0;

@@ -58,7 +58,7 @@ def discover(dol):
                 n = word.get(a + 4 * k)
                 if n is None:
                     break
-                if n >> 26 == 14 and (n >> 16) & 31 == rx:
+                if n >> 26 in (12, 13, 14) and (n >> 16) & 31 == rx:  # addi, or addic[.] (SN: Budokai 2)
                     lo = n & 0xFFFF
                     t = ((hi << 16) + (lo - 0x10000 if lo & 0x8000 else lo)) & 0xFFFFFFFF
                     # not a label inside a function (the SDK takes __RAS_OSDisableInterrupts_end)
@@ -109,8 +109,33 @@ def discover(dol):
         e = min(ordered[i + 1] if i + 1 < len(ordered) else sec_end, sec_end)
         while e - 4 > s and word.get(e - 4) == 0:
             e -= 4
-        out.append((s, e - s))
+        for p in split(word, s, e):
+            out.append((s, p - s))
+            s = p
     return out
+
+
+def split(word, s, e):
+    """Ends of the functions in [s, e): what follows a return that no branch crosses is another one, that nothing calls
+    by name (linked but unused, or only inlined). Left whole with a switch, whose cases look the same."""
+    if any(word.get(a) == 0x4E800420 for a in range(s, e, 4)):
+        return [e]
+    jumps = []
+    for a in range(s, e, 4):
+        w = word.get(a, 0)
+        if w >> 26 in (16, 18) and not w & 3:
+            d = w & 0xFFFC if w >> 26 == 16 else w & 0x03FFFFFC
+            top = 0x8000 if w >> 26 == 16 else 0x02000000
+            t = a + (d - 2 * top if d & top else d)
+            if s <= t < e:
+                jumps.append((min(a, t), max(a, t)))
+    cuts, reach = [], s
+    jumps.sort()
+    for a in range(s, e - 4, 4):
+        reach = max([reach] + [hi for lo, hi in jumps if lo == a])
+        if word.get(a) in (0x4E800020, 0x4C000064) and reach <= a and word.get(a + 4):
+            cuts.append(a + 4)
+    return cuts + [e]
 
 
 def write(funcs, names, path):
@@ -131,6 +156,8 @@ def _selftest():
     struct.pack_into(">I", hdr, 0xE0, 0x80003000)
     got = discover(bytes(hdr) + code)
     assert got == [(0x80003000, 8), (0x80003008, 8), (0x80003010, 8)], got
+    code = [0x41820008, 0x4E800020, 0x4E800020, 0x38600001, 0x4E800020]  # beq over a blr; then an unused function
+    assert split(dict(zip(range(0, 20, 4), code)), 0, 20) == [12, 20]
 
 
 if __name__ == "__main__":

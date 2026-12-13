@@ -329,6 +329,9 @@ static void swapSdirData(SDIR_DATA_INTER* sdir) {
   } while (rawId != 0xffff);
 }
 
+/* The whole of the samples, malloc'ed, for a game that gives none and reads them by a callback; NULL if it has none. */
+extern void* PartyBoard_SampleFetch(u32 size);
+
 static u32 getSampleDataSize(const SDIR_DATA_INTER* sdir) {
   u32 size = 0;
 
@@ -399,10 +402,13 @@ static void swapPageData(PAGE* page) {
   } while (page[-1].index != 0xff);
 }
 
-static void swapMidiSetups(MIDISETUP* setup) {
+static void swapMidiSetups(MIDISETUP* setup, const void* end) {
   u16 rawSongId;
 
   do {
+    if ((const void*)(setup + 1) > end) { /* no terminator: the next group follows (Paper Mario TTYD) */
+      break;
+    }
     rawSongId = setup->songId;
     setup->songId = swapU16(setup->songId);
     setup->reserved = swapU16(setup->reserved);
@@ -514,8 +520,26 @@ static void swapProjectData(void* prjData, void* sdirData, void* poolData) {
   u32 midiCount = 0;
   u32 fxCount = 0;
 
-  swapSdirData((SDIR_DATA_INTER*)sdirData);
-  swapPoolData((POOL_DATA*)poolData);
+  /* A game may push several groups of one project (Paper Mario TTYD): each file is swapped once. A fresh sample rate
+   * is below 65536, so its info's second byte is 0; a fresh offset is small only when read big-endian. */
+  if (((SDIR_DATA_INTER*)sdirData)->id != 0xffff && ((const u8*)&((SDIR_DATA_INTER*)sdirData)->header.info)[1] == 0) {
+    swapSdirData((SDIR_DATA_INTER*)sdirData);
+  }
+  {
+    const POOL_DATA* pool = poolData;
+    u32 off = pool->macroOff ? pool->macroOff : pool->curveOff ? pool->curveOff
+              : pool->keymapOff ? pool->keymapOff : pool->layerOff;
+    if (swapU32(off) < off) {
+      swapPoolData((POOL_DATA*)poolData);
+    }
+  }
+  if (group->nextOff != 0xffffffff) {
+    u32 off = group->macroOff ? group->macroOff : group->sampleOff ? group->sampleOff
+              : group->curveOff ? group->curveOff : group->keymapOff ? group->keymapOff : group->layerOff;
+    if (swapU32(off) > off) {
+      return;
+    }
+  }
 
   while (group->nextOff != 0xffffffff) {
     group->nextOff = swapU32(group->nextOff);
@@ -565,7 +589,8 @@ static void swapProjectData(void* prjData, void* sdirData, void* poolData) {
       }
       if (group->data.song.midiSetupOff != 0 &&
           swapMarkOffset(midiOffsets, &midiCount, 128, group->data.song.midiSetupOff)) {
-        swapMidiSetups((MIDISETUP*)((u8*)prjData + group->data.song.midiSetupOff));
+        swapMidiSetups((MIDISETUP*)((u8*)prjData + group->data.song.midiSetupOff),
+                       (u8*)prjData + group->nextOff);
       }
     }
 
@@ -626,10 +651,11 @@ bool sndPushGroup(void* prj_data, u16 gid, void* samples, void* sdir, void* pool
         sampleDataSize = getSampleDataSize((const SDIR_DATA_INTER*)sdir);
         sampleCopy = NULL;
         if (sampleDataSize != 0) {
-          if (samples == NULL || (sampleCopy = malloc(sampleDataSize)) == NULL) {
+          sampleCopy = samples == NULL ? PartyBoard_SampleFetch(sampleDataSize) : malloc(sampleDataSize);
+          if (sampleCopy == NULL) {
             return FALSE;
           }
-          memcpy(sampleCopy, samples, sampleDataSize);
+          if (samples != NULL) memcpy(sampleCopy, samples, sampleDataSize);
           swapPCM16SampleData(sampleCopy, sampleDataSize, (const SDIR_DATA_INTER*)sdir);
           samples = sampleCopy;
         }

@@ -65,9 +65,6 @@ PPC_NATIVE(AIGetDMAStartAddr) {
     }
 }
 PPC_NATIVE(AIGetDMALength) { c->r[3] = ai_dma_len; }
-PPC_NATIVE(AISetStreamPlayState) { (void)c; }
-PPC_NATIVE(AISetStreamVolLeft) { (void)c; }
-PPC_NATIVE(AISetStreamVolRight) { (void)c; }
 PPC_NATIVE(AISetDSPSampleRate) { dsp_rate_48k = c->r[3] != 0; }
 PPC_NATIVE(AIGetDSPSampleRate) { c->r[3] = (uint32_t)dsp_rate_48k; }
 
@@ -89,12 +86,15 @@ static void play(uint32_t addr, uint32_t len, int rate) {
         if (!out) fprintf(stderr, "dolnative: no audio output (%s)\n", SDL_GetError());
     }
     if (!out || !addr || !len) return;
+    extern LONGLONG vi_perf_audio, qpc(void); /* DOLN_PERF (natives_vi.c) */
+    LONGLONG t0 = qpc();
     /* keep at most ~150 ms queued: a slow frame must not turn into growing latency */
-    if (SDL_GetAudioStreamQueued(out) > rate * 4 * 150 / 1000) return;
+    if (SDL_GetAudioStreamQueued(out) > rate * 4 * 150 / 1000) { vi_perf_audio += qpc() - t0; return; }
     static int16_t buf[8192];
     uint32_t n = len / 2 > 8192 ? 8192 : len / 2;
     for (uint32_t i = 0; i < n; i++) buf[i] = (int16_t)ld16(addr + 2 * i);
     SDL_PutAudioStreamData(out, buf, (int)(n * 2));
+    vi_perf_audio += qpc() - t0;
     static FILE* dump; /* DOLN_AUDIO_DUMP=<file.raw>: what is played, 16-bit stereo at the AI rate (debugging) */
     static int dump_checked;
     if (!dump_checked) {
@@ -108,6 +108,8 @@ static void play(uint32_t addr, uint32_t len, int rate) {
 /* Plays the blocks that are due and calls the DMA callback for each, as interrupts on the current thread;
    returns when the next block starts (0: the AI is not playing). Called from retraces and idle waits. */
 LONGLONG ai_poll(PPCContext* c) {
+    extern void dtk_poll(void);
+    dtk_poll();
     if (musyx_active || !ai_running || ai_callback == PPC_NOP_FUNC || !ai_dma_len) return 0;
     static LARGE_INTEGER freq;
     if (!freq.QuadPart) QueryPerformanceFrequency(&freq);

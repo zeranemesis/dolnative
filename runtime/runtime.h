@@ -17,6 +17,7 @@ static inline uint32_t ppc_call1(PPCContext* c, const char* name, uint32_t a0) {
 /* Callbacks the console would run from an interrupt (DVD done, DMA done...): queued, then run at the
    next point where the game waits (vertical blank, status polling), on the running guest thread. */
 void ppc_defer(uint32_t fn, uint32_t a0, uint32_t a1);
+void ppc_defer_cancel(uint32_t fn);
 void ppc_run_deferred(PPCContext* c);
 
 /* Guest setjmp/longjmp (longjmp.c). The game-specific native saves the registers in its own buffer
@@ -41,6 +42,8 @@ static inline char* guest_str(uint32_t a) { return (char*)ppc_host(a); }
 
 /* Disc image (host.c). */
 int disc_read(void* dst, uint64_t offset, uint32_t size);
+#define MODS_BASE 0x60000000u /* past the end of any disc: the files of the mods (natives_dvd.c) */
+int mod_read(uint8_t* dst, uint64_t offset, uint32_t size);
 
 /* Guest memory the runtime keeps for the few objects it creates itself, above the arena: about what the
    FST and the apploader leave at the top on a console, so games get the arena size they were built for. */

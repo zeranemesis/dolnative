@@ -2,14 +2,15 @@
    callbacks; what the DSP did with them, one 5 ms frame at a time, is done here from the same structures.
    On the console __AXNextFrame writes a command list that the DSP plays at the next audio interrupt; here it only keeps
    the frame's buffers, and __AXGetCommandListAddress (called when that list would be sent) mixes the frame.
-   Parameter blocks: the 0xC0 byte layout of the SDK of 2001-2002 (ax.h in the Melee decomp).
+   Parameter blocks: the layout of the SDK of 2001-2002 (ax.h in the Melee decomp, 0xC0 bytes); later SDKs only add
+   fields after it (pb_size).
    shortcut: every resampling is linear (the console has a 4-tap filter too), no interaural delay (ITD) and no surround
    output; to add if a game sounds dull or flat. */
 #include "../runtime.h"
 
 extern uint8_t aram[];
 extern uint32_t dsp_task; /* natives_ai_dsp.c: the task AX gave DSPAddTask */
-enum { FRAME = 160, MS = 32, VOICES = 64, PB_SIZE = 0xC0, ARAM_BYTES = 0x01000000,
+enum { FRAME = 160, MS = 32, VOICES = 64, ARAM_BYTES = 0x01000000,
        PB_MIXER = 0x0C, PB_STATE = 0x0E, PB_TYPE = 0x10, PB_MIX = 0x12, PB_UPD = 0x44, PB_DPOP = 0x52, PB_VE = 0x64,
        PB_LOOP = 0x6E, PB_FORMAT = 0x70, PB_LOOP_ADDR = 0x72, PB_END = 0x76, PB_CUR = 0x7A, PB_COEF = 0x7E,
        PB_PRED = 0xA0, PB_YN1 = 0xA2, PB_YN2 = 0xA4, PB_RATIO = 0xA6, PB_FRAC = 0xAA, PB_LAST = 0xAC, PB_LOOP_PRED = 0xB4 };
@@ -108,6 +109,18 @@ static void mix_voice(uint32_t pb) {
     }
 }
 
+/* __AXVPBInit first clears the 64 blocks, 32 bytes a turn: `li r0, turns` */
+static uint32_t pb_size(void) {
+    static uint32_t size;
+    for (unsigned i = 0; !size && i < ppc_func_count; i++)
+        if (!strcmp(ppc_funcs[i].name, "__AXVPBInit"))
+            for (uint32_t a = ppc_funcs[i].addr; !size && a < ppc_funcs[i].addr + 0x60; a += 4) {
+                uint32_t w = ld32(a), turns = w & 0xFFFF;
+                if (w >> 16 == 0x3800 && turns >= 0xC0 * 2 && turns < 0x200 * 2 && !(turns & 7)) size = turns / 2;
+            }
+    return size ? size : (size = 0xC0);
+}
+
 static uint32_t frame_out, aux_in[2], aux_out[2];
 
 /* (sbuffer, buffer): the next frame's output, and where its auxiliary effects read and write */
@@ -131,7 +144,8 @@ PPC_NATIVE(__AXGetCommandListAddress) {
         int32_t v = (int32_t)ld32(studio + studio_at[b]), d = (int16_t)ld16(studio + studio_at[b] + 4);
         for (int i = 0; i < FRAME; i++, v += d) bus[b][i] = v;
     }
-    for (uint32_t i = 0; i < VOICES; i++) mix_voice(pbs + i * PB_SIZE);
+    uint32_t size = pb_size();
+    for (uint32_t i = 0; i < VOICES; i++) mix_voice(pbs + i * size);
     static const uint8_t wet[2][3] = {{AL, AR, AS}, {BL, BR, BS}}, dry[3] = {L, R, S};
     for (int a = 0; a < 2; a++) {
         if (!aux_in[a]) continue;

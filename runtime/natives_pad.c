@@ -147,7 +147,10 @@ PPC_NATIVE(PADInit) {
 PPC_NATIVE(PADRead) {
     PADStatus st[PAD_MAX_CONTROLLERS];
     memset(st, 0, sizeof st);
+    extern long long vi_perf_pad, qpc(void); /* DOLN_PERF (natives_vi.c) */
+    long long t0 = qpc();
     PADRead(st);
+    vi_perf_pad += qpc() - t0;
     st[0].button |= scripted_buttons();
     Step live = live_input();
     st[0].button |= live.buttons;
@@ -174,7 +177,9 @@ PPC_NATIVE(PADReset) { c->r[3] = 1; }
 PPC_NATIVE(PADRecalibrate) { c->r[3] = 1; }
 PPC_NATIVE(PADSetSpec) { (void)c; }
 PPC_NATIVE(PADControlMotor) { PADControlMotor((s32)c->r[3], c->r[4]); }
-PPC_NATIVE(PADSetSamplingCallback) { c->r[3] = 0; }
+/* called at each retrace (natives_vi.c), where the pads would have just been polled */
+uint32_t pad_sampling_cb;
+PPC_NATIVE(PADSetSamplingCallback) { uint32_t old = pad_sampling_cb; pad_sampling_cb = c->r[3]; c->r[3] = old; }
 PPC_NATIVE(SISetSamplingRate) { (void)c; }
 /* SI polling handlers (the PAD library's hook on the serial bus): the native PAD reads Aurora directly */
 PPC_NATIVE(SIRegisterPollingHandler) { c->r[3] = 1; }

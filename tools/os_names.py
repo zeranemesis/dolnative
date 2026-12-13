@@ -10,12 +10,14 @@
 - AIGetDMALength: the unnamed 16-byte function right after AIGetDMAStartAddr.
 - GXBeginDisplayList: the unnamed function right before GXEndDisplayList.
 - GXSetCPUFifo: the unnamed function between GXInitFifoLimits and GXSetGPFifo.
+- GXRedirectWriteGatherPipe, GXRestoreWriteGatherPipe: the two unnamed functions after GXGetGPFifo (Metroid Prime).
 - GXInit: the unnamed function that calls __GXInitGX (or else __GXPEInit).
 - ARGetBaseAddress, ARGetSize: the two 8-byte functions right before __ARHandler (Metroid Prime).
 - __OSReadROM:the unnamed function that starts with DCInvalidateRange and waits for an EXIDma (the fonts).
 
 python os_names.py main.dol symbols.txt out_symbols.txt
 """
+import re
 import struct
 import sys
 
@@ -31,10 +33,95 @@ def sda_access(word, op):
     return word & 0xFFFF
 
 
+def calls_of(read, funcs):
+    return [__import__("call_names").calls(read, a, s) for _, n, a, s in funcs if port_symbols.UNNAMED.match(n)]
+
+
 def name_functions(read, lines):
     funcs = sorted(port_symbols.functions(lines), key=lambda f: f[2])
     by_name = {n: a for _, n, a, _ in funcs}
     new = {}  # line index -> name
+    if "sndInit" not in by_name and "hwInit" in by_name:  # sndInit unnamed (Budokai, Mario Party 6): the one caller of hwInit
+        callers = [(i, a) for i, n, a, s in funcs if port_symbols.UNNAMED.match(n) and s < 0x400 and any(
+            w >> 26 == 18 and w & 3 == 1 and (a + 4 * j + ((w & 0x3FFFFFC) ^ 0x2000000) - 0x2000000) & 0xFFFFFFFF
+            == by_name["hwInit"] for j, w in enumerate(struct.unpack(f">{s // 4}I", read(a, s & ~3) or b"\0" * (s & ~3))))]
+        if len(callers) == 1:
+            new[callers[0][0]] = "sndInit"
+            by_name["sndInit"] = callers[0][1]
+    if "sndInit" not in by_name and "sndPushGroup" not in by_name:  # no MusyX: its names went to unrelated tiny functions
+        for i, n, a, _ in funcs:
+            if re.match(r"snd[A-Z]", n):
+                new[i] = f"fn_{a:08X}"
+    for i, n, a, s in funcs:  # its parameter loop makes it 0xE0 or more: a short one is sndFXStartEx, named after it by place
+        if n == "sndFXStartParaInfo" and s < 0xC0 and "sndFXStartEx" not in by_name:
+            new[i] = "sndFXStartEx"
+    # sndFXStartEx left unnamed right after sndFXKeyOff (Mario Power Tennis): its translated copy runs the guest's synth,
+    # which the host MusyX replaces, and fails every sound
+    for k, (i, n, a, s) in enumerate(funcs[:-1]):
+        nxt = funcs[k + 1]
+        if n == "sndFXKeyOff" and "sndFXStartEx" not in by_name and port_symbols.UNNAMED.match(nxt[1]) \
+                and nxt[3] < 0xC0 and "synthFXStart" in by_name and any(
+                    w >> 26 == 18 and w & 3 == 1 and (nxt[2] + 4 * j + ((w & 0x3FFFFFC) ^ 0x2000000) - 0x2000000) & 0xFFFFFFFF
+                    == by_name["synthFXStart"] for j, w in enumerate(struct.unpack(f">{nxt[3] // 4}I", read(nxt[2], nxt[3] & ~3) or b"\0" * (nxt[3] & ~3)))):
+            new[nxt[0]] = "sndFXStartEx"
+    if "GXEnableBreakPt" not in by_name and "GXSetBreakPtCallback" in by_name:
+        # a GX library built by the game itself (Mario Power Tennis): GXEnableBreakPt by its stores, the breakpoint
+        # address to CP registers 60 and 62 off one base, then the enable bits 0x22 set
+        hits = []
+        for i, n, a, s in funcs:
+            if not port_symbols.UNNAMED.match(n) or s > 0x100:
+                continue
+            words = struct.unpack(f">{s // 4}I", read(a, s & ~3) or b"\0" * (s & ~3))
+            sth = {(w >> 16 & 31, w & 0xFFFF) for w in words if w >> 26 == 44}
+            if any((b, 60) in sth and (b, 62) in sth for b, _ in sth) and any(w >> 26 == 24 and w & 0xFFFF == 0x22 for w in words):
+                hits.append(i)
+        addr = {i: a for i, _, a, _ in funcs}
+        if len(hits) > 1:  # a variant never called (left in by the library) is not it
+            called = set()
+            for _, _, a, s in funcs:
+                for k, w in enumerate(struct.unpack(f">{s // 4}I", read(a, s & ~3) or b"\0" * (s & ~3))):
+                    if w & 0xFC000003 == 0x48000001:
+                        called.add((a + 4 * k + ((w & 0x03FFFFFC) ^ 0x02000000) - 0x02000000) & 0xFFFFFFFF)
+            hits = [i for i in hits if addr[i] in called]
+        if len(hits) == 1:
+            new[hits[0]] = "GXEnableBreakPt"
+    if "GXDisableBreakPt" not in by_name and "GXEnableBreakPt" in {**by_name, **{n: 0 for n in new.values()}}:
+        # GXDisableBreakPt beside it: the same two enable bits cleared, the breakpoint address left alone
+        near = by_name.get("GXEnableBreakPt") or next(a for i, _, a, _ in funcs if new.get(i) == "GXEnableBreakPt")
+        for i, n, a, s in funcs:
+            if not port_symbols.UNNAMED.match(n) or s > 0x80 or abs(a - near) > 0x400:
+                continue
+            words = struct.unpack(f">{s // 4}I", read(a, s & ~3) or b"\0" * (s & ~3))
+            masks = {(w >> 6 & 31, w >> 1 & 31) for w in words if w >> 26 == 21 and not w >> 11 & 31}
+            sth = {w & 0xFFFF for w in words if w >> 26 == 44}
+            if (31, 29) in masks and (27, 25) in masks and 2 in sth and not sth & {60, 62}:
+                new[i] = "GXDisableBreakPt"
+                break
+    if "AIInitDMA" in by_name:
+        # just before AIInitDMA in the SDK: swaps the callback with interrupts off (Mario Power Tennis's movies wait on
+        # it); a name given elsewhere by likeness (Tennis: an empty symbol) goes
+        for i, n, a, s in funcs:
+            if port_symbols.UNNAMED.match(n) and a + s == by_name["AIInitDMA"] and s <= 0x60 \
+                    and by_name.get("OSDisableInterrupts") in __import__("call_names").calls(read, a, s):
+                new[i] = "AIRegisterDMACallback"
+                for k, m, b, _ in funcs:
+                    if m == "AIRegisterDMACallback":
+                        new[k] = f"fn_{b:08X}"
+    if "CamelotRelocate" not in by_name:
+        # Camelot's module loader (Mario Power Tennis, camelot.py): the function that prints "REL32 %x" and "SDA21 %x %x"
+        for i, n, a, s in funcs:
+            if not port_symbols.UNNAMED.match(n) or not 0x100 <= s <= 0x400:
+                continue
+            hi, strs = {}, set()
+            for w in struct.unpack(f">{s // 4}I", read(a, s & ~3) or b"\0" * (s & ~3)):
+                if w >> 26 == 15 and not w >> 16 & 31:  # lis
+                    hi[w >> 21 & 31] = (w & 0xFFFF) << 16
+                elif w >> 26 == 14 and (w >> 16 & 31) in hi:  # addi
+                    t = (hi[w >> 16 & 31] + ((w & 0xFFFF) ^ 0x8000) - 0x8000) & 0xFFFFFFFF
+                    strs.add((read(t, 12) or b"").split(b"\0")[0])
+            if {b"REL32 %x\n", b"SDA21 %x %x\n"} <= strs:
+                new[i] = "CamelotRelocate"
+                break
     if "OSGetArenaHi" not in by_name:
         for k in range(len(funcs) - 3):
             group = funcs[k:k + 4]
@@ -89,6 +176,12 @@ def name_functions(read, lines):
         boot = [i for i in calls if addr[i] in boot]
         if len(boot) == 1:
             new[boot[0]] = "JAudio1_DspBootTask"
+    ctx = [by_name.get(n) for n in ("OSClearContext", "OSSetCurrentContext")]
+    if None not in mail + ctx and "JAudio1_DspIrq" not in by_name:  # its DSP interrupt handler: the call in the middle
+        hits = {c[2] for c in calls_of(read, funcs) if len(c) == 5 and c[:2] == ctx and c[3:] == ctx}
+        hits = [i for i, n, a, _ in funcs if a in hits and port_symbols.UNNAMED.match(n)]
+        if len(hits) == 1:
+            new[hits[0]] = "JAudio1_DspIrq"
     if "AIGetDMALength" not in by_name and "AIGetDMAStartAddr" in by_name:  # ai.c (TTYD)
         k = next(j for j, f in enumerate(funcs) if f[1] == "AIGetDMAStartAddr")
         if k + 1 < len(funcs) and funcs[k + 1][3] == 16 and port_symbols.UNNAMED.match(funcs[k + 1][1]):
@@ -101,6 +194,54 @@ def name_functions(read, lines):
         k = next(j for j, f in enumerate(funcs) if f[1] == "GXInitFifoLimits")
         if k + 2 < len(funcs) and port_symbols.UNNAMED.match(funcs[k + 1][1]) and funcs[k + 2][1] == "GXSetGPFifo":
             new[funcs[k + 1][0]] = "GXSetCPUFifo"
+    for j in range(1, len(funcs) - 1):  # fifo.c (Metroid Prime's skinning writes its vertices to memory through the pipe)
+        pair = funcs[j], funcs[j + 1]
+        if funcs[j - 1][1] == "GXGetGPFifo" and [f[3] for f in pair] == [0xF4, 0x198] \
+                and all(port_symbols.UNNAMED.match(f[1]) for f in pair):
+            new[pair[0][0]], new[pair[1][0]] = "GXRedirectWriteGatherPipe", "GXRestoreWriteGatherPipe"
+    if "__AXNextFrame" not in by_name and "__AXGetCommandListAddress" in by_name:  # AXCL.c: the function right after it
+        k = next(j for j, f in enumerate(funcs) if f[1] == "__AXGetCommandListAddress")
+        if k + 1 < len(funcs) and port_symbols.UNNAMED.match(funcs[k + 1][1]) and funcs[k + 1][3] > 0x200:
+            new[funcs[k + 1][0]] = "__AXNextFrame"
+    wait = [by_name.get(n) for n in ("OSDisableInterrupts", "OSSleepThread", "OSRestoreInterrupts")]
+    if "VIWaitForRetrace" not in by_name and "VIInit" in by_name and None not in wait:
+        hits = [i for i, n, a, s in funcs if port_symbols.UNNAMED.match(n) and s <= 0x60
+                and 0 < a - by_name["VIInit"] < 0x2000 and __import__("call_names").calls(read, a, s) == wait]
+        if len(hits) == 1:
+            new[hits[0]] = "VIWaitForRetrace"
+    k = next((j for j, f in enumerate(funcs) if f[1] == "VIFlush"), None)
+    if k is not None and k + 2 < len(funcs):  # vi.c: VIFlush, VISetNextFrameBuffer, VISetNextRightFrameBuffer (its twin)
+        after = funcs[k + 1]
+        if port_symbols.UNNAMED.match(after[1]) and after[3] <= 0x80:
+            new[after[0]] = "VISetNextFrameBuffer"
+            if funcs[k + 2][1] == "VISetNextFrameBuffer":
+                new[funcs[k + 2][0]] = "VISetNextRightFrameBuffer"
+    if "OSSetResetCallback" not in by_name and "__OSResetSWInterruptHandler" in by_name:  # OSResetSW.c: the one after it
+        k = next(j for j, f in enumerate(funcs) if f[1] == "__OSResetSWInterruptHandler")
+        if k + 2 < len(funcs) and port_symbols.UNNAMED.match(funcs[k + 1][1]) and funcs[k + 2][1].startswith("OSGetReset"):
+            new[funcs[k + 1][0]] = "OSSetResetCallback"
+    misc = by_name.get("GXDrawDone") or by_name.get("GXSetDrawSync") or by_name.get("GXPixModeSync")
+    if "GXReadDrawSync" not in by_name and misc:  # GXMisc.c: lwz r3,__peReg(r13); lhz r3,14(r3); blr
+        hits = [i for i, n, a, s in funcs if abs(a - misc) < 0x400 and s == 12 for w in
+                [struct.unpack(">3I", read(a, 12) or b"\0" * 12)] if sda_access(w[0], 32) is not None and w[1:] == (0xA063000E, BLR)]
+        if len(hits) == 1:  # often named by its twin, JUTRomFont::getLeading
+            new[hits[0]] = "GXReadDrawSync"
+    if "GXSetVtxDesc" not in by_name and ("GXGetGPFifo" in by_name or "GXGetCPUFifo" in by_name):
+        # GXAttr.c, after GXFifo.c: its first function is a switch on the attribute: cmplwi r3,25 (or r0: an index)
+        lo = by_name.get("GXGetCPUFifo") or by_name["GXGetGPFifo"]
+        hits = [i for i, n, a, s in funcs if lo < a < lo + 0x1000 and (read(a, 4) or b"") == b"\x28\x03\x00\x19"]
+        if hits and port_symbols.UNNAMED.match(next(n for i, n, _, _ in funcs if i == hits[0])):
+            new[hits[0]] = "GXSetVtxDesc"
+    if "AIResetStreamSampleCount" in by_name:  # ai.c: AIRegisterStreamCallback (a twin of AIRegisterDMACallback) comes
+        # before it, sometimes AIGetStreamSampleCount between; AISetStreamTrigger (lis; stw; blr) right after
+        k = next(j for j, f in enumerate(funcs) if f[1] == "AIResetStreamSampleCount")
+        for j in (k - 1, k - 2):
+            if "AIRegisterStreamCallback" not in by_name and funcs[j][3] == 0x44 and port_symbols.UNNAMED.match(funcs[j][1]):
+                new[funcs[j][0]] = "AIRegisterStreamCallback"
+                break
+        w = read(funcs[k + 1][2], 12)
+        if "AISetStreamTrigger" not in by_name and w and struct.unpack(">3I", w) == (0x3C80CC00, 0x90646C0C, BLR):
+            new[funcs[k + 1][0]] = "AISetStreamTrigger"
     if "__ARHandler" in by_name and "ARGetSize" not in by_name:  # ar.c: ..., ARGetBaseAddress, ARGetSize, __ARHandler
         k = next(j for j, f in enumerate(funcs) if f[1] == "__ARHandler")
         for j, name in ((k - 1, "ARGetSize"), (k - 2, "ARGetBaseAddress")):
@@ -128,6 +269,10 @@ if __name__ == "__main__":
     if len(sys.argv) != 4:
         sys.exit(__doc__)
     lines = open(sys.argv[2], encoding="utf-8").read().splitlines()
-    out, n = name_functions(port_symbols.dol_reader(open(sys.argv[1], "rb").read()), lines)
+    read = port_symbols.dol_reader(open(sys.argv[1], "rb").read())
+    out, n = name_functions(read, lines)
+    for _ in range(3):  # a name found here may anchor another
+        out, more = name_functions(read, out)
+        n += more
     open(sys.argv[3], "w", encoding="utf-8").write("\n".join(out) + "\n")
     print(f"{n} OS functions named")

@@ -20,7 +20,9 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import recomp  # noqa: E402
 
-NAME = re.compile(r"(DL|_dl)(\$\d+)?$|_dl_\w+$|ProjMat$")
+# also material lists (The Wind Waker's l_shadowVolMat, l_frontZMat...), numbered (l_matDL2) or with a C++ scope
+# (l_matDL__Q25dWood...): a symbol that is no list is never called as one
+NAME = re.compile(r"(DL\d*|_dl)(\$\d+)?$|_dl_\w+$|Mat$|DL__\w")
 
 
 class Unsupported(Exception):
@@ -127,8 +129,8 @@ class Translator:
                 tmap = field(v, 3, sh) if field(v, 1, sh + 6) else "GX_TEXMAP_NULL"
                 self.emit(f"GXSetTevOrder((GXTevStageID){s + k}, (GXTexCoordID){field(v, 3, sh + 3)}, "
                           f"(GXTexMapID){tmap}, {R2C[field(v, 3, sh + 7)]})")
-        elif 0x30 <= reg <= 0x3F:  # texture coordinate scale: bias, cylindrical wrap, line and point offsets
-            # shortcut: the scale itself is not set (the PC samples normalised coordinates, as with the SDK)
+        elif 0x30 <= reg <= 0x3F:  # texture coordinate scale (indirect texturing works in its texels), bias,
+            # cylindrical wrap, line and point offsets
             coord = (reg - 0x30) // 2
             if not reg & 1:
                 self.su_s = (coord, v)
@@ -136,6 +138,7 @@ class Translator:
                 if getattr(self, "su_s", (None,))[0] != coord:
                     raise Unsupported("texture coordinate scale set in part")
                 sv = self.su_s[1]
+                self.emit(f"GXSetTexCoordScale((GXTexCoordID){coord}, {field(sv, 16, 0) + 1}, {field(v, 16, 0) + 1})")
                 self.emit(f"GXSetTexCoordBias((GXTexCoordID){coord}, {field(sv, 1, 16)}, {field(v, 1, 16)})")
                 self.emit(f"GXSetTexCoordCylWrap((GXTexCoordID){coord}, {field(sv, 1, 17)}, {field(v, 1, 17)})")
                 self.emit(f"GXEnableTexOffsets((GXTexCoordID){coord}, {field(sv, 1, 18)}, {field(sv, 1, 19)})")

@@ -111,8 +111,12 @@ PPC_NATIVE(OSInit) {
 }
 
 /* VM library (Crash Nitro Kart...): on the console, 0x7E000000+ is paged in from ARAM through the MMU.
-   Here that range is plain memory (ppc_host), so there is nothing to set up or page. */
-PPC_NATIVE(VMInit) { (void)c; }
+   Here that range is plain memory (ppc_host), so there is nothing to page; the page table is still made, empty,
+   as VMStoreAllToARAM walks it (Crash Nitro Kart's race loading read low memory as one, then halted). */
+PPC_NATIVE(VMInit) {
+    extern uint32_t ppc_func_addr(const char* name);
+    if (ppc_func_addr("__VMBASEInitPageTable")) ppc_call_name(c, "__VMBASEInitPageTable");
+}
 PPC_NATIVE(VMAlloc) { c->r[3] = (c->r[3] >> 25) == (0x7E000000u >> 25) && c->r[4] <= 0x80000000u - c->r[3]; }
 
 /* The IPL ROM holds the system fonts (Shift-JIS at 0x1AFF00, Windows-1252 at 0x1FCF00, Yay0 sheets).
@@ -149,11 +153,20 @@ PPC_NATIVE(OSGetConsoleType) { c->r[3] = 3; } /* retail */
    through EXI on the console, so the setters keep the value here instead. */
 static uint32_t progressive_mode, sound_mode = 1; /* stereo */
 PPC_NATIVE(OSGetResetButtonState) { c->r[3] = 0; }
+PPC_NATIVE(OSSetResetCallback) { c->r[3] = 0; }
 PPC_NATIVE(OSGetResetSwitchState) { c->r[3] = 0; }
 PPC_NATIVE(OSGetResetCode) { c->r[3] = 0; }
 PPC_NATIVE(OSResetSystem) { (void)c; fprintf(stderr, "dolnative: OSResetSystem\n"); exit(0); }
 PPC_NATIVE(OSGetProgressiveMode) { c->r[3] = progressive_mode; }
 PPC_NATIVE(OSSetProgressiveMode) { progressive_mode = c->r[3]; }
+/* EuRGB60: the SRAM flag of a PAL console whose television takes 60 Hz. DOLN_PAL60=1 sets it: PAL games with a
+   60 Hz mode take it (Sunshine: 30 images a second instead of 25, its speed in real seconds unchanged) */
+static int eurgb60 = -1;
+PPC_NATIVE(OSGetEuRgb60Mode) {
+    if (eurgb60 < 0) eurgb60 = getenv("DOLN_PAL60") && atoi(getenv("DOLN_PAL60")) != 0;
+    c->r[3] = (uint32_t)eurgb60;
+}
+PPC_NATIVE(OSSetEuRgb60Mode) { eurgb60 = c->r[3] != 0; }
 PPC_NATIVE(OSGetSoundMode) { c->r[3] = sound_mode; }
 PPC_NATIVE(OSSetSoundMode) { sound_mode = c->r[3]; }
 PPC_NATIVE(OSGetLanguage) { c->r[3] = 0; } /* English */

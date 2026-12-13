@@ -16,9 +16,11 @@ static void* host(uint32_t a) { return a ? ppc_host(a) : NULL; }
 
 /* Every call into MusyX lets go of the guest lock: MusyX may be waiting in its audio thread, holding its
    own lock, to run a guest stream callback (see ppc_park). */
-#define MX(expr) (ppc_park(), _mx_tmp = (uint32_t)(expr), ppc_unpark(), _mx_tmp)
-#define MXV(stmt) do { ppc_park(); stmt; ppc_unpark(); } while (0)
-static uint32_t _mx_tmp;
+static volatile int mx_masked; /* a call made with the console's interrupts off: no stream callback until it ends */
+static void mx_enter(void) { mx_masked = !(ppc_current->msr & 0x8000); ppc_park(); }
+static uint32_t mx_leave(uint32_t r) { ppc_unpark(); mx_masked = 0; return r; }
+#define MX(expr) (mx_enter(), mx_leave((uint32_t)(expr)))
+#define MXV(stmt) do { mx_enter(); stmt; mx_leave(0); } while (0)
 
 static int tracing(void) { static int t = -1; if (t < 0) t = getenv("DOLN_TRACE_SND") != NULL; return t; }
 #define TRACE(...) do { if (tracing()) fprintf(stderr, "snd: " __VA_ARGS__); } while (0)
@@ -49,9 +51,33 @@ PPC_NATIVE(sndMasterVolume) {
     MXV(sndMasterVolume((u8)c->r[3], (u16)c->r[4], (u8)c->r[5], (u8)c->r[6]));
 }
 
+/* Samples the game reads itself, piece by piece: void* callback(offset, length) */
+static uint32_t upload_cb, upload_chunk;
+PPC_NATIVE(aramSetUploadCallback) { upload_cb = c->r[3]; upload_chunk = (c->r[4] + 31) & ~31u; }
+void* PartyBoard_SampleFetch(u32 size) {
+    if (!upload_cb || !upload_chunk) return NULL;
+    uint8_t* out = malloc(size);
+    if (!out) return NULL;
+    ppc_unpark(); /* called inside MX() by the game's own thread */
+    PPCContext* c = ppc_current;
+    for (u32 at = 0; at < size;) {
+        u32 n = size - at < upload_chunk ? size - at : upload_chunk;
+        c->r[3] = at;
+        c->r[4] = (n + 31) & ~31u;
+        ppc_call_indirect(c, upload_cb);
+        if (!c->r[3]) { free(out); out = NULL; break; }
+        memcpy(out + at, ppc_host(c->r[3]), n);
+        at += n;
+    }
+    ppc_park();
+    return out;
+}
+
 /* sndPushGroup(prj, gid, samples, sdir, pool) */
 PPC_NATIVE(sndPushGroup) {
     uint32_t gid = c->r[4];
+    TRACE("push group %u: project %08X (%08X %08X) samples %08X dir %08X pool %08X\n", gid, c->r[3], ld32(c->r[3]),
+          ld32(c->r[3] + 8), c->r[5], c->r[6], c->r[7]);
     c->r[3] = MX(sndPushGroup(host(c->r[3]), (SND_GROUPID)c->r[4], host(c->r[5]), host(c->r[6]), host(c->r[7])));
     TRACE("push group %u -> %u\n", gid, c->r[3]);
 }
@@ -74,12 +100,17 @@ static SND_PARAMETER_INFO* para_info(uint32_t g, SND_PARAMETER_INFO* out, SND_PA
     return out;
 }
 
+/* sndFXStartEx(fid, vol, pan, studio) */
+PPC_NATIVE(sndFXStartEx) {
+    c->r[3] = MX(sndFXStartEx((SND_FXID)c->r[3], (u8)c->r[4], (u8)c->r[5], (u8)c->r[6]));
+}
 /* sndFXStartParaInfo(fid, vol, pan, studio, paraInfo) */
 PPC_NATIVE(sndFXStartParaInfo) {
     SND_PARAMETER_INFO info;
     SND_PARAMETER arr[32];
     uint32_t fid = c->r[3];
     SND_PARAMETER_INFO* pi = para_info(c->r[7], &info, arr, 32); /* guest memory: read under the lock */
+    if (!pi) { info.numPara = 0; info.paraArray = arr; pi = &info; } /* NULL: read at address 0 on the console */
     c->r[3] = MX(sndFXStartParaInfo((SND_FXID)c->r[3], (u8)c->r[4], (u8)c->r[5], (u8)c->r[6], pi));
     if (tracing()) {
         char ps[256] = "";
@@ -364,6 +395,11 @@ static SND_AUX_CALLBACK aux_callback(uint32_t g, uint32_t user, void** host_user
     fprintf(stderr, "dolnative: game aux callback 0x%08X is not one of MusyX's: effect left out\n", g);
     return NULL;
 }
+/* synthActivateStudio(studio, master, type) is not always named, what it calls is (Metroid Prime 2: the game's own
+   copy ran, on studios never allocated, and cleared low memory) */
+extern void synthActivateStudio(u8 studio, u32 isMaster, SND_STUDIO_TYPE type);
+PPC_NATIVE(hwActivateStudio) { MXV(synthActivateStudio((u8)c->r[3], (u8)c->r[4], (SND_STUDIO_TYPE)c->r[5])); }
+
 /* sndSetAuxProcessingCallbacks(studio, auxA, userA, midiA, seqIDA, auxB, userB, midiB, seqIDB) */
 PPC_NATIVE(sndSetAuxProcessingCallbacks) {
     void *ua, *ub;
@@ -448,6 +484,9 @@ static uint32_t run_irq(uint32_t func, uint32_t a0, uint32_t a1, uint32_t a2, ui
 static u32 stream_update(void* b1, u32 len1, void* b2, u32 len2, u32 idx) {
     Stream* s = &streams[idx];
     ppc_guest_enter();
+    /* as on the console: not in the middle of what the game does with interrupts off; MusyX asks again 5 ms later
+       (b1 NULL: the stream's end, told once, always passed on) */
+    if (b1 && mx_masked) { ppc_guest_leave(); return 0; }
     u32 r = run_irq(s->func, b1 ? s->guest_buf + (uint32_t)((uint8_t*)b1 - s->host_buf) : 0, len1,
                     b2 ? s->guest_buf + (uint32_t)((uint8_t*)b2 - s->host_buf) : 0, len2, s->user);
     ppc_guest_leave();

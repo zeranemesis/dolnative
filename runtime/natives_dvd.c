@@ -1,6 +1,8 @@
 /* Native DVD library: files are read straight from the disc image through its FST. */
 #include <ctype.h>
 #include <stdlib.h>
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
 #include "runtime.h"
 
 static uint8_t* fst;        /* host copy, big-endian as on disc */
@@ -13,6 +15,7 @@ static const char* entry_name(uint32_t i) { return fst_names + (rd32(fst + 12 * 
 static uint32_t entry_offset(uint32_t i) { return rd32(fst + 12 * i + 4); } /* file: disc offset; dir: parent */
 static uint32_t entry_length(uint32_t i) { return rd32(fst + 12 * i + 8); } /* file: size; dir: next entry */
 
+static void load_mods(void);
 static void load_fst(void) {
     uint8_t hdr[0x430];
     if (fst || !disc_read(hdr, 0, sizeof hdr)) return;
@@ -21,6 +24,59 @@ static void load_fst(void) {
     if (!disc_read(fst, off, size)) ppc_fatal(ppc_current, off, "cannot read the FST");
     fst_count = entry_length(0);
     fst_names = (const char*)fst + 12 * fst_count;
+    load_mods();
+}
+
+/* Files a mod replaces (DOLN_MODS: a list of "path on the disc<TAB>file", written by tools/mods.py). Each one gets a
+   place past the end of the disc, so that reading the disc there reads the file. */
+#define MOD_STEP 0x8000u
+static struct ModFile { uint32_t start, end; wchar_t* file; }* mods;
+static uint32_t mod_count;
+
+int mod_read(uint8_t* dst, uint64_t offset, uint32_t size) {
+    for (uint32_t i = 0; i < mod_count; i++) {
+        if (offset < mods[i].start || offset >= mods[i].end) continue;
+        FILE* f = _wfopen(mods[i].file, L"rb");
+        if (!f) return 0;
+        size_t n = fseek(f, (long)(offset - mods[i].start), SEEK_SET) ? 0 : fread(dst, 1, size, f);
+        fclose(f);
+        memset(dst + n, 0, size - n); /* the padding a read of whole blocks meets */
+        return 1;
+    }
+    return 0;
+}
+
+static int32_t path_to_entry(const char* path);
+static void load_mods(void) {
+    const wchar_t* list = _wgetenv(L"DOLN_MODS");
+    FILE* f = list ? _wfopen(list, L"rb") : NULL;
+    if (!f) return;
+    char line[2048];
+    uint32_t place = MODS_BASE;
+    while (fgets(line, sizeof line, f)) {
+        line[strcspn(line, "\r\n")] = 0;
+        char* tab = strchr(line, '\t');
+        if (!tab) continue;
+        *tab = 0;
+        int32_t e = path_to_entry(line);
+        wchar_t file[1024];
+        if (e < 0 || is_dir((uint32_t)e) || !MultiByteToWideChar(CP_UTF8, 0, tab + 1, -1, file, 1024)) continue;
+        WIN32_FILE_ATTRIBUTE_DATA a;
+        if (!GetFileAttributesExW(file, GetFileExInfoStandard, &a) || a.nFileSizeHigh
+            || a.nFileSizeLow > 0xF0000000u - place) {
+            fprintf(stderr, "dvd: mod file not used: %s\n", tab + 1);
+            continue;
+        }
+        mods = realloc(mods, (mod_count + 1) * sizeof *mods);
+        struct ModFile* m = &mods[mod_count++];
+        m->start = place;
+        m->file = _wcsdup(file);
+        place = m->end = (place + a.nFileSizeLow + MOD_STEP + MOD_STEP - 1) & ~(MOD_STEP - 1);
+        uint32_t v[2] = {m->start, a.nFileSizeLow};
+        for (int k = 0; k < 8; k++) fst[12 * e + 4 + k] = (uint8_t)(v[k / 4] >> (24 - 8 * (k % 4)));
+    }
+    fclose(f);
+    fprintf(stderr, "dvd: %u files from mods\n", mod_count);
 }
 
 static int name_eq(const char* a, const char* b, size_t n) {
@@ -67,12 +123,17 @@ static int fill_file_info(uint32_t entry, uint32_t info) {
     return 1;
 }
 
+static int trace = -1;
+static int tracing(void) { if (trace < 0) trace = getenv("DOLN_TRACE_DVD") != NULL; return trace; }
 /* Copy [offset, offset+length) of the file into guest memory. Returns bytes read or -1. */
 static int32_t read_file(uint32_t info, uint32_t addr, int32_t length, int32_t offset) {
     uint32_t start = ld32(info + 0x30), size = ld32(info + 0x34);
+    if (tracing()) fprintf(stderr, "dvd: read disc %08X + %X, %X bytes -> %08X\n", start, (unsigned)offset, (unsigned)length, addr);
     if (offset < 0 || (uint32_t)offset > size) return -1;
     /* the SDK reads whole 32-byte blocks past the end of a file: allowed, it stays on the disc */
     if (length < 0 || !disc_read(ppc_host(addr), (uint64_t)start + (uint32_t)offset, (uint32_t)length)) return -1;
+    extern void note_flush(uint32_t a, uint32_t n);
+    note_flush(addr, (uint32_t)length); /* a texture there is a new one */
     return length;
 }
 
@@ -82,8 +143,6 @@ static void finish_block(uint32_t block, int32_t result) {
 }
 
 PPC_NATIVE(DVDInit) { (void)c; load_fst(); }
-static int trace = -1;
-static int tracing(void) { if (trace < 0) trace = getenv("DOLN_TRACE_DVD") != NULL; return trace; }
 PPC_NATIVE(DVDConvertPathToEntrynum) {
     const char* path = guest_str(c->r[3]);
     c->r[3] = (uint32_t)path_to_entry(path);
@@ -111,6 +170,8 @@ PPC_NATIVE(DVDChangeDir) {
 PPC_NATIVE(DVDReadPrio) {
     int32_t n = read_file(c->r[3], c->r[4], (int32_t)c->r[5], (int32_t)c->r[6]);
     finish_block(c->r[3], n);
+    extern void thread_disc_wait(PPCContext* c);
+    thread_disc_wait(c);
     c->r[3] = (uint32_t)n;
 }
 

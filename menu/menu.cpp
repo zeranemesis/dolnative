@@ -240,7 +240,7 @@ static std::vector<Game> find_games(const std::vector<std::wstring>& folders) {
 }
 
 // ---- the settings, kept in menu.json; each one an index into its values, 0 the console's look ----
-enum { SCALE, ASPECT, MSAA, ANISOTROPY, FULLSCREEN, VSYNC, FPS, RA, RA_HARDCORE, kChoices };
+enum { SCALE, ASPECT, MSAA, ANISOTROPY, FULLSCREEN, VSYNC, PAL60, TARGET_FPS, FPS, RA, RA_HARDCORE, kChoices };
 struct Choice {
   const char* key;                    // in menu.json
   const wchar_t* label;
@@ -265,6 +265,13 @@ static const Choice kChoiceList[kChoices] = {
   {"vsync", L"Synchronisation verticale", {"0", "1"}, {L"Désactivée", L"Activée"},
    L"Attend le balayage de l'écran avant d'afficher une image : plus de déchirure horizontale, "
    L"un peu plus de latence. Sur un écran à 60 Hz, un jeu PAL à 50 Hz saccade un peu."},
+  {"pal60", L"Jeux PAL en 60 Hz", {"0", "1"}, {L"Non (50 Hz)", L"Oui, si le jeu le propose"},
+   L"Comme une console européenne branchée sur une télé 60 Hz : les jeux PAL qui ont un mode 60 Hz le prennent "
+   L"(Super Mario Sunshine : 30 images par seconde au lieu de 25, à la même vitesse de jeu). Sans effet sur les autres jeux."},
+  {"target_fps", L"Fréquence d'images", {"0", "60", "120", "144", "240"},
+   {L"Natif (console)", L"60 i/s", L"120 i/s", L"144 i/s", L"240 i/s"},
+   L"Rendu haute fréquence avec interpolation (Super Mario Sunshine : simulation fixe à 30 Hz, rendu jusqu'à 240 i/s). "
+   L"Modifiable aussi en jeu via F1."},
   {"fps", L"Images par seconde", {"0", "1"}, {L"Masquées", L"Affichées"},
    L"Un compteur d'images par seconde dans le coin de l'image."},
   {"ra", L"RetroAchievements", {"1", "0"}, {L"Activés", L"Désactivés"},
@@ -525,7 +532,7 @@ static std::wstring step_name(const std::wstring& s) {
     {L"OS names", L"Noms du système"}, {L"function list", L"Liste des fonctions"},
     {L"translation", L"Traduction du code"}, {L"game display lists", L"Listes d'affichage"},
     {L"model meshes", L"Maillages des modèles"}, {L"configuration", L"Préparation de la compilation"},
-    {L"compilation", L"Compilation"}};
+    {L"compilation", L"Compilation"}, {L"mods", L"Préparation des mods"}};
   for (const auto& [from, to] : names)
     if (s.starts_with(from)) return to;
   return s;
@@ -639,7 +646,7 @@ int main(int argc, char** argv) {
   make_textures();
 
   const fs::path root = DOLN_ROOT;
-  enum class Page { Home, Settings, Launch } page = Page::Home;
+  enum class Page { Home, Settings, Launch, Mods } page = Page::Home;
   int selected = 0, top = 0, option = 0;
   const int kRows = 8, kOptions = kChoices + 2; // the choices, the folders, DolphinTool
   std::unique_ptr<Run> run;
@@ -683,6 +690,48 @@ int main(int argc, char** argv) {
     background.reset();
     background_tried.pop_back();
   };
+  // the mods of the selected game: tools/mods.py lists, installs... and writes a line per result
+  struct Mod { std::string id; std::wstring state, name, author, category, note; }; // state: on, off, - (not installed)
+  const int kModRows = 10;
+  std::vector<Mod> mods;
+  int mod = 0, mod_top = 0, mod_page = 1, mod_pages = 1;
+  std::unique_ptr<Run> mods_run;
+  std::string mods_command;
+  std::wstring mods_message;
+  auto run_mods = [&](const std::string& command, const std::string& argument) {
+    if (mods_run) return; // one thing at a time
+    if (!settings.dolphintool.empty()) SetEnvironmentVariableW(L"DOLPHINTOOL", settings.dolphintool.c_str());
+    SetEnvironmentVariableW(L"PYTHONIOENCODING", L"utf-8");
+    mods_command = command;
+    mods_run = std::make_unique<Run>();
+    if (!mods_run->begin(L"python -u \"" + (root / "tools" / "mods.py").wstring() + L"\" " + widen(command) + L" \"" +
+                             games[size_t(selected)].file.wstring() + L"\" " + widen(argument), root))
+      mods_run.reset(), mods_message = L"Python introuvable : installez Python 3 et ajoutez-le au PATH.";
+  };
+  auto list_mods = [&] { run_mods("list", std::to_string(mod_page)); };
+  auto mods_done = [&] { // what mods.py wrote
+    const std::string command = mods_command;
+    std::vector<std::wstring> lines = std::move(mods_run->recent);
+    const bool failed = mods_run->code != 0;
+    mods_run.reset();
+    std::vector<Mod> found;
+    for (const std::wstring& line : lines) {
+      std::vector<std::wstring> f(1);
+      for (wchar_t c : line)
+        if (c == L'\t') f.emplace_back();
+        else f.back().push_back(c);
+      f.resize(7);
+      if (f[0] == L"mod") found.push_back({narrow(f[1]), f[2], f[3], f[4], f[5], f[6]});
+      if (f[0] == L"pages") mod_pages = std::max(1, _wtoi(f[2].c_str()));
+      if (f[0] == L"installé") mods_message = f[1] + L" est installé : " + f[2];
+      if (f[0] == L"erreur") mods_message = (command == "list" ? L"GameBanana ne répond pas : " : L"Mod non installé : ") + f[1];
+    }
+    if (failed && mods_message.empty()) mods_message = lines.empty() ? L"mods.py s'est arrêté" : lines.back();
+    if (command != "list") return list_mods();
+    mods = std::move(found);
+    mod = std::clamp(mod, 0, std::max(0, int(mods.size()) - 1));
+    mod_top = std::clamp(mod_top, std::max(0, mod - kModRows + 1), mod);
+  };
   auto rescan = [&] {
     stop_background(); // its game's place in the list changes
     std::string keep = games.empty() ? "" : games[size_t(selected)].id;
@@ -709,6 +758,9 @@ int main(int argc, char** argv) {
     pass(L"DOLN_ANISOTROPY", c[ANISOTROPY] ? kChoiceList[ANISOTROPY].names[c[ANISOTROPY]] : nullptr);
     pass(L"DOLN_FULLSCREEN", c[FULLSCREEN] ? "1" : nullptr);
     pass(L"DOLN_VSYNC", c[VSYNC] ? "1" : nullptr);
+    pass(L"DOLN_PAL60", c[PAL60] ? "1" : nullptr);
+    pass(L"DOLN_TARGET_FPS", c[TARGET_FPS] ? kChoiceList[TARGET_FPS].names[c[TARGET_FPS]] : nullptr);
+    pass(L"DOLN_SMS_FPS", c[TARGET_FPS] ? kChoiceList[TARGET_FPS].names[c[TARGET_FPS]] : nullptr);
     pass(L"DOLN_FPS", c[FPS] ? "1" : nullptr);
     pass(L"DOLN_RA", c[RA] ? "0" : nullptr);
     pass(L"DOLN_RA_HARDCORE", c[RA_HARDCORE] ? "1" : nullptr);
@@ -736,7 +788,7 @@ int main(int argc, char** argv) {
     }
   };
 
-  enum Action { NONE, UP, DOWN, LEFT_, RIGHT_, A, B, Y, DEL, QUIT };
+  enum Action { NONE, UP, DOWN, LEFT_, RIGHT_, A, B, Y, X, DEL, QUIT };
   auto act = [&](Action a) {
     if (a == NONE || SDL_GetTicks() < deaf_until) return;
     const int count = int(games.size());
@@ -749,6 +801,7 @@ int main(int argc, char** argv) {
       if (a == LEFT_) selected = std::max(0, selected - kRows);
       if (a == RIGHT_) selected = std::min(count - 1, selected + kRows);
       if (a == A) launch(selected);
+      if (a == X) page = Page::Mods, mods.clear(), mod = mod_top = 0, mod_page = mod_pages = 1, mods_message.clear(), list_mods();
       top = std::clamp(top, std::max(0, selected - kRows + 1), selected);
     } else if (page == Page::Settings) {
       if (a == B || a == Y || a == QUIT) page = Page::Home;
@@ -771,6 +824,23 @@ int main(int argc, char** argv) {
         deaf_until = SDL_GetTicks() + 300;
       }
       if (a == DEL && option == kChoices + 1) settings.dolphintool.clear(), save_settings(settings);
+    } else if (page == Page::Mods) {
+      if (a == B || a == X || a == QUIT) {
+        if (mods_run) mods_run->cancel(), mods_run.reset();
+        page = Page::Home;
+      }
+      const int n = int(mods.size());
+      if (a == UP && n) mod = (mod + n - 1) % n;
+      if (a == DOWN && n) mod = (mod + 1) % n;
+      mod_top = std::clamp(mod_top, std::max(0, mod - kModRows + 1), mod);
+      if (mods_run) return;
+      if ((a == LEFT_ && mod_page > 1) || (a == RIGHT_ && mod_page < mod_pages))
+        mod_page += a == RIGHT_ ? 1 : -1, mod = mod_top = 0, mods_message.clear(), list_mods();
+      if (!n) return;
+      const Mod& m = mods[size_t(mod)];
+      if (a == A || a == DEL || a == Y) mods_message.clear();
+      if (a == A) run_mods(m.state == L"-" ? "install" : m.state == L"on" ? "disable" : "enable", m.id);
+      if ((a == DEL || a == Y) && m.state != L"-") run_mods("remove", m.id);
     } else if (page == Page::Launch && run) {
       if (run->finished && (a == A || a == B || a == QUIT)) back_home();
       else if (!run->finished && (a == B || a == QUIT)) run->cancel();
@@ -795,6 +865,7 @@ int main(int argc, char** argv) {
         case SDLK_ESCAPE: case SDLK_BACKSPACE: a = page == Page::Home ? QUIT : B; break;
         case SDLK_R: case SDLK_TAB: a = Y; break;
         case SDLK_DELETE: a = DEL; break;
+        case SDLK_M: a = X; break;
         case SDLK_F5: if (page == Page::Home) rescan(); break;
         default: break;
         }
@@ -808,6 +879,7 @@ int main(int argc, char** argv) {
         case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: a = RIGHT_; break;
         case SDL_GAMEPAD_BUTTON_SOUTH: case SDL_GAMEPAD_BUTTON_START: a = A; break;
         case SDL_GAMEPAD_BUTTON_EAST: a = B; break;
+        case SDL_GAMEPAD_BUTTON_WEST: a = X; break;
         case SDL_GAMEPAD_BUTTON_NORTH: case SDL_GAMEPAD_BUTTON_BACK: a = Y; break;
         default: break;
         }
@@ -821,6 +893,12 @@ int main(int argc, char** argv) {
             if (inside(x, y, 20, 64 + r * 54.f, 420, 50)) {
               if (selected == top + r && e.button.clicks >= 2) a = A;
               selected = top + r;
+            }
+        if (page == Page::Mods)
+          for (int r = 0; r < kModRows && mod_top + r < int(mods.size()); ++r)
+            if (inside(x, y, 20, 64 + r * 40.f, kW - 40, 37)) {
+              if (mod == mod_top + r && e.button.clicks >= 2) a = A;
+              mod = mod_top + r;
             }
         if (page == Page::Settings)
           for (int r = 0; r < kOptions; ++r)
@@ -838,6 +916,7 @@ int main(int argc, char** argv) {
       games[background_game].ready = is_ready(games[background_game].id);
       background.reset();
     }
+    if (mods_run && mods_run->poll()) mods_done();
     if (!background && !run && !ask_folder) start_background();
     if (page == Page::Launch && run) {
       const bool done = run->poll();
@@ -904,7 +983,7 @@ int main(int argc, char** argv) {
                                   : background->steps.empty() ? L"lecture du disque" : step_name(background->steps.back().name);
         text(kW - 110, 22, games[background_game].title + L" : " + what + L"…", {12.5f, kTodo, false, false, false, RIGHT}, 560);
       }
-      bottom_bar(L"↑↓ Choisir    Entrée / A  Jouer    R / Y  Réglages    F5  Relire les dossiers    Échap  Quitter");
+      bottom_bar(L"↑↓ Choisir    Entrée / A  Jouer    M / X  Mods    R / Y  Réglages    F5  Relire les dossiers    Échap  Quitter");
     } else if (page == Page::Settings) {
       top_bar(L"Réglages d'amélioration");
       for (int r = 0; r < kOptions; ++r) {
@@ -938,6 +1017,31 @@ int main(int argc, char** argv) {
       text(36, kH - 58, L"Tout est désactivé par défaut : le jeu tel que la console l'affiche. Les réglages valent pour tous les jeux ; "
                         L"en jeu, F1 ouvre un menu qui change l'affichage tout de suite.", {12.5f, kMuted, false, false, true}, kW - 72);
       bottom_bar(L"↑↓ Choisir    ←→ Changer    Entrée  Valider    Échap / B  Retour");
+    } else if (page == Page::Mods) {
+      top_bar(L"Mods : " + games[size_t(selected)].title);
+      if (mods.empty())
+        text(kW / 2, 220, mods_run ? L"Lecture de GameBanana…" : L"Aucun mod trouvé pour ce jeu", {20, 0xFFFFFF, true, false, false, CENTER});
+      for (int r = 0; r < kModRows && mod_top + r < int(mods.size()); ++r) {
+        const Mod& m = mods[size_t(mod_top + r)];
+        const float y = 64 + r * 40.f;
+        const bool on = mod_top + r == mod;
+        fill(20, y, kW - 40, 37, on ? kAccent : kPanel, on ? 255 : 200);
+        text(34, y + 3, m.name, {14, 0xFFFFFF, true}, 600);
+        text(34, y + 21, m.author + (m.category.empty() ? L"" : L" · " + m.category) + L" · " + m.note, {11.5f, on ? 0xFFFFFF : kMuted}, 640);
+        const bool installed = m.state != L"-";
+        text(kW - 36, y + 10, m.state == L"on" ? L"✓ Actif" : installed ? L"Désactivé" : L"Installer",
+             {13, on ? 0xFFFFFF : m.state == L"on" ? kReady : installed ? kTodo : kMuted, true, false, false, RIGHT});
+      }
+      std::wstring say = mods_message;
+      if (mods_run && mods_command == "install") {
+        std::lock_guard<std::mutex> hold(mods_run->lock);
+        say = L"Installation : " + (mods_run->recent.empty() ? L"lecture du mod…" : mods_run->recent.back());
+      } else if (mods_run && !mods.empty()) {
+        say = L"Lecture de GameBanana…";
+      }
+      text(30, 474, say, {13, kTodo}, kW - 160);
+      text(kW - 30, 474, L"Page " + std::to_wstring(mod_page) + L" / " + std::to_wstring(mod_pages), {13, kMuted, false, false, false, RIGHT});
+      bottom_bar(L"↑↓ Choisir    Entrée / A  Installer, activer ou désactiver    Suppr / Y  Retirer    ←→ Page    Échap / B  Retour");
     } else if (page == Page::Launch && run) {
       const Game& g = games[size_t(running)];
       top_bar(L"Lancement");

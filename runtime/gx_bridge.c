@@ -64,7 +64,11 @@ static void* twin_init(TwinPool* p, uint32_t guest) {
 /* Use: the tag travels with copies of the object, so a struct copy still finds its twin. */
 static void* twin_get(TwinPool* p, uint32_t guest) {
     uint32_t i = ld32(guest + 4);
-    if (ld32(guest) != p->tag || i >= p->n) ppc_fatal(ppc_current, guest, "GX object used before init");
+    if (ld32(guest) != p->tag || i >= p->n) { /* never initialized: the console's GPU takes the zeroes; here a blank object */
+        static int said;
+        if (said++ < 8) fprintf(stderr, "dolnative: GX object 0x%08X used before init (lr 0x%08X)\n", guest, ppc_current->lr);
+        return twin_init(p, guest);
+    }
     return p->v[i].host;
 }
 
@@ -130,7 +134,7 @@ static void canonicalize(void* obj, uint64_t key, const uint8_t* bytes, size_t s
         Canon* e = &canon[slot];
         if (!e->key) { empty_slot = (int)slot; break; }
         if (e->key != key) continue;
-        if (e->frame == cur_frame) {
+        if (e->frame == cur_frame && size > 512) { /* a palette may be rewritten within the frame (Metroid Prime 2's text) */
             *field(obj, id_off) = e->id;      /* already verified this frame: skip hashing */
             *field(obj, ver_off) = e->version;
             return;
@@ -193,8 +197,42 @@ static int is_copy_dst(uint32_t a) {
 extern int aurora_copy_ram_modified(const void* dest);
 extern void aurora_forget_ram_copy(const void* dest);
 extern void GXDestroyCopyTex(void* dest);
-static int copy_changed_by_game(uint32_t image) {
-    if (!aurora_copy_ram_modified(ppc_host(image))) return 0;
+/* What the memory of each destination held at its copy: once it holds something else and a texture of another size is
+   made there, the game freed it and loaded that texture (Resident Evil's inventory drew a capture of the screen). */
+static struct { uint32_t a, w, h; uint64_t sum; } copy_mem[64];
+static uint32_t copy_w, copy_h;
+void note_copy_size(uint32_t w, uint32_t h) { copy_w = w, copy_h = h; }
+static uint64_t copy_sum(uint32_t a, uint32_t w, uint32_t h) { /* 4 bits a pixel at least */
+    uint32_t n = w * h / 2;
+    if (n < 64 || a + n > 0x01800000) return 0;
+    uint64_t sum = 1, v;
+    for (uint32_t i = 0; i < 64; i++) {
+        memcpy(&v, ppc_host(0x80000000u | a) + ((uint64_t)(n - 8) * i / 63 & ~7u), 8);
+        sum = (sum ^ v) * 0x9E3779B97F4A7C15ull;
+        sum ^= sum >> 29;
+    }
+    return sum;
+}
+static void note_copy_mem(uint32_t a) {
+    static int next;
+    a &= 0x01FFFFFF;
+    int s = -1;
+    for (int i = 0; i < 64; i++) if (copy_mem[i].a == a) s = i;
+    if (s < 0) s = next++ & 63;
+    copy_mem[s].a = a, copy_mem[s].w = copy_w, copy_mem[s].h = copy_h, copy_mem[s].sum = copy_sum(a, copy_w, copy_h);
+}
+static int copy_overwritten(uint32_t a, uint32_t w, uint32_t h) {
+    a &= 0x01FFFFFF;
+    for (int i = 0; i < 64; i++)
+        if (copy_mem[i].a == a && copy_mem[i].sum && (copy_mem[i].w != w || copy_mem[i].h != h)
+            && copy_sum(a, copy_mem[i].w, copy_mem[i].h) != copy_mem[i].sum) {
+            copy_mem[i].a = 0;
+            return 1;
+        }
+    return 0;
+}
+static int copy_changed_by_game(uint32_t image, uint32_t w, uint32_t h) {
+    if (!aurora_copy_ram_modified(ppc_host(image)) && !copy_overwritten(image, w, h)) return 0;
     GXDestroyCopyTex(ppc_host(image));
     aurora_forget_ram_copy(ppc_host(image));
     uint32_t a = image & 0x01FFFFFF;
@@ -221,7 +259,7 @@ void gx_forget_part_copies(void) {
 
 void gx_canon_tex(GXTexObj* obj, uint32_t image, uint32_t w, uint32_t h, uint32_t fmt, uint32_t mip) {
     /* not only the 64 last destinations: Pushy Penguins bakes ~190 copies before drawing any */
-    if (!image || !copy_changed_by_game(image) && is_copy_dst(image)) return;
+    if (!image || !copy_changed_by_game(image, w, h) && is_copy_dst(image)) return;
     static int trace = -1;
     if (trace < 0) trace = getenv("DOLN_TRACE_TEX") != NULL;
     if (trace && w * h >= 64 * 64) {
@@ -265,20 +303,24 @@ PPC_NATIVE(GXInitTexObjWrapMode) {
 PPC_NATIVE(GXInitTexObjTlut) { GXInitTexObjTlut(twin_get(&tex_pool, c->r[3]), c->r[4]); }
 PPC_NATIVE(GXInitTexObjData) { GXInitTexObjData(twin_get(&tex_pool, c->r[3]), host_or_null(c->r[4])); }
 
-PPC_NATIVE(GXGetTexObjFmt) { c->r[3] = GXGetTexObjFmt(twin_get(&tex_pool, c->r[3])); }
+PPC_NATIVE(GXGetTexObjFmt) {
+    if (ld32(c->r[3]) != tex_pool.tag) { c->r[3] = ld32(c->r[3] + 0x14); return; } /* inited by the game's own GX code (MPT): the SDK's layout */
+    c->r[3] = GXGetTexObjFmt(twin_get(&tex_pool, c->r[3]));
+}
 /* Textures rewritten in place: Aurora converts a texture object once, but a game may write new texels and flush
    them with DCFlushRange, then draw the same object again (MP5 Bus Buffer's dirt, redrawn every frame). The
    flushes are kept, and a texture loaded over a newer one than it has seen is evicted, keeping its id, so it is
    converted again from the bytes now there. */
 extern const void* GXGetTexObjDataRange(const GXTexObj* obj, u32* size);
 typedef struct { const uint8_t* p; uint32_t n, gen; } Flush;
-static Flush flushes[64];
+#define FLUSHES 1024 /* Resident Evil flushes its palettes before almost every draw */
+static Flush flushes[FLUSHES];
 static uint32_t flush_gen;
 static struct { uint32_t id, gen; } tex_seen[4096];
 
-static void note_flush(uint32_t a, uint32_t n) {
+void note_flush(uint32_t a, uint32_t n) { /* or a DMA into memory (natives_ar.c, natives_dvd.c) */
     if (!n || (a & 0x01FFFFFF) >= 0x01800000) return;
-    Flush* f = &flushes[flush_gen % 64];
+    Flush* f = &flushes[flush_gen % FLUSHES];
     f->p = ppc_host(a);
     f->n = n;
     f->gen = ++flush_gen;
@@ -288,14 +330,34 @@ PPC_NATIVE(DCFlushRangeNoSync) { note_flush(c->r[3], c->r[4]); }
 PPC_NATIVE(DCStoreRange) { note_flush(c->r[3], c->r[4]); }
 PPC_NATIVE(DCStoreRangeNoSync) { note_flush(c->r[3], c->r[4]); }
 
+/* A picture written without a flush this sees (Sonic Adventure's videos, dcbf in a loop of their own): 8 bytes
+   in 32 of a large texture (one per tile of 8 bits), once per retrace */
+static int big_changed(uint32_t id, const uint8_t* d, uint32_t size) {
+    extern uint32_t vi_retrace_count(void);
+    static struct { uint32_t id, at; uint64_t sum; } seen[64];
+    if (size < 0x20000) return 0;
+    int s = id & 63, first = seen[s].id != id;
+    if (!first && seen[s].at == vi_retrace_count()) return 0;
+    uint64_t sum = 0, v;
+    for (uint32_t i = 0; i + 8 <= size; i += 32) {
+        memcpy(&v, d + i, 8);
+        sum = (sum ^ v) * 0x9E3779B97F4A7C15ull;
+        sum ^= sum >> 29;
+    }
+    int changed = !first && seen[s].sum != sum;
+    seen[s].id = id, seen[s].at = vi_retrace_count(), seen[s].sum = sum;
+    return changed;
+}
 static GXTexObj* tex_fresh(GXTexObj* t) {
     uint32_t id = *field(t, TEXOBJ_ID), size;
-    if (!flush_gen || !id) return t;
+    if (!id) return t;
     const uint8_t* d = GXGetTexObjDataRange(t, &size);
     if (!d) return t;
     uint32_t slot = id & 4095, seen = tex_seen[slot].id == id ? tex_seen[slot].gen : 0, hit = 0;
-    for (int i = 0; i < 64; i++) {
-        const Flush* f = &flushes[i];
+    if (big_changed(id, d, size)) hit = seen = 1;
+    /* f->gen is 1 for flushes[0]: from the oldest kept that this texture has not seen */
+    for (uint32_t g = flush_gen - seen > FLUSHES ? flush_gen - FLUSHES : seen; g < flush_gen; g++) {
+        const Flush* f = &flushes[g % FLUSHES];
         if (f->gen > seen && f->gen > hit && f->p < d + size && d < f->p + f->n) hit = f->gen;
     }
     tex_seen[slot].id = id;
@@ -303,12 +365,19 @@ static GXTexObj* tex_fresh(GXTexObj* t) {
     if (hit && seen) {   /* a texture first seen after the flush was converted from the new bytes already */
         GXDestroyTexObj(t);
         *field(t, TEXOBJ_ID) = id;
+        ++*field(t, TEXOBJ_ID + 4); /* and its version: the last one bound may be this very texture */
     }
     return t;
 }
-PPC_NATIVE(GXLoadTexObj) { GXLoadTexObj(tex_fresh(twin_get(&tex_pool, c->r[3])), (GXTexMapID)c->r[4]); }
+static void load_tex(uint32_t obj, uint32_t map) {
+    GXTexObj* t = twin_get(&tex_pool, obj);
+    if (*field(t, TEXOBJ_ID)) GXLoadTexObj(tex_fresh(t), (GXTexMapID)map); /* no id: a blank one, nothing to load */
+}
+PPC_NATIVE(GXLoadTexObj) {
+    load_tex(c->r[3], c->r[4]);
+}
 /* GXLoadTexObjPreLoaded(obj, region, id): regions are a TMEM detail Aurora does not have */
-PPC_NATIVE(GXLoadTexObjPreLoaded) { GXLoadTexObj(tex_fresh(twin_get(&tex_pool, c->r[3])), (GXTexMapID)c->r[5]); }
+PPC_NATIVE(GXLoadTexObjPreLoaded) { load_tex(c->r[3], c->r[5]); }
 
 /* GXInitTlutObj(obj, lut, fmt, n_entries) */
 PPC_NATIVE(GXInitTlutObj) {
@@ -388,13 +457,172 @@ static void cover_from(uint32_t lr) {
     if (lr >= lo && lr < hi && !cover_on) aurora_set_widescreen_cover_3d(cover_on = 1);
 }
 static void cover_off(void) { if (cover_on) aurora_set_widescreen_cover_3d(cover_on = 0); }
+/* ---- universal 3D GX matrix interpolation for high-FPS mode (MKDD, MP4, MP5, etc.) ---- */
+#include <math.h>
+typedef struct {
+    uint32_t addr, id;
+    float prev[12], curr[12];
+    int valid;
+} GxMtxHist;
+
+#define GX_MTX_HIST_MAX 4096
+static GxMtxHist* gx_pos_hist;
+static GxMtxHist* gx_nrm_hist;
+static uint32_t gx_pos_seq, gx_nrm_seq;
+static int gx_interp_mode; /* 0 = off, 1 = sim frame (record), 2 = visual frame (interpolate) */
+static float gx_interp_alpha = 1.0f;
+static int gx_interp_persp = 1;
+
+static void gx_interp_ensure_alloc(void) {
+    if (!gx_pos_hist) gx_pos_hist = (GxMtxHist*)calloc(GX_MTX_HIST_MAX, sizeof(GxMtxHist));
+    if (!gx_nrm_hist) gx_nrm_hist = (GxMtxHist*)calloc(GX_MTX_HIST_MAX, sizeof(GxMtxHist));
+}
+void gx_interp_begin_sim(void) { gx_interp_ensure_alloc(); gx_interp_mode = 1; gx_pos_seq = 0; gx_nrm_seq = 0; }
+void gx_interp_begin_visual(float alpha) { gx_interp_ensure_alloc(); gx_interp_mode = 2; gx_interp_alpha = alpha; gx_pos_seq = 0; gx_nrm_seq = 0; }
+void gx_interp_end(void) { gx_interp_mode = 0; }
+void gx_interp_reset(void) {
+    gx_interp_mode = 0;
+    gx_pos_seq = 0;
+    gx_nrm_seq = 0;
+    if (gx_pos_hist) memset(gx_pos_hist, 0, GX_MTX_HIST_MAX * sizeof(GxMtxHist));
+    if (gx_nrm_hist) memset(gx_nrm_hist, 0, GX_MTX_HIST_MAX * sizeof(GxMtxHist));
+}
+
+/* Decompose 3x3 orthonormal rotation into unit quaternion (w, x, y, z). */
+static inline void gx_mat3_to_quat(const float r[9], float q[4]) {
+    float tr = r[0] + r[4] + r[8];
+    if (tr > 0.0f) {
+        float s = sqrtf(tr + 1.0f) * 2.0f;
+        q[0] = 0.25f * s;
+        q[1] = (r[7] - r[5]) / s;
+        q[2] = (r[2] - r[6]) / s;
+        q[3] = (r[3] - r[1]) / s;
+    } else if (r[0] > r[4] && r[0] > r[8]) {
+        float s = sqrtf(1.0f + r[0] - r[4] - r[8]) * 2.0f;
+        q[0] = (r[7] - r[5]) / s;
+        q[1] = 0.25f * s;
+        q[2] = (r[1] + r[3]) / s;
+        q[3] = (r[2] + r[6]) / s;
+    } else if (r[4] > r[8]) {
+        float s = sqrtf(1.0f + r[4] - r[0] - r[8]) * 2.0f;
+        q[0] = (r[2] - r[6]) / s;
+        q[1] = (r[1] + r[3]) / s;
+        q[2] = 0.25f * s;
+        q[3] = (r[5] + r[7]) / s;
+    } else {
+        float s = sqrtf(1.0f + r[8] - r[0] - r[4]) * 2.0f;
+        q[0] = (r[3] - r[1]) / s;
+        q[1] = (r[2] + r[6]) / s;
+        q[2] = (r[5] + r[7]) / s;
+        q[3] = 0.25f * s;
+    }
+    float len = sqrtf(q[0]*q[0] + q[1]*q[1] + q[2]*q[2] + q[3]*q[3]);
+    if (len > 1e-8f) { float inv = 1.0f / len; q[0]*=inv; q[1]*=inv; q[2]*=inv; q[3]*=inv; }
+}
+
+/* Quaternion SLERP + linear scale & translation for distortion-free 3D rotations at 144/240 FPS. */
+void gx_slerp_mtx34(const float pf[12], const float cf[12], float alpha, float out[12]) {
+    if (memcmp(pf, cf, 48) == 0) {
+        memcpy(out, cf, 48);
+        return;
+    }
+    float rp[9], rc[9], sp[3], sc[3];
+    int ok = 1;
+    for (int i = 0; i < 3; i++) {
+        float lp = sqrtf(pf[i*4]*pf[i*4] + pf[i*4+1]*pf[i*4+1] + pf[i*4+2]*pf[i*4+2]);
+        float lc = sqrtf(cf[i*4]*cf[i*4] + cf[i*4+1]*cf[i*4+1] + cf[i*4+2]*cf[i*4+2]);
+        if (lp < 1e-6f || lc < 1e-6f) { ok = 0; break; }
+        sp[i] = lp; sc[i] = lc;
+        float ip = 1.0f / lp, ic = 1.0f / lc;
+        rp[i*3+0] = pf[i*4+0]*ip; rp[i*3+1] = pf[i*4+1]*ip; rp[i*3+2] = pf[i*4+2]*ip;
+        rc[i*3+0] = cf[i*4+0]*ic; rc[i*3+1] = cf[i*4+1]*ic; rc[i*3+2] = cf[i*4+2]*ic;
+    }
+    /* Check positive determinant (non-mirrored) before quaternion SLERP; fallback to LERP for mirrors. */
+    if (ok) {
+        float detp = rp[0]*(rp[4]*rp[8]-rp[5]*rp[7]) - rp[1]*(rp[3]*rp[8]-rp[5]*rp[6]) + rp[2]*(rp[3]*rp[7]-rp[4]*rp[6]);
+        float detc = rc[0]*(rc[4]*rc[8]-rc[5]*rc[7]) - rc[1]*(rc[3]*rc[8]-rc[5]*rc[6]) + rc[2]*(rc[3]*rc[7]-rc[4]*rc[6]);
+        if (detp < 0.5f || detc < 0.5f) ok = 0;
+    }
+    if (!ok) {
+        for (int k = 0; k < 12; k++) out[k] = pf[k] + (cf[k] - pf[k]) * alpha;
+        return;
+    }
+    float qp[4], qc[4], q[4];
+    gx_mat3_to_quat(rp, qp);
+    gx_mat3_to_quat(rc, qc);
+    float dot = qp[0]*qc[0] + qp[1]*qc[1] + qp[2]*qc[2] + qp[3]*qc[3];
+    if (dot < 0.0f) { dot = -dot; qc[0]=-qc[0]; qc[1]=-qc[1]; qc[2]=-qc[2]; qc[3]=-qc[3]; }
+    if (dot > 0.9995f) {
+        for (int i = 0; i < 4; i++) q[i] = qp[i] + (qc[i] - qp[i]) * alpha;
+        float inv = 1.0f / sqrtf(q[0]*q[0] + q[1]*q[1] + q[2]*q[2] + q[3]*q[3]);
+        for (int i = 0; i < 4; i++) q[i] *= inv;
+    } else {
+        if (dot > 1.0f) dot = 1.0f;
+        float theta = acosf(dot);
+        float inv_sin = 1.0f / sinf(theta);
+        float w0 = sinf((1.0f - alpha) * theta) * inv_sin;
+        float w1 = sinf(alpha * theta) * inv_sin;
+        for (int i = 0; i < 4; i++) q[i] = w0 * qp[i] + w1 * qc[i];
+    }
+    float w = q[0], x = q[1], y = q[2], z = q[3];
+    float r[9] = {
+        1.0f - 2.0f*(y*y + z*z), 2.0f*(x*y - w*z),        2.0f*(x*z + w*y),
+        2.0f*(x*y + w*z),        1.0f - 2.0f*(x*x + z*z), 2.0f*(y*z - w*x),
+        2.0f*(x*z - w*y),        2.0f*(y*z + w*x),        1.0f - 2.0f*(x*x + y*y),
+    };
+    for (int i = 0; i < 3; i++) {
+        float s = sp[i] + (sc[i] - sp[i]) * alpha;
+        out[i*4+0] = r[i*3+0] * s;
+        out[i*4+1] = r[i*3+1] * s;
+        out[i*4+2] = r[i*3+2] * s;
+        out[i*4+3] = pf[i*4+3] + (cf[i*4+3] - pf[i*4+3]) * alpha;
+    }
+}
+
+static inline void gx_interp_step(GxMtxHist* table, uint32_t* seq, float m[12], uint32_t addr, uint32_t id, int is_nrm) {
+    if (!gx_interp_mode || !gx_interp_persp || !table) return;
+    uint32_t idx = (*seq)++;
+    if (idx >= GX_MTX_HIST_MAX) return;
+    GxMtxHist* h = &table[idx];
+    if (gx_interp_mode == 1) {
+        if (h->valid && h->id == id) memcpy(h->prev, h->curr, sizeof h->prev);
+        else memcpy(h->prev, m, sizeof h->prev);
+        memcpy(h->curr, m, sizeof h->curr);
+        h->addr = addr;
+        h->id = id;
+        h->valid = 1;
+    } else if (h->valid && h->id == id) {
+        if (is_nrm) {
+            for (int k = 0; k < 12; k++) {
+                float d = h->curr[k] - h->prev[k];
+                m[k] = fabsf(d) > 1.5f ? h->curr[k] : (h->prev[k] + d * gx_interp_alpha);
+            }
+        } else {
+            float dx = h->curr[3] - h->prev[3];
+            float dy = h->curr[7] - h->prev[7];
+            float dz = h->curr[11] - h->prev[11];
+            if (fabsf(dx) <= 400.0f && fabsf(dy) <= 400.0f && fabsf(dz) <= 400.0f) {
+                float out[12];
+                gx_slerp_mtx34(h->prev, h->curr, gx_interp_alpha, out);
+                memcpy(m, out, sizeof out);
+            }
+        }
+    }
+}
+
 PPC_NATIVE(GXLoadPosMtxImm) {
     float m[12];
     get_f32s(m, c->r[3], 12);
     cover_from(c->lr);
+    gx_interp_step(gx_pos_hist, &gx_pos_seq, m, c->r[3], c->r[4], 0);
     GXLoadPosMtxImm((const f32(*)[4])m, c->r[4]);
 }
-PPC_NATIVE(GXLoadNrmMtxImm) { float m[12]; get_f32s(m, c->r[3], 12); GXLoadNrmMtxImm((const f32(*)[4])m, c->r[4]); }
+PPC_NATIVE(GXLoadNrmMtxImm) {
+    float m[12];
+    get_f32s(m, c->r[3], 12);
+    gx_interp_step(gx_nrm_hist, &gx_nrm_seq, m, c->r[3], c->r[4], 1);
+    GXLoadNrmMtxImm((const f32(*)[4])m, c->r[4]);
+}
 PPC_NATIVE(GXLoadTexMtxImm) {
     float m[12];
     get_f32s(m, c->r[3], c->r[5] == GX_MTX2x4 ? 8 : 12);
@@ -404,6 +632,7 @@ PPC_NATIVE(GXSetProjection) {
     float m[16];
     get_f32s(m, c->r[3], 16);
     cover_off();
+    gx_interp_persp = (c->r[4] == GX_PERSPECTIVE);
     GXSetProjection((const f32(*)[4])m, (GXProjectionType)c->r[4]);
 }
 PPC_NATIVE(GXSetIndTexMtx) {
@@ -446,9 +675,22 @@ PPC_NATIVE(GXBeginDisplayList) { GXBeginDisplayList(ppc_host(c->r[3]), c->r[4]);
 
 /* ---- frame buffer copies */
 extern void vi_copied_disp(void);
-PPC_NATIVE(GXCopyDisp) { GXCopyDisp(ppc_host(c->r[3]), (GXBool)c->r[4]); vi_copied_disp(); }
+/* GXSetDispCopyYScale's answer: the lines the copy will have (Crash Nitro Kart sizes its clipping on it) */
+uint32_t gx_disp_src_h;
+uint32_t gx_xfb_lines(float yscale) {
+    uint32_t scale = (uint32_t)(256.0f / yscale) & 0x1FF, h = gx_disp_src_h;
+    if (!scale || !h) return h;
+    uint32_t lines = (h - 1) * 256 / scale + 1;
+    if (scale > 0x80 && scale < 0x100) {
+        while (!(scale & 1)) scale >>= 1;
+        if (h % scale == 0) lines++;
+    }
+    return lines > 1024 ? 1024 : lines;
+}
+extern void vi_copied_disp_clear(int clear);
+PPC_NATIVE(GXCopyDisp) { GXCopyDisp(ppc_host(c->r[3]), (GXBool)c->r[4]); vi_copied_disp_clear((int)c->r[4]); }
 extern void vi_copied_tex(void);
-PPC_NATIVE(GXCopyTex) { note_copy_dst(c->r[3]); GXCopyTex(ppc_host(c->r[3]), (GXBool)c->r[4]); vi_copied_tex(); }
+PPC_NATIVE(GXCopyTex) { note_copy_dst(c->r[3]); note_copy_mem(c->r[3]); GXCopyTex(ppc_host(c->r[3]), (GXBool)c->r[4]); vi_copied_tex(); }
 /* memcpy out of a copy destination (MP4 Stamp Out! copies its shadow map into its rug's texture each frame): the
    bytes there are not the copy, so the target becomes the copy too, as the decomp's PC port points it there */
 void GXAliasCopyTex(void* dest, const void* src);
@@ -479,6 +721,31 @@ static uint32_t fifo_obj;
 PPC_NATIVE(GXInit) {
     if (!fifo_obj) fifo_obj = native_alloc(0x80);
     GXInit(NULL, 0);
+    /* A game whose GX library is not recognised (Mario Power Tennis, SN: GXLoadTexObj unnamed, so translated) keeps
+       that library's own state: its own GXInit runs too. It fills the copies of the registers that library starts
+       from (their numbers in the top byte: without them its TEV writes all landed on genMode, a black court) and,
+       last (__GXInitGX), its defaults, the texture region callback among them */
+    extern uint32_t ppc_func_addr(const char* name);
+    uint32_t gi = ppc_func_addr("GXInit");
+    if (gi && !ppc_func_addr("GXLoadTexObj")) {
+        extern _Bool aurora_gx_game_owns_state;
+        extern void g_GXInit_orig(PPCContext* c);
+        aurora_gx_game_owns_state = 1;
+        PPCContext saved = *c;
+        /* its FIFO and interrupt set-up are Aurora's own: register accesses ignored, and the pointers to the
+           registers it leaves in the small data areas put back (its later functions would touch them) */
+        static uint8_t before[2][0x10000];
+        const uint32_t sda[2] = {c->r[13] - 0x8000, c->r[2] - 0x8000};
+        for (int k = 0; k < 2; k++) memcpy(before[k], ppc_host(sda[k]), 0x10000);
+        ppc_hw_ignore = 1;
+        g_GXInit_orig(c);
+        ppc_hw_ignore = 0;
+        for (int k = 0; k < 2; k++)
+            for (uint32_t o = 0; o < 0x10000; o += 4)
+                if ((ld32(sda[k] + o) >> 16) == 0xCC00 && memcmp(before[k] + o, ppc_host(sda[k] + o), 4))
+                    memcpy(ppc_host(sda[k] + o), before[k] + o, 4);
+        *c = saved;
+    }
     c->r[3] = fifo_obj;
 }
 PPC_NATIVE(GXGetCPUFifo) { c->r[3] = fifo_obj; }
@@ -494,7 +761,33 @@ PPC_NATIVE(GXResetWriteGatherPipe) { (void)c; }
 /* ---- draw sync: the console raises an interrupt when the token passes the GPU; here, at the next wait */
 static uint32_t draw_sync_cb;
 PPC_NATIVE(GXSetDrawSyncCallback) { uint32_t o = draw_sync_cb; draw_sync_cb = c->r[3]; c->r[3] = o; }
-PPC_NATIVE(GXSetDrawSync) { ppc_defer(draw_sync_cb, c->r[3] & 0xFFFF, 0); }
+/* a FIFO breakpoint (Metroid Prime's frame end): the GPU is already there */
+static uint32_t break_pt_cb;
+PPC_NATIVE(GXSetBreakPtCallback) { uint32_t old = break_pt_cb; break_pt_cb = c->r[3]; c->r[3] = old; }
+/* the GPU stops at an enabled breakpoint: interrupts of what the game wrote after it (draw done, tokens) wait
+   until the game moves or disables it (Tennis counts done frames against the frames its breakpoint handed on) */
+static struct { uint32_t fn, a0; } bp_held[64];
+static int bp_holding, bp_nheld;
+static void bp_release(void) {
+    for (int k = 0; k < bp_nheld; k++) ppc_defer(bp_held[k].fn, bp_held[k].a0, 0);
+    bp_nheld = 0;
+}
+static void gpu_event(uint32_t fn, uint32_t a0) {
+    if (!fn) return;
+    if (bp_holding && bp_nheld < 64) { bp_held[bp_nheld].fn = fn; bp_held[bp_nheld++].a0 = a0; return; }
+    ppc_defer(fn, a0, 0);
+}
+PPC_NATIVE(GXEnableBreakPt) { /* one breakpoint at a time: a new one replaces the old */
+    (void)c;
+    ppc_defer_cancel(break_pt_cb);
+    bp_release();
+    ppc_defer(break_pt_cb, 0, 0);
+    bp_holding = 1;
+}
+PPC_NATIVE(GXDisableBreakPt) { (void)c; ppc_defer_cancel(break_pt_cb); bp_release(); bp_holding = 0; }
+static uint16_t draw_sync;
+PPC_NATIVE(GXSetDrawSync) { ppc_defer(draw_sync_cb, draw_sync = (uint16_t)c->r[3], 0); }
+PPC_NATIVE(GXReadDrawSync) { c->r[3] = draw_sync; } /* the GPU is never behind */
 PPC_NATIVE(GXWaitDrawDone) { (void)c; GXDrawDone(); }
 PPC_NATIVE(GXAbortFrame) { (void)c; } /* resets the console's FIFO and GPU after a hang: nothing is pending here */
 /* draw done: the same interrupt, with the callback of GXSetDrawDoneCallback (TP's JUTVideo waits for it
@@ -567,10 +860,48 @@ static void pipe_stat(void* ret, int size) {
     for (int k = 0; k < n; k++) fprintf(stderr, "pipe:   %10llu bytes %s\n", (unsigned long long)sums[k], names[k]);
 }
 
+/* GXRedirectWriteGatherPipe(ptr): what is written to the pipe goes to memory until GXRestoreWriteGatherPipe */
+static uint32_t pipe_to;
+PPC_NATIVE(GXRedirectWriteGatherPipe) { pipe_to = c->r[3]; c->r[3] = 0xCC008000u; }
+PPC_NATIVE(GXRestoreWriteGatherPipe) { (void)c; pipe_to = 0; }
+
+/* the last writers of the pipe, named when the game stops on an error */
+static struct { void* ret; uint32_t bytes; } pipe_last[8];
+static unsigned pipe_n;
+void gx_pipe_writers(void) {
+    for (unsigned k = pipe_n >= 8 ? pipe_n - 7 : 1; pipe_n && k <= pipe_n; k++) {
+        const char* best = "?"; uintptr_t bestfn = 0, ret = (uintptr_t)pipe_last[k % 8].ret;
+        for (unsigned f = 0; f < ppc_func_count; f++) {
+            uintptr_t fn = (uintptr_t)ppc_funcs[f].fn;
+            if (fn <= ret && fn > bestfn) { bestfn = fn; best = ppc_funcs[f].name; }
+        }
+        fprintf(stderr, "gx: pipe written by %s (%u bytes)\n", best, pipe_last[k % 8].bytes);
+    }
+}
+
 void ppc_gx_pipe(uint32_t a, uint64_t v, int size) {
+    if (pipe_to) {
+        uint32_t to = pipe_to;
+        pipe_to += size;
+        switch (size) {
+        case 1: st8(to, (uint8_t)v); break;
+        case 2: st16(to, (uint16_t)v); break;
+        case 4: st32(to, (uint32_t)v); break;
+        default: st64(to, v); break;
+        }
+        return;
+    }
+    if (pipe_last[pipe_n % 8].ret != __builtin_return_address(0)) {
+        pipe_last[++pipe_n % 8].ret = __builtin_return_address(0);
+        pipe_last[pipe_n % 8].bytes = 0;
+    }
+    pipe_last[pipe_n % 8].bytes += size;
     gx_pipe_bytes += size;
     pipe_stat(__builtin_return_address(0), size);
-    if ((a & 0xFFFFF000u) != 0xCC008000u) ppc_hardware_access(a);
+    if ((a & 0xFFFFF000u) != 0xCC008000u) {
+        if (ppc_hw_ignore) return;
+        ppc_hardware_access(a);
+    }
     if (size == 1 && (v & 0xC0) == 0x80) { /* a draw begun inline (GXBegin inlined): name the writer once */
         static void* said[16];
         void* ret = __builtin_return_address(0);
@@ -587,12 +918,52 @@ void ppc_gx_pipe(uint32_t a, uint64_t v, int size) {
                     ppc_current ? ppc_current->lr : 0);
         }
     }
+    /* GXSetDrawSync inlined (Mario Power Tennis): BP 0x48, the token whose interrupt calls the draw sync callback */
+    static int bp_next;
+    if (size == 4 && bp_next && (v >> 24) == 0x48) gpu_event(draw_sync_cb, draw_sync = (uint16_t)v);
+    /* GXSetDrawDone inlined (the same game): BP 0x45 with bit 1, whose interrupt calls the draw done callback */
+    if (size == 4 && bp_next && (v >> 24) == 0x45 && (v & 2)) gpu_event(draw_done_cb, 0);
+    /* GXCopyDisp inlined (Mario Power Tennis): the copy registers, then BP 0x52 with bit 14, to the picture shown */
+    static uint32_t cp_src, cp_size, cp_dst, cp_stride, pix_fmt;
+    int copy_tex = 0;
+    if (size == 4 && bp_next) {
+        uint32_t reg = (uint32_t)(v >> 24), val = (uint32_t)v & 0xFFFFFF;
+        if (reg == 0x43) pix_fmt = val & 7; /* PE control: the EFB's pixel format */
+        if (reg == 0x49) cp_src = val;
+        else if (reg == 0x4A) cp_size = val;
+        else if (reg == 0x4B) cp_dst = val << 5;
+        else if (reg == 0x4D) cp_stride = val & 0x3FF;
+        else if (reg == 0x52 && val & 0x4000 && cp_dst) {
+            uint16_t h = (uint16_t)((cp_size >> 10 & 0x3FF) + 1);
+            extern uint32_t gx_disp_src_h;
+            gx_disp_src_h = h;
+            GXSetDispCopySrc((u16)(cp_src & 0x3FF), (u16)(cp_src >> 10 & 0x3FF), (u16)((cp_size & 0x3FF) + 1), h);
+            GXSetDispCopyDst((u16)(cp_stride * 16), h);
+            GXCopyDisp(ppc_host(cp_dst | 0x80000000u), (GXBool)(val >> 11 & 1));
+            vi_copied_disp(); /* the bytes still go to the pipe after: Aurora leaves register 0x52 alone */
+        } else if (reg == 0x52 && !(val & 0x4000) && cp_dst) { /* GXCopyTex inlined, the same way */
+            /* the format: bit 3 its high bit, bits 4-6 the rest; bit 15 intensity (I4-IA8), else a copy format or,
+               from a depth buffer, a Z one */
+            uint32_t pe = (val >> 4 & 7) | (val >> 3 & 1) << 3, fmt;
+            if (val & 0x8000 && pe < 4) fmt = pe;
+            else if (pe >= 4 && pe <= 6 && pix_fmt != GX_PF_Z24) fmt = pe;
+            else if (pix_fmt == GX_PF_Z24) fmt = pe == 1 || pe == 3 || pe == 6 ? 0x10 | pe : 0x30 | pe;
+            else fmt = pe == 1 ? 0x28 : 0x20 | pe; /* 1 without intensity is R8, as 8 */
+            uint16_t w = (uint16_t)((cp_size & 0x3FF) + 1), h = (uint16_t)((cp_size >> 10 & 0x3FF) + 1);
+            GXBool mip = (GXBool)(val >> 9 & 1);
+            GXSetTexCopySrc((u16)(cp_src & 0x3FF), (u16)(cp_src >> 10 & 0x3FF), w, h);
+            GXSetTexCopyDst(mip ? w / 2 : w, mip ? h / 2 : h, (GXTexFmt)fmt, mip);
+            copy_tex = 1 + (val >> 11 & 1); /* after the write reaches the pipe: the copy drains it */
+        }
+    }
+    bp_next = size == 1 && v == 0x61;
     switch (size) {
     case 1: GXCmd1u8((u8)v); break;
     case 2: GXCmd1u16((u16)v); break;
     case 4: GXCmd1u32((u32)v); break;
     default: GXCmd1u64(v); break;
     }
+    if (copy_tex) GXCopyTex(ppc_host(cp_dst | 0x80000000u), (GXBool)(copy_tex - 1));
 }
 
 /* A register write the game inlined, as the GX call that sets it; the others go to the pipe as they were.
@@ -608,13 +979,25 @@ void gx_pipe_cp(uint32_t reg, uint32_t v) {
     gx_pipe_bytes += 6;
     if (reg == 0x30 || reg == 0x40) {
         pipe_mtx_indices(reg == 0x40, v);
+    } else if (reg == 0x50) { /* VCD low: matrix indices (1 bit each), position, normal, colours (2 bits each) */
+        for (int i = 0; i < 9; i++) GXSetVtxDesc((GXAttr)(GX_VA_PNMTXIDX + i), (v >> i) & 1 ? GX_DIRECT : GX_NONE);
+        for (int i = 0; i < 4; i++) GXSetVtxDesc((GXAttr)(GX_VA_POS + i), (GXAttrType)((v >> (9 + 2 * i)) & 3));
+    } else if (reg == 0x60) { /* VCD high: texture coordinates 0-7 */
+        for (int i = 0; i < 8; i++) GXSetVtxDesc((GXAttr)(GX_VA_TEX0 + i), (GXAttrType)((v >> (2 * i)) & 3));
     } else if (reg >= 0xA0 && reg <= 0xAB) {
         uint32_t off = v & 0x01FFFFFF;
         GXSetArrayBase((GXAttr)(GX_VA_POS + reg - 0xA0), host_or_null(v), off < 0x01800000 ? 0x80000000u | (0x01800000 - off) : 0, false);
     } else {
         static uint8_t said[256];
-        if (!said[reg & 0xFF]++)
-            fprintf(stderr, "gx: inlined CP register 0x%02X = 0x%08X (after %s) goes to the pipe\n", reg, v, ppc_last_native);
+        if (!said[reg & 0xFF]++) { /* named by the translated function it is written from */
+            const char* best = "?"; uintptr_t bestfn = 0, ret = (uintptr_t)__builtin_return_address(0);
+            for (unsigned f = 0; f < ppc_func_count; f++) {
+                uintptr_t fn = (uintptr_t)ppc_funcs[f].fn;
+                if (fn <= ret && fn > bestfn) { bestfn = fn; best = ppc_funcs[f].name; }
+            }
+            fprintf(stderr, "gx: inlined CP register 0x%02X = 0x%08X (in %s, after %s) goes to the pipe\n", reg, v, best,
+                    ppc_last_native);
+        }
         GXCmd1u8(0x08); GXCmd1u8((u8)reg); GXCmd1u32(v);
     }
 }

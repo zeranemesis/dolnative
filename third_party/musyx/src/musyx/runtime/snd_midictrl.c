@@ -89,6 +89,9 @@ void inpSetRPNHi(u8 set, u8 channel, u8 value) {
   u16 rpn;  // r28
   u32 i;    // r31
   u8 range; // r29
+  if (set >= 8) {
+    return; // dolnative: a sound effect's (0xFF), past midi_ctrl: no RPN there
+  }
 
   rpn = (midi_ctrl[set][channel][100]) | (midi_ctrl[set][channel][101] << 8);
   switch (rpn) {
@@ -132,6 +135,9 @@ void inpSetRPNHi(u8 set, u8 channel, u8 value) {
 }
 
 void inpSetRPNLo(u8 set, u8 channel, u8 value) {
+  if (set >= 8) {
+    return; // dolnative: a sound effect's (0xFF), past midi_ctrl: no RPN there
+  }
 #if MUSY_VERSION >= MUSY_VERSION_CHECK(2, 0, 1)
   u16 rpn; // r28
   u32 i;   // r31
@@ -167,6 +173,9 @@ void inpSetRPNDec(u8 set, u8 channel) {
   u16 rpn;  // r28
   u32 i;    // r31
   u8 range; // r30
+  if (set >= 8) {
+    return; // dolnative: a sound effect's (0xFF), past midi_ctrl: no RPN there
+  }
 
   rpn = (midi_ctrl[set][channel][100]) | (midi_ctrl[set][channel][101] << 8);
   switch (rpn) {
@@ -217,6 +226,9 @@ void inpSetRPNInc(u8 set, u8 channel) {
   u16 rpn;  // r28
   u32 i;    // r31
   u8 range; // r30
+  if (set >= 8) {
+    return; // dolnative: a sound effect's (0xFF), past midi_ctrl: no RPN there
+  }
 
   rpn = (midi_ctrl[set][channel][100]) | (midi_ctrl[set][channel][101] << 8);
   switch (rpn) {
@@ -270,6 +282,10 @@ void inpSetMidiCtrl(u8 ctrl, u8 channel, u8 set, u8 value) {
   bool changed;
 #endif
   if (channel == 0xFF) {
+    return;
+  }
+  // dolnative: a controller or place past the tables (a game's parameter list, RE: Code Veronica) wrote over memory
+  if (ctrl >= 134 || (set == 0xFF ? channel >= 64 : set >= 8 || channel >= 16)) {
     return;
   }
 

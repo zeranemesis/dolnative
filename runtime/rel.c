@@ -39,16 +39,19 @@ PPC_NATIVE(OSLinkFixed) {
 }
 
 static void linked(PPCContext* c, uint32_t m) {
-    if (!c->r[3]) return;
+    if (!c->r[3] || !ppc_rel_module_count) return; /* no REL: not OSLink but a twin (Luigi's Mansion's sound) */
     const PPCRelModule* r = identify(m);
-    if (!r) ppc_fatal(c, m, "the game linked a REL that was not translated");
+    if (!r) {
+        fprintf(stderr, "dolnative: REL id %u, text %u\n", ld32(m), ld32(ld32(m + 0x10) + 12));
+        ppc_fatal(c, m, "the game linked a REL that was not translated");
+    }
     uint32_t nsec = ld32(m + 0x0C), info = ld32(m + 0x10);
     for (uint32_t s = 0; s < nsec && s < PPC_REL_MAX_SECTIONS; s++)
         RB(r->index, s) = ld32(info + 8 * s) & ~1u;
     loaded_header[r->index] = m;
     extern void vi_rel_linked(const char* name);
     vi_rel_linked(r->name);
-    fprintf(stderr, "dolnative: REL %s linked at 0x%08X\n", r->name, RB(r->index, 1));
+    fprintf(stderr, "dolnative: REL %s linked at 0x%08X\n", r->name, m);
 }
 
 PPC_NATIVE(OSUnlink) {
@@ -64,11 +67,68 @@ PPC_NATIVE(OSUnlink) {
 }
 
 /* Where the code at a guest address was translated, or 0 if it is in no linked REL. */
+int ppc_rel_overlay_hit; /* the last ppc_rel_virtual found an overlay: not to be cached */
 uint32_t ppc_rel_virtual(uint32_t addr) {
+    /* Camelot's overlays share one address (Tennis: four at 0x80400000): the one whose first 32 bytes are there now */
+    for (unsigned k = 0; k < ppc_rel_module_count; k++) {
+        const PPCRelModule* r = &ppc_rel_modules[k];
+        if (!r->fixed || addr - r->fixed >= r->text_size) continue;
+        uint32_t h = 0x811C9DC5u;
+        for (uint32_t i = 0; i < 32; i++) h = (h ^ ld8(r->fixed + i)) * 0x01000193u;
+        if (h == r->id) { ppc_rel_overlay_hit = 1; return r->bss_size + (addr - r->fixed); }
+    }
     for (unsigned i = 0; i < ppc_rel_section_count; i++) {
         const PPCRelSection* s = &ppc_rel_sections[i];
         uint32_t base = RB(s->module, s->section);
         if (base && loaded_header[s->module] && addr - base < s->size) return s->vbase + (addr - base);
     }
     return 0;
+}
+
+/* Camelot's modules (Mario Power Tennis, tools/camelot.py): the game relocates them itself, with a table
+   {type << 24 | offset, value} ended by type 0xFF. CamelotRelocate(state): state+0 the table, +8 the module's
+   address. The module is known by the table's FNV-1a hash; its size and the virtual address of its data section 1
+   came in text_size and bss_size, so each code section sits at the same distance from the load address. */
+extern void g_CamelotRelocate_orig(PPCContext* c);
+PPC_NATIVE(CamelotRelocate) {
+    /* the table may come in pieces (a module streamed from the disc, Tennis's A/P/A): [table, end) each time, the
+       game's function returning -1 until the piece holding the 0xFF that ends it */
+    static uint32_t run_base, run_h;
+    static int running, run_code;
+    uint32_t st = c->r[3], table = ld32(st), end = ld32(st + 4), base = ld32(st + 8);
+    uint32_t h = running && run_base == base ? run_h : 0x811C9DC5u;
+    int code = running && run_base == base ? run_code : 0;
+    for (uint32_t p = table; p < end && ld8(p) != 0xFF; p += 8) {
+        code |= (ld8(p) & ~4) == 1; /* a REL24: code */
+        for (int k = 0; k < 8; k++) h = (h ^ ld8(p + k)) * 0x01000193u;
+    }
+    g_CamelotRelocate_orig(c);
+    running = c->r[3] == 0xFFFFFFFFu;
+    if (running) {
+        run_base = base, run_h = h, run_code = code;
+        return;
+    }
+    const PPCRelModule* r = NULL;
+    for (unsigned i = 0; i < ppc_rel_module_count && !r; i++)
+        if (ppc_rel_modules[i].id == h && ppc_rel_modules[i].bss_size) r = &ppc_rel_modules[i];
+    if (!r) { /* data the game relocates (models): nothing translated */
+        if (code) fprintf(stderr, "dolnative: Camelot code at 0x%08X not translated (relocations %08X)\n", base, h);
+        return;
+    }
+    for (unsigned k = 0; k < ppc_rel_module_count; k++) { /* a module this one now overwrites is gone */
+        const PPCRelModule* o = &ppc_rel_modules[k];
+        uint32_t at = loaded_header[o->index];
+        if (at && o->bss_size && at < base + r->text_size && base < at + o->text_size) {
+            loaded_header[o->index] = 0;
+            memset(&RB(o->index, 0), 0, PPC_REL_MAX_SECTIONS * sizeof(uint32_t));
+        }
+    }
+    RB(r->index, 1) = base;
+    for (unsigned i = 0; i < ppc_rel_section_count; i++)
+        if (ppc_rel_sections[i].module == r->index)
+            RB(r->index, ppc_rel_sections[i].section) = base + (ppc_rel_sections[i].vbase - r->bss_size);
+    loaded_header[r->index] = base;
+    extern void ppc_icache_invalidate(void);
+    ppc_icache_invalidate();
+    fprintf(stderr, "dolnative: module %s at 0x%08X\n", r->name, base);
 }

@@ -11,6 +11,37 @@ void aurora_set_game_name(const char* id); /* aurora_region.cpp */
 static uint32_t retrace_count, pre_cb, post_cb, next_fb, current_fb;
 uint32_t vi_retrace_count(void) { return retrace_count; }
 static int black = 1;
+static int vi_high_fps_active = 0;
+static int vi_high_fps_pace_once = 0;
+static double vi_target_fps_val = -1.0;
+static void (*vi_fps_change_cb)(double fps);
+static double field_hz;
+void vi_wait_target_fps(PPCContext* c, double target_fps);
+void vi_set_high_fps_mode(int active) { vi_high_fps_active = active; }
+void vi_pace_next_retrace(int on) { vi_high_fps_pace_once = on; }
+void vi_register_fps_callback(void (*cb)(double fps)) { vi_fps_change_cb = cb; }
+double vi_field_hz(void) { return field_hz > 0.0 ? field_hz : (ld32(0x800000CC) == 1 ? 50.0 : 59.94005994); }
+double vi_target_fps(void) {
+    if (vi_target_fps_val < 0.0) {
+        const char* s = getenv("DOLN_TARGET_FPS");
+        if (!s || !*s) s = getenv("DOLN_SMS_FPS");
+        int v = s && *s ? atoi(s) : 0;
+        vi_target_fps_val = (v >= 30 && v <= 240) ? (double)v : 0.0;
+        if (vi_target_fps_val > 0.0)
+            fprintf(stderr, "dolnative: high-FPS target = %.0f FPS\n", vi_target_fps_val);
+    }
+    return vi_target_fps_val;
+}
+void vi_set_target_fps(double fps) {
+    if (fps < 30.0) fps = 0.0;
+    else if (fps > 240.0) fps = 240.0;
+    if (vi_target_fps_val == fps) return;
+    vi_target_fps_val = fps;
+    if (fps <= 0.0) vi_high_fps_active = 0;
+    if (vi_fps_change_cb) vi_fps_change_cb(fps);
+    if (fps > 0.0) fprintf(stderr, "dolnative: target FPS changed live to %.0f FPS\n", fps);
+    else fprintf(stderr, "dolnative: target FPS reset to native console rate\n");
+}
 
 static GXRenderModeObj render_mode_from_guest(uint32_t a) {
     GXRenderModeObj m;
@@ -31,9 +62,11 @@ static GXRenderModeObj render_mode_from_guest(uint32_t a) {
 }
 
 PPC_NATIVE(VIInit) { (void)c; }
+static uint32_t xfb_w, xfb_h, efb_h = 480; /* the picture in memory VIConfigure describes */
 static void set_field_rate(uint32_t tv_format);
 PPC_NATIVE(VIConfigure) {
     GXRenderModeObj m = render_mode_from_guest(c->r[3]);
+    xfb_w = (m.fbWidth + 15) & ~15, xfb_h = m.xfbHeight, efb_h = m.efbHeight > 528 ? 528 : m.efbHeight;
     set_field_rate((uint32_t)m.viTVmode >> 2);
     VIConfigure(&m);
 }
@@ -81,7 +114,7 @@ int overlay_event(const SDL_Event* e);
 int overlay_is_open(void);
 void overlay_draw(void);
 void ra_start(const char* disc_path); /* achievements.cpp */
-void ra_frame(void);
+void ra_frame(uint32_t retraces);
 void ra_idle(void);
 
 static void window_events(void) {
@@ -94,7 +127,13 @@ static void window_events(void) {
     }
 }
 static void pause(void);
+static int hud_centre; /* images left with the HUD kept in the middle (vi_hud_centre) */
 static void widescreen_update(void);
+/* DOLN_PERF: time the game thread spends handing images to Aurora (end/begin frame, waits for a free frame
+   included) and asleep until the next retrace, over each second */
+static LONGLONG perf_render, perf_sleep, perf_events;
+LONGLONG vi_perf_pad, vi_perf_audio; /* PADRead (natives_pad.c), audio out (natives_ai_dsp.c) */
+LONGLONG qpc(void) { LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart; }
 
 /* Frame boundary for Aurora: present what was copied, read window events, open the next frame. */
 static void present(void) {
@@ -121,10 +160,12 @@ static void present(void) {
         if (trace && gx_pipe_bytes > 256 * 1024)
             fprintf(stderr, "gx: %zu KB through the pipe over %u retraces\n",gx_pipe_bytes / 1024, retrace_count - last_present);
         gx_pipe_bytes = 0;
+        ra_frame(retrace_count - last_present);
         last_present = retrace_count;
-        ra_frame();
         overlay_draw();
+        LONGLONG t0 = qpc();
         aurora_end_frame();
+        perf_render += qpc() - t0;
         gx_frame_copied = 0;
         if (++frames == 1 || frames % 600 == 0) fprintf(stderr, "dolnative: frame %u presented\n", frames);
         /* DOLN_PERF: once a second, images shown, the longest gap between two, and the retrace count */
@@ -144,25 +185,69 @@ static void present(void) {
             n_sec++;
             if (now.QuadPart - t_sec.QuadPart >= f.QuadPart) {
                 extern unsigned aurora_textures_created; /* GPU textures made over that second (Aurora) */
-                fprintf(stderr, "perf: %u img/s, worst gap %.1f ms, retrace %u, %u textures made\n", n_sec, worst,
-                        retrace_count, aurora_textures_created);
+                double ms = 1000.0 / f.QuadPart;
+                fprintf(stderr, "perf: %u img/s, worst gap %.1f ms, retrace %u, %u textures made, render %.0f ms, "
+                        "retrace sleep %.0f ms, events %.1f ms, pad %.1f ms, audio out %.1f ms\n", n_sec, worst, retrace_count,
+                        aurora_textures_created, perf_render * ms, perf_sleep * ms, perf_events * ms, vi_perf_pad * ms,
+                        vi_perf_audio * ms);
                 aurora_textures_created = 0;
+                perf_render = perf_sleep = perf_events = vi_perf_pad = vi_perf_audio = 0;
                 t_sec = now;
                 n_sec = 0;
                 worst = 0;
             }
         }
+        /* debugging: DOLN_POSWATCH=<address of a pointer to 3 floats> prints them with the time at every image (a
+           game's speed in real seconds); DOLN_POKE8=<address>:<bits> ORs bits into a byte at every image */
+        static const char* watch = (const char*)1;
+        static const char* poke;
+        if (watch == (const char*)1) watch = getenv("DOLN_POSWATCH"), poke = getenv("DOLN_POKE8");
+        if (poke) {
+            unsigned a = 0, bits = 0;
+            if (sscanf(poke, "%x:%x", &a, &bits) == 2) st8(a, ld8(a) | bits);
+        }
+        if (watch) {
+            uint32_t p = ld32(strtoul(watch, NULL, 16));
+            if (p >= 0x80000000u && p < 0x81800000u)
+                fprintf(stderr, "pos: %.4f %u %.3f %.3f %.3f\n", (double)qpc() / freq.QuadPart, retrace_count,
+                        u2f(ld32(p)), u2f(ld32(p + 4)), u2f(ld32(p + 8)));
+        }
     }
+    LONGLONG t0 = qpc();
     window_events();
+    LONGLONG t1 = qpc();
     while (!aurora_begin_frame()) window_events();
     extern void aurora_wait_copy_readbacks(void); /* copies to RAM of the frame just ended, in the game's memory */
     aurora_wait_copy_readbacks();
+    perf_events += t1 - t0;
+    perf_render += qpc() - t1;
     if (overlay_is_open()) pause();
+    if (hud_centre) hud_centre--;
     widescreen_update(); /* the window may have changed shape */
 }
 
 /* GXCopyDisp: images copied to the screen faster than the retraces come (TP loading a stage: six before one) pile up
    in Aurora's frame. Once past half of one of its buffers, the image just copied is shown at once. */
+/* pixels the CPU wrote into the EFB, copied out with it: shown over the GPU's picture until the next copy */
+static uint8_t* poked_rgba;
+static int poked;
+static void efb_snapshot(int clear) {
+    if (!ppc_efb_poked) return;
+    poked = 1;
+    if (!poked_rgba) poked_rgba = malloc(640 * 528 * 4);
+    for (uint32_t y = 0; y < efb_h; y++)
+        for (uint32_t x = 0; x < 640; x++) {
+            const uint8_t* q = ppc_efb + (y << 12 | x << 2); /* A R G B */
+            uint8_t* o = poked_rgba + (y * 640 + x) * 4;
+            o[0] = q[1], o[1] = q[2], o[2] = q[3], o[3] = q[0] | q[1] | q[2] | q[3] ? 255 : 0;
+        }
+    if (clear) memset(ppc_efb, 0, sizeof ppc_efb), ppc_efb_poked = 0;
+}
+void vi_copied_disp(void);
+void vi_copied_disp_clear(int clear) {
+    efb_snapshot(clear);
+    vi_copied_disp();
+}
 void vi_copied_disp(void) {
     extern bool aurora_frame_nearly_full(void);
     gx_frame_copied = 1;
@@ -180,14 +265,18 @@ void vi_copied_disp(void) {
 /* GXCopyTex: images drawn and never shown at all (TP after loading a stage's RELs: some 32 000 draws, its copies to
    textures the only pass ends) pile up the same. Past half, Aurora's frame is sent to the GPU with the last image shown
    again and the next drawing on into the EFB as the game left it (patched Aurora). */
+static void show_again(void);
 void vi_copied_tex(void) {
     extern bool aurora_frame_nearly_full(void);
-    extern void aurora_carry_efb(void);
-    extern void aurora_keep_frame(bool keep);
-    extern void aurora_wait_copy_readbacks(void);
     if (!aurora_frame_nearly_full()) return;
     static unsigned said;
     if (said++ < 5) fprintf(stderr, "dolnative: unshown images sent to the GPU, Aurora's frame nearly full (retrace %u)\n", retrace_count);
+    show_again();
+}
+static void show_again(void) { /* the last image shown, again; what is being drawn goes on into the EFB */
+    extern void aurora_carry_efb(void);
+    extern void aurora_keep_frame(bool keep);
+    extern void aurora_wait_copy_readbacks(void);
     aurora_keep_frame(true);
     aurora_end_frame();
     window_events();
@@ -261,12 +350,19 @@ float vi_wide_k(void) {
     if (aspect_mode && !rel_43) AuroraGetRenderSize(&w, &h);
     return w && h && 3 * w > 4 * h ? 4.f * (float)h / (3.f * (float)w) : 1.f;
 }
+void vi_hud_centre(void) { hud_centre = 2; } /* the image being drawn and the next */
 static void widescreen_update(void) {
     uint32_t w = 0, h = 0;
     if (aspect_mode) AuroraGetRenderSize(&w, &h);
     AuroraSetViewportPolicy(aspect_mode && !rel_43); /* the window filled, its render as wide as it */
-    aurora_set_widescreen(aspect_mode && !rel_43 && w && h ? 4.f * (float)h / (3.f * (float)w) : 1.f, !rel_hud_3d);
+    aurora_set_widescreen(aspect_mode && !rel_43 && w && h ? 4.f * (float)h / (3.f * (float)w) : 1.f, !rel_hud_3d && !hud_centre);
+    extern void aurora_set_present_trim(float t); /* MP6 and MP7 draw 6 rows short at the top and bottom */
+    aurora_set_present_trim(aspect_mode && (!memcmp(ppc_host(0x80000000), "GP6", 3) || !memcmp(ppc_host(0x80000000), "GP7", 3)) ? 0.0135f : 0.f);
+    extern void aurora_set_widescreen_fill(float k); /* no black sides around a scene kept in 4:3 */
+    aurora_set_widescreen_fill(aspect_mode && rel_43 && w && h ? 4.f * (float)h / (3.f * (float)w) : 0.f);
     extern void aurora_set_widescreen_backdrops(int on);
+    extern void aurora_set_widescreen_apart(int on);
+    if (!memcmp(ppc_host(0x80000000), "GMS", 3)) aurora_set_widescreen_apart(1);
     if (!memcmp(ppc_host(0x80000000), "GAL", 3)) aurora_set_widescreen_backdrops(-1);
 }
 static int name_in(const char* name, const char* const* list, unsigned n) {
@@ -307,7 +403,8 @@ void vi_rel_linked(const char* name) {
     mp7_board = !memcmp(ppc_host(0x80000000), "GP7P", 4) && (name[0] | 32) == 'w' && name[1] >= '0' && name[1] <= '9';
     mp7_far = 0;
     aurora_set_widescreen_stretch_3d((mp5 && name_in(name, crop, sizeof crop / sizeof *crop)) ||
-                                     (mp7 && name_in(name, crop7, sizeof crop7 / sizeof *crop7)));
+                                     (mp7 && name_in(name, crop7, sizeof crop7 / sizeof *crop7)) ||
+                                     (mp6 && name_in(name, crop7, sizeof crop7 / sizeof *crop7))); /* MP6: a badge waiting at the side, a hole in a corner */
     aurora_set_widescreen_rows(mp5); /* its minigames' four score panels in a row */
     extern void aurora_set_widescreen_backdrops(int on);
     aurora_set_widescreen_backdrops(mp5); /* its round backdrops and skies write depth; MP4's grounds do too */
@@ -369,6 +466,9 @@ void vi_start(void) {
         sscanf(getenv("DOLN_WINDOW"), "%ux%u", &config.windowWidth, &config.windowHeight);
     /* the game is paced by the retrace clock above; DOLN_VSYNC=1 also waits for the screen (no tearing) */
     config.vsync = env_int("DOLN_VSYNC", 0) != 0;
+    /* RE:CV's title menu: its text and the backdrop drawn after it get the same depth under D3D12 (DXC and FXC alike,
+       right under Vulkan), so the text is hidden there */
+    if (!memcmp(ppc_host(0x80000000), "GCD", 3)) config.desiredBackend = BACKEND_VULKAN;
     /* Aurora's user folder: settings, shader caches, memory card images */
     static char user[MAX_PATH];
     const char* appdata = getenv("APPDATA");
@@ -404,6 +504,75 @@ void vi_start(void) {
 }
 
 /* What the retrace interrupt does, once per field whichever thread sees it pass. */
+/* A picture the game draws with the CPU straight into the memory shown, without the graphics processor (Resident
+   Evil Code Veronica's language menu): once no image was copied there for a while, what changes in it is shown. */
+static uint64_t xfb_hash(int* plain) {
+    const uint8_t* p = ppc_host(0x80000000u | (next_fb & 0x3FFFFFFF));
+    uint64_t sum = 0, v, first;
+    int same = 1;
+    memcpy(&first, p, 8);
+    for (uint32_t i = 0; i < xfb_w * xfb_h * 2; i += 8) {
+        memcpy(&v, p + i, 8);
+        same &= v == first;
+        sum = (sum ^ v) * 0x9E3779B97F4A7C15ull;
+        sum ^= sum >> 29;
+    }
+    if (plain) *plain = same;
+    return sum;
+}
+static void xfb_by_cpu(int copied) {
+    extern void overlay_xfb(const uint8_t* rgba, uint32_t w, uint32_t h);
+    static uint32_t quiet;
+    static uint64_t shown;
+    static int on, ever;
+    /* what each picture in memory held while the GPU's copies were shown: a change since is the CPU's drawing */
+    static uint32_t seen_fb[4];
+    static uint64_t seen_sum[4];
+    int f = 0;
+    while (f < 3 && seen_fb[f] && seen_fb[f] != next_fb) f++;
+    if (!xfb_w || !xfb_h || xfb_w * xfb_h * 2 + (next_fb & 0x3FFFFFFF) > 0x01800000) return;
+    if (copied) {
+        if (!ever || seen_fb[f] != next_fb) seen_fb[f] = next_fb, seen_sum[f] = xfb_hash(NULL);
+        ever = 1;
+        quiet = 0;
+        if (poked) { /* pixels poked into the EFB went out with this copy */
+            overlay_xfb(poked_rgba, 640, efb_h), on = 1, poked = 0;
+            return;
+        }
+        if (on) overlay_xfb(NULL, 0, 0), on = 0;
+        return;
+    }
+    if (++quiet < 10) return;
+    int plain;
+    uint64_t sum = xfb_hash(&plain);
+    if (quiet == 10 && ever) shown = seen_fb[f] == next_fb ? seen_sum[f] : sum; /* what was there before */
+    if (plain && !on) shown = sum;
+    const uint8_t* p = ppc_host(0x80000000u | (next_fb & 0x3FFFFFFF));
+    uint32_t n = xfb_w * xfb_h * 2;
+    if (sum == shown) {
+        /* a still picture (RE:CV's language menu): shown again now and then, so the window keeps answering */
+        if (quiet % 10 == 0) {
+            if (on || !ever) gx_frame_copied = 1;
+            else show_again();
+        }
+        return;
+    }
+    shown = sum;
+    uint8_t* rgba = malloc(n * 2);
+    for (uint32_t i = 0; i < n / 2; i++) { /* Y U Y V */
+        const uint8_t* q = p + (i & ~1u) * 2;
+        float y = 1.164f * (q[(i & 1) * 2] - 16), u = q[1] - 128.f, w = q[3] - 128.f;
+        float out[3] = {y + 1.596f * w, y - 0.392f * u - 0.813f * w, y + 2.017f * u};
+        for (int k = 0; k < 3; k++) rgba[i * 4 + k] = (uint8_t)(out[k] < 0 ? 0 : out[k] > 255 ? 255 : out[k]);
+        rgba[i * 4 + 3] = 255;
+    }
+    overlay_xfb(rgba, xfb_w, xfb_h);
+    free(rgba);
+    on = 1;
+    gx_frame_copied = 1; /* shown at this retrace */
+}
+
+static int in_retrace; /* its callbacks are running */
 static void retrace(PPCContext* c) {
     retrace_count++;
     static int trace = -1;
@@ -418,9 +587,13 @@ static void retrace(PPCContext* c) {
         extern void ppc_watch(PPCContext* c);
         ppc_watch(c);
     }
-    if (gx_frame_copied) present();
+    in_retrace++;
+    xfb_by_cpu(gx_frame_copied);
+    if (gx_frame_copied && !vi_high_fps_active) present();
     mp7_board_camera();
     uint32_t r3 = c->r[3];
+    extern uint32_t pad_sampling_cb;
+    if (pad_sampling_cb) ppc_call_indirect(c, pad_sampling_cb);
     if (pre_cb) { c->r[3] = retrace_count; ppc_call_indirect(c, pre_cb); }
     ppc_run_deferred(c);
     extern LONGLONG ai_poll(PPCContext* c);
@@ -434,13 +607,14 @@ static void retrace(PPCContext* c) {
     extern void melee_warp_tick(uint32_t retrace);
     melee_warp_tick(retrace_count);
     if (post_cb) { c->r[3] = retrace_count; ppc_call_indirect(c, post_cb); }
+    in_retrace--;
     c->r[3] = r3;
 }
 
 /* With every thread waiting: run the retraces that are due, as the interrupt would, and say when the next
    one is (0 before the game started the video). */
 LONGLONG vi_idle(PPCContext* c) {
-    if (!freq.QuadPart) return 0;
+    clock_init();
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
     if (now.QuadPart - field_time(retrace_count + 1) > freq.QuadPart / 10)
@@ -449,13 +623,25 @@ LONGLONG vi_idle(PPCContext* c) {
     return field_time(retrace_count + 1);
 }
 
+int vi_in_retrace(void) { return in_retrace; }
+
 /* The caller sleeps until the next field, as a thread does on the console: the game's other threads (THP
    decoding...) run in the meantime, and may wait for the same retrace. */
 PPC_NATIVE(VIWaitForRetrace) {
+    if (vi_high_fps_pace_once) {
+        vi_high_fps_pace_once = 0;
+        double tfps = vi_target_fps();
+        if (tfps > 0.0) {
+            vi_wait_target_fps(c, tfps);
+            return;
+        }
+    }
     extern void thread_sleep_until(LONGLONG deadline);
     clock_init();
     uint32_t target = retrace_count + 1;
+    LONGLONG t0 = qpc();
     thread_sleep_until(field_time(target)); /* lets go of the guest lock while idle */
+    perf_sleep += qpc() - t0;
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
     if (now.QuadPart - field_time(retrace_count + 1) > freq.QuadPart / 10) {
@@ -466,4 +652,46 @@ PPC_NATIVE(VIWaitForRetrace) {
         retrace(c);
         if (retrace_count >= target && now.QuadPart < field_time(retrace_count + 1)) break;
     }
+}
+
+/* High-refresh-rate presentation clock (e.g. DOLN_SMS_FPS=144): presents rendered frames at `target_fps`
+   while keeping the console's VI retrace counter, callbacks, alarms and audio on the authentic 50/59.94 Hz
+   real-time clock so game timers, movies and sound never speed up. */
+void vi_wait_target_fps(PPCContext* c, double target_fps) {
+    extern void thread_sleep_until(LONGLONG deadline);
+    static LARGE_INTEGER vstart;
+    static uint64_t vframe;
+    static double vfps;
+    clock_init();
+    if (!vstart.QuadPart || vfps != target_fps) {
+        QueryPerformanceCounter(&vstart);
+        vframe = 0;
+        vfps = target_fps;
+    }
+    vframe++;
+    LONGLONG deadline = vstart.QuadPart + (LONGLONG)((double)vframe * (double)freq.QuadPart / vfps);
+    LONGLONG spin_margin = freq.QuadPart / 2500; /* 0.4 ms hybrid spin-wait for rock-solid frame pacing */
+    LONGLONG t0 = qpc();
+    if (deadline - t0 > spin_margin)
+        thread_sleep_until(deadline - spin_margin);
+    LARGE_INTEGER now;
+    do {
+        QueryPerformanceCounter(&now);
+        if (now.QuadPart >= deadline) break;
+        YieldProcessor();
+    } while (1);
+    perf_sleep += now.QuadPart - t0;
+    if (now.QuadPart - deadline > freq.QuadPart / 20) {
+        vstart = now;
+        vframe = 0;
+    }
+    if (gx_frame_copied) present();
+    /* Advance real VI retraces that are due (50/59.94 Hz), without double-presenting. */
+    if (now.QuadPart - field_time(retrace_count + 1) > freq.QuadPart / 10)
+        start.QuadPart = now.QuadPart - (field_time(retrace_count + 1) - start.QuadPart);
+    while (now.QuadPart >= field_time(retrace_count + 1)) retrace(c);
+    extern LONGLONG ai_poll(PPCContext* c);
+    ai_poll(c);
+    extern LONGLONG alarm_poll(PPCContext* c, uint32_t thread_context);
+    alarm_poll(c, 0);
 }

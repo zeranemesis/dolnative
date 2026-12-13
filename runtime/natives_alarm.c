@@ -23,7 +23,7 @@ static void set(uint32_t alarm, uint64_t fire, uint64_t period, uint32_t handler
     alarms[nalarms++] = (Alarm){alarm, handler, fire, period};
     if (getenv("DOLN_TRACE_ALARM"))
         fprintf(stderr, "alarm: set %08X in %lld ticks period %llu handler %08X\n", alarm,
-                (long long)(fire - ppc_timebase(ppc_current)), (unsigned long long)period, handler);
+                (long long)(fire - ppc_clock()), (unsigned long long)period, handler);
     st32(alarm, handler);
     st64(alarm + 0x08, fire);
     st64(alarm + 0x18, period);
@@ -35,11 +35,11 @@ PPC_NATIVE(OSInitAlarm) { (void)c; }
 PPC_NATIVE(OSCreateAlarm) { st32(c->r[3], 0); st32(c->r[3] + 4, 0); }
 PPC_NATIVE(OSCancelAlarm) { cancel(c->r[3]); }
 /* OSSetAlarm(alarm, OSTime tick, handler): a 64-bit argument starts on an odd register (r5:r6) */
-PPC_NATIVE(OSSetAlarm) { set(c->r[3], ppc_timebase(c) + arg64(c, 5), 0, c->r[7]); }
+PPC_NATIVE(OSSetAlarm) { set(c->r[3], ppc_clock() + arg64(c, 5), 0, c->r[7]); }
 PPC_NATIVE(OSSetAbsAlarm) { set(c->r[3], arg64(c, 5), 0, c->r[7]); }
 /* OSSetPeriodicAlarm(alarm, OSTime start, OSTime period, handler) */
 PPC_NATIVE(OSSetPeriodicAlarm) {
-    uint64_t start = arg64(c, 5), period = arg64(c, 7), now = ppc_timebase(c), fire = start;
+    uint64_t start = arg64(c, 5), period = arg64(c, 7), now = ppc_clock(), fire = start;
     if (period && fire < now) fire += (now - fire + period - 1) / period * period; /* next tick from now */
     set(c->r[3], fire, period, c->r[9]);
     st64(c->r[3] + 0x20, start);
@@ -52,7 +52,7 @@ PPC_NATIVE(OSCancelAlarms) {
 
 /* Runs the handlers that are due; returns the host time (QueryPerformanceCounter) of the next one, 0 if none. */
 LONGLONG alarm_poll(PPCContext* c, uint32_t thread_context) {
-    uint64_t now = ppc_timebase(c);
+    uint64_t now = ppc_clock();
     for (int again = 1; again;) {
         again = 0;
         for (int i = 0; i < nalarms; i++) {

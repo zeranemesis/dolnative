@@ -51,27 +51,55 @@ static Thread* find(uint32_t guest) {
 static int runnable(Thread* t) { return t->state == READY && t->suspend <= 0; }
 
 static uint32_t switch_cb;
+static int cpu_idle; /* 1 while every guest thread is waiting (Dolphin OS SelectThread: CurrentThread == NULL) */
+
 PPC_NATIVE(OSSetSwitchThreadCallback) {
     uint32_t old = switch_cb;
     switch_cb = c->r[3] == PPC_NOP_FUNC ? 0 : c->r[3];
     c->r[3] = old ? old : PPC_NOP_FUNC; /* the SDK hands back its default (do-nothing) callback */
 }
 
+static void call_switch_cb(PPCContext* ctx, uint32_t from_guest, uint32_t to_guest) {
+    if (!switch_cb) return;
+    /* Early JSystem (Wind Waker JKRThreadSwitch::callback) walks sThreadList in a single loop, overwriting
+       sCurrentHeap for `to` before saving sCurrentHeap for `from` whenever `to` precedes `from` in sThreadList.
+       Delivering `(from, 0)` then `(0, to)` on GZL saves `from` before restoring `to`, as later JSystem does. */
+    if (from_guest && to_guest && memcmp(ppc_host_rd(0x80000000u), "GZL", 3) == 0) {
+        PPCContext saved = *ctx;
+        ctx->r[3] = from_guest;
+        ctx->r[4] = 0;
+        ppc_call_indirect(ctx, switch_cb);
+        *ctx = saved;
+        ctx->r[3] = 0;
+        ctx->r[4] = to_guest;
+        ppc_call_indirect(ctx, switch_cb);
+        *ctx = saved;
+        return;
+    }
+    PPCContext saved = *ctx;
+    ctx->r[3] = from_guest;
+    ctx->r[4] = to_guest;
+    ppc_call_indirect(ctx, switch_cb);
+    *ctx = saved;
+}
+
 static void switch_to(Thread* t) {
-    if (t == cur) return;
+    if (t == cur) {
+        if (cpu_idle) {
+            cpu_idle = 0;
+            call_switch_cb(t->ctx, 0, t->guest);
+        }
+        return;
+    }
     static int trace = -1;
     if (trace < 0) trace = getenv("DOLN_TRACE_THREAD") != NULL;
-    if (trace) fprintf(stderr, "thread: %08X -> %08X\n", cur->guest, t->guest);
+    if (trace) fprintf(stderr, "thread: %08X -> %08X\n", cpu_idle ? 0u : cur->guest, t->guest);
     Thread* from = cur;
-    if (switch_cb) { /* OSSetSwitchThreadCallback (JSystem: each thread keeps its own current heap) */
-        PPCContext saved = *from->ctx;
-        PPCContext* c = from->ctx;
-        c->r[3] = from->guest;
-        c->r[4] = t->guest;
-        ppc_call_indirect(c, switch_cb);
-        *c = saved;
-    }
+    uint32_t from_guest = cpu_idle ? 0u : from->guest;
+    cpu_idle = 0;
+    call_switch_cb(from->ctx, from_guest, t->guest);
     cur = t;
+    st32(0x800000E4, t->guest); /* __OSCurrentThread: OSGetThreadSpecific reads it (Tennis's heap per thread) */
     ppc_current = t->ctx;
     sync(from);
     sync(t);
@@ -145,15 +173,21 @@ static void idle_wait(LONGLONG ticks, LONGLONG freq) {
     WaitForSingleObject(timer, INFINITE);
 }
 
+static void waited(void);
 static void block(void) {
+    waited();
     static LARGE_INTEGER freq;
     if (!freq.QuadPart) QueryPerformanceFrequency(&freq);
     for (int spins = 0;; spins++) {
         LONGLONG next = wake_timers();
         Thread* t = pick(cur);
         if (t) {
-            if (t != cur) switch_to(t);
+            switch_to(t);
             return;
+        }
+        if (!cpu_idle) {
+            cpu_idle = 1;
+            call_switch_cb(cur->ctx, cur->guest, 0);
         }
         ppc_run_deferred(cur->ctx); /* a DVD or GX callback may wake someone, as an interrupt would */
         /* the retrace interrupt also comes while every thread waits (TP: the main loop waits for a message
@@ -167,7 +201,10 @@ static void block(void) {
         extern LONGLONG alarm_poll(PPCContext* c, uint32_t thread_context);
         LONGLONG alarm_at = alarm_poll(cur->ctx, cur->guest); /* OSAlarm (decrementer) */
         if (alarm_at && (!next || alarm_at < next)) next = alarm_at;
-        if (runnable(cur)) return;
+        if (runnable(cur)) {
+            switch_to(cur);
+            return;
+        }
         if (pick(cur)) continue;
         if (!next && spins > 1000) {
             thread_dump();
@@ -188,11 +225,97 @@ void thread_sleep_until(LONGLONG deadline) {
     cur->wake_at = deadline;
     sync(cur);
     block();
+    waited();
+}
+
+/* The game spins on memory that only an interrupt changes (recomp.py, is_spin): the interrupts that are due run, then
+   any thread they woke; with none, a short sleep. The registers are the game's again after, as after an interrupt. */
+static int inside;
+/* runs the interrupts that are due; the host time of the next one, 0 when none is known */
+static LONGLONG interrupts(PPCContext* c, Thread* me) {
+    inside = 1;
+    sched_disabled++; /* a thread woken by a handler runs after it */
+    PPCContext saved = *c;
+    ppc_run_deferred(c);
+    extern LONGLONG vi_idle(PPCContext* c), ai_poll(PPCContext* c), alarm_poll(PPCContext* c, uint32_t thread_context);
+    LONGLONG next = vi_idle(c), at = ai_poll(c);
+    if (at && (!next || at < next)) next = at;
+    at = alarm_poll(c, me->guest);
+    if (at && (!next || at < next)) next = at;
+    at = wake_timers();
+    if (at && (!next || at < next)) next = at;
+    *c = saved;
+    sched_disabled--;
+    inside = 0;
+    return next;
+}
+
+/* a read from the disc takes time: the threads below run meanwhile (Luigi's Mansion fills in, after it asked its loading
+   thread for a file, the callback that this thread calls once the file is there) */
+void thread_disc_wait(PPCContext* c) {
+    if (inside || !cur || c != cur->ctx || sched_disabled || !(c->msr & 0x8000)) return;
+    LARGE_INTEGER now, freq;
+    QueryPerformanceFrequency(&freq);
+    QueryPerformanceCounter(&now);
+    thread_sleep_until(now.QuadPart + freq.QuadPart / 1000);
+}
+
+/* Interrupts normally come at the game's own wait points (block, ppc_spin). A game that stays away from them for
+   100 ms is loading, or polling in a loop something that only an interrupt will change: they then come at its loops. */
+volatile int ppc_late;
+static volatile LONGLONG last_wait;
+static DWORD WINAPI late_watch(void* arg) {
+    LARGE_INTEGER now, freq;
+    QueryPerformanceFrequency(&freq);
+    for (;;) {
+        Sleep(4);
+        QueryPerformanceCounter(&now);
+        if (now.QuadPart - last_wait > freq.QuadPart / 10) ppc_late = 1;
+    }
+    return arg != NULL;
+}
+static void waited(void) {
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    if (!last_wait) CloseHandle(CreateThread(NULL, 0, late_watch, NULL, 0, NULL));
+    last_wait = now.QuadPart;
+    ppc_late = 0;
+}
+
+void ppc_interrupt(PPCContext* c) {
+    extern int vi_in_retrace(void);
+    ppc_late = 0;
+    if (inside || vi_in_retrace() || !cur || c != cur->ctx || !(c->msr & 0x8000)) return;
+    interrupts(c, cur);
+    Thread* t = sched_disabled ? NULL : pick(cur);
+    if (t && t != cur && t->prio < cur->prio) switch_to(t);
+}
+
+void ppc_spin(PPCContext* c) {
+    if (inside) { ppc_park(); Sleep(0); ppc_unpark(); return; } /* an interrupt handler that spins itself */
+    Thread* me = cur;
+    if (!me) return;
+    LONGLONG next = interrupts(c, me);
+    waited();
+    Thread* t = sched_disabled ? NULL : pick(me);
+    if (t && t != me && t->prio <= me->prio) {
+        switch_to(t);
+        return;
+    }
+    LARGE_INTEGER now, freq;
+    QueryPerformanceFrequency(&freq);
+    QueryPerformanceCounter(&now);
+    LONGLONG wait = next ? next - now.QuadPart : freq.QuadPart / 1000;
+    if (wait > freq.QuadPart / 1000) wait = freq.QuadPart / 1000; /* a file read or the sound may end sooner */
+    ppc_park();
+    idle_wait(wait, freq.QuadPart);
+    ppc_unpark();
+    waited();
 }
 
 /* After a thread became runnable or changed priority: preempt if it now outranks the current one. */
 static void reschedule(void) {
-    if (sched_disabled || !runnable(cur)) return;
+    if (sched_disabled || !runnable(cur) || !IsThreadAFiber()) return; /* a host thread running guest interrupt code (musyx.c's audio callback): no fiber to switch from, the thread it woke runs later */
     Thread* t = pick(cur);
     if (t && t->prio < cur->prio) switch_to(t);
 }
@@ -249,7 +372,7 @@ PPC_NATIVE(OSCreateThread) {
     t->ctx->r[2] = c->r[2];             /* small-data bases are global */
     t->ctx->r[13] = c->r[13];
     memcpy(t->ctx->gqr, c->gqr, sizeof c->gqr);
-    t->ctx->msr = c->msr;
+    t->ctx->msr = c->msr | 0x8000; /* interrupts on, whatever the creator's */
     st32(t->ctx->r[1], 0);              /* end of the back chain */
     t->fiber = CreateFiber(1u << 20, thread_start, t);
     st16(g + T_ATTR, (uint16_t)c->r[9]);
@@ -301,11 +424,7 @@ PPC_NATIVE(OSWakeupThread) {
     reschedule();
 }
 
-PPC_NATIVE(OSYieldThread) {
-    (void)c;
-    Thread* t = pick(cur);
-    if (t && t != cur && t->prio <= cur->prio) switch_to(t);
-}
+PPC_NATIVE(OSYieldThread) { ppc_spin(c); }
 
 /* A thread that is over: a detached one goes back to state 0, as the SDK does (OSSetIdleFunction makes its
    thread again only then: MP4's second movie was never decoded), a joinable one waits as MORIBUND */

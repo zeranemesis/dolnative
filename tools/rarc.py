@@ -2,6 +2,43 @@
 import struct
 
 
+def sacomp(data):
+    """Decompress Sonic Adventure DX's SaCompGC data (returns it unchanged if it is not): LZ over 32-bit words read
+    from the low bits; a bit, then a byte, or a distance and a length."""
+    if data[0x20:0x28] == b"SaCompGC":  # after the module's id and size
+        data = data[0x20:]
+    if data[:8] != b"SaCompGC":
+        return data
+    left = struct.unpack_from(">I", data, 8)[0] & 0x0FFFFFFF
+    dist_bits, len_bits = data[12], data[13]
+    words = iter(struct.unpack_from(f">{(len(data) - 16) // 4}I", data, 16))
+    cur = have = 0
+
+    def bits(n):
+        nonlocal cur, have
+        if have >= n:
+            v = cur & (1 << n) - 1
+            cur >>= n
+            have -= n
+            return v
+        need = n - have
+        w = next(words)
+        v = cur << need | w & (1 << need) - 1
+        cur, have = w >> need, 32 - need
+        return v
+    out = bytearray()
+    while left > 0:
+        if bits(1):
+            out.append(bits(8))
+            left -= 1
+        else:
+            dist, n = bits(dist_bits) + 1, bits(len_bits) + 2
+            for _ in range(n):
+                out.append(out[-dist])
+            left -= n
+    return bytes(out)
+
+
 def yaz0(data):
     """Decompress Yaz0 data (returns it unchanged if it is not Yaz0)."""
     if data[:4] != b"Yaz0":
@@ -70,6 +107,67 @@ def files(data):
     root = nodes[0]
     walk(0, f"{name(root[1])}/")
     return out
+
+
+def replace(data, contents):
+    """(the archive, uncompressed, with files replaced; the names not found in it). contents: {path: bytes}, a path
+    with or without its first folders."""
+    data = yaz0(data)
+    names = list(files(data))
+    todo, unknown = {}, []
+    for path, new in contents.items():
+        low = "/" + path.lower()
+        found = [n for n in names if ("/" + n.lower()).endswith(low) or low.endswith("/" + n.lower())]
+        if not found and low.count("/") > 1:  # its first folder called otherwise (another release of the game)
+            found = [n for n in names if ("/" + n.lower()).endswith(low[low.index("/", 1):])]
+        if len(found) == 1:
+            todo[found[0]] = new
+        else:
+            unknown.append(path)
+    data_off = struct.unpack_from(">I", data, 0x0C)[0] + 0x20
+    out, body = bytearray(data[:data_off]), bytearray()
+    entry_off = 0x20 + struct.unpack_from(">I", data, 0x2C)[0]
+    sizes, moved = [0, 0, 0], {}  # in main memory, in ARAM, on the disc
+    entries = sorted(entries_of(data), key=lambda e: (e[2], e[0]))  # by place: the three kinds each stay together
+    for e, path, off, size, attr in entries:
+        new = todo.get(path)
+        if new is None and (off, size) in moved:  # the same data for two names
+            place, n = moved[off, size]
+        else:
+            raw = data[data_off + off:data_off + off + size] if new is None else new
+            place, n = len(body), len(raw)
+            body += raw + bytes(-len(raw) % 32)
+            sizes[0 if attr & 0x10 else 1 if attr & 0x20 else 2] += len(body) - place
+            if new is None:
+                moved[off, size] = place, n
+            else:
+                attr = attr & ~0x84 | (0x84 if new[:4] == b"Yaz0" else 0)
+        at = entry_off + e * 20
+        out[at + 4] = attr
+        struct.pack_into(">II", out, at + 8, place, n)
+    struct.pack_into(">I", out, 0x04, len(out) + len(body))
+    struct.pack_into(">4I", out, 0x10, len(body), *sizes)
+    return bytes(out + body), unknown
+
+
+def entries_of(data):
+    """(entry number, path, offset, size, attributes) of every file of an uncompressed archive."""
+    num_nodes, node_off, _, entry_off, _, str_off = struct.unpack_from(">6I", data, 0x20)
+    name = lambda o: data[0x20 + str_off + o:data.index(b"\0", 0x20 + str_off + o)].decode("ascii", "replace")  # noqa: E731
+    nodes = [struct.unpack_from(">4sIHHI", data, 0x20 + node_off + i * 16) for i in range(num_nodes)]
+
+    def walk(n, prefix):
+        _, _, _, count, first = nodes[n]
+        for e in range(first, first + count):
+            _, _, attr, name_o, a, b = struct.unpack_from(">HHHHII", data, 0x20 + entry_off + e * 20)
+            if name(name_o) in (".", ".."):
+                continue
+            if attr >> 8 & 0x02:
+                yield from walk(a, f"{prefix}{name(name_o)}/")
+            else:
+                yield e, prefix + name(name_o), a, b, attr >> 8
+
+    return walk(0, name(nodes[0][1]) + "/")
 
 
 def _selftest():

@@ -14,7 +14,11 @@ static int inited;
 static void copy(int to_aram, uint32_t main_addr, uint32_t aram_addr, uint32_t len) {
     if (aram_addr >= ARAM_SIZE || len > ARAM_SIZE - aram_addr) ppc_fatal(ppc_current, aram_addr, "ARAM DMA out of range");
     if (to_aram) memcpy(aram + aram_addr, ppc_host(main_addr), len);
-    else memcpy(ppc_host(main_addr), aram + aram_addr, len);
+    else {
+        extern void note_flush(uint32_t a, uint32_t n);
+        memcpy(ppc_host(main_addr), aram + aram_addr, len);
+        note_flush(main_addr, len); /* a texture there is a new one */
+    }
 }
 
 PPC_NATIVE(ARInit) { inited = 1; c->r[3] = ARAM_USER_BASE; }
@@ -47,7 +51,7 @@ PPC_NATIVE(ARFree) {
 /* ARStartDMA(type, main_addr, aram_addr, length): type 0 = main memory to ARAM */
 PPC_NATIVE(ARStartDMA) {
     copy(c->r[3] == 0, c->r[4], c->r[5], c->r[6]);
-    if (dma_cb) ppc_call_indirect(c, dma_cb);
+    if (dma_cb) { ppc_defer(dma_cb, 0, 0); if (c->msr & 0x8000) ppc_late = 1; } /* after the call, as ARQPostRequest */
 }
 
 /* ARQ: queued DMA with a callback per request. ARQRequest: next, owner, type, priority, source, dest, length, callback */
@@ -62,38 +66,12 @@ PPC_NATIVE(ARQPostRequest) {
     st32(req + 0x14, dst);
     st32(req + 0x18, len);
     st32(req + 0x1C, cb);
-    /* The copy is over when this returns, so its completion callback runs now: games spin on the
-       counter it updates (MP4: while (HuARDMACheck());) and no interrupt can break into that loop.
-       A callback that posts the next request (Metroid Prime's streaming) gets it run after it returns,
-       not inside it: a long chain would otherwise overflow the host stack. */
-    /* sysdolphin (Melee) posts from its own interrupt callbacks and changes its state after the post: its callbacks
-       come at the next wait point, as the interrupt would */
-    static int later = -1;
-    if (later < 0) later = ppc_func_addr("HSD_DevComRequest") != 0;
-    if (later) {
-        copy(type == 0, type == 0 ? src : dst, type == 0 ? dst : src, len);
-        ppc_defer(cb, req, 0);
-        return;
-    }
-    static uint32_t queue[256];
-    static unsigned head, tail;
-    static int busy;
-    queue[tail++ % 256] = req;
-    if (busy) return;
-    busy = 1;
-    uint32_t r3 = c->r[3];
-    while (head != tail) {
-        uint32_t q = queue[head++ % 256], qsrc = ld32(q + 0x10), qdst = ld32(q + 0x14), qlen = ld32(q + 0x18);
-        if (ld32(q + 0x08) == 0) copy(1, qsrc, qdst, qlen);
-        else copy(0, qdst, qsrc, qlen);
-        uint32_t qcb = ld32(q + 0x1C);
-        if (qcb) {
-            c->r[3] = q;
-            ppc_call_indirect(c, qcb);
-        }
-    }
-    busy = 0;
-    c->r[3] = r3;
+    /* The copy is over when this returns, its callback comes after it as the interrupt would: the game may note the
+       transfer under way after the post (Viewtiful Joe's streams). Soon (ppc_late), not only at the next wait point:
+       games poll what it changes in a loop (MP4: while (HuARDMACheck());). */
+    copy(type == 0, type == 0 ? src : dst, type == 0 ? dst : src, len);
+    ppc_defer(cb, req, 0);
+    if (c->msr & 0x8000) ppc_late = 1;
 }
 PPC_NATIVE(ARQRemoveRequest) { (void)c; }
 PPC_NATIVE(ARQRemoveOwnerRequest) { c->r[3] = 0; }

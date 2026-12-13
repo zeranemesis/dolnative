@@ -51,6 +51,13 @@ la préparation s'affiche étape par étape, puis le menu se cache pendant la
 partie et revient quand le jeu se ferme. Manette ou clavier : ↑↓ choisir,
 Entrée/A jouer, R/Y réglages, Échap/B retour.
 
+**Mods :** M (ou X) ouvre les mods du jeu choisi, ceux de
+[GameBanana](https://gamebanana.com) : Entrée installe, active ou désactive,
+Suppr retire. Sont pris en charge les fichiers du disque, ceux de ses archives
+(`MRAM.arc/…`) et les packs de textures (`tex1_*`) ; pas ceux qui changent le
+code du jeu (`.xdelta`, `.dol`, `.rel`). Un mod qui n'est pas sur GameBanana
+s'installe avec `python tools\mods.py install <disque> <archive>`.
+
 Les réglages d'amélioration sont tous désactivés par défaut. Ils sont gardés
 dans `%LOCALAPPDATA%\dolnative\menu.json` et passés au jeu par des variables
 qu'il lit aussi lancé à la main :
@@ -63,6 +70,7 @@ qu'il lit aussi lancé à la main :
 | Filtrage anisotrope | `DOLN_ANISOTROPY` | 1 à 16 |
 | Plein écran | `DOLN_FULLSCREEN` | 0, 1 |
 | Synchronisation verticale | `DOLN_VSYNC` | 0, 1 |
+| Jeux PAL en 60 Hz (si le jeu le propose : Sunshine passe à 30 i/s, même vitesse de jeu) | `DOLN_PAL60` | 0, 1 |
 | Images par seconde | `DOLN_FPS` | 0, 1 |
 
 En jeu, **F1** met en pause et ouvre un menu par-dessus la dernière image :

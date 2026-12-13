@@ -12,6 +12,7 @@ import collections
 import io
 import os
 import re
+import bisect
 import struct
 import sys
 
@@ -35,11 +36,15 @@ class Image:
 
     def add(self, addr, data):
         self.segs.append((addr, data))
+        self.sorted = None
 
     def word(self, addr):
-        for base, data in self.segs:
-            if base <= addr < base + len(data) - 3:
-                return struct.unpack_from(">I", data, addr - base)[0]
+        if not getattr(self, "sorted", None):  # thousands of segments with Camelot's modules: found by bisection
+            self.sorted = sorted(self.segs, key=lambda s: s[0])
+            self.bases = [b for b, _ in self.sorted]
+        k = bisect.bisect_right(self.bases, addr) - 1  # segments do not overlap
+        if k >= 0 and addr < self.bases[k] + len(self.sorted[k][1]) - 3:
+            return struct.unpack_from(">I", self.sorted[k][1], addr - self.bases[k])[0]
         return None
 
 
@@ -107,15 +112,13 @@ class Recompiler:
         for entries in jumptables:
             if not entries or None in entries:
                 continue
-            # each case in the lowest function holding it (an entry point's own function overlaps its host's
-            # end); a table found among other code pointers may reach several functions
+            # each case in every function holding it: an entry point's own function overlaps its host's end and
+            # runs the same switch (Tennis's A/O/T); a table found among other code pointers may reach several
             for e in entries:
-                i, f = bisect.bisect_right(addrs, e) - 1, None
+                i = bisect.bisect_right(addrs, e) - 1
                 while i >= 0 and funcs[i].end > e:
-                    f = funcs[i]
+                    targets.setdefault(id(funcs[i]), (funcs[i], set()))[1].add(e)
                     i -= 1
-                if f:
-                    targets.setdefault(id(f), (f, set()))[1].add(e)
         for f, es in targets.values():
             f.jump_targets = sorted(set(f.jump_targets) | es)
 
@@ -142,6 +145,9 @@ class Recompiler:
                     new.add((t, self.by_addr[starts[i]]))
         for t, host in sorted(new, key=lambda x: x[0]):
             e = Func(t, host.end - t, f"{host.name}+0x{t - host.addr:X}", c_name(f"{host.name}_{t:08X}", t, used))
+            for k in ("module", "section", "sec_vbase"):  # a REL's: its switches are on offsets too
+                if hasattr(host, k):
+                    setattr(e, k, getattr(host, k))
             funcs.append(e)
             self.by_addr[t] = e
         funcs.sort(key=lambda f: f.addr)
@@ -209,6 +215,8 @@ class Recompiler:
             return f"c->lr = 0x{addr + 4:08X}u; {g.cname}(c);"
         if target == addr + 4:  # bl $+4 / bcl 20,31,$+4: reads its own address
             return f"c->lr = 0x{addr + 4:08X}u;"
+        if any(lo <= target < hi for lo, hi in OVERLAYS):
+            return f"c->lr = 0x{addr + 4:08X}u; ppc_call_indirect(c, 0x{target:08X}u);"
         raise Unsupported(f"call into the middle of a function 0x{target:08X}")
 
     def jump(self, fn, target):
@@ -221,6 +229,8 @@ class Recompiler:
             if sr:
                 return f"{sr} return;"
             return f"{g.cname}(c); return;"
+        if any(lo <= target < hi for lo, hi in OVERLAYS):
+            return f"ppc_call_indirect(c, 0x{target:08X}u); return;"
         raise Unsupported(f"jump into the middle of a function 0x{target:08X}")
 
     @staticmethod
@@ -268,6 +278,9 @@ class Recompiler:
             lo = f"(uint32_t)(int16_t){field}"
             if op == 14:
                 return f"{R(d)} = {RA0(a)} + {lo};"
+            if op in (12, 13):  # addic[.] (TWW d_a_agbsw0::MoveCheck)
+                out = f"{{ uint32_t s = {R(a)}; {R(d)} = s + {lo}; c->xer_ca = {R(d)} < s; }}"
+                return out + (f" cmp_s(c, 0, (int32_t){R(d)}, 0);" if op == 13 else "")
             if op == 15:
                 return f"{R(d)} = {RA0(a)} + ({field} << 16);"
             if op == 24:
@@ -277,11 +290,15 @@ class Recompiler:
 
         if op == 18:
             target = self.branch_target(addr, w)
-            return self.call(fn, target, addr) if w & 1 else self.jump(fn, target)
+            if w & 1:
+                return self.call(fn, target, addr)
+            return self.poll(fn, target, addr) + self.jump(fn, target)
         if op == 16:
             target = self.branch_target(addr, w)
             pre, cnd = self.cond(d, a)
             body = self.call(fn, target, addr) if w & 1 else self.jump(fn, target)
+            if not w & 1:
+                body = self.poll(fn, target, addr) + body
             return self.wrap(pre, cnd, body)
         if op == 19:
             xo = (w >> 1) & 0x3FF
@@ -300,12 +317,16 @@ class Recompiler:
                     # a REL's jump table holds addresses where the game loaded it: switch on the offset
                     cases = " ".join(f"case 0x{t - fn.sec_vbase:X}u: goto L_{t:08X};" for t in fn.jump_targets)
                     fn.labels.update(fn.jump_targets)
-                    body = (f"switch (c->ctr - RB({fn.module}, {fn.section})) {{ {cases} "
+                    at = f"0x{OVERLAY_MAP[fn.module][0]:08X}u" if fn.module in OVERLAY_MAP else f"RB({fn.module}, {fn.section})"
+                    body = (f"switch (c->ctr - {at}) {{ {cases} "  # an overlay: at its own address, never relocated
                             f"default: ppc_call_indirect(c, c->ctr); return; }}")
                 elif fn.jump_targets:
                     cases = " ".join(f"case 0x{t:08X}u: goto L_{t:08X};" for t in fn.jump_targets)
                     fn.labels.update(fn.jump_targets)
                     body = f"switch (c->ctr) {{ {cases} default: ppc_call_indirect(c, c->ctr); return; }}"
+                elif (saves := self.stack_switch(fn)) is not None:
+                    fn.stack_switch = True
+                    body = f"ppc_stack_jump(c, c->ctr, {int(saves)}, entry_sp, entry_lr); return;"
                 else:
                     body = "ppc_call_indirect(c, c->ctr); return;"
                 return self.wrap(pre, cnd, body)
@@ -548,6 +569,8 @@ class Recompiler:
         else:
             fn.native_reasons.add(f"spr {spr}")
             reg = f"ppc_sprs[{spr}]"  # CPU-wide (HID, WPAR, DMA...), not part of a thread
+        if spr == 923 and xo == 467:  # the locked cache's DMA, started by its T bit
+            return f"{reg} = {D}; ppc_lc_dma();"
         return f"{D} = {reg};" if xo == 339 else f"{reg} = {D};"
 
     def fp_rec(self, rc):
@@ -762,9 +785,92 @@ class Recompiler:
                 out.append(self.branch_target(a, w))
         return out
 
+    # ---- waits for an interrupt ------------------------------------------
+    WAIT_CALLS = {"OSYieldThread", "VIGetRetraceCount", "DVDGetCommandBlockStatus", "DVDGetDriveStatus",
+                  "CARDGetResultCode", "GXReadDrawSync", "ARGetDMAStatus", "AIGetDMABytesLeft"}
+
+    def poll(self, fn, target, addr):
+        """what a branch back does before it jumps: a loop that calls functions may be waiting, through them, for
+        what an interrupt changes"""
+        if self.is_spin(fn, target, addr):
+            return "ppc_spin(c); "
+        calls = lambda w: w is not None and (w & 0xFC000001 == 0x48000001 or w & 0xFC0007FF in (0x4C000421, 0x4C000021))  # noqa: E731
+        if fn.addr <= target <= addr and any(calls(self.img.word(a)) for a in range(target, addr, 4)):
+            return "PPC_POLL(c); "
+        return ""
+
+    def stack_switch(self, fn):
+        """A game's own coroutines (Sonic Adventure's njSwitchTask): the function takes r1 from a task's
+        structure and leaves by bctr. None if it is not one, else whether it saves the stack it leaves."""
+        words = [self.img.word(a) for a in range(fn.addr, fn.end, 4)]
+        other = lambda op: any(w >> 26 == op and (w >> 21) & 31 == 1 and (w >> 16) & 31 not in (0, 1) for w in words)
+        return other(36) if other(32) and 0x4E800420 in words else None
+
+    def is_spin(self, fn, target, addr):
+        """True when the code from target to the branch back at addr only reads: memory, then its own registers,
+        each pass the same as the one before. Such a loop ends only when an interrupt writes what it reads."""
+        if not (fn.addr <= target <= addr and addr - target <= 64):
+            return False
+        written, live, loads = set(), set(), False
+        for a in range(target, addr + 4, 4):
+            w = self.img.word(a)
+            if w is None or a in self.code_relocs and w >> 26 == 18:
+                return False
+            op, d, ra, rb = w >> 26, (w >> 21) & 31, (w >> 16) & 31, (w >> 11) & 31
+            src, dst = [], []
+            if op in (32, 34, 40, 42):
+                loads, src, dst = True, [ra], [d]
+            elif op in (14, 15):
+                src, dst = ([ra] if ra else []), [d]
+            elif op in (10, 11):
+                src = [ra]
+            elif op in (21, 24, 28):
+                src, dst = [d], [ra]
+            elif op == 16:
+                if w & 1 or not d & 4 or a != addr and self.branch_target(a, w) <= a and self.branch_target(a, w) != target:
+                    return False
+            elif op == 18 and not w & 1:
+                if a != addr and self.branch_target(a, w) <= a and self.branch_target(a, w) != target:
+                    return False
+            elif op == 18:
+                callee = self.by_addr.get(self.branch_target(a, w))
+                if callee is None or not (callee.name in self.WAIT_CALLS or self.is_getter(callee)):
+                    return False
+                loads, dst = True, [0] + list(range(3, 13))
+            elif op == 19 and (w >> 1) & 0x3FF in (16, 150):
+                if w & 1:
+                    return False
+            elif op == 31:
+                xo = (w >> 1) & 0x3FF
+                if xo in (0, 32):
+                    src = [ra, rb]
+                elif xo in (23, 87, 279):
+                    loads, src, dst = True, [ra, rb], [d]
+                elif xo in (28, 444, 316):
+                    src, dst = [d, rb], [ra]
+                elif xo in (26, 922, 954):
+                    src, dst = [d], [ra]
+                elif xo in (40, 266):
+                    src, dst = [ra, rb], [d]
+                elif xo != 598:  # sync
+                    return False
+            else:
+                return False
+            live |= {r for r in src if r not in written}
+            written |= set(dst)
+        return loads and not live & written
+
+    def is_getter(self, f):
+        """a few loads and a return (OSGetCurrentThread-like)"""
+        if f.end - f.addr > 24:
+            return False
+        ops = [self.img.word(a) for a in range(f.addr, f.end, 4)]
+        return None not in ops and ops[-1] == 0x4E800020 and all(
+            w >> 26 in (14, 15, 21, 32, 34, 40, 42, 28, 24) or w >> 26 == 31 and (w >> 1) & 0x3FF == 444 for w in ops[:-1])
+
     # ---- one function ---------------------------------------------------
     def function(self, fn):
-        lines = []
+        lines, targets = [], None
         for addr in range(fn.addr, fn.end, 4):
             w = self.img.word(addr)
             if w is None:
@@ -775,7 +881,10 @@ class Recompiler:
             except Unsupported as e:
                 prev = self.img.word(addr - 4) if addr > fn.addr else None
                 if prev is not None and (prev == 0x4E800020 or (prev >> 26 == 18 and not prev & 1)) \
-                        and not any(addr <= t < fn.end for t in self.branch_targets_in(fn)):
+                        and targets is None:
+                    targets = self.branch_targets_in(fn)
+                if prev is not None and (prev == 0x4E800020 or (prev >> 26 == 18 and not prev & 1)) \
+                        and not any(addr <= t < fn.end for t in targets):
                     break  # unreachable bytes after the end (CodeWarrior's AltiVec _restvr next to _restgpr in MP7)
                 fn.errors.append(f"0x{addr:08X} ({w:08X}): {e}")
                 lines.append((addr, f'ppc_fatal(c, 0x{addr:08X}u, "untranslated: {e}"); return;'))
@@ -787,8 +896,11 @@ class Recompiler:
         if fn.errors:  # never half-translated: the whole function must be replaced by native code
             fn.native_reasons.add("untranslatable: " + fn.errors[0])
             return "\n".join(out + [f'    ppc_fatal(c, 0x{fn.addr:08X}u, "untranslatable, needs native code");', "}"])
+        if getattr(fn, "stack_switch", False):
+            out.append("    const uint32_t entry_sp = c->r[1], entry_lr = c->lr;")
         if self.trace and self.trace.search(fn.name):
-            out.append(f'    fprintf(stderr, "call {fn.name} r3=%08X r4=%08X r5=%08X lr=%08X\\n", c->r[3], c->r[4], c->r[5], c->lr);')
+            once = "static int traced; if (!traced++) " if os.environ.get("DOLN_TRACE_ONCE") else ""  # each function once
+            out.append(f'    {once}fprintf(stderr, "call {fn.name} r3=%08X r4=%08X r5=%08X lr=%08X\\n", c->r[3], c->r[4], c->r[5], c->lr);')
         for addr, code in lines:
             if addr in fn.labels:
                 out.append(f"L_{addr:08X}:")
@@ -801,6 +913,8 @@ class Recompiler:
 
 
 # ---- REL modules --------------------------------------------------------
+OVERLAYS = []  # [(start, end)] of Camelot's overlays: code there is called through the runtime (which one is loaded)
+OVERLAY_MAP = {}  # module index -> (its real address, where it was translated)
 REL_VBASE = 0x90000000  # RELs are translated from here up, one after the other (never a guest address)
 
 
@@ -869,6 +983,7 @@ def rel_symbols(path):
 
 def load_rels(iso, config, img, funcs, used):
     """Adds every REL of the decomp config: code at its virtual address, functions, relocations."""
+    import camelot
     import disc
     import rarc
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(config)))) if config else None
@@ -889,6 +1004,14 @@ def load_rels(iso, config, img, funcs, used):
                     print(f"warning: {f}: {e}", file=sys.stderr)
                     continue
                 listed += [{"object": f"{f}:{n}", "auto": True} for n in inner if n.lower().endswith(".rel")]
+        if any(f.name == "CamelotRelocate" for f in funcs):  # Camelot's own modules (camelot.py), every file a candidate
+            with open(iso, "rb") as fh:
+                def kind(f):
+                    fh.seek(files[f][0])
+                    return fh.read(1)
+                listed += [{"object": f, "auto": True, "camelot": True, "overlay": kind(f) == b"\x01"} for f in files
+                           if f.lower().startswith("files/") and files[f][1] > 8 and kind(f) in (b"\x01", b"\x02")]
+    seen_ids = set()
     for m in listed:
         # "files/dll/x.rel" or "orig/<version>/files/dll/x.rel"; disc names are case-insensitive like the DVD API
         obj = m["object"].replace("\\", "/")
@@ -908,17 +1031,29 @@ def load_rels(iso, config, img, funcs, used):
             if data is None:
                 print(f"warning: {m['object']} is not in the archive", file=sys.stderr)
                 continue
-        data = rarc.yaz0(data)
-        try:
-            rel = parse_rel(data)
-        except struct.error:
-            rel = None
+        if m.get("camelot"):
+            try:
+                found = camelot.overlay(data) if m["overlay"] else camelot.module(data)
+            except (ValueError, IndexError) as e:
+                print(f"warning: {m['object']}: {e}", file=sys.stderr)
+                found = None
+            if found is None or found[0]["id"] in seen_ids:  # not code, or the same module again
+                continue
+            rel, data = found
+            seen_ids.add(rel["id"])
+        else:
+            data = rarc.sacomp(rarc.yaz0(data))
+            try:
+                rel = parse_rel(data)
+            except struct.error:
+                rel = None
         if rel is None or not 0 < len(rel["sections"]) <= 32:
             if not m.get("auto"):
                 raise SystemExit(f"{m['object']}: not a REL")
             print(f"warning: {m['object']} is not a REL", file=sys.stderr)  # SADX has such files
             continue
-        rel["name"] = os.path.basename(m["object"]).split(".")[0]
+        rel["name"] = os.path.basename(m["object"]).split(".")[0] if not m.get("camelot") else \
+            "cam_" + m["object"].split("files/", 1)[-1].replace("/", "_")
         rel["conf"] = m
         # module ids are not unique (MP4: almost every REL is module 1), so a REL is known by its index here
         rel["index"] = len(mods) + 1
@@ -958,17 +1093,75 @@ def load_rels(iso, config, img, funcs, used):
                 data_relocs[src] = r
     for name, tm in sorted(missing):
         print(f"warning: {name} imports from module {tm}, found in no REL or in several", file=sys.stderr)
+    if any(rel.get("fixed") for rel, _ in mods):  # overlays: entered from the DOL and the modules at their real address
+        outside = set()
+        for base, seg in img.segs:  # the DOL's calls and pointers
+            for x in range(0, len(seg) - 3, 4):
+                w = struct.unpack_from(">I", seg, x)[0]
+                if w >> 26 == 18 and w & 3 == 1:
+                    li = w & 0x03FFFFFC
+                    outside.add((base + x + (li - 0x04000000 if li & 0x02000000 else li)) & 0xFFFFFFFF)
+                elif w >> 28 == 8:
+                    outside.add(w)
+        outside |= {r.target for r in code_relocs.values() if r.module == 0 and r.target is not None}
+        outside |= {r.target for r in data_relocs.values() if r.module == 0 and r.target is not None}
+        for rel, data in mods:
+            if rel.get("fixed"):
+                b, n = rel["fixed"], rel["sections"][1][1]
+                inside = {int.from_bytes(data[k:k + 4], "big") for k in range(camelot.PREFIX, len(data) - 3, 4)}
+                inside |= camelot.built_addresses(data[camelot.PREFIX:])  # lis/addi pairs (callbacks it passes)
+                ow = lambda a, b=b, n=n, data=data: (int.from_bytes(data[camelot.PREFIX + a - b:camelot.PREFIX + a - b + 4], "big")  # noqa: E731
+                                                    if b <= a < b + n else None)
+
+                def free(t, b=b, ow=ow):  # a leaf without a frame (a constructor): where the function before it ends
+                    s = next((x for x in range(t - 4, max(b, t - 0x2000) - 4, -4)
+                              if camelot.prologue(data, camelot.PREFIX + x - b)), None)
+                    if ow(t - 4) == 0 and ow(t) not in (0, None):  # after padding
+                        return True
+                    w = ow(t - 4) or 0
+                    if b <= w < b + n and not b <= (ow(t) or 0) < b + n:  # after a table of its own addresses (data)
+                        return True  # (Tennis's cam_A_N_V: a leaf called through a pointer)
+                    if not (w == 0x4E800020 or w >> 26 == 18 and not w & 3) or s is None:  # after a blr or a tail b
+                        return False
+                    while s < t:  # the functions from there, each ending where the next starts (leaves in a row)
+                        e = camelot.function_end(ow, s, t + 4)
+                        if e <= s:
+                            return False
+                        s = e
+                    return s == t
+                rel["entries"] = {rel["vbase"][1] + t - b for t in outside | inside if b <= t < b + n and not t & 3
+                                  and (camelot.prologue(data, camelot.PREFIX + t - b) or free(t))}
+                # its table of branches at +8 (the DOL builds those addresses with lis/addi, not as words)
+                x = b + 8
+                while ow(x) is not None and ow(x) >> 26 == 18 and not ow(x) & 3:
+                    rel["entries"].add(rel["vbase"][1] + x - b)
+                    x += 4
+                OVERLAYS.append((b, b + n))
+                OVERLAY_MAP[rel["index"]] = (b, rel["vbase"][1])
+    sorted_relocs = []
     for rel, data in mods:
         mid = rel["index"]
         text = next((size for off, size, ex in rel["sections"] if ex and size), 0)
         bss = next((size for off, size, ex in rel["sections"] if size and not off), 0)
-        modules.append((mid, rel["id"], text, bss, rel["name"]))
+        if rel.get("camelot"):  # known by its relocation table's hash; its size, and where section 1 was translated
+            text, bss = rel["sections"][1][1], rel["vbase"][1]
+        modules.append((mid, rel["id"], text, bss, rel["name"], rel.get("fixed", 0)))
         for i, (off, size, ex) in enumerate(rel["sections"]):
             if size and ex:
                 img.add(rel["vbase"][i], data[off:off + size])
                 sections.append((mid, i, rel["vbase"][i], size))
         if rel["conf"].get("auto"):
-            for va, size in rel_functions(rel, data, data_relocs, code_relocs, jumptables):
+            cr, dr = code_relocs, data_relocs
+            if rel.get("camelot"):  # hundreds of modules linked only to the DOL: each one's relocations alone
+                lo, hi = rel["vbase"][1], rel["vbase"][1] + rel["sections"][1][1]
+                if not sorted_relocs:
+                    sorted_relocs.extend((sorted(code_relocs), sorted(data_relocs)))
+                ck, dk = sorted_relocs
+                cr = {a: code_relocs[a] for a in ck[bisect.bisect_left(ck, lo):bisect.bisect_left(ck, hi)]}
+                dr = {a: data_relocs[a] for a in dk[bisect.bisect_left(dk, lo):bisect.bisect_left(dk, hi)]}
+            for va, size in rel_functions(rel, data, dr, cr, jumptables):
+                if rel.get("camelot"):  # data follows code inside its sections: up to the function's last blr
+                    size = camelot.function_end(img.word, va, va + size) - va
                 f = Func(va, size, f"{rel['name']}:fn_{va:08X}", c_name(f"{rel['name']}_fn_{va:08X}", va, used))
                 sec = next(i for i, b in rel["vbase"].items() if b <= va < b + rel["sections"][i][1])
                 f.module, f.section, f.sec_vbase = mid, sec, rel["vbase"][sec]
@@ -998,6 +1191,26 @@ def load_rels(iso, config, img, funcs, used):
     return code_relocs, jumptables, sections, modules
 
 
+def kept_switch(word, src, rd):
+    """True when the address put in rd at src is a switch table loaded further on (lwzx rY, rd, rI; mtctr; bctr),
+    before the function ends (blr) or rd is written again: past that, it is another table (TWW's actor methods)"""
+    for x in range(src + 4, src + 0x400, 4):
+        w = word.get(x)
+        if w is None or w == 0x4E800020:
+            return False
+        if (w & 0xFC1F07FF) == (0x7C00002E | rd << 16) and 0x4E800420 in [word.get(x + 4 * k) for k in range(1, 5)]:
+            return True
+        op = w >> 26
+        if op in (14, 15, 32, 33, 34, 35, 40, 41, 42, 43, 46) and (w >> 21) & 31 == rd \
+                or op in (21, 24, 25, 28, 29) and (w >> 16) & 31 == rd:
+            return False
+    return False
+
+
+assert kept_switch({0: 0, 4: 0x7C63202E, 8: 0x7C6903A6, 12: 0x4E800420}, 0, 3)  # lwzx r3,r3,r4; mtctr; bctr
+assert not kept_switch({0: 0, 4: 0x4E800020, 8: 0x7C63202E, 12: 0x7C6903A6, 16: 0x4E800420}, 0, 3)  # blr first
+
+
 def rel_functions(rel, data, data_relocs, code_relocs, jumptables):
     """[(address, size)] of a REL's functions without a decomp: section starts, the module's entry points,
     every relocated call or jump into its code, function pointers that land on a frame setup, unrelocated
@@ -1012,6 +1225,7 @@ def rel_functions(rel, data, data_relocs, code_relocs, jumptables):
             for k in range(0, size - 3, 4):
                 word[vb[i] + k] = struct.unpack_from(">I", data, off + k)[0]
     starts = {vb[i] for i, (off, size, ex) in enumerate(secs) if size and ex and off}
+    starts |= rel.get("entries", set())
     h = struct.unpack_from(">12I4B3I", data, 0)
     for sec, off in zip(h[12:15], h[16:19]):  # prolog, epilog, unresolved
         if sec in vb and secs[sec][2] and vb[sec] + off in word:
@@ -1027,16 +1241,24 @@ def rel_functions(rel, data, data_relocs, code_relocs, jumptables):
     # data: tables of code addresses. Several lie end to end (MP5's minigames: switch tables, function pointers,
     # vtables), so a table starts where the code points into the data; it is a switch table when that code loads
     # an entry and jumps to it (lwzx, mtctr, bctr), cases then being no functions
-    switch = {}
+    switch, cuts = {}, set()
     for src, r in code_relocs.items():
         if src in word and r.type == R_ADDR16_LO and r.target is not None and r.target not in word:
             ahead = [word.get(src + 4 * k, 0) for k in range(1, 8)]
             switch[r.target] = switch.get(r.target, False) or any(
                 (w & 0xFC1FFFFF) == 0x7C0903A6 and 0x4E800420 in ahead[i + 1:i + 3] for i, w in enumerate(ahead))
+            if word[src] >> 26 == 14:  # the table kept in a register, loaded further (a switch in a loop: CNK's inflate)
+                switch[r.target] |= kept_switch(word, src, word[src] >> 21 & 31)
+            # its case count, from the bound checked before (cmplwi rS, N): a table of other pointers may follow it
+            # end to end (TWW's d_a_kn: an actor's methods)
+            n = next((word[src - 4 * k] & 0xFFFF for k in range(2, 7) if word.get(src - 4 * k, 0) >> 26 == 10
+                      and word.get(src - 4 * k + 4, 0) >> 26 == 16), None)  # cmplwi rS, N; bgt default
+            if n is not None and switch[r.target]:
+                cuts.add(r.target + 4 * (n + 1))
     ptrs = sorted(a for a, r in data_relocs.items() if own(r))
     run = []
     for a in ptrs + [None]:
-        if run and (a is None or a != run[-1] + 4 or a in switch):
+        if run and (a is None or a != run[-1] + 4 or a in switch or a in cuts):
             targets = [data_relocs[x].target for x in run]
             known = switch.get(run[0])
             if known is None:
@@ -1046,8 +1268,9 @@ def rel_functions(rel, data, data_relocs, code_relocs, jumptables):
                 if before is not None and switch[before] is False:
                     known = False
             # without code pointing at it: a run landing in one place with no stack frame opened is a switch
-            if known or (known is None and len(run) >= 3 and max(targets) - min(targets) < 0x4000
-                         and not any(PROLOGUE(word[t]) for t in targets)):
+            # (Camelot's switches are always found from the code that loads them: unknown runs are vtables of leaves)
+            if known or (known is None and not rel.get("camelot") and len(run) >= 3
+                         and max(targets) - min(targets) < 0x4000 and not any(PROLOGUE(word[t]) for t in targets)):
                 jumptables.append(targets)
             else:  # function pointers, vtables (a this-adjusting thunk has no frame: it follows a blr)
                 starts.update(t for t in targets if PROLOGUE(word[t]) or ENDS(word.get(t - 4, 0)))
@@ -1055,14 +1278,20 @@ def rel_functions(rel, data, data_relocs, code_relocs, jumptables):
         if a is not None:
             run.append(a)
     relocated = set(code_relocs)
+    tails = set()
     for a, w in word.items():
         if w >> 26 == 18 and w & 1 and a not in relocated:  # bl inside the section
             li = w & 0x03FFFFFC
             t = (a + (li - (1 << 26) if li & 0x02000000 else li)) & 0xFFFFFFFF
             if t in word:
                 starts.add(t)
-        if ENDS(w) and a + 4 in word and PROLOGUE(word[a + 4]):
-            starts.add(a + 4)
+        elif w >> 26 == 18 and not w & 3 and rel.get("camelot"):  # a tail call to a leaf (Camelot's overlays)
+            li = w & 0x03FFFFFC
+            t = (a + (li - (1 << 26) if li & 0x02000000 else li)) & 0xFFFFFFFF
+            if t in word and ENDS(word.get(t - 4, 0)) and not t - 4 <= a <= t:
+                tails.add(t)
+        if ENDS(w) and a + 4 in word and (PROLOGUE(word[a + 4]) or w == word[a + 4] == 0x4E800020):
+            starts.add(a + 4)  # (a blr after a blr: an empty callback, Tennis's cam_A_N_V)
         if w == 0 and a + 4 in word and word[a + 4] != 0 and ENDS(word.get(a - 4, 0)):
             starts.add(a + 4)
         # the runtime's _savevr/_restorevr (blr; li r12,-0xC0; stvx/lvx...; blr), never called on the Gekko: apart from
@@ -1073,6 +1302,34 @@ def rel_functions(rel, data, data_relocs, code_relocs, jumptables):
             e = next((x for x in range(a, a + 0x100, 4) if word.get(x) == 0x4E800020), None)
             if e is not None and e + 4 in word:
                 starts.add(e + 4)
+    # a tail call's target branching back before itself up to the next start is a block of the caller (Tennis's
+    # cam_A_O_R: a loop's blocks after unconditional branches)
+    known = sorted(starts)
+    for t in tails - starts:
+        i = bisect.bisect_right(known, t)
+        lo, hi = known[i - 1] if i else 0, known[i] if i < len(known) else t + 0x1000
+        back = False
+        for x in range(t, hi, 4):
+            w = word.get(x)
+            if w is None:
+                break
+            if w >> 26 in (16, 18) and not w & 3:
+                off = w & (0xFFFC if w >> 26 == 16 else 0x03FFFFFC)
+                off -= (0x10000 if w >> 26 == 16 else 0x04000000) if off & (0x8000 if w >> 26 == 16 else 0x02000000) else 0
+                if lo <= x + off < t:
+                    back = True
+                    break
+        # nor one a branch before it jumps past (a switch's default beyond its cases: Tennis's A/N/V)
+        for x in range(max(lo, t - 0x20000), t, 4) if not back else ():
+            w = word.get(x, 0)
+            if w >> 26 in (16, 18) and not w & 3:
+                off = w & (0xFFFC if w >> 26 == 16 else 0x03FFFFFC)
+                off -= (0x10000 if w >> 26 == 16 else 0x04000000) if off & (0x8000 if w >> 26 == 16 else 0x02000000) else 0
+                if x + off > t and (w >> 26 == 16 or x + off < hi):
+                    back = True
+                    break
+        if not back:
+            starts.add(t)
     ordered = sorted(x for x in starts if word.get(x, 0) != 0)
     sec_end = lambda x: next(vb[i] + secs[i][1] for i in vb if vb[i] <= x < vb[i] + secs[i][1])  # noqa: E731
     out = []
@@ -1086,41 +1343,59 @@ def rel_functions(rel, data, data_relocs, code_relocs, jumptables):
 
 def find_jumptables(img, funcs):
     """Switch tables the symbols do not name, from CodeWarrior's pattern:
-    cmplwi rS, N; bgt default; lis rA, hi; addi rA, rA, lo; slwi rI, rS, 2; lwzx rY, rA, rI; mtctr rY; bctr."""
+    cmplwi rS, N; bgt default; lis rA, hi; addi rA, rA, lo; slwi rI, rS, 2; lwzx rY, rA, rI; mtctr rY; bctr.
+    Or SN's."""
     tables = []
     for f in funcs:
-        if getattr(f, "module", 0):
-            continue  # REL tables come from their relocations
+        # REL tables come from their relocations; an overlay has none: its tables hold real addresses
+        fixed, vb = OVERLAY_MAP.get(getattr(f, "module", 0), (0, 0))
+        if getattr(f, "module", 0) and not fixed:
+            continue
         for addr in range(f.addr + 4, f.end, 4):
             if img.word(addr) != 0x4E800420:
                 continue
-            prev = [img.word(addr - 4 * k) or 0 for k in range(1, 64) if addr - 4 * k >= f.addr]
+            prev = [img.word(addr - 4 * k) or 0 for k in range(1, 160) if addr - 4 * k >= f.addr]
             if len(prev) < 4 or (prev[0] & 0xFC1FFFFF) != 0x7C0903A6:
                 continue
             ry = (prev[0] >> 21) & 31
+            # SN's compiler keeps offsets from the table (Mario Power Tennis): lwzx rY, rA, rI; add rY, rY, rA
+            add = prev[1]
+            relative = add >> 26 == 31 and (add >> 1) & 0x3FF == 266 and (add >> 21) & 31 == ry
+            if relative:
+                prev = prev[1:]
             lwzx = prev[1]
+            if relative:
+                ry = (lwzx >> 21) & 31
+                if ry not in ((add >> 16) & 31, (add >> 11) & 31):
+                    continue
             if lwzx >> 26 != 31 or (lwzx >> 1) & 0x3FF != 23 or (lwzx >> 21) & 31 != ry:
                 continue
-            ra = (lwzx >> 16) & 31
-            lo = hi = count = None
-            for w in prev[2:]:
-                op = w >> 26
-                if op == 31 and (w >> 1) & 0x3FF == 444 and (w >> 16) & 31 == ra and (w >> 21) & 31 == (w >> 11) & 31:
-                    ra = (w >> 21) & 31  # mr ra, rs: the table address was built in rs
-                elif lo is None and op == 14 and (w >> 21) & 31 == ra and (w >> 16) & 31:
-                    lo = w & 0xFFFF
-                    lo -= 0x10000 if lo & 0x8000 else 0
-                    ra = (w >> 16) & 31  # addi ra, rb, lo: lis set rb
-                elif lo is not None and hi is None and op == 15 and (w >> 21) & 31 == ra and not (w >> 16) & 31:
-                    hi = w & 0xFFFF
-                elif op == 10 and count is None:  # cmplwi: the last case
-                    count = (w & 0xFFFF) + 1
+            for ra in ((lwzx >> 16) & 31, (lwzx >> 11) & 31):  # the table in either register (MPT: lwzx r0, rI, rA)
+                lo = hi = count = None
+                for w in prev[2:]:
+                    op = w >> 26
+                    if op == 31 and (w >> 1) & 0x3FF == 444 and (w >> 16) & 31 == ra and (w >> 21) & 31 == (w >> 11) & 31:
+                        ra = (w >> 21) & 31  # mr ra, rs: the table address was built in rs
+                    elif lo is None and op == 14 and (w >> 21) & 31 == ra and (w >> 16) & 31:
+                        lo = w & 0xFFFF
+                        lo -= 0x10000 if lo & 0x8000 else 0
+                        ra = (w >> 16) & 31  # addi ra, rb, lo: lis set rb
+                    elif lo is not None and hi is None and op == 15 and (w >> 21) & 31 == ra and not (w >> 16) & 31:
+                        hi = w & 0xFFFF
+                    elif op == 10 and count is None:  # cmplwi: the last case
+                        count = (w & 0xFFFF) + 1
+                if lo is not None and hi is not None:
+                    break
             if lo is None or hi is None:
                 continue
             base = ((hi << 16) + lo) & 0xFFFFFFFF
             entries = []
             for i in range(count or 1024):
-                e = img.word(base + 4 * i)
+                e = img.word(base + 4 * i + (vb - fixed if fixed else 0))
+                if relative and e is not None:
+                    e = (e + base) & 0xFFFFFFFF
+                if fixed and e is not None:
+                    e = (e + vb - fixed) & 0xFFFFFFFF
                 if e is None or not f.addr <= e < f.end:
                     break
                 entries.append(e)
@@ -1136,6 +1411,9 @@ def read_map(path):
         if len(p) >= 3:
             rows.append((int(p[0], 16), int(p[1], 16), p[2]))
     return sorted(set(rows))
+
+
+OWN_GX_STATE = re.compile(r"GX(SetVtxDesc|GetVtxDesc|GetTexObj\w*|InitTexObj\w*|InitLight\w*|SetDispCopy\w*)$")
 
 
 def read_natives(directory):
@@ -1213,6 +1491,14 @@ def main():
     natives = read_natives(args.natives) if args.natives else set()
     for f in funcs:
         f.native = f.cname[2:] in natives  # by C name: a REL's "m406Dll:fn_1_6A44" is g_m406Dll_fn_1_6A44
+    # A game with its own GX library (its calls inlined, Mario Power Tennis: GXInit named, GXLoadTexObj not) keeps
+    # its state in its own variables and writes it to the pipe itself: the few calls it still makes that only set
+    # or read that state run as the game wrote them (renamed, the native of that name staying unused)
+    names = {f.name for f in funcs}
+    if "GXInit" in names and "GXLoadTexObj" not in names:
+        for f in funcs:
+            if f.native and OWN_GX_STATE.match(f.name):
+                f.native, f.cname = False, f.cname + "_game"
     rc = Recompiler(img, funcs, jumptables, args.setjmp.split(","), code_relocs)
     rc.trace = re.compile(args.trace) if args.trace else None
     os.makedirs(args.out, exist_ok=True)
@@ -1243,9 +1529,9 @@ def main():
         out.write(f"    {{0, 0, 0, 0}}\n}};\nconst unsigned ppc_rel_section_count = {len(rel_sections)};\n")
         # how the runtime recognises a REL the game links: its id, code size and bss size
         out.write("\nconst PPCRelModule ppc_rel_modules[] = {\n")
-        for index, mid, text, bss, name in rel_modules:
-            out.write(f'    {{{index}, {mid}, 0x{text:X}u, 0x{bss:X}u, "{name}"}},\n')
-        out.write(f'    {{0, 0, 0, 0, ""}}\n}};\nconst unsigned ppc_rel_module_count = {len(rel_modules)};\n')
+        for index, mid, text, bss, name, fixed in rel_modules:
+            out.write(f'    {{{index}, {mid}u, 0x{text:X}u, 0x{bss:X}u, "{name}", 0x{fixed:X}u}},\n')
+        out.write(f'    {{0, 0, 0, 0, "", 0}}\n}};\nconst unsigned ppc_rel_module_count = {len(rel_modules)};\n')
         # natives that wrap a function this game does not have (another engine's): the wrapper is never
         # reached, but the C compiler still wants the translation it would call
         have = {f.cname for f in funcs if f.native}
