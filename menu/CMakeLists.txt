@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(dolnative_menu LANGUAGES CXX)
+project(dolnative_menu LANGUAGES CXX RC)
 
 # The game menu: the discs of a few folders (banner and title read from the disc), the enhancement settings,
 # and a game prepared and launched through tools/dolnative.py, the menu coming back when it closes.
@@ -18,7 +18,8 @@ elseif(NOT SDL3_DIR) # first launch, no game built yet: the same package as Auro
   set(SDL3_DIR "${sdl3_prebuilt_SOURCE_DIR}/cmake")
 endif()
 find_package(SDL3 REQUIRED CONFIG)
-add_executable(dolnative_menu WIN32 menu.cpp)
+add_executable(dolnative_menu WIN32 menu.cpp logo.rc)
+target_include_directories(dolnative_menu PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(dolnative_menu PRIVATE SDL3::SDL3 gdi32 ole32 shell32)
 get_filename_component(DOLN_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
 target_compile_definitions(dolnative_menu PRIVATE DOLN_ROOT="${DOLN_ROOT}" UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS)

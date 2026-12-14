@@ -195,7 +195,7 @@ static void launch_target(PPCContext* c, int target) {
     *c = saved;
 }
 
-static int return_pending;
+static int return_pending, launch_pending = -1;
 void hudson_warp_tick(PPCContext* c) {
     if (warp_stage == 1) {
         if (--warp_wait > 0) return;
@@ -204,8 +204,9 @@ void hudson_warp_tick(PPCContext* c) {
         if (!wipe && is_game("GMPE01")) wipe = 0x80192360u;
         uint32_t wstat = sel_ovl() == 118 ? 0x39u : sel_ovl() == 112 ? 0x3Au : 0x4Au; /* WipeState.stat (MP5, MP7: WIPEWORK) */
         if (wipe && ld8(wipe + wstat) && !(sel_ovl() == 118 && ld8(wipe + wstat) == 3)) return; /* MP7: 3 = done too */
-        int target = sweep_ids[sweep_pos];
-        launch_target(c, target);
+        /* made by the game's next HuPrcVSleep, as the return below: the character folders it reads wait for ARAM
+           callbacks that never come inside the retrace */
+        launch_pending = sweep_ids[sweep_pos];
         if (sweep_pos + 1 < sweep_count) {
             warp_stage = 2;
             /* DOLN_MP4_SWEEP_SECS: seconds per zone (5) */
@@ -226,8 +227,13 @@ void hudson_warp_tick(PPCContext* c) {
     }
 }
 
+#ifndef DOLN_LEGACY_SLEEP
 PPC_NATIVE(HuPrcVSleep) {
-    if (return_pending) {
+    if (launch_pending >= 0) {
+        int target = launch_pending;
+        launch_pending = -1;
+        launch_target(c, target);
+    } else if (return_pending) {
         return_pending = 0;
         fprintf(stderr, "dolnative: MP4 sweep return -> %u (next %d)\n", sel_ovl(), sweep_ids[sweep_pos]);
         warp_stage = 1;
@@ -242,6 +248,7 @@ PPC_NATIVE(HuPrcVSleep) {
     }
     g_HuPrcVSleep_orig(c);
 }
+#endif
 
 PPC_NATIVE(omOvlCallEx) { maybe_warp(c); g_omOvlCallEx_orig(c); }
 PPC_NATIVE(omOvlGotoEx) {

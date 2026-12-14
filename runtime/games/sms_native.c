@@ -541,3 +541,16 @@ PPC_NATIVE(updateMeaning__13TMarioGamePadFv) {
     if (sms_target_fps() > 0.0 && sms_in_mar_director && !sms_is_sim_frame) return;
     g_updateMeaning__13TMarioGamePadFv_orig(c);
 }
+
+/* 16:9: the file select's labels and menus sit over its 3D blocks and sign, near the sides of the 4:3 picture: carried
+   to the screen's edges they left the blocks behind ("New" off file A, the OPTIONS arrow off its sign). */
+extern void vi_hud_centre(void);
+extern void g_perform__9TCardLoadFUlPQ26JDrama9TGraphics_orig(PPCContext* c);
+/* added after the other games were translated: their table.c has no "not in this game" stub for it yet, so the linker
+   falls back to this one (shortcut: drop it once every game is translated again) */
+void sms_no_cardload(PPCContext* c) { ppc_fatal(c, 0, "perform__9TCardLoad is not in this game"); }
+#pragma comment(linker, "/alternatename:g_perform__9TCardLoadFUlPQ26JDrama9TGraphics_orig=sms_no_cardload")
+PPC_NATIVE(perform__9TCardLoadFUlPQ26JDrama9TGraphics) {
+    vi_hud_centre();
+    g_perform__9TCardLoadFUlPQ26JDrama9TGraphics_orig(c);
+}

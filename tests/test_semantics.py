@@ -98,6 +98,7 @@ const unsigned ppc_rel_section_count = 0;
 const PPCRelModule ppc_rel_modules[1];
 const unsigned ppc_rel_module_count = 0;
 uint32_t ppc_rel_bases[256 * PPC_REL_MAX_SECTIONS];
+int ppc_rel_overlay_hit;
 uint32_t ppc_rel_virtual(uint32_t a) {{ (void)a; return 0; }}
 void ppc_gx_pipe(uint32_t a, uint64_t v, int size) {{ (void)v; (void)size; ppc_hardware_access(a); }}
 static int failed;

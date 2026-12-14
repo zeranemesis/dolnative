@@ -144,7 +144,10 @@ static LONGLONG wake_timers(void) {
 /* The current thread can no longer run: give the CPU to another one; with none ready, wait for a timer or
    a callback, as the console idles until its next interrupt. */
 /* Every thread, where it waits (lr: the caller of the wait; then one frame further up). */
+static int inside; /* (defined below) */
 void thread_dump(void) {
+    extern unsigned ppc_deferred_pending(void);
+    fprintf(stderr, "  inside interrupts %d, scheduler off %d, deferred callbacks %u\n", inside, sched_disabled, ppc_deferred_pending());
     for (int i = 0; i < nthreads; i++) {
         Thread* w = threads[i];
         uint32_t up = ld32(ld32(w->ctx->r[1]) + 4);

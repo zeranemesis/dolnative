@@ -14,6 +14,8 @@
 - GXInit: the unnamed function that calls __GXInitGX (or else __GXPEInit).
 - ARGetBaseAddress, ARGetSize: the two 8-byte functions right before __ARHandler (Metroid Prime).
 - __OSReadROM:the unnamed function that starts with DCInvalidateRange and waits for an EXIDma (the fonts).
+- CARDSetAttributesAsync: the unnamed function after CARDSetStatusAsync that answers CARD_RESULT_NOPERM (-10)
+  twice (CARDAttributes.c; Budokai): its translated copy reads a card control block the native card never mounts.
 
 python os_names.py main.dol symbols.txt out_symbols.txt
 """
@@ -247,6 +249,12 @@ def name_functions(read, lines):
         for j, name in ((k - 1, "ARGetSize"), (k - 2, "ARGetBaseAddress")):
             if j >= 0 and funcs[j][3] == 8 and port_symbols.UNNAMED.match(funcs[j][1]) and name not in by_name:
                 new[funcs[j][0]] = name
+    if "CARDSetAttributesAsync" not in by_name and "CARDSetStatusAsync" in by_name:
+        st = by_name["CARDSetStatusAsync"]
+        hits = [i for i, n, a, s in funcs if port_symbols.UNNAMED.match(n) and 0 < a - st < 0x800 and 0xC0 <= s <= 0x140
+                and struct.unpack(f">{s // 4}I", read(a, s & ~3) or b"\0" * (s & ~3)).count(0x3860FFF6) >= 2]  # li r3,-10
+        if len(hits) == 1:
+            new[hits[0]] = "CARDSetAttributesAsync"
     out = list(lines)
     for i, n in new.items():
         out[i] = n + out[i][out[i].index(" ="):]

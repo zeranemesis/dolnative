@@ -54,9 +54,24 @@ static void linked(PPCContext* c, uint32_t m) {
     fprintf(stderr, "dolnative: REL %s linked at 0x%08X\n", r->name, m);
 }
 
+/* A module just unlinked: on the console its code stays in memory until something overwrites it, and a kill hook the
+   game runs after OSUnlink (MP4-7 leaving a board or minigame: HuPrcEnd, KillMB, mbClose, MBKill) still works there */
+static uint32_t stale_base[PPC_REL_MAX_MODULES * PPC_REL_MAX_SECTIONS], stale_hash[PPC_REL_MAX_MODULES * PPC_REL_MAX_SECTIONS];
+static uint32_t head_hash(uint32_t at) {
+    uint32_t h = 0x811C9DC5u;
+    for (uint32_t i = 0; i < 32; i++) h = (h ^ ld8(at + i)) * 0x01000193u;
+    return h;
+}
+
 PPC_NATIVE(OSUnlink) {
     extern void ppc_icache_invalidate(void);
     uint32_t m = c->r[3];
+    for (unsigned i = 0; i < PPC_REL_MAX_MODULES; i++)
+        if (loaded_header[i] == m)
+            for (unsigned s = 0; s < PPC_REL_MAX_SECTIONS; s++) {
+                stale_base[i * PPC_REL_MAX_SECTIONS + s] = RB(i, s);
+                stale_hash[i * PPC_REL_MAX_SECTIONS + s] = RB(i, s) ? head_hash(RB(i, s)) : 0;
+            }
     g_OSUnlink_orig(c);
     for (unsigned i = 0; i < PPC_REL_MAX_MODULES; i++)
         if (loaded_header[i] == m) {
@@ -64,6 +79,29 @@ PPC_NATIVE(OSUnlink) {
             memset(&RB(i, 0), 0, PPC_REL_MAX_SECTIONS * sizeof(uint32_t));
         }
     ppc_icache_invalidate();
+}
+
+/* The translated function of code at addr in an unlinked module whose code is still there, or 0; *module its index */
+uint32_t ppc_rel_stale(uint32_t addr, unsigned* module) {
+    for (unsigned i = 0; i < ppc_rel_section_count; i++) {
+        const PPCRelSection* s = &ppc_rel_sections[i];
+        const unsigned k = s->module * PPC_REL_MAX_SECTIONS + s->section;
+        const uint32_t base = stale_base[k];
+        if (!base || loaded_header[s->module] || addr - base >= s->size) continue;
+        if (head_hash(base) != stale_hash[k]) { stale_base[k] = 0; continue; } /* overwritten since */
+        *module = s->module;
+        return s->vbase + (addr - base);
+    }
+    return 0;
+}
+
+/* Runs fn with the unlinked module's section bases back for the time of the call (its data is still there too) */
+void ppc_rel_stale_call(PPCContext* ctx, void (*fn)(PPCContext*), unsigned module) {
+    uint32_t saved[PPC_REL_MAX_SECTIONS];
+    memcpy(saved, &RB(module, 0), sizeof saved);
+    memcpy(&RB(module, 0), &stale_base[module * PPC_REL_MAX_SECTIONS], sizeof saved);
+    fn(ctx);
+    if (!loaded_header[module]) memcpy(&RB(module, 0), saved, sizeof saved); /* unless linked again meanwhile */
 }
 
 /* Where the code at a guest address was translated, or 0 if it is in no linked REL. */
@@ -83,6 +121,23 @@ uint32_t ppc_rel_virtual(uint32_t addr) {
         if (base && loaded_header[s->module] && addr - base < s->size) return s->vbase + (addr - base);
     }
     return 0;
+}
+
+/* For a call that found no function: where each linked module's sections are (dolnative debugging) */
+void ppc_rel_dump(uint32_t addr) {
+    for (unsigned i = 0; i < PPC_REL_MAX_MODULES; i++) {
+        if (!loaded_header[i]) continue;
+        uint32_t m = loaded_header[i], nsec = ld32(m + 0x0C), info = ld32(m + 0x10);
+        for (uint32_t s = 0; s < nsec; s++)
+            if (ld32(info + 8 * s + 4))
+                fprintf(stderr, "dolnative: module %u (header 0x%08X) section %u at 0x%08X size 0x%X%s\n", i, m, s,
+                        ld32(info + 8 * s) & ~1u, ld32(info + 8 * s + 4), ld32(info + 8 * s) & 1 ? " code" : "");
+    }
+    for (unsigned i = 0; i < ppc_rel_section_count; i++)
+        if (loaded_header[ppc_rel_sections[i].module])
+            fprintf(stderr, "dolnative: translated section %u of module %u, size 0x%X, base 0x%08X\n", ppc_rel_sections[i].section,
+                    ppc_rel_sections[i].module, ppc_rel_sections[i].size, RB(ppc_rel_sections[i].module, ppc_rel_sections[i].section));
+    fprintf(stderr, "dolnative: (looking for 0x%08X)\n", addr);
 }
 
 /* Camelot's modules (Mario Power Tennis, tools/camelot.py): the game relocates them itself, with a table

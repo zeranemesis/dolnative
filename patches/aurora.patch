@@ -88,7 +88,7 @@ index c902931..49ac714 100644
  void GXSetCurrentMtx(u32 id);
  void GXSetViewportJitter(f32 left, f32 top, f32 wd, f32 ht, f32 nearz, f32 farz, u32 field);
 diff --git a/lib/aurora.cpp b/lib/aurora.cpp
-index dc5ae5b..d822c4d 100644
+index dc5ae5b..2c49c00 100644
 --- a/lib/aurora.cpp
 +++ b/lib/aurora.cpp
 @@ -1,3 +1,4 @@
@@ -136,7 +136,18 @@ index dc5ae5b..d822c4d 100644
  
  #ifdef AURORA_ENABLE_GX
    gfx::initialize();
-@@ -199,6 +215,26 @@ const AuroraEvent* update() noexcept {
+@@ -177,6 +193,10 @@ AuroraInfo initialize(int argc, char* argv[], const AuroraConfig& config) noexce
+ }
+ 
+ void shutdown() noexcept {
++#ifdef AURORA_ENABLE_GX
++  // Queued frames still reference the UI backends until the render worker finishes.
++  gfx::gpu_synchronize();
++#endif
+ #ifdef AURORA_ENABLE_RMLUI
+   rmlui::shutdown();
+ #endif
+@@ -199,6 +219,26 @@ const AuroraEvent* update() noexcept {
  }
  
  bool begin_frame() noexcept {
@@ -163,7 +174,7 @@ index dc5ae5b..d822c4d 100644
    ZoneScoped;
  #ifdef AURORA_ENABLE_GX
    {
-@@ -226,10 +262,87 @@ bool begin_frame() noexcept {
+@@ -226,10 +266,87 @@ bool begin_frame() noexcept {
    return true;
  }
  
@@ -251,7 +262,18 @@ index dc5ae5b..d822c4d 100644
    gfx::finish();
    auto imguiDrawData = imgui::freeze();
  
-@@ -315,12 +428,14 @@ void end_frame() noexcept {
+@@ -268,8 +385,8 @@ void end_frame() noexcept {
+       if (rmlBindGroup) {
+         presentBindGroup = rmlBindGroup;
+       } else {
+-        const auto& resampledSource = webgpu::resample_present_source(encoder, viewport);
+-        presentBindGroup = webgpu::create_copy_bind_group(resampledSource);
++        webgpu::resample_present_source(encoder, viewport);
++        presentBindGroup = webgpu::g_CopyBindGroup;
+       }
+       {
+         const std::array attachments{
+@@ -315,12 +432,14 @@ void end_frame() noexcept {
      } else {
        Log.info("Skipping present; window not presentable");
      }
@@ -266,7 +288,7 @@ index dc5ae5b..d822c4d 100644
      if (canPresent && g_surface) {
        ZoneScopedN("Present");
        auto presentStatus = g_surface.Present();
-@@ -387,6 +502,9 @@ void aurora_shutdown() { aurora::shutdown(); }
+@@ -387,6 +506,9 @@ void aurora_shutdown() { aurora::shutdown(); }
  const AuroraEvent* aurora_update() { return aurora::update(); }
  bool aurora_begin_frame() { return aurora::begin_frame(); }
  void aurora_end_frame() { aurora::end_frame(); }
@@ -277,10 +299,32 @@ index dc5ae5b..d822c4d 100644
  const AuroraBackend* aurora_get_available_backends(size_t* count) {
    if (count != nullptr) {
 diff --git a/lib/card/CardRawFile.cpp b/lib/card/CardRawFile.cpp
-index bba3520..d048b35 100644
+index bba3520..05bab8e 100644
 --- a/lib/card/CardRawFile.cpp
 +++ b/lib/card/CardRawFile.cpp
-@@ -827,6 +827,7 @@ void CardRawFile::commit() {
+@@ -785,7 +785,8 @@ void CardRawFile::format(ECardSlot id, ECardSize size, EEncoding encoding) {
+     std::unique_ptr<uint8_t[]> dummyBlock;
+     dummyBlock.reset(new uint8_t[BlockSize * blockCount]);
+     memset(dummyBlock.get(), 0xFF, BlockSize * blockCount);
+-    m_fileHandle.fileWrite(dummyBlock.get(), BlockSize, BlockSize * blockCount);
++    // the free blocks after the 5 system blocks: it wrote one block past them, the file was 4 blocks short
++    m_fileHandle.fileWrite(dummyBlock.get(), BlockSize * blockCount, BlockSize * 5);
+     m_dirty = false;
+   }
+ }
+@@ -793,7 +794,10 @@ void CardRawFile::format(ECardSlot id, ECardSize size, EEncoding encoding) {
+ ProbeResults CardRawFile::probeCardFile(const std::filesystem::path& filename) {
+   if (!std::filesystem::exists(filename))
+     return {ECardResult::NOCARD, 0, 0};
+-  return {ECardResult::READY, static_cast<uint32_t>(std::filesystem::file_size(filename) / BlockSize) / MbitToBlocks,
++  // rounded up: cards formatted before the fix above are 4 blocks short, and a 127 Mbit card made games call it
++  // damaged (Dragon Ball Z Budokai)
++  constexpr uint64_t MbitBytes = uint64_t(BlockSize) * MbitToBlocks;
++  return {ECardResult::READY, static_cast<uint32_t>((std::filesystem::file_size(filename) + MbitBytes - 1) / MbitBytes),
+           BlockSize};
+ }
+ 
+@@ -827,6 +831,7 @@ void CardRawFile::commit() {
  bool CardRawFile::open(const std::filesystem::path& filepath) {
    m_opened = false;
    m_filename = filepath;
@@ -3323,15 +3367,16 @@ index 9189346..489eaca 100644
                      // bit 0: SU tex regs
                      // bit 1: BP mask
 diff --git a/lib/dolphin/pad/pad.cpp b/lib/dolphin/pad/pad.cpp
-index 2d7f795..145a9cf 100644
+index 2d7f795..ca6ed04 100644
 --- a/lib/dolphin/pad/pad.cpp
 +++ b/lib/dolphin/pad/pad.cpp
-@@ -4,9 +4,12 @@
+@@ -4,9 +4,13 @@
  #include "../../fs_helper.hpp"
  #include <dolphin/pad.h>
  #include <dolphin/si.h>
 +#include <SDL3/SDL_events.h>
  #include <SDL3/SDL_mouse.h>
++#include <SDL3/SDL_timer.h>
  
  #include <array>
 +#include <cstdio>
@@ -3339,7 +3384,7 @@ index 2d7f795..145a9cf 100644
  #include <sys/stat.h>
  #include <ranges>
  
-@@ -31,6 +34,10 @@ std::array<PADButtonMapping, PAD_BUTTON_COUNT> g_defaultButtonsStandard{{
+@@ -31,6 +35,10 @@ std::array<PADButtonMapping, PAD_BUTTON_COUNT> g_defaultButtonsStandard{{
  
  std::array<PADStatus, PAD_CHANMAX> g_virtualPadStatus{};
  std::array<bool, PAD_CHANMAX> g_virtualPadActive{};
@@ -3350,7 +3395,7 @@ index 2d7f795..145a9cf 100644
  
  std::array<PADButtonMapping, PAD_BUTTON_COUNT> g_defaultButtonsXBox360{{
      {SDL_GAMEPAD_BUTTON_SOUTH, PAD_BUTTON_A},
-@@ -305,6 +312,52 @@ bool is_mouse_button_pressed(const s32 scancode) {
+@@ -305,6 +313,59 @@ bool is_mouse_button_pressed(const s32 scancode) {
    const auto buttons = SDL_GetMouseState(&x, &y);
    return (buttons & 1u << (buttonNum - 1)) != 0u;
  }
@@ -3360,6 +3405,11 @@ index 2d7f795..145a9cf 100644
 + * "counter port buttons frames" here; a command is latched for a few reads
 + * and is ignored unless the audio diagnostic marker is present. */
 +void poll_automation_input() {
++  // Avoid a failed file open on every PADRead. Poll every read while diagnostics are active.
++  static Uint64 retryAt;
++  const Uint64 now = SDL_GetTicks();
++  if (now < retryAt)
++    return;
 +  const char* appData = std::getenv("APPDATA");
 +  if (appData == nullptr || appData[0] == '\0')
 +    return;
@@ -3368,8 +3418,10 @@ index 2d7f795..145a9cf 100644
 +   * permission is needed in the user's configuration directory. */
 +  std::snprintf(path, sizeof(path), "%s\\MarioPartyRD\\Party Board\\audio_diagnostics.enable", appData);
 +  FILE* file = std::fopen(path, "rb");
-+  if (file == nullptr)
++  if (file == nullptr) {
++    retryAt = now + 100;
 +    return;
++  }
 +
 +  unsigned counter = 0;
 +  unsigned port = 0;
@@ -3403,7 +3455,7 @@ index 2d7f795..145a9cf 100644
  } // namespace
  
  void PADSetSpec(u32 spec [[maybe_unused]]) {}
-@@ -373,6 +426,17 @@ BOOL PADInit() {
+@@ -373,6 +434,17 @@ BOOL PADInit() {
      state.m_axisMapping = g_defaultKeyAxis;
    });
  
@@ -3421,7 +3473,7 @@ index 2d7f795..145a9cf 100644
    return true;
  }
  
-@@ -680,6 +744,7 @@ u32 PADRead(PADStatus* status) {
+@@ -680,6 +752,7 @@ u32 PADRead(PADStatus* status) {
  
    int numKeys = 0;
    const bool* kbState = SDL_GetKeyboardState(&numKeys);
@@ -3429,7 +3481,7 @@ index 2d7f795..145a9cf 100644
    const bool captureHeldInput = g_suppressHeldOnRead && !g_blockPAD;
    g_suppressHeldOnRead = false;
  
-@@ -691,7 +756,8 @@ u32 PADRead(PADStatus* status) {
+@@ -691,7 +764,8 @@ u32 PADRead(PADStatus* status) {
        rumbleSupport |= PAD_CHAN0_BIT;
      }
      auto controller = aurora::input::get_controller_for_player(i);
@@ -3439,7 +3491,7 @@ index 2d7f795..145a9cf 100644
        status[i].err = PAD_ERR_NO_CONTROLLER;
        g_suppressedButtons[i] = 0;
        g_suppressLeftTrigger[i] = false;
-@@ -702,8 +768,8 @@ u32 PADRead(PADStatus* status) {
+@@ -702,8 +776,8 @@ u32 PADRead(PADStatus* status) {
      status[i].err = PAD_ERR_NONE;
      if (g_keyboardBindings[i].m_mappingsSet) {
        std::ranges::for_each(
@@ -3450,7 +3502,7 @@ index 2d7f795..145a9cf 100644
                status[i].button |= mapping.padButton;
              } else if (is_mouse_scancode(mapping.scancode) && is_mouse_button_pressed(mapping.scancode)) {
                status[i].button |= mapping.padButton;
-@@ -714,7 +780,7 @@ u32 PADRead(PADStatus* status) {
+@@ -714,7 +788,7 @@ u32 PADRead(PADStatus* status) {
        for (const auto& binding : g_keyboardBindings[i].m_axisMapping) {
          bool pressed = false;
          if (binding.scancode > PAD_KEY_INVALID) {
@@ -3459,7 +3511,7 @@ index 2d7f795..145a9cf 100644
          } else if (is_mouse_scancode(binding.scancode)) {
            pressed = is_mouse_button_pressed(binding.scancode);
          }
-@@ -907,8 +973,16 @@ u32 PADRead(PADStatus* status) {
+@@ -907,8 +981,16 @@ u32 PADRead(PADStatus* status) {
        if (g_virtualPadActive[i]) {
          merge_virtual_status(status[i], g_virtualPadStatus[i]);
        }
@@ -4433,10 +4485,79 @@ index ac7c91c..8dc4a45 100644
    u32 format() const noexcept { return mFormat != aurora::gfx::InvalidTextureFormat ? mFormat : raw_format(); }
    GXTexWrapMode wrap_s() const noexcept { return static_cast<GXTexWrapMode>(get_bits(mode0, 2, 0)); }
 diff --git a/lib/gfx/texture_convert.cpp b/lib/gfx/texture_convert.cpp
-index d1ed04c..839cb0d 100644
+index d1ed04c..1ce986d 100644
 --- a/lib/gfx/texture_convert.cpp
 +++ b/lib/gfx/texture_convert.cpp
-@@ -385,7 +385,9 @@ static ByteBuffer BuildRGBA8FromGCN(uint32_t width, uint32_t height, uint32_t mi
+@@ -7,6 +7,10 @@
+ #include <array>
+ #include <cstring>
+ 
++#if defined(__AVX2__)
++#include <immintrin.h>
++#endif
++
+ #include <tracy/Tracy.hpp>
+ 
+ namespace aurora::gfx {
+@@ -169,6 +173,13 @@ static ByteBuffer DecodeTiled(uint32_t width, uint32_t height, uint32_t mips, Ar
+       const uint32_t numRows = std::min(h - baseY, T::BlockHeight);
+       for (uint32_t bx = 0; bx < bwidth; ++bx) {
+         const uint32_t baseX = bx * T::BlockWidth;
++        if constexpr (requires { T::decode_tile(targetMip, in, w); }) {
++          if (numRows == T::BlockHeight && w - baseX >= T::BlockWidth) {
++            T::decode_tile(targetMip + baseY * w + baseX, in, w);
++            in += T::BlockWidth * T::BlockHeight / T::Frac;
++            continue;
++          }
++        }
+         for (uint32_t y = 0; y < numRows; ++y) {
+           auto* target = targetMip + (baseY + y) * w + baseX;
+           const auto n = std::min(w - baseX, T::BlockWidth);
+@@ -365,6 +376,43 @@ struct TextureDecoderRGB5A3 {
+       target[x].a = ExpandTo8<3>(texel >> 12 & 0x7);
+     }
+   }
++
++#if defined(__AVX2__)
++  template <int Bits, int Shift>
++  static __m256i channel(__m256i pixels) {
++    const auto v = _mm256_and_si256(_mm256_srli_epi32(pixels, Shift), _mm256_set1_epi32((1 << Bits) - 1));
++    if constexpr (Bits == 3) {
++      return _mm256_or_si256(_mm256_or_si256(_mm256_slli_epi32(v, 5), _mm256_slli_epi32(v, 2)),
++                             _mm256_srli_epi32(v, 1));
++    } else {
++      return _mm256_or_si256(_mm256_slli_epi32(v, 8 - Bits), _mm256_srli_epi32(v, 2 * Bits - 8));
++    }
++  }
++
++  static __m256i rgba(__m256i r, __m256i g, __m256i b, __m256i a) {
++    return _mm256_or_si256(_mm256_or_si256(r, _mm256_slli_epi32(g, 8)),
++                           _mm256_or_si256(_mm256_slli_epi32(b, 16), _mm256_slli_epi32(a, 24)));
++  }
++
++  static void decode_tile(Target* target, const Source* in, uint32_t stride) {
++    static_assert(sizeof(Target) == 4);
++    for (uint32_t y = 0; y < BlockHeight; y += 2) {
++      // Each tile has four texels per row. Decode two rows in eight 32-bit lanes.
++      const auto bytes = _mm_loadu_si128(reinterpret_cast<const __m128i*>(in + y * BlockWidth));
++      const auto words = _mm256_cvtepu16_epi32(bytes);
++      const auto pixels = _mm256_or_si256(_mm256_srli_epi32(words, 8),
++                                         _mm256_slli_epi32(_mm256_and_si256(words, _mm256_set1_epi32(255)), 8));
++      const auto opaque = rgba(channel<5, 10>(pixels), channel<5, 5>(pixels), channel<5, 0>(pixels),
++                               _mm256_set1_epi32(255));
++      const auto alpha = rgba(channel<4, 8>(pixels), channel<4, 4>(pixels), channel<4, 0>(pixels),
++                              channel<3, 12>(pixels));
++      const auto useAlpha = _mm256_cmpgt_epi32(_mm256_set1_epi32(0x8000), pixels);
++      const auto result = _mm256_blendv_epi8(opaque, alpha, useAlpha);
++      _mm_storeu_si128(reinterpret_cast<__m128i*>(target + y * stride), _mm256_castsi256_si128(result));
++      _mm_storeu_si128(reinterpret_cast<__m128i*>(target + (y + 1) * stride), _mm256_extracti128_si256(result, 1));
++    }
++  }
++#endif
+ };
+ 
+ static ByteBuffer BuildRGBA8FromGCN(uint32_t width, uint32_t height, uint32_t mips, ArrayRef<uint8_t> data) {
+@@ -385,7 +433,9 @@ static ByteBuffer BuildRGBA8FromGCN(uint32_t width, uint32_t height, uint32_t mi
          for (uint32_t c = 0; c < 2; ++c) {
            for (uint32_t y = 0; y < 4; ++y) {
              RGBA8* target = targetMip + (baseY + y) * w + baseX;
@@ -4447,7 +4568,7 @@ index d1ed04c..839cb0d 100644
                if (c != 0) {
                  target[x].g = in[x * 2];
                  target[x].b = in[x * 2 + 1];
-@@ -599,8 +601,15 @@ ConvertedTexture convert_texture(u32 format, uint32_t width, uint32_t height, ui
+@@ -599,8 +649,15 @@ ConvertedTexture convert_texture(u32 format, uint32_t width, uint32_t height, ui
      converted = DecodeTiled<TextureDecoderI4>(width, height, mips, data);
      break;
    case GX_TF_I8:
@@ -4464,7 +4585,7 @@ index d1ed04c..839cb0d 100644
      converted = DecodeTiled<TextureDecoderIA4>(width, height, mips, data);
      break;
 diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
-index 9748556..e9bff18 100644
+index 9748556..134b21c 100644
 --- a/lib/gx/command_processor.cpp
 +++ b/lib/gx/command_processor.cpp
 @@ -1,4 +1,11 @@
@@ -5058,7 +5179,7 @@ index 9748556..e9bff18 100644
        break;
      }
    }
-@@ -1539,9 +1810,393 @@ static u32 calculate_last_vtx_size(GXVtxFmt fmt) {
+@@ -1539,9 +1810,397 @@ static u32 calculate_last_vtx_size(GXVtxFmt fmt) {
  
  static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, gfx::Range vertRange);
  
@@ -5168,6 +5289,9 @@ index 9748556..e9bff18 100644
 +  for (const auto& r : v)
 +    if (std::fabs(r.first - x0) < 0.01f && std::fabs(r.second - x1) < 0.01f) return;
 +  if (v.size() < 16) v.emplace_back(x0, x1);
++  static const bool dbg = std::getenv("AURORA_WS_DEBUG") != nullptr;
++  static u32 said;
++  if (dbg && said++ % 400 < 8) fprintf(stderr, "ws: viewport x %.3f..%.3f\n", x0, x1);
 +}
 +static size_t s_wsViewportsSent; // those of this image's passes already sent
 +void ws_new_frame() {
@@ -5342,10 +5466,11 @@ index 9748556..e9bff18 100644
 +    } else if (full && g_gxState.loadedTextures[0].width() <= 8 && g_gxState.loadedTextures[0].height() <= 8) {
 +      k = 1.f; // a texture of a few texels over the picture's width is a plain colour too (TP's game over black, fades;
 +               // the black bars of Sunshine's films)
-+    } else if (full && yhi - ylo >= 1.9f && g_gxState.numTexGens > 0 && lo > -1.02f && hi < 1.02f &&
++    } else if (full && yhi - ylo >= 1.5f && g_gxState.numTexGens > 0 && lo > -1.02f && hi < 1.02f &&
 +               g_gxState.loadedTextures[0].width() >= 480 && !g_gxState.copyTextures.contains(g_gxState.loadedTextures[0].data)) {
 +      // one picture over the whole screen, not a pattern (MKDD's title: logo and copyright in it): enlarged it would
-+      // lose them, so it stays 4:3 with bars
++      // lose them, so it stays 4:3 with bars. Letterboxed too (Metroid Prime 2's 640x368 intro film, 82% of the height):
++      // left out, its unfiltered copy showed at the sides
 +      s_wsBarsNow = true;
 +    } else if (lo < -1.02f && hi > 1.02f) {
 +      // a textured backdrop wider than the picture (MP4 puzzle wallpaper, file select stars): enlarged only as much
@@ -5452,7 +5577,7 @@ index 9748556..e9bff18 100644
  static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* data, u32& pos, u32 size) {
    ZoneScoped;
    u32 vtxSize;
-@@ -1552,14 +2207,140 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
+@@ -1552,14 +2211,140 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
  
    u32 totalVtxBytes = vtxCount * vtxSize;
    if (pos + totalVtxBytes > size)
@@ -5595,7 +5720,7 @@ index 9748556..e9bff18 100644
    pos += totalVtxBytes;
  
    // Try to merge with previous draw call
-@@ -1633,21 +2414,98 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
+@@ -1633,21 +2418,98 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
        continue;
      }
      auto& array = g_gxState.arrays[i];
@@ -5701,7 +5826,7 @@ index 9748556..e9bff18 100644
  
    uint32_t instanceCount = 1;
    if (prim == GX_LINES) {
-@@ -1661,7 +2519,7 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
+@@ -1661,7 +2523,7 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
        .pipeline = pipeline,
        .vertRange = vertRange,
        .idxRange = idxRange,
@@ -5710,7 +5835,7 @@ index 9748556..e9bff18 100644
        .vtxCount = vtxCount,
        .indexCount = numIndices,
        .instanceCount = instanceCount,
-@@ -1732,16 +2590,7 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1732,16 +2594,7 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
      bool le = data[pos] == 1;
      pos += 1;
  
@@ -5728,7 +5853,7 @@ index 9748556..e9bff18 100644
    } else if (subCmd == GX_LOAD_AURORA_TEXOBJ) {
      CHECK(pos + 34 <= size, "GX_LOAD_AURORA_TEXOBJ read overrun");
      const auto texMapId = data[pos];
-@@ -1850,3 +2699,54 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1850,3 +2703,54 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
  }
  
  } // namespace aurora::gx::fifo
@@ -7620,10 +7745,10 @@ index 3671ed5..693f084 100644
    return shaderSource;
  }
 diff --git a/lib/gx/shader_info.cpp b/lib/gx/shader_info.cpp
-index bb9ddec..1b33c37 100644
+index bb9ddec..ce1d8ab 100644
 --- a/lib/gx/shader_info.cpp
 +++ b/lib/gx/shader_info.cpp
-@@ -4,6 +4,317 @@
+@@ -4,6 +4,335 @@
  
  #include <tracy/Tracy.hpp>
  
@@ -7734,6 +7859,16 @@ index bb9ddec..1b33c37 100644
 +      // a line down the picture (a split screen's separator) joins nothing, even crossed by a text (MP5's START!)
 +      const auto line = [](const float* x) { return x[1] - x[0] < 0.05f && x[3] - x[2] > 1.f; };
 +      if (line(a) || line(b)) continue;
++      // centred in two split-screen viewports (MP4 Speedwagons: a quarter's speed beside the next one's gears, its
++      // needle a little past the middle): never one piece
++      float ca, cb;
++      const float ma = (a[0] + a[1]) / 2, mb = (b[0] + b[1]) / 2;
++      bool split = ws_viewport_holding(ma, ma, ca) && ws_viewport_holding(mb, mb, cb) && ca != cb;
++      for (uint32_t m = 0; m < n && split; ++m) { // (both in one panel across them: the timer's digits)
++        const float* x = g_wsDraws[m].box;
++        split = !(x[1] - x[0] < 1.9f && x[0] <= std::min(a[0], b[0]) && std::max(a[1], b[1]) <= x[1] &&
++                  x[2] <= std::min(a[2], b[2]) && std::max(a[3], b[3]) <= x[3]);
++      }
 +      const bool touching = a[0] <= b[1] + gap && b[0] <= a[1] + gap && a[2] <= b[3] + gap && b[2] <= a[3] + gap;
 +      // letters of a word: about as big as each other, side by side, level or hopping (MP5's PEACH WON over a split
 +      // screen, its START! and FINISH! letters bouncing in: one piece, not letters carried to the screen's edges)
@@ -7745,6 +7880,8 @@ index bb9ddec..1b33c37 100644
 +      if (g_wsApart && std::max(a[1] - a[0], b[1] - b[0]) > 0.5f && a[2] > 0.f && b[2] > 0.f &&
 +           (a[0] + a[1] < -0.72f) != (b[0] + b[1] < -0.72f)) continue;
 +      if (!touching && !word) continue;
++      // (big letters of a word across them stay one: START!, FINISH!)
++      if (split && !(word && ha > 0.15f && hb > 0.15f)) continue;
 +      if (g_wsRows && !word) { // panels side by side in a row from a side of the picture stay apart: the row is spread
 +        float l = 1e30f, h = -1e30f;
 +        for (uint32_t m = 0; m < n; ++m)
@@ -7778,6 +7915,10 @@ index bb9ddec..1b33c37 100644
 +        const bool col = like(ch, h) && std::min(a[1], c[1]) - std::max(a[0], c[0]) > 0.8f * std::min(w, cw) &&
 +                         (std::max(a[2], c[2]) - std::min(a[3], c[3]) < 0.5f * std::min(h, ch) ||
 +                          (small && std::fabs(a[2] + a[3] - c[2] - c[3]) < 0.6f));
++        float cr, cq; // (not across split-screen viewports: a quarter's bar beside the next one's speed)
++        if ((row || col) && ws_viewport_holding((a[0] + a[1]) / 2, (a[0] + a[1]) / 2, cr) &&
++            ws_viewport_holding((c[0] + c[1]) / 2, (c[0] + c[1]) / 2, cq) && cr != cq)
++          continue;
 +        if (row || col) group[root(q)] = root(r);
 +      }
 +  }
@@ -7800,7 +7941,9 @@ index bb9ddec..1b33c37 100644
 +    // edge: HUD panels sit there; cursors and markers over the 3D (MP4 puzzle hands) stay where the 3D is
 +    float off = 0.f, centre;
 +    if (ws_viewport_border(lo[r], hi[r])) off = (1.f - k) * (lo[r] + hi[r]) / 2; // between viewports: stays there
-+    else if (ws_viewport_holding(lo[r], hi[r], centre)) off = (1.f - k) * centre; // over a split-screen viewport: with it
++    // over a split-screen viewport, give or take a needle past its side: with it
++    else if (ws_viewport_holding(lo[r] + (hi[r] - lo[r] > 0.2f ? 0.05f : 0.f), hi[r] - (hi[r] - lo[r] > 0.2f ? 0.05f : 0.f), centre))
++      off = (1.f - k) * centre;
 +    else if (!g_wsHud) off = 0.f;
 +    // (on the left, a piece may reach a little past the middle: Sunshine's counters joined to its lives; a menu
 +    // joined to a side panel reaches further and stays)
@@ -7818,7 +7961,7 @@ index bb9ddec..1b33c37 100644
 +  // digits drawn apart from their panel, MKDD's track names in the cup panel and the character's name under it), goes
 +  // with it
 +  for (uint32_t r = 0; r < n; ++r)
-+    for (uint32_t q = 0; q < n && root(r) == r; ++q)
++    for (uint32_t q = 0; q < n && root(r) == r && !ws_viewport_border(lo[r], hi[r]); ++q) // (a separator stays)
 +      if (root(q) == q && q != r && hi[q] - lo[q] > hi[r] - lo[r] && (g_wsRows || hi[q] - lo[q] < 1.95f ||
 +           // (a box running off one side: MP7's dialogues and their star)
 +           (yhi[q] - ylo[q] < 0.8f && hi[q] > 1.02f && lo[q] > -0.98f)) &&
@@ -7834,7 +7977,7 @@ index bb9ddec..1b33c37 100644
 +  // map arrows: wide quads, the arrow at their outer end); a panel on the screen, not a layer past it (TWW's pause)
 +  if (!g_wsRows)
 +    for (uint32_t r = 0; r < n; ++r)
-+      for (uint32_t q = 0; q < n && root(r) == r && offs[r] == 0.f; ++q)
++      for (uint32_t q = 0; q < n && root(r) == r && offs[r] == 0.f && !ws_viewport_border(lo[r], hi[r]); ++q)
 +        if (root(q) == q && q != r && offs[q] != 0.f && hi[r] - lo[r] < hi[q] - lo[q] && hi[q] - lo[q] <= 0.6f &&
 +            lo[q] >= -1.02f && hi[q] <= 1.02f &&
 +            ylo[q] - gap <= ylo[r] && yhi[r] <= yhi[q] + gap &&
@@ -7941,7 +8084,7 @@ index bb9ddec..1b33c37 100644
  namespace aurora::gx {
  // TODO: remove, just for testing
  bool enableLodBias = true;
-@@ -27,44 +338,47 @@ Vec4<float> texture_size_bias(const gfx::TextureBind& tex) {
+@@ -27,44 +356,47 @@ Vec4<float> texture_size_bias(const gfx::TextureBind& tex) {
    return {width, height, tex.texObj.lod_bias() + vpBias, 0.0f};
  }
  
@@ -7998,7 +8141,7 @@ index bb9ddec..1b33c37 100644
      }
      break;
    case GX_CC_KONST:
-@@ -74,28 +388,28 @@ void color_arg_reg_info(GXTevColorArg arg, const TevStage& stage, ShaderInfo& in
+@@ -74,28 +406,28 @@ void color_arg_reg_info(GXTevColorArg arg, const TevStage& stage, ShaderInfo& in
      case GX_TEV_KCSEL_K0_G:
      case GX_TEV_KCSEL_K0_B:
      case GX_TEV_KCSEL_K0_A:
@@ -8031,7 +8174,7 @@ index bb9ddec..1b33c37 100644
        break;
      default:
        break;
-@@ -110,34 +424,35 @@ void alpha_arg_reg_info(GXTevAlphaArg arg, const TevStage& stage, ShaderInfo& in
+@@ -110,34 +442,35 @@ void alpha_arg_reg_info(GXTevAlphaArg arg, const TevStage& stage, ShaderInfo& in
    switch (arg) {
    case GX_CA_APREV:
      if (!info.writesTevReg.test(GX_TEVPREV)) {
@@ -8076,7 +8219,7 @@ index bb9ddec..1b33c37 100644
      }
      break;
    case GX_CA_KONST:
-@@ -146,25 +461,25 @@ void alpha_arg_reg_info(GXTevAlphaArg arg, const TevStage& stage, ShaderInfo& in
+@@ -146,25 +479,25 @@ void alpha_arg_reg_info(GXTevAlphaArg arg, const TevStage& stage, ShaderInfo& in
      case GX_TEV_KASEL_K0_G:
      case GX_TEV_KASEL_K0_B:
      case GX_TEV_KASEL_K0_A:
@@ -8106,7 +8249,7 @@ index bb9ddec..1b33c37 100644
        break;
      default:
        break;
-@@ -192,16 +507,12 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -192,16 +525,12 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
    for (int attr = 0; attr < config.attrs.size(); attr++) {
      const auto attrType = config.attrs[attr].attrType;
      if ((attr == GX_VA_PNMTXIDX || (attr >= GX_VA_TEX0MTXIDX && attr <= GX_VA_TEX7MTXIDX)) && attrType == GX_DIRECT) {
@@ -8125,7 +8268,7 @@ index bb9ddec..1b33c37 100644
    for (int i = 0; i < config.tevStageCount; ++i) {
      const auto& stage = config.tevStages[i];
      // Color pass
-@@ -209,7 +520,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -209,7 +538,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      color_arg_reg_info(stage.colorPass.b, stage, info);
      color_arg_reg_info(stage.colorPass.c, stage, info);
      color_arg_reg_info(stage.colorPass.d, stage, info);
@@ -8134,7 +8277,7 @@ index bb9ddec..1b33c37 100644
  
      // Alpha pass
      alpha_arg_reg_info(stage.alphaPass.a, stage, info);
-@@ -219,8 +530,8 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -219,8 +548,8 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      if (!info.writesTevReg.test(stage.alphaOp.outReg)) {
        // If we're writing alpha to a register that's not been
        // written to in the shader, load from uniform buffer
@@ -8145,7 +8288,7 @@ index bb9ddec..1b33c37 100644
      }
    }
    for (int i = 0; i < config.tevStageCount; ++i) {
-@@ -233,27 +544,40 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -233,27 +562,40 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      const bool usesTevTexCoord = stage.indTexMtxId != GX_ITM_OFF || stage.indTexWrapS != GX_ITW_OFF ||
                                   stage.indTexWrapT != GX_ITW_OFF || stage.indTexAddPrev;
      if (usesTevTexCoord && stage.texCoordId != GX_TEXCOORD_NULL) {
@@ -8195,7 +8338,7 @@ index bb9ddec..1b33c37 100644
      }
    }
  
-@@ -264,11 +588,40 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -264,10 +606,39 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      }
      const auto& tcg = config.tcgs[i];
      if (tcg.type >= GX_TG_BUMP0 && tcg.type <= GX_TG_BUMP7) {
@@ -8208,9 +8351,9 @@ index bb9ddec..1b33c37 100644
 +    // dolnative: SRTG reads its channel's lit colour (The Wind Waker's toon ramps), which must then be computed
 +    if (tcg.type == GX_TG_SRTG && (tcg.src == GX_TG_COLOR0 || tcg.src == GX_TG_COLOR1)) {
 +      SETCHK(info.sampledColorChannels, tcg.src - GX_TG_COLOR0);
-     }
-   }
- 
++    }
++  }
++
 +  info.dynamicMtxIdx = config.attrs[GX_VA_PNMTXIDX].attrType != GX_NONE;
 +  for (int i = 0; i < info.sampledTexCoords.size(); ++i) {
 +    if (!info.sampledTexCoords.test(i)) {
@@ -8224,8 +8367,8 @@ index bb9ddec..1b33c37 100644
 +        u32 texMtxIdx = tcg.mtx / 3;
 +        SETCHK(info.usedPostexMtx, texMtxIdx);
 +      }
-+    }
-+  }
+     }
+   }
 +  if (info.dynamicMtxIdx) {
 +    // 10 position matrices, 10 texture matrices, 10 normal matrices.
 +    info.uniformSize += sizeof(Mat3x4<float>) * 30;
@@ -8233,11 +8376,10 @@ index bb9ddec..1b33c37 100644
 +    // Active position + normal matrix, plus only referenced texture matrices.
 +    info.uniformSize += sizeof(Mat3x4<float>) * (2 + info.usedPostexMtx.count());
 +  }
-+
+ 
    info.uniformSize += info.loadsTevReg.count() * sizeof(Vec4<float>);
    for (int i = 0; i < info.sampledColorChannels.size(); ++i) {
-     if (info.sampledColorChannels.test(i)) {
-@@ -309,16 +662,15 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -309,16 +680,15 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      const auto& tcg = config.tcgs[i];
      if (tcg.postMtx != GX_PTIDENTITY) {
        u32 postMtxIdx = (tcg.postMtx - GX_PTTEXMTX0) / 3;
@@ -8257,7 +8399,7 @@ index bb9ddec..1b33c37 100644
    if (info.usedIndTexMtxs.any()) {
      info.uniformSize += MaxIndTexMtxs * sizeof(Mat2x4<float>);
    }
-@@ -398,18 +750,100 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
+@@ -398,18 +768,110 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
        buf.append<u32>(line_texcoord_mask());
      }
    }
@@ -8332,8 +8474,18 @@ index bb9ddec..1b33c37 100644
 +      if (st.texCoordId >= g_gxState.numTexGens || st.texMapId >= MaxTextures) continue;
 +      const auto& tcg = g_gxState.tcgs[st.texCoordId];
 +      if (tcg.type != GX_TG_MTX3x4 || tcg.src != GX_TG_POS || tcg.mtx < GX_TEXMTX0 || tcg.mtx > GX_TEXMTX9 ||
-+          tcg.postMtx != GX_PTIDENTITY || !g_gxState.copyTextures.contains(g_gxState.loadedTextures[st.texMapId].data))
++          tcg.postMtx != GX_PTIDENTITY ||
++          // a copy of the whole picture only: a shadow map (Hudson's, copied from a square in a corner) is projected
++          // from its light, not the screen, and scaled it spread the shadows out to the sides
++          !g_gxState.wholePictureCopies.contains(g_gxState.loadedTextures[st.texMapId].data)) {
++        static const bool dbg = std::getenv("AURORA_WS_DEBUG") != nullptr;
++        static u32 said;
++        if (dbg && tcg.type == GX_TG_MTX3x4 && tcg.src == GX_TG_POS && said++ < 20 &&
++            g_gxState.copyTextures.contains(g_gxState.loadedTextures[st.texMapId].data))
++          fprintf(stderr, "ws: projected copy %p not of the whole picture, left as it is\n",
++                  g_gxState.loadedTextures[st.texMapId].data);
 +        continue;
++      }
 +      const u32 i = (tcg.mtx - GX_TEXMTX0) / 3;
 +      if (done & (1u << i)) continue;
 +      done |= 1u << i;
@@ -8368,7 +8520,7 @@ index bb9ddec..1b33c37 100644
    }
  
    for (int i = 0; i < info.loadsTevReg.size(); ++i) {
-@@ -452,8 +886,8 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
+@@ -452,8 +914,8 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
        buf.append(g_gxState.kcolors[i]);
      }
    }
@@ -8379,7 +8531,7 @@ index bb9ddec..1b33c37 100644
        buf.append(g_gxState.ptTexMtxs[i]);
      }
    }
-@@ -462,9 +896,15 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
+@@ -462,9 +924,15 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
      Fog fog{.color = state.color, .a = state.a, .b = state.b, .c = state.c};
      buf.append(fog);
    }
@@ -8398,7 +8550,7 @@ index bb9ddec..1b33c37 100644
    }
    if (info.usedIndTexMtxs.any()) {
      for (int i = 0; i < MaxIndTexMtxs; ++i) {
-@@ -482,6 +922,14 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
+@@ -482,6 +950,14 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
      buf.append(texture_size_bias(tex));
    }
    g_gxState.stateDirty = false;
@@ -8474,7 +8626,7 @@ index 02adbe1..9df8819 100644
 +}
  }
 diff --git a/lib/webgpu/gpu.cpp b/lib/webgpu/gpu.cpp
-index a969465..e3b267a 100644
+index a969465..3833d91 100644
 --- a/lib/webgpu/gpu.cpp
 +++ b/lib/webgpu/gpu.cpp
 @@ -2,6 +2,7 @@
@@ -8494,7 +8646,15 @@ index a969465..e3b267a 100644
  static Module Log("aurora::gpu");
  
  wgpu::Device g_device;
-@@ -67,6 +70,9 @@ struct ResampleUniformBlock {
+@@ -46,6 +49,7 @@ TextureWithSampler g_depthBuffer;
+ static wgpu::BindGroupLayout g_CopyBindGroupLayout;
+ wgpu::RenderPipeline g_CopyPipeline;
+ wgpu::BindGroup g_CopyBindGroup;
++static wgpu::BindGroup g_ResampleBindGroup;
+ static AuroraSampler g_Resampler = SAMPLER_BILINEAR;
+ static wgpu::BindGroupLayout g_ResampleBindGroupLayout;
+ static wgpu::RenderPipeline g_ResamplePipeline;
+@@ -67,6 +71,9 @@ struct ResampleUniformBlock {
    uint32_t samplerMode = 0;
    float frameWidth = 0.f;
    float frameHeight = 0.f;
@@ -8504,7 +8664,7 @@ index a969465..e3b267a 100644
  };
  
  constexpr std::string_view resampleShaderSource = R"(
-@@ -74,6 +80,8 @@ struct Uniforms {
+@@ -74,6 +81,8 @@ struct Uniforms {
      sampler_mode: u32,
      frame_width: f32,
      frame_height: f32,
@@ -8513,7 +8673,7 @@ index a969465..e3b267a 100644
  };
  
  struct VertexOutput {
-@@ -117,9 +125,9 @@ fn sample_area(frag_position: vec4<f32>) -> vec4<f32> {
+@@ -117,9 +126,9 @@ fn sample_area(frag_position: vec4<f32>) -> vec4<f32> {
      let source_size = vec2<f32>(textureDimensions(t));
      let target_size = max(vec2<f32>(uniforms.frame_width, uniforms.frame_height), vec2<f32>(1.0, 1.0));
  
@@ -8525,7 +8685,7 @@ index a969465..e3b267a 100644
                             vec2<f32>(0.0, 0.0), vec2<f32>(1.0, 1.0)) * source_size;
  
      let first_pixel = vec2<i32>(floor(source_min));
-@@ -153,9 +161,31 @@ fn sample_area(frag_position: vec4<f32>) -> vec4<f32> {
+@@ -153,9 +162,31 @@ fn sample_area(frag_position: vec4<f32>) -> vec4<f32> {
  
  // END AREA SAMPLER REGION
  
@@ -8558,7 +8718,7 @@ index a969465..e3b267a 100644
      if (uniforms.sampler_mode == 1u) {
          color = sample_area(in.position);
      }
-@@ -177,13 +207,15 @@ wgpu::PresentMode best_present_mode(bool vsync) {
+@@ -177,13 +208,15 @@ wgpu::PresentMode best_present_mode(bool vsync) {
        return wgpu::PresentMode::FifoRelaxed;
      }
    } else {
@@ -8578,7 +8738,7 @@ index a969465..e3b267a 100644
    }
    return wgpu::PresentMode::Fifo;
  }
-@@ -582,7 +614,18 @@ wgpu::BindGroup create_copy_bind_group(const TextureWithSampler& source) {
+@@ -582,44 +615,61 @@ wgpu::BindGroup create_copy_bind_group(const TextureWithSampler& source) {
    return g_device.CreateBindGroup(&bindGroupDescriptor);
  }
  
@@ -8597,7 +8757,13 @@ index a969465..e3b267a 100644
    const auto& source = present_source();
    const uint32_t width = viewport_extent(viewport.width);
    const uint32_t height = viewport_extent(viewport.height);
-@@ -595,6 +638,8 @@ const TextureWithSampler& resample_present_source(const wgpu::CommandEncoder& en
+   if (!g_resampledFrameBuffer.view || g_resampledFrameBuffer.size.width != width ||
+       g_resampledFrameBuffer.size.height != height || g_resampledFrameBuffer.format != source.format) {
+     g_resampledFrameBuffer = create_render_texture(width, height, false);
++    g_CopyBindGroup = create_copy_bind_group(g_resampledFrameBuffer);
+   }
+ 
+   const ResampleUniformBlock uniform{
        .samplerMode = sampler_mode(g_Resampler),
        .frameWidth = static_cast<float>(width),
        .frameHeight = static_cast<float>(height),
@@ -8606,6 +8772,121 @@ index a969465..e3b267a 100644
    };
    ASSERT(gfx::render_worker::is_worker_thread(), "Present resample queue write must run on the render worker");
    g_queue.WriteBuffer(g_ResampleUniformBuffer, 0, &uniform, sizeof(uniform));
+ 
+-  const std::array bindGroupEntries{
+-      wgpu::BindGroupEntry{
+-          .binding = 0,
+-          .buffer = g_ResampleUniformBuffer,
+-          .size = AURORA_ALIGN(sizeof(ResampleUniformBlock), 16),
+-      },
+-      wgpu::BindGroupEntry{
+-          .binding = 1,
+-          .sampler = source.sampler,
+-      },
+-      wgpu::BindGroupEntry{
+-          .binding = 2,
+-          .textureView = source.view,
+-      },
+-  };
+-  const wgpu::BindGroupDescriptor bindGroupDescriptor{
+-      .layout = g_ResampleBindGroupLayout,
+-      .entryCount = bindGroupEntries.size(),
+-      .entries = bindGroupEntries.data(),
+-  };
+-  const auto bindGroup = g_device.CreateBindGroup(&bindGroupDescriptor);
++  // Only the uniform contents change between frames. Rebind when the source changes.
++  if (!g_ResampleBindGroup) {
++    const std::array bindGroupEntries{
++        wgpu::BindGroupEntry{
++            .binding = 0,
++            .buffer = g_ResampleUniformBuffer,
++            .size = AURORA_ALIGN(sizeof(ResampleUniformBlock), 16),
++        },
++        wgpu::BindGroupEntry{
++            .binding = 1,
++            .sampler = source.sampler,
++        },
++        wgpu::BindGroupEntry{
++            .binding = 2,
++            .textureView = source.view,
++        },
++    };
++    const wgpu::BindGroupDescriptor bindGroupDescriptor{
++        .layout = g_ResampleBindGroupLayout,
++        .entryCount = bindGroupEntries.size(),
++        .entries = bindGroupEntries.data(),
++    };
++    g_ResampleBindGroup = g_device.CreateBindGroup(&bindGroupDescriptor);
++  }
+ 
+   const std::array attachments{
+       wgpu::RenderPassColorAttachment{
+@@ -635,7 +685,7 @@ const TextureWithSampler& resample_present_source(const wgpu::CommandEncoder& en
+   };
+   const auto pass = encoder.BeginRenderPass(&renderPassDescriptor);
+   pass.SetPipeline(g_ResamplePipeline);
+-  pass.SetBindGroup(0, bindGroup, 0, nullptr);
++  pass.SetBindGroup(0, g_ResampleBindGroup, 0, nullptr);
+   pass.SetViewport(0.f, 0.f, static_cast<float>(width), static_cast<float>(height), 0.f, 1.f);
+   pass.Draw(3);
+   pass.End();
+@@ -965,6 +1015,7 @@ void shutdown() {
+   g_CopyBindGroupLayout = {};
+   g_CopyPipeline = {};
+   g_CopyBindGroup = {};
++  g_ResampleBindGroup = {};
+   g_ResampleBindGroupLayout = {};
+   g_ResamplePipeline = {};
+   g_ResampleUniformBuffer = {};
+@@ -1019,29 +1070,33 @@ bool refresh_surface(bool recreate) {
+ }
+ 
+ void resize_swapchain(uint32_t width, uint32_t height, uint32_t native_width, uint32_t native_height, bool force) {
+-  gfx::gpu_synchronize();
+   if (!g_surface || !g_device || width == 0 || height == 0 || native_height == 0 || native_width == 0) {
+     return;
+   }
+-  const bool sizeChanged = g_graphicsConfig.surfaceConfiguration.width != native_width ||
+-                           g_graphicsConfig.surfaceConfiguration.height != native_height ||
+-                           g_frameBuffer.size.width != width || g_frameBuffer.size.height != height;
+-  if (!force && !sizeChanged) {
++  const bool surfaceChanged = g_graphicsConfig.surfaceConfiguration.width != native_width ||
++                              g_graphicsConfig.surfaceConfiguration.height != native_height;
++  const bool targetsChanged = !g_frameBuffer.view || g_frameBuffer.size.width != width ||
++                              g_frameBuffer.size.height != height;
++  if (!force && !surfaceChanged && !targetsChanged) {
+     return;
+   }
+-  if (sizeChanged) {
++  gfx::gpu_synchronize();
++  if (force || surfaceChanged) {
++    g_graphicsConfig.surfaceConfiguration.width = native_width;
++    g_graphicsConfig.surfaceConfiguration.height = native_height;
++    auto surfaceConfiguration = g_graphicsConfig.surfaceConfiguration;
++    surfaceConfiguration.device = g_device;
++    g_surface.Configure(&surfaceConfiguration);
++  }
++  // An internal VI resolution change does not resize the host swapchain.
++  if (targetsChanged) {
+     gx::clear_copy_texture_cache();
+     gfx::clear_caches();
++    g_frameBuffer = create_render_texture(width, height, true);
++    g_frameBufferResolved = create_render_texture(width, height, false);
++    g_depthBuffer = create_depth_texture(width, height);
++    g_ResampleBindGroup = {};
+   }
+-  g_graphicsConfig.surfaceConfiguration.width = native_width;
+-  g_graphicsConfig.surfaceConfiguration.height = native_height;
+-  auto surfaceConfiguration = g_graphicsConfig.surfaceConfiguration;
+-  surfaceConfiguration.device = g_device;
+-  g_surface.Configure(&surfaceConfiguration);
+-  g_frameBuffer = create_render_texture(width, height, true);
+-  g_frameBufferResolved = create_render_texture(width, height, false);
+-  g_depthBuffer = create_depth_texture(width, height);
+-  g_CopyBindGroup = create_copy_bind_group(present_source());
+ }
+ } // namespace aurora::webgpu
+ 
 diff --git a/lib/webgpu/gpu.hpp b/lib/webgpu/gpu.hpp
 index ed05584..130bb30 100644
 --- a/lib/webgpu/gpu.hpp

@@ -214,6 +214,22 @@ PPC_NATIVE(CARDSetStatusAsync) {
     c->r[3] = (uint32_t)r;
     TRACE_RESULT("CARDSetStatusAsync");
 }
+/* CARDSetAttributesAsync(chan, fileNo, attr, callback): the attributes are not kept (Aurora has none), but the
+   game's own copy fails on a card it never mounted, and Budokai then calls the card damaged */
+PPC_NATIVE(CARDSetAttributesAsync) {
+    s32 r = CARDSetAttributes((s32)c->r[3], (s32)c->r[4], (u8)c->r[5]);
+    done(c->r[6], c->r[3], r);
+    c->r[3] = (uint32_t)r;
+    TRACE_RESULT("CARDSetAttributesAsync");
+}
+/* CARDRename(chan, oldName, newName) [, callback]: Metroid Prime saves to a temporary file and renames it */
+PPC_NATIVE(CARDRename) { c->r[3] = (uint32_t)CARDRename((s32)c->r[3], guest_name(c->r[4]), guest_name(c->r[5])); TRACE_RESULT("CARDRename"); }
+PPC_NATIVE(CARDRenameAsync) {
+    s32 r = CARDRename((s32)c->r[3], guest_name(c->r[4]), guest_name(c->r[5]));
+    done(c->r[6], c->r[3], r);
+    c->r[3] = (uint32_t)r;
+    TRACE_RESULT("CARDRenameAsync");
+}
 PPC_NATIVE(EXIProbe) { c->r[3] = 0; }
 PPC_NATIVE(EXIProbeEx) { c->r[3] = (uint32_t)-1; }
 /* EXIGetID(chan, dev, u32* id): nothing on the EXI ports (the memory card is native, see above) */

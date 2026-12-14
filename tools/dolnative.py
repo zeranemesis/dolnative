@@ -148,6 +148,17 @@ def step(title, cmd, env=None, log=None):
     print(f"{title}: {time.time() - t:.0f} s", flush=True)
 
 
+def host_cpu_profile():
+    # Use the same feature requirements as direct CMake builds. Older caches required AVX2 + FMA.
+    compiler = shutil.which("clang-cl", path=r"C:\Program Files\LLVM\bin" + os.pathsep + os.environ["PATH"])
+    if not compiler:
+        return "sse2"
+    result = subprocess.run([compiler, "--driver-mode=gcc", "-march=native", "-E", "-P",
+                             os.path.join(ROOT, "tools", "cpu_profile.c")], capture_output=True, text=True)
+    profile = result.stdout.strip()
+    return profile if result.returncode == 0 and profile in ("sse2", "avx2", "avx512") else "sse2"
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("iso", nargs="?", help="the disc (.iso, .gcm, .rvz, .zip...); none: the game menu")
@@ -179,9 +190,25 @@ def main():
 
     game =os.path.join(cache, "games", f"{game_id}-{sha1[:12]}")
     exe = os.path.join(game, "dolnative.exe")
-    if args.rebuild or not os.path.exists(exe):
+    cpu = host_cpu_profile()
+    profile_file = os.path.join(game, "cpu-profile.txt")
+    cached_cpu = "avx2"
+    if os.path.isfile(profile_file):
+        with open(profile_file, encoding="ascii") as f:
+            cached_cpu = f.read().strip()
+    translate = args.rebuild or not os.path.exists(exe)
+    if not translate and cached_cpu != cpu:
+        print(f"CPU profile changed from {cached_cpu} to {cpu}", flush=True)
+        # Reuse the most recent translation, including the legacy gen2 cache.
+        translations = [os.path.join(game, name) for name in ("gen", "gen2")
+                        if os.path.isfile(os.path.join(game, name, "table.c"))]
+        if translations:
+            gen = max(translations, key=lambda d: os.path.getmtime(os.path.join(d, "table.c")))
+        else:
+            translate = True
+    log = os.path.join(game, "build.log")
+    if translate:
         os.makedirs(game, exist_ok=True)
-        log = os.path.join(game, "build.log")
         open(log, "w").close()
         with open(os.path.join(game, "main.dol"), "wb") as f:
             f.write(dol)
@@ -249,16 +276,18 @@ def main():
              + (["--config", os.path.join(config_dir, "config.yml")] if config_dir else []), log=log)
         step("model meshes", [sys.executable, os.path.join(ROOT, "tools", "j3d_meshes.py"), args.iso,
                               os.path.join(game, "meshes.bin")], log=log)
+    if translate or cached_cpu != cpu:
         env = msvc_env()
         build = os.path.join(cache, "build")  # shared: Aurora and MusyX are compiled once for every game
         step("configuration", ["cmake", "-S", ROOT, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
-                               "-DCMAKE_C_COMPILER=clang-cl", "-DCMAKE_CXX_COMPILER=clang-cl", f"-DGEN_DIR={gen}"],
+                               "-DCMAKE_C_COMPILER=clang-cl", "-DCMAKE_CXX_COMPILER=clang-cl", f"-DGEN_DIR={gen}", f"-DDOLN_CPU={cpu}"],
              env=env, log=log)
         step("compilation", ["cmake", "--build", build], env=env, log=log)
         for f in glob.glob(os.path.join(build, "*.exe")) + glob.glob(os.path.join(build, "*.dll")) + glob.glob(os.path.join(build, "*.pdb")):
             shutil.copy2(f, game)
         for f in glob.glob(os.path.join(ROOT, "runtime", "data", "*")):  # replacement IPL fonts and their license
             shutil.copy2(f, game)
+        shutil.copy2(os.path.join(build, "cpu-profile.txt"), game)
         print(f"ready: {exe}")
     # the shaders this game uses, recorded while testing it: Aurora compiles the ones it finds next to the game
     known, seed = os.path.join(ROOT, "runtime", "shaders", game_id + ".db.xz"), os.path.join(game, "initial_pipeline_cache.db")

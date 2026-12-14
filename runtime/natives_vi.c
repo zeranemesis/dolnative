@@ -243,6 +243,7 @@ static void efb_snapshot(int clear) {
         }
     if (clear) memset(ppc_efb, 0, sizeof ppc_efb), ppc_efb_poked = 0;
 }
+static int hsd_presented; /* An immediate present consumes gx_frame_copied before the retrace. */
 void vi_copied_disp(void);
 void vi_copied_disp_clear(int clear) {
     efb_snapshot(clear);
@@ -255,7 +256,7 @@ void vi_copied_disp(void) {
        already drawn: shown at a retrace, some were incomplete or empty (a flicker). */
     static int hsd = -1;
     if (hsd < 0) hsd = ppc_func_addr("HSD_VICopyXFBAsync") != 0;
-    if (hsd) { present(); return; }
+    if (hsd) { hsd_presented = 1; present(); return; }
     if (!aurora_frame_nearly_full()) return;
     static unsigned said;
     if (said++ < 5) fprintf(stderr, "dolnative: image shown early, Aurora's frame nearly full (retrace %u)\n", retrace_count);
@@ -428,8 +429,6 @@ void vi_set_aspect(int mode) { /* also from the in-game menu */
 }
 
 static void apply_enhancements(void) {
-    const char* scale = getenv("DOLN_SCALE");
-    if (!scale || strcmp(scale, "window")) VISetFrameBufferScale((float)env_int("DOLN_SCALE", 1));
     const char* aspect = getenv("DOLN_ASPECT");
     /* "wide" (HUD in the middle) was folded into it; "stretch" and anything else: 4:3 */
     vi_set_aspect(aspect && (!strcmp(aspect, "wide-hud") || !strcmp(aspect, "wide")));
@@ -490,6 +489,9 @@ void vi_start(void) {
         config.cachePath = shaders;
     }
     aurora_set_game_name((const char*)ppc_host(0x80000000));
+    /* Set the scale before Aurora allocates its first framebuffer. */
+    const char* scale = getenv("DOLN_SCALE");
+    if (!scale || strcmp(scale, "window")) VISetFrameBufferScale((float)env_int("DOLN_SCALE", 1));
     AuroraInfo info = aurora_initialize(0, NULL, &config);
     if (getenv("DOLN_SHADERS")) compile_shaders();
     apply_enhancements();
@@ -500,7 +502,8 @@ void vi_start(void) {
     aurora_set_guest_memory(ppc_mem, 0x01800000); /* CP array bases in display lists (J3D) */
     extern void static_dl_init(void);
     static_dl_init(); /* the game's own display lists, translated at recompilation */
-    while (!aurora_begin_frame()) aurora_update();
+    window_events(); /* Let SDL enumerate controllers before the first timed frame. */
+    while (!aurora_begin_frame()) window_events();
 }
 
 /* What the retrace interrupt does, once per field whichever thread sees it pass. */
@@ -588,7 +591,8 @@ static void retrace(PPCContext* c) {
         ppc_watch(c);
     }
     in_retrace++;
-    xfb_by_cpu(gx_frame_copied);
+    xfb_by_cpu(gx_frame_copied || hsd_presented);
+    hsd_presented = 0;
     if (gx_frame_copied && !vi_high_fps_active) present();
     mp7_board_camera();
     uint32_t r3 = c->r[3];

@@ -589,17 +589,55 @@ static bool inside(float x0, float y0, float x, float y, float w, float h) { ret
 static const uint32_t kBack1 = 0x2A2763, kBack2 = 0x120F33, kPanel = 0x1C1A48, kAccent = 0x7B6CF6, kMuted = 0xA9A6D6,
                       kReady = 0x58D68D, kTodo = 0xF5B041, kError = 0xFF6B6B;
 
+static SDL_Texture* g_logo = nullptr;
+
+static void load_logo(SDL_Window* window) {
+  HMODULE app = GetModuleHandleW(nullptr);
+  HRSRC res = FindResourceW(app, MAKEINTRESOURCEW(101), RT_RCDATA);
+  if (!res) return;
+  const void* data = LockResource(LoadResource(app, res));
+  if (!data) return;
+  SDL_Surface* logo = SDL_LoadPNG_IO(SDL_IOFromConstMem(data, SizeofResource(app, res)), true);
+  if (!logo) return;
+
+  // The leftmost square below the top margin contains the standalone cube.
+  const SDL_Rect cube{0, 62, 600, 600};
+  if (SDL_Surface* icon = SDL_CreateSurface(128, 128, SDL_PIXELFORMAT_RGBA32)) {
+    SDL_SetSurfaceBlendMode(logo, SDL_BLENDMODE_NONE);
+    if (SDL_BlitSurfaceScaled(logo, &cube, icon, nullptr, SDL_SCALEMODE_LINEAR))
+      SDL_SetWindowIcon(window, icon);
+    SDL_DestroySurface(icon);
+  }
+  // Downsample once at startup in steps to preserve thin edges at menu scale.
+  while (logo->w > 540) {
+    SDL_Surface* smaller = SDL_ScaleSurface(logo, logo->w / 2, logo->h / 2, SDL_SCALEMODE_LINEAR);
+    if (!smaller) break;
+    SDL_DestroySurface(logo);
+    logo = smaller;
+  }
+  SDL_SetSurfaceBlendMode(logo, SDL_BLENDMODE_BLEND);
+  g_logo = SDL_CreateTextureFromSurface(g_renderer, logo);
+  SDL_DestroySurface(logo);
+}
+
 static void top_bar(const std::wstring& heading) {
   gradient(0, 0, kW, kH, kBack1, kBack2);
-  text(28, 14, L"dolnative", {22, 0xFFFFFF, true});
-  text(150, 20, heading, {15, kMuted});
+  fill(0, 0, kW, 52, 0xF5F8FC);
+  if (g_logo) {
+    const SDL_FRect dst = px(24, 4, 132, 44);
+    SDL_RenderTexture(g_renderer, g_logo, nullptr, &dst);
+  } else {
+    text(28, 14, L"dolnative", {22, 0x403C78, true});
+  }
+  fill(175, 14, 1, 24, 0xCAD3E4);
+  text(193, 17, heading, {15, 0x373565}, kW - 300);
   const time_t now = time(nullptr);
   tm t{};
   localtime_s(&t, &now);
   wchar_t clock[16];
   swprintf(clock, 16, L"%02d:%02d", t.tm_hour, t.tm_min);
-  text(kW - 28, 16, clock, {18, 0xFFFFFF, true, false, false, RIGHT});
-  fill(0, 52, kW, 1, 0x4B47A0);
+  text(kW - 28, 16, clock, {18, 0x373565, true, false, false, RIGHT});
+  fill(0, 52, kW, 1, 0x1599DF);
 }
 static void bottom_bar(const std::wstring& hints) {
   fill(0, kH - 38, kW, 38, 0x0D0B26, 200);
@@ -634,6 +672,7 @@ int main(int argc, char** argv) {
   SDL_SetRenderVSync(g_renderer, 1);
   SDL_SetRenderDrawBlendMode(g_renderer, SDL_BLENDMODE_BLEND);
   g_texts.renderer = g_renderer;
+  load_logo(window);
   HWND hwnd = static_cast<HWND>(SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
   auto make_textures = [&] {
     for (Game& g : games)
@@ -981,7 +1020,7 @@ int main(int argc, char** argv) {
         std::lock_guard<std::mutex> hold(background->lock);
         const std::wstring what = !background->shaders.empty() ? L"compilation des shaders " + background->shaders
                                   : background->steps.empty() ? L"lecture du disque" : step_name(background->steps.back().name);
-        text(kW - 110, 22, games[background_game].title + L" : " + what + L"…", {12.5f, kTodo, false, false, false, RIGHT}, 560);
+        text(kW - 110, 22, games[background_game].title + L" : " + what + L"…", {12.5f, 0x27628D, false, false, false, RIGHT}, 560);
       }
       bottom_bar(L"↑↓ Choisir    Entrée / A  Jouer    M / X  Mods    R / Y  Réglages    F5  Relire les dossiers    Échap  Quitter");
     } else if (page == Page::Settings) {
@@ -1090,6 +1129,7 @@ int main(int argc, char** argv) {
   }
   stop_background();
   run.reset();
+  SDL_DestroyTexture(g_logo);
   SDL_Quit();
   return 0;
 }

@@ -66,6 +66,21 @@ void ppc_call_indirect(PPCContext* ctx, uint32_t addr) {
         if (v) f = find_func(v);
         if (v && !f) fprintf(stderr, "dolnative: 0x%08X is 0x%08X in the translated REL\n", addr, v);
     }
+    if (!f && addr - 0x80000000u < 0x01800000u) {
+        extern uint32_t ppc_rel_stale(uint32_t addr, unsigned* module);
+        extern void ppc_rel_stale_call(PPCContext* ctx, void (*fn)(PPCContext*), unsigned module);
+        unsigned module;
+        const uint32_t v = ppc_rel_stale(addr, &module); /* never cached: the memory may be reused */
+        const PPCFuncEntry* g = v ? find_func(v) : NULL;
+        if (g) {
+            static int said;
+            if (said++ < 8) fprintf(stderr, "dolnative: 0x%08X called in module %u after its OSUnlink\n", addr, module);
+            ppc_rel_stale_call(ctx, g->fn, module);
+            return;
+        }
+        extern void ppc_rel_dump(uint32_t addr);
+        ppc_rel_dump(addr);
+    }
     if (!f) ppc_fatal(ctx, addr, "indirect call to an address that is not a function");
     extern int ppc_rel_overlay_hit;
     if (ppc_rel_overlay_hit) { ppc_rel_overlay_hit = 0; f->fn(ctx); return; } /* another overlay may take its place */
@@ -116,6 +131,8 @@ void ppc_defer_cancel(uint32_t fn) {
     for (unsigned k = deferred_head; k != deferred_tail; k++)
         if (deferred[k % deferred_size].fn == fn) deferred[k % deferred_size].fn = 0;
 }
+
+unsigned ppc_deferred_pending(void) { return deferred_tail - deferred_head; } /* watchdog */
 
 void ppc_run_deferred(PPCContext* c) {
     uint32_t r3 = c->r[3], r4 = c->r[4], lr = c->lr;

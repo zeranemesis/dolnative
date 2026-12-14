@@ -65,12 +65,50 @@ file(GLOB GEN_SOURCES "${GEN_DIR}/*.c")
 file(GLOB RUNTIME_SOURCES runtime/*.c runtime/*.cpp runtime/games/*.c)
 add_executable(dolnative ${GEN_SOURCES} ${RUNTIME_SOURCES})
 set_target_properties(dolnative PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
-target_include_directories(dolnative PRIVATE runtime "${GEN_DIR}")
+# Generated files include "funcs.h" from their own directory. Keep the shared
+# runtime compile commands independent of the selected game.
+target_include_directories(dolnative PRIVATE runtime)
 target_compile_definitions(dolnative PRIVATE TARGET_PC AURORA AURORA_ENABLE_GX DOLN_FAST_MEM)
-# Generated code leaves unused labels: that warning is noise here.
-# -mfma: the fma() of every fmadd becomes one instruction (same result: both round once); every AVX2 CPU has it.
-# No contraction: a*b+c written as two operations stays two roundings, as on the console.
-target_compile_options(dolnative PRIVATE -Wno-unused-label /fp:precise -mavx2 -mfma /clang:-ffp-contract=off)
+# Detect host features without compiling the entire game with -march=native.
+set(DOLN_CPU "auto" CACHE STRING "x86-64 CPU profile: auto, sse2, avx2 or avx512")
+set(cpu "${DOLN_CPU}")
+if(cpu STREQUAL "auto")
+  set(cpu sse2)
+  if(NOT CMAKE_CROSSCOMPILING)
+    execute_process(COMMAND "${CMAKE_C_COMPILER}" --driver-mode=gcc -march=native -E -P
+                    "${CMAKE_SOURCE_DIR}/tools/cpu_profile.c" OUTPUT_VARIABLE detected
+                    OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE probe)
+    if(probe EQUAL 0 AND detected MATCHES "^(sse2|avx2|avx512)$")
+      set(cpu "${detected}")
+    endif()
+  endif()
+endif()
+set(cpu_flags "")
+if(cpu STREQUAL "avx2" OR cpu STREQUAL "avx512")
+  list(APPEND cpu_flags -mavx2 -mfma)
+  if(cpu STREQUAL "avx512")
+    list(APPEND cpu_flags -mavx512f -mavx512bw -mavx512dq -mavx512vl -mavx512cd)
+  endif()
+elseif(NOT cpu STREQUAL "sse2")
+  message(FATAL_ERROR "Unknown DOLN_CPU profile: ${cpu}")
+endif()
+message(STATUS "dolnative CPU profile: ${cpu}")
+file(WRITE "${CMAKE_BINARY_DIR}/cpu-profile.txt" "${cpu}")
+
+# The Hudson debug hook needs g_HuPrcVSleep_orig: older translations implement HuPrcVSleep directly, and games
+# translated before the hook existed (no Hudson code: TP) have no "not in this game" stub for it in table.c.
+set(sleep_hook "")
+foreach(_src ${GEN_SOURCES})
+  file(STRINGS "${_src}" sleep_hook REGEX "^void g_HuPrcVSleep_orig\\(" LIMIT_COUNT 1)
+  if(sleep_hook)
+    break()
+  endif()
+endforeach()
+if(NOT sleep_hook)
+  set_source_files_properties(runtime/games/hudson_warp.c PROPERTIES COMPILE_DEFINITIONS DOLN_LEGACY_SLEEP)
+endif()
+# Keep two roundings for a*b+c, and one for explicit fma().
+target_compile_options(dolnative PRIVATE -Wno-unused-label /fp:precise ${cpu_flags} /clang:-ffp-contract=off)
 find_program(LLD_LINK lld-link)
 set(DOLN_LTO_FLAGS "")
 if(LLD_LINK)
@@ -81,7 +119,7 @@ if(LLD_LINK)
 endif()
 foreach(_t aurora_core aurora_gx aurora_gd aurora_pad aurora_si aurora_mtx aurora_vi aurora_os aurora_card musyx)
   if(TARGET ${_t})
-    target_compile_options(${_t} PRIVATE -mavx2 -mfma ${DOLN_LTO_FLAGS})
+    target_compile_options(${_t} PRIVATE ${cpu_flags} ${DOLN_LTO_FLAGS})
   endif()
 endforeach()
 # Debug info for the runtime only (the generated code is too big for it to be worth the build time).
