@@ -9,6 +9,7 @@
 
 extern void g_omOvlCallEx_orig(PPCContext* c);
 extern void g_omOvlGotoEx_orig(PPCContext* c);
+extern void g_HuPrcVSleep_orig(PPCContext* c);
 
 static int sweep_ids[128];
 
@@ -194,6 +195,7 @@ static void launch_target(PPCContext* c, int target) {
     *c = saved;
 }
 
+static int return_pending;
 void hudson_warp_tick(PPCContext* c) {
     if (warp_stage == 1) {
         if (--warp_wait > 0) return;
@@ -217,17 +219,28 @@ void hudson_warp_tick(PPCContext* c) {
     if (warp_stage == 2) {
         if (--warp_wait > 0) return;
         sweep_pos++;
-        PPCContext saved = *c;
+        /* made by the game's next HuPrcVSleep: from the retrace, the zone's processes it kills leave by longjmp and
+           the retrace never ends, so the ARAM callbacks the menu's loading waits for never come */
+        return_pending = 1;
+        warp_stage = 4;
+    }
+}
+
+PPC_NATIVE(HuPrcVSleep) {
+    if (return_pending) {
+        return_pending = 0;
         fprintf(stderr, "dolnative: MP4 sweep return -> %u (next %d)\n", sel_ovl(), sweep_ids[sweep_pos]);
+        warp_stage = 1;
+        warp_wait = 30;
+        PPCContext saved = *c;
         c->r[3] = sel_ovl();
         c->r[4] = 1;
         c->r[5] = 0;
         c->r[6] = 0;
         g_omOvlGotoEx_orig(c);
         *c = saved;
-        warp_stage = 1;
-        warp_wait = 30;
     }
+    g_HuPrcVSleep_orig(c);
 }
 
 PPC_NATIVE(omOvlCallEx) { maybe_warp(c); g_omOvlCallEx_orig(c); }

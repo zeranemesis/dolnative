@@ -1354,7 +1354,8 @@ def find_jumptables(img, funcs):
         for addr in range(f.addr + 4, f.end, 4):
             if img.word(addr) != 0x4E800420:
                 continue
-            prev = [img.word(addr - 4 * k) or 0 for k in range(1, 160) if addr - 4 * k >= f.addr]
+            # the base may be set far before (Melee PAL: loaded once, 357 instructions above, in a loop)
+            prev = [img.word(addr - 4 * k) or 0 for k in range(1, 512) if addr - 4 * k >= f.addr]
             if len(prev) < 4 or (prev[0] & 0xFC1FFFFF) != 0x7C0903A6:
                 continue
             ry = (prev[0] >> 21) & 31
@@ -1372,9 +1373,19 @@ def find_jumptables(img, funcs):
                 continue
             for ra in ((lwzx >> 16) & 31, (lwzx >> 11) & 31):  # the table in either register (MPT: lwzx r0, rI, rA)
                 lo = hi = count = None
-                for w in prev[2:]:
+                far = near_cmp = False
+                slot = None
+                for j, w in enumerate(prev[2:]):
                     op = w >> 26
-                    if op == 31 and (w >> 1) & 0x3FF == 444 and (w >> 16) & 31 == ra and (w >> 21) & 31 == (w >> 11) & 31:
+                    if op == 10 and count is None:  # cmplwi: the last case
+                        count = (w & 0xFFFF) + 1
+                        near_cmp = j < 8
+                    if slot is not None:  # the base kept on the stack (Melee PAL): the store that put it there
+                        if op == 36 and (w >> 16) & 31 == 1 and w & 0xFFFF == slot:
+                            ra, slot = (w >> 21) & 31, None
+                    elif lo is None and op == 32 and (w >> 21) & 31 == ra and (w >> 16) & 31 == 1:
+                        slot = w & 0xFFFF  # lwz ra, d(r1)
+                    elif op == 31 and (w >> 1) & 0x3FF == 444 and (w >> 16) & 31 == ra and (w >> 21) & 31 == (w >> 11) & 31:
                         ra = (w >> 21) & 31  # mr ra, rs: the table address was built in rs
                     elif lo is None and op == 14 and (w >> 21) & 31 == ra and (w >> 16) & 31:
                         lo = w & 0xFFFF
@@ -1382,12 +1393,30 @@ def find_jumptables(img, funcs):
                         ra = (w >> 16) & 31  # addi ra, rb, lo: lis set rb
                     elif lo is not None and hi is None and op == 15 and (w >> 21) & 31 == ra and not (w >> 16) & 31:
                         hi = w & 0xFFFF
-                    elif op == 10 and count is None:  # cmplwi: the last case
-                        count = (w & 0xFFFF) + 1
+                        far = j > 157
                 if lo is not None and hi is not None:
                     break
-            if lo is None or hi is None:
-                continue
+            if (lo is None or hi is None) and count and near_cmp and not relative and not fixed:
+                # the base set below, at the head of a loop the compiler moved after its body (Melee PAL's fighter
+                # scripts): a lis/addi there whose table has exactly the cases, all near
+                for ra in ((lwzx >> 16) & 31, (lwzx >> 11) & 31):
+                    for a2 in range(addr + 4, min(f.end, addr + 4096), 4):
+                        w = img.word(a2) or 0
+                        if w >> 26 != 14 or (w >> 21) & 31 != ra or not (w >> 16) & 31:
+                            continue
+                        h = next((img.word(a2 - 4 * k) for k in range(1, 16) if (img.word(a2 - 4 * k) or 0) >> 16
+                                  == (15 << 10 | ((w >> 16) & 31) << 5)), None)
+                        if h is None:
+                            continue
+                        b = ((h & 0xFFFF) << 16) + (w & 0xFFFF) - (0x10000 if w & 0x8000 else 0) & 0xFFFFFFFF
+                        es = [img.word(b + 4 * i) for i in range(count)]
+                        if all(e is not None and f.addr <= e < f.end and abs(e - addr) < 0x10000 for e in es):
+                            lo, hi, far = (b & 0xFFFF) - (0x10000 if b & 0x8000 else 0), (b + 0x8000) >> 16 & 0xFFFF, False
+                            break
+                    if lo is not None and hi is not None:
+                        break
+            if lo is None or hi is None or (far and not near_cmp):
+                continue  # far from its base, only a switch (cmplwi; bgt right above): not a table of callbacks
             base = ((hi << 16) + lo) & 0xFFFFFFFF
             entries = []
             for i in range(count or 1024):
