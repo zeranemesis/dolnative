@@ -297,6 +297,9 @@ PPC_NATIVE(GXInitTexObjLOD) {
     GXInitTexObjLOD(twin_get(&tex_pool, c->r[3]), (GXTexFilter)c->r[4], (GXTexFilter)c->r[5], (f32)c->f[1].d,
                     (f32)c->f[2].d, (f32)c->f[3].d, (GXBool)c->r[6], (GXBool)c->r[7], (GXAnisotropy)c->r[8]);
 }
+PPC_NATIVE(GXInitTexObjFilter) {
+    GXInitTexObjFilter(twin_get(&tex_pool, c->r[3]), (GXTexFilter)c->r[4], (GXTexFilter)c->r[5]);
+}
 PPC_NATIVE(GXInitTexObjWrapMode) {
     GXInitTexObjWrapMode(twin_get(&tex_pool, c->r[3]), (GXTexWrapMode)c->r[4], (GXTexWrapMode)c->r[5]);
 }
@@ -312,8 +315,7 @@ PPC_NATIVE(GXGetTexObjFmt) {
    flushes are kept, and a texture loaded over a newer one than it has seen is evicted, keeping its id, so it is
    converted again from the bytes now there. */
 extern const void* GXGetTexObjDataRange(const GXTexObj* obj, u32* size);
-typedef struct { const uint8_t* p; uint32_t n, gen; } Flush;
-#define FLUSHES 1024 /* Resident Evil flushes its palettes before almost every draw */
+#include "texture_flush.h"
 static Flush flushes[FLUSHES];
 static uint32_t flush_gen;
 static struct { uint32_t id, gen; } tex_seen[4096];
@@ -353,16 +355,22 @@ static GXTexObj* tex_fresh(GXTexObj* t) {
     if (!id) return t;
     const uint8_t* d = GXGetTexObjDataRange(t, &size);
     if (!d) return t;
-    uint32_t slot = id & 4095, seen = tex_seen[slot].id == id ? tex_seen[slot].gen : 0, hit = 0;
+    uint32_t slot = id & 4095, seen = tex_seen[slot].id == id ? tex_seen[slot].gen : 0;
+#ifdef DOLN_FAST_FLUSH
+    int changed = big_changed(id, d, size) || texture_flushed(flushes, flush_gen, seen, d, size);
+#else
+    uint32_t hit = 0;
     if (big_changed(id, d, size)) hit = seen = 1;
     /* f->gen is 1 for flushes[0]: from the oldest kept that this texture has not seen */
     for (uint32_t g = flush_gen - seen > FLUSHES ? flush_gen - FLUSHES : seen; g < flush_gen; g++) {
         const Flush* f = &flushes[g % FLUSHES];
         if (f->gen > seen && f->gen > hit && f->p < d + size && d < f->p + f->n) hit = f->gen;
     }
+    int changed = hit && seen;
+#endif
     tex_seen[slot].id = id;
     tex_seen[slot].gen = flush_gen;
-    if (hit && seen) {   /* a texture first seen after the flush was converted from the new bytes already */
+    if (changed) {
         GXDestroyTexObj(t);
         *field(t, TEXOBJ_ID) = id;
         ++*field(t, TEXOBJ_ID + 4); /* and its version: the last one bound may be this very texture */
@@ -653,6 +661,7 @@ PPC_NATIVE(GXSetArray) {
     GXSetArray((GXAttr)c->r[3], host_or_null(c->r[4]), size, (u8)c->r[5], false);
 }
 extern size_t gx_pipe_bytes;
+extern void vi_check_frame_capacity(void);
 PPC_NATIVE(GXCallDisplayList) {
     gx_pipe_bytes += c->r[4];
     if (c->r[4] > 256 * 1024)
@@ -670,11 +679,11 @@ PPC_NATIVE(GXCallDisplayList) {
         }
     }
     GXCallDisplayList(ppc_host(c->r[3]), c->r[4]);
+    vi_check_frame_capacity();
 }
 PPC_NATIVE(GXBeginDisplayList) { GXBeginDisplayList(ppc_host(c->r[3]), c->r[4]); }
 
 /* ---- frame buffer copies */
-extern void vi_copied_disp(void);
 /* GXSetDispCopyYScale's answer: the lines the copy will have (Crash Nitro Kart sizes its clipping on it) */
 uint32_t gx_disp_src_h;
 uint32_t gx_xfb_lines(float yscale) {
@@ -689,8 +698,15 @@ uint32_t gx_xfb_lines(float yscale) {
 }
 extern void vi_copied_disp_clear(int clear);
 PPC_NATIVE(GXCopyDisp) { GXCopyDisp(ppc_host(c->r[3]), (GXBool)c->r[4]); vi_copied_disp_clear((int)c->r[4]); }
-extern void vi_copied_tex(void);
-PPC_NATIVE(GXCopyTex) { note_copy_dst(c->r[3]); note_copy_mem(c->r[3]); GXCopyTex(ppc_host(c->r[3]), (GXBool)c->r[4]); vi_copied_tex(); }
+/* Copies issued through inline BP commands (Power Tennis) must have the same lifetime
+   as SDK calls when the game later reuses the address for another texture. */
+static void copy_tex_to(uint32_t addr, GXBool clear) {
+    note_copy_dst(addr);
+    note_copy_mem(addr);
+    GXCopyTex(ppc_host(addr), clear);
+    vi_check_frame_capacity();
+}
+PPC_NATIVE(GXCopyTex) { copy_tex_to(c->r[3], (GXBool)c->r[4]); }
 /* memcpy out of a copy destination (MP4 Stamp Out! copies its shadow map into its rug's texture each frame): the
    bytes there are not the copy, so the target becomes the copy too, as the decomp's PC port points it there */
 void GXAliasCopyTex(void* dest, const void* src);
@@ -838,7 +854,17 @@ static void pipe_stat(void* ret, int size) {
     static uint64_t bytes[N];
     static uint64_t total;
     unsigned h = (unsigned)(((uintptr_t)ret >> 2) * 2654435761u) % N;
-    while (addr[h] && addr[h] != ret) h = (h + 1) % N;
+    /* A full diagnostic table must never stall the graphics pipe. */
+    unsigned first = h;
+    while (addr[h] && addr[h] != ret) {
+        h = (h + 1) % N;
+        if (h == first) {
+            static int warned;
+            if (!warned) fputs("pipe: writer table full, ignoring new writers\n", stderr);
+            warned = 1;
+            return;
+        }
+    }
     addr[h] = ret;
     bytes[h] += size;
     if ((++total & 0xFFFFF) != 0) return;
@@ -869,7 +895,8 @@ PPC_NATIVE(GXRestoreWriteGatherPipe) { (void)c; pipe_to = 0; }
 static struct { void* ret; uint32_t bytes; } pipe_last[8];
 static unsigned pipe_n;
 void gx_pipe_writers(void) {
-    for (unsigned k = pipe_n >= 8 ? pipe_n - 7 : 1; pipe_n && k <= pipe_n; k++) {
+    for (unsigned remaining = pipe_n < 8 ? pipe_n : 8; remaining; remaining--) {
+        unsigned k = pipe_n - remaining + 1;
         const char* best = "?"; uintptr_t bestfn = 0, ret = (uintptr_t)pipe_last[k % 8].ret;
         for (unsigned f = 0; f < ppc_func_count; f++) {
             uintptr_t fn = (uintptr_t)ppc_funcs[f].fn;
@@ -940,7 +967,7 @@ void ppc_gx_pipe(uint32_t a, uint64_t v, int size) {
             GXSetDispCopySrc((u16)(cp_src & 0x3FF), (u16)(cp_src >> 10 & 0x3FF), (u16)((cp_size & 0x3FF) + 1), h);
             GXSetDispCopyDst((u16)(cp_stride * 16), h);
             GXCopyDisp(ppc_host(cp_dst | 0x80000000u), (GXBool)(val >> 11 & 1));
-            vi_copied_disp(); /* the bytes still go to the pipe after: Aurora leaves register 0x52 alone */
+            vi_copied_disp_clear((int)(val >> 11 & 1)); /* the bytes still go to the pipe after: Aurora leaves register 0x52 alone */
         } else if (reg == 0x52 && !(val & 0x4000) && cp_dst) { /* GXCopyTex inlined, the same way */
             /* the format: bit 3 its high bit, bits 4-6 the rest; bit 15 intensity (I4-IA8), else a copy format or,
                from a depth buffer, a Z one */
@@ -952,6 +979,7 @@ void ppc_gx_pipe(uint32_t a, uint64_t v, int size) {
             uint16_t w = (uint16_t)((cp_size & 0x3FF) + 1), h = (uint16_t)((cp_size >> 10 & 0x3FF) + 1);
             GXBool mip = (GXBool)(val >> 9 & 1);
             GXSetTexCopySrc((u16)(cp_src & 0x3FF), (u16)(cp_src >> 10 & 0x3FF), w, h);
+            note_copy_size(mip ? w / 2 : w, mip ? h / 2 : h);
             GXSetTexCopyDst(mip ? w / 2 : w, mip ? h / 2 : h, (GXTexFmt)fmt, mip);
             copy_tex = 1 + (val >> 11 & 1); /* after the write reaches the pipe: the copy drains it */
         }
@@ -963,7 +991,7 @@ void ppc_gx_pipe(uint32_t a, uint64_t v, int size) {
     case 4: GXCmd1u32((u32)v); break;
     default: GXCmd1u64(v); break;
     }
-    if (copy_tex) GXCopyTex(ppc_host(cp_dst | 0x80000000u), (GXBool)(copy_tex - 1));
+    if (copy_tex) copy_tex_to(cp_dst | 0x80000000u, (GXBool)(copy_tex - 1));
 }
 
 /* A register write the game inlined, as the GX call that sets it; the others go to the pipe as they were.
@@ -989,7 +1017,8 @@ void gx_pipe_cp(uint32_t reg, uint32_t v) {
         GXSetArrayBase((GXAttr)(GX_VA_POS + reg - 0xA0), host_or_null(v), off < 0x01800000 ? 0x80000000u | (0x01800000 - off) : 0, false);
     } else {
         static uint8_t said[256];
-        if (!said[reg & 0xFF]++) { /* named by the translated function it is written from */
+        if (!said[reg & 0xFF]) { /* named by the translated function it is written from */
+            said[reg & 0xFF] = 1;
             const char* best = "?"; uintptr_t bestfn = 0, ret = (uintptr_t)__builtin_return_address(0);
             for (unsigned f = 0; f < ppc_func_count; f++) {
                 uintptr_t fn = (uintptr_t)ppc_funcs[f].fn;
@@ -1018,6 +1047,7 @@ void gx_pipe_call_dl(uint32_t addr, uint32_t size) {
     addr &= 0x01FFFFFF;
     if (!size || addr >= 0x01800000 || size > 0x01800000 - addr) return;
     GXCallDisplayList(ppc_host(addr), size);
+    vi_check_frame_capacity();
 }
 
 /* ---- array forms (J3D): their translation would only fill the SDK's own state, which Aurora never reads */

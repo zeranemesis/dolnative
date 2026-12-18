@@ -188,18 +188,25 @@ static bool is_ready(const std::string& id) {
   return false;
 }
 
-// the shaders this game is known to use (runtime/shaders), not compiled yet by its current build
-// shortcut: a disc whose ID is unknown (an archive not opened yet) is left for later, until its first launch
+// A local seed belongs to its build. A distributed seed can also prepare an unbuilt game.
 static bool wants_shaders(const std::string& id) {
+  if (id.empty()) return false;
   std::error_code e;
-  if (id.empty() || !fs::exists(fs::path(DOLN_ROOT) / "runtime" / "shaders" / (id + ".db.xz"), e)) return false;
+  const auto known = fs::path(DOLN_ROOT) / "runtime" / "shaders" / (id + ".db.xz");
+  const auto bundled_time = fs::last_write_time(known, e);
+  const bool bundled = !e;
+  bool installed = false;
   for (const auto& d : fs::directory_iterator(cache_dir() / "games", e)) {
     if (!d.path().filename().string().starts_with(id + "-")) continue;
-    std::error_code none;
-    const auto done = fs::last_write_time(d.path() / "shaders.done", none);
-    if (!none && done >= fs::last_write_time(d.path() / "dolnative.exe", none) && !none) return false;
+    const auto exe = fs::last_write_time(d.path() / "dolnative.exe", e);
+    if (e) continue;
+    installed = true;
+    const auto seed = fs::last_write_time(d.path() / "initial_pipeline_cache.db", e);
+    if (e && !bundled) continue;
+    const auto done = fs::last_write_time(d.path() / "shaders.done", e);
+    if (e || done < exe || done < seed || (bundled && done < bundled_time)) return true;
   }
-  return true;
+  return !installed && bundled;
 }
 
 static const wchar_t* kDiscExts[] = {L".iso", L".gcm", L".rvz", L".wia", L".gcz", L".zip", L".7z"};
@@ -648,15 +655,21 @@ int main(int argc, char** argv) {
   Settings settings = load_settings();
   bool ask_folder = settings.folders.empty(); // the first launch
   std::vector<Game> games = find_games(settings.folders);
-  bool list_only = false;
+  bool list_only = false, list_shaders = false;
   int at_x = SDL_WINDOWPOS_CENTERED, at_y = SDL_WINDOWPOS_CENTERED;
   for (int i = 1; i < argc; ++i) {
     if (!std::strcmp(argv[i], "--list")) list_only = true;
+    if (!std::strcmp(argv[i], "--list-shaders")) list_only = list_shaders = true;
     if (!std::strcmp(argv[i], "--at") && i + 1 < argc) std::sscanf(argv[++i], "%d,%d", &at_x, &at_y);
   }
   if (list_only) {
     const HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE); // a pipe or a file: the CRT already writes there
     if ((!out || out == INVALID_HANDLE_VALUE) && AttachConsole(ATTACH_PARENT_PROCESS)) freopen("CONOUT$", "w", stdout);
+    if (list_shaders) {
+      for (const Game& g : games)
+        if (!g.disc && wants_shaders(g.id)) std::printf("%s\n", g.id.c_str());
+      return 0;
+    }
     for (const Game& g : games)
       std::printf("%-6s d%d v%d %-9s %-7s %s | %s | %s\n", g.id.empty() ? "?" : g.id.c_str(), g.disc, g.version,
                   g.ready ? "pret" : "a-faire", g.banner.empty() ? "-" : "banniere", narrow(g.title).c_str(),
@@ -700,10 +713,12 @@ int main(int argc, char** argv) {
   size_t background_game = 0;
   std::vector<std::string> background_tried; // once per opening of the menu: a failure is not repeated
   const HANDLE stop_shaders = CreateEventW(nullptr, TRUE, FALSE, L"Local\\dolnative-shaders-stop");
+  size_t next_background = 0; // scan once per library refresh, never once per rendered frame
   auto start_background = [&] {
-    for (size_t i = 0; i < games.size() && !background; ++i) {
+    while (next_background < games.size() && !background) {
+      const size_t i = next_background++;
       const std::string& id = games[i].id;
-      if (games[i].disc || !wants_shaders(id) || std::find(background_tried.begin(), background_tried.end(), id) != background_tried.end()) continue;
+      if (games[i].disc || std::find(background_tried.begin(), background_tried.end(), id) != background_tried.end() || !wants_shaders(id)) continue;
       background_tried.push_back(id);
       ResetEvent(stop_shaders);
       if (!settings.dolphintool.empty()) SetEnvironmentVariableW(L"DOLPHINTOOL", settings.dolphintool.c_str());
@@ -727,6 +742,7 @@ int main(int argc, char** argv) {
     if (compiling) WaitForSingleObject(background->process, 5000);
     if (background->process && !background->poll()) background->cancel();
     background.reset();
+    next_background = background_game;
     background_tried.pop_back();
   };
   // the mods of the selected game: tools/mods.py lists, installs... and writes a line per result
@@ -776,6 +792,7 @@ int main(int argc, char** argv) {
     std::string keep = games.empty() ? "" : games[size_t(selected)].id;
     for (Game& g : games) SDL_DestroyTexture(g.texture);
     games = find_games(settings.folders);
+    next_background = 0;
     make_textures();
     selected = 0;
     for (size_t i = 0; i < games.size(); ++i)

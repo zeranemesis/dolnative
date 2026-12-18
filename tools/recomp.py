@@ -9,6 +9,7 @@ Usage: python recomp.py main.dol functions.map out_dir [--symbols symbols.txt]
 """
 import argparse
 import collections
+import hashlib
 import io
 import os
 import re
@@ -1113,6 +1114,11 @@ def load_rels(iso, config, img, funcs, used):
                 ow = lambda a, b=b, n=n, data=data: (int.from_bytes(data[camelot.PREFIX + a - b:camelot.PREFIX + a - b + 4], "big")  # noqa: E731
                                                     if b <= a < b + n else None)
 
+                # A longer scan also finds data addresses. Only consider additional
+                # callbacks immediately after a return, then check the boundary below.
+                inside.update(t for t in camelot.built_addresses(data[camelot.PREFIX:], scheduled=True)
+                              if ow(t - 4) == 0x4E800020)
+
                 def free(t, b=b, ow=ow):  # a leaf without a frame (a constructor): where the function before it ends
                     s = next((x for x in range(t - 4, max(b, t - 0x2000) - 4, -4)
                               if camelot.prologue(data, camelot.PREFIX + x - b)), None)
@@ -1433,6 +1439,33 @@ def find_jumptables(img, funcs):
     return tables
 
 
+def texture_wrap_symbols(entries, img):
+    # Budokai PAL has an unnamed GXInitTexObjWrapMode directly before
+    # GXInitTexObjFilter. Guest writes to mode0 overwrite the host object tag.
+    words = (0x80030000, 0x508007BE, 0x90030000, 0x80030000,
+             0x50A0173A, 0x90030000, 0x4E800020)
+    for i, (addr, size, name) in enumerate(entries[:-1]):
+        if (size == 28 and name.startswith("fn_")
+                and entries[i + 1] == (addr + size, 56, "GXInitTexObjFilter")
+                and all(img.word(addr + j * 4) == word for j, word in enumerate(words))
+                and not any(n == "GXInitTexObjWrapMode" for _, _, n in entries)):
+            return entries[:i] + [(addr, size, "GXInitTexObjWrapMode")] + entries[i + 1:]
+    return entries
+
+
+def tennis_audio_symbols(entries, dol_path):
+    # Mario Power Tennis PAL uses these anonymous 3D entry points. Both
+    # must share the native mixer state with sndInit and sndUpdateEmitter.
+    tennis_audio = {(0x800BDCD8, 0x4C, "fn_800BDCD8"): "sndAddEmitter2StudioEx",
+                    (0x800BE4CC, 0x210, "fn_800BE4CC"): "sndAddListener"}
+    if all(key in entries for key in tennis_audio):
+        with open(dol_path, "rb") as dol:
+            if hashlib.sha1(dol.read()).hexdigest() == "eac72aea5b676df0f1d05c8812a86ee138f92b2c":
+                entries = [(a, size, tennis_audio.get((a, size, name), name))
+                           for a, size, name in entries]
+    return entries
+
+
 def read_map(path):
     rows = []
     for line in open(path, encoding="utf-8"):
@@ -1508,7 +1541,17 @@ def main():
 
     img = load_dol(args.dol)
     used = set()
-    funcs = [Func(a, s, n, c_name(n, a, used)) for a, s, n in read_map(args.map)]
+    entries = read_map(args.map)
+    # MP7 PAL's imported symbols leave the music ring upload anonymous. Its caller
+    # must upload into the same native MusyX buffer created by sndStreamAllocEx.
+    if (0x800DDCB4, 0x494, "fn_800D8E44") in entries:
+        with open(args.dol, "rb") as dol:
+            if hashlib.sha1(dol.read()).hexdigest() == "1acac55e5a2bb127cb32f9e4d5117dc9d335f9a1":
+                entries = [(a, size, "sndStreamARAMUpdate" if a == 0x800DDCB4 else name)
+                           for a, size, name in entries]
+    entries = tennis_audio_symbols(entries, args.dol)
+    entries = texture_wrap_symbols(entries, img)
+    funcs = [Func(a, s, n, c_name(n, a, used)) for a, s, n in entries]
     jumptables = []
     for base, size in (read_jumptables(args.symbols) if args.symbols else []):
         jumptables.append([img.word(base + i) for i in range(0, size, 4)])

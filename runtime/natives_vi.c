@@ -4,6 +4,7 @@
 #include <aurora/aurora.h>
 #include <aurora/event.h>
 #include "gx_bridge.h"
+#include "xfb.h"
 
 void aurora_set_game_name(const char* id); /* aurora_region.cpp */
 
@@ -118,12 +119,33 @@ void ra_frame(uint32_t retraces);
 void ra_idle(void);
 
 static void window_events(void) {
-    for (const AuroraEvent* e = aurora_update(); e && e->type != AURORA_NONE; e++) {
+    static int trace = -1;
+    if (trace < 0) trace = getenv("DOLN_TRACE_EVENTS") != NULL;
+    LARGE_INTEGER before, polled, done;
+    if (trace) QueryPerformanceCounter(&before);
+    const AuroraEvent* events = aurora_update();
+    if (trace) QueryPerformanceCounter(&polled);
+    unsigned count = 0;
+    for (const AuroraEvent* e = events; e && e->type != AURORA_NONE; e++) {
+        ++count;
         if (e->type == AURORA_EXIT) {
             aurora_shutdown();
+#ifdef DOLN_TRAIN
+            /* ExitProcess bypasses the profiler's atexit handler. */
+            extern int __llvm_profile_write_file(void);
+            (void)__llvm_profile_write_file();
+#endif
             ExitProcess(0);
         }
         if (e->type == AURORA_SDL_EVENT) overlay_event(&e->sdl);
+    }
+    if (trace && freq.QuadPart) {
+        QueryPerformanceCounter(&done);
+        double ms = 1000.0 / freq.QuadPart;
+        if ((done.QuadPart - before.QuadPart) * ms >= 2.0)
+            fprintf(stderr, "events: retrace %u, poll %.3f ms, overlay %.3f ms, count %u\n",
+                    retrace_count, (polled.QuadPart - before.QuadPart) * ms,
+                    (done.QuadPart - polled.QuadPart) * ms, count);
     }
 }
 static void pause(void);
@@ -132,6 +154,8 @@ static void widescreen_update(void);
 /* DOLN_PERF: time the game thread spends handing images to Aurora (end/begin frame, waits for a free frame
    included) and asleep until the next retrace, over each second */
 static LONGLONG perf_render, perf_sleep, perf_events;
+LONGLONG vi_last_pad;
+volatile LONGLONG vi_profile_present;
 LONGLONG vi_perf_pad, vi_perf_audio; /* PADRead (natives_pad.c), audio out (natives_ai_dsp.c) */
 LONGLONG qpc(void) { LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart; }
 
@@ -165,7 +189,9 @@ static void present(void) {
         overlay_draw();
         LONGLONG t0 = qpc();
         aurora_end_frame();
-        perf_render += qpc() - t0;
+        LONGLONG submitted = qpc();
+        vi_profile_present = submitted;
+        perf_render += submitted - t0;
         gx_frame_copied = 0;
         if (++frames == 1 || frames % 600 == 0) fprintf(stderr, "dolnative: frame %u presented\n", frames);
         /* DOLN_PERF: once a second, images shown, the longest gap between two, and the retrace count */
@@ -173,11 +199,24 @@ static void present(void) {
         static LARGE_INTEGER t_sec, t_prev;
         static unsigned n_sec;
         static double worst;
-        if (perf < 0) perf = getenv("DOLN_PERF") != NULL;
+        static FILE* timings;
+        if (perf < 0) {
+            const wchar_t* path = _wgetenv(L"DOLN_FRAME_TIMES");
+            if (path && *path) {
+                timings = _wfopen(path, L"wx");
+                if (!timings) fprintf(stderr, "dolnative: cannot create frame timing file\n");
+                else fputs("qpc_ticks,frequency,retrace,pad_ticks\n", timings);
+            }
+            perf = timings || getenv("DOLN_PERF") != NULL;
+        }
         if (perf) {
             LARGE_INTEGER now, f;
             QueryPerformanceCounter(&now);
             QueryPerformanceFrequency(&f);
+            if (timings) {
+                fprintf(timings, "%lld,%lld,%u,%lld\n", now.QuadPart, f.QuadPart, retrace_count, vi_last_pad);
+                vi_last_pad = 0; /* no new PADRead means no sample on the next frame */
+            }
             if (!t_sec.QuadPart) t_sec = t_prev = now;
             double gap = (double)(now.QuadPart - t_prev.QuadPart) * 1000.0 / f.QuadPart;
             if (gap > worst) worst = gap;
@@ -190,7 +229,10 @@ static void present(void) {
                         "retrace sleep %.0f ms, events %.1f ms, pad %.1f ms, audio out %.1f ms\n", n_sec, worst, retrace_count,
                         aurora_textures_created, perf_render * ms, perf_sleep * ms, perf_events * ms, vi_perf_pad * ms,
                         vi_perf_audio * ms);
+                if (timings) fflush(timings);
                 aurora_textures_created = 0;
+                extern void thread_idle_report(void);
+                thread_idle_report();
                 perf_render = perf_sleep = perf_events = vi_perf_pad = vi_perf_audio = 0;
                 t_sec = now;
                 n_sec = 0;
@@ -243,6 +285,9 @@ static void efb_snapshot(int clear) {
         }
     if (clear) memset(ppc_efb, 0, sizeof ppc_efb), ppc_efb_poked = 0;
 }
+/* Optional QPC trace of the last GX copy before each field, including empty fields. */
+static int trace_fields = -1;
+static LONGLONG copy_ticks;
 static int hsd_presented; /* An immediate present consumes gx_frame_copied before the retrace. */
 void vi_copied_disp(void);
 void vi_copied_disp_clear(int clear) {
@@ -251,6 +296,7 @@ void vi_copied_disp_clear(int clear) {
 }
 void vi_copied_disp(void) {
     extern bool aurora_frame_nearly_full(void);
+    if (trace_fields != 0) copy_ticks = qpc();
     gx_frame_copied = 1;
     /* HAL's library (Melee) goes on to its next image after the copy, or waits for a retrace before it with an image
        already drawn: shown at a retrace, some were incomplete or empty (a flicker). */
@@ -267,7 +313,9 @@ void vi_copied_disp(void) {
    textures the only pass ends) pile up the same. Past half, Aurora's frame is sent to the GPU with the last image shown
    again and the next drawing on into the EFB as the game left it (patched Aurora). */
 static void show_again(void);
-void vi_copied_tex(void) {
+/* Also check between complete display lists. Crash Nitro Kart can fill the vertex buffer
+   before the next copy. Never split a primitive or clear the EFB here. */
+void vi_check_frame_capacity(void) {
     extern bool aurora_frame_nearly_full(void);
     if (!aurora_frame_nearly_full()) return;
     static unsigned said;
@@ -389,6 +437,8 @@ static void mp7_board_camera(void) {
     if (out != mp7_far) aurora_set_widescreen_stretch_3d(mp7_far = out);
 }
 void vi_rel_linked(const char* name) {
+    extern void hudson_warp_linked(const char* name);
+    hudson_warp_linked(name);
     static const char* const crop[] = {"m503", "m504", "m506", "m510", "m515", "m523", "m534"};
     /* cropping would cut where they play (penguins' ice, m516's floor, m521's clocks, m532's stage, m539's counters,
        m565's star, m573's field) */
@@ -437,10 +487,42 @@ static void apply_enhancements(void) {
 /* DOLN_SHADERS=1 (tools/dolnative.py --shaders): compiles the shaders the game is known to use (the list merged
    into Aurora's pipeline cache) without a window, then stops; the menu's event stops it cleanly before the end. */
 #include <aurora/gfx.h>
+#include <SDL3/SDL_video.h>
+
+static uint32_t pending_pipelines(void) {
+    return (uint32_t)InterlockedCompareExchange((volatile LONG*)&aurora_get_stats()->queuedPipelines, 0, 0);
+}
+
+/* Opt in to finishing known pipelines before the game starts its clocks.
+   OpenGL/WebGPU build pipelines from the frame loop and cannot wait here. */
+static void wait_for_pipelines(AuroraInfo info) {
+    if (info.backend != BACKEND_D3D12 && info.backend != BACKEND_D3D11 && info.backend != BACKEND_VULKAN) return;
+    uint32_t total = pending_pipelines();
+    if (!total) return;
+    char title[512], progress[640];
+    snprintf(title, sizeof title, "%s", SDL_GetWindowTitle(info.window));
+    ULONGLONG started = GetTickCount64(), last_progress = started;
+    uint32_t previous = total, left;
+    while ((left = pending_pipelines()) != 0) {
+        ULONGLONG now = GetTickCount64();
+        if (left != previous) last_progress = now;
+        if (now - last_progress >= 15000 || now - started >= 180000) break;
+        if (left > total) total = left;
+        snprintf(progress, sizeof progress, "%s - Shaders %u/%u", title, total - left, total);
+        SDL_SetWindowTitle(info.window, progress);
+        previous = left;
+        window_events();
+        Sleep(50);
+    }
+    SDL_SetWindowTitle(info.window, title);
+    fprintf(stderr, "shaders: startup_ms=%llu total=%u remaining=%u\n",
+            (unsigned long long)(GetTickCount64() - started), total, left);
+}
+
 static void compile_shaders(void) {
     HANDLE stop = OpenEventA(SYNCHRONIZE, FALSE, "Local\\dolnative-shaders-stop");
     uint32_t total = 0, left;
-    while ((left = *(volatile const uint32_t*)&aurora_get_stats()->queuedPipelines) != 0) {
+    while ((left = pending_pipelines()) != 0) {
         if (left > total) total = left;
         printf("shaders: %u/%u\n", total - left, total);
         if (stop ? WaitForSingleObject(stop, 250) == WAIT_OBJECT_0 : (Sleep(250), 0)) break;
@@ -496,6 +578,7 @@ void vi_start(void) {
     if (getenv("DOLN_SHADERS")) compile_shaders();
     apply_enhancements();
     overlay_start(info.window);
+    if (env_int("DOLN_WAIT_SHADERS", 0) == 1) wait_for_pipelines(info);
     extern const char* host_disc_path;
     ra_start(host_disc_path);
     extern void aurora_set_guest_memory(const void* base, unsigned size); /* patched Aurora */
@@ -533,7 +616,7 @@ static void xfb_by_cpu(int copied) {
     static uint64_t seen_sum[4];
     int f = 0;
     while (f < 3 && seen_fb[f] && seen_fb[f] != next_fb) f++;
-    if (!xfb_w || !xfb_h || xfb_w * xfb_h * 2 + (next_fb & 0x3FFFFFFF) > 0x01800000) return;
+    if (!xfb_w || !xfb_h || (uint64_t)xfb_w * xfb_h * 2 + (next_fb & 0x3FFFFFFF) > 0x01800000) return;
     if (copied) {
         if (!ever || seen_fb[f] != next_fb) seen_fb[f] = next_fb, seen_sum[f] = xfb_hash(NULL);
         ever = 1;
@@ -560,17 +643,18 @@ static void xfb_by_cpu(int copied) {
         }
         return;
     }
-    shown = sum;
-    uint8_t* rgba = malloc(n * 2);
-    for (uint32_t i = 0; i < n / 2; i++) { /* Y U Y V */
-        const uint8_t* q = p + (i & ~1u) * 2;
-        float y = 1.164f * (q[(i & 1) * 2] - 16), u = q[1] - 128.f, w = q[3] - 128.f;
-        float out[3] = {y + 1.596f * w, y - 0.392f * u - 0.813f * w, y + 2.017f * u};
-        for (int k = 0; k < 3; k++) rgba[i * 4 + k] = (uint8_t)(out[k] < 0 ? 0 : out[k] > 255 ? 255 : out[k]);
-        rgba[i * 4 + 3] = 255;
+    // overlay_xfb copies the pixels before returning. Reuse the conversion buffer across frames.
+    static uint8_t* rgba;
+    static uint32_t capacity;
+    if (n > capacity) {
+        uint8_t* larger = realloc(rgba, n * 2);
+        if (!larger) return;
+        rgba = larger;
+        capacity = n;
     }
+    shown = sum;
+    xfb_convert(rgba, p, n / 2);
     overlay_xfb(rgba, xfb_w, xfb_h);
-    free(rgba);
     on = 1;
     gx_frame_copied = 1; /* shown at this retrace */
 }
@@ -578,6 +662,12 @@ static void xfb_by_cpu(int copied) {
 static int in_retrace; /* its callbacks are running */
 static void retrace(PPCContext* c) {
     retrace_count++;
+    if (trace_fields < 0) trace_fields = getenv("DOLN_TRACE_FIELDS") != NULL;
+    if (trace_fields) {
+        fprintf(stderr, "field: %u %lld %lld %lld %lld %d %d\n", retrace_count, field_time(retrace_count),
+                qpc(), copy_ticks, vi_last_pad, gx_frame_copied, hsd_presented);
+        copy_ticks = 0;
+    }
     static int trace = -1;
     if (trace < 0) trace = getenv("DOLN_TRACE_VI") != NULL;
     if (trace && retrace_count % 60 == 0)

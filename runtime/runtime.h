@@ -19,6 +19,7 @@ static inline uint32_t ppc_call1(PPCContext* c, const char* name, uint32_t a0) {
 void ppc_defer(uint32_t fn, uint32_t a0, uint32_t a1);
 void ppc_defer_cancel(uint32_t fn);
 void ppc_run_deferred(PPCContext* c);
+unsigned ppc_deferred_pending(void);
 
 /* Guest setjmp/longjmp (longjmp.c). The game-specific native saves the registers in its own buffer
    layout, then calls ppc_setjmp_saved; its longjmp calls ppc_longjmp with a function that restores them. */
@@ -36,6 +37,9 @@ void ppc_park(void);
 void ppc_unpark(void);
 void ppc_guest_enter(void); /* another thread: wait for the guest */
 void ppc_guest_leave(void);
+void ppc_idle_arm(void* event); /* both idle operations require the guest lock */
+void ppc_idle_signal(void);
+int ppc_guest_waiting(void);
 
 /* Guest memory helpers for natives. */
 static inline char* guest_str(uint32_t a) { return (char*)ppc_host(a); }

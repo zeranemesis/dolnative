@@ -21,6 +21,7 @@ static void set(uint32_t alarm, uint64_t fire, uint64_t period, uint32_t handler
     cancel(alarm);
     if (nalarms == 128) ppc_fatal(ppc_current, alarm, "more than 128 alarms set at once");
     alarms[nalarms++] = (Alarm){alarm, handler, fire, period};
+    ppc_idle_signal();
     if (getenv("DOLN_TRACE_ALARM"))
         fprintf(stderr, "alarm: set %08X in %lld ticks period %llu handler %08X\n", alarm,
                 (long long)(fire - ppc_clock()), (unsigned long long)period, handler);

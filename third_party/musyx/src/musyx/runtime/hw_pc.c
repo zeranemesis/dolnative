@@ -363,6 +363,13 @@ static u8 loadDspPolyphaseTable(void) {
   };
   u8 raw[DSP_COEFFICIENT_COUNT * sizeof(s16)];
   FILE* file = fopen("dsp_coef.bin", "rb");
+#ifdef _WIN32
+  if (file == NULL) {
+    const wchar_t* path = _wgetenv(L"DOLN_DSP_COEF");
+    if (path && *path)
+      file = _wfopen(path, L"rb");
+  }
+#endif
 
   if (file == NULL)
     return FALSE;
@@ -813,6 +820,12 @@ static s32 sampleAtPos(SAMPLE_INFO* smp, u32 voiceIdx, u32 posHi, const s16 coef
 #if MUSY_VERSION >= MUSY_VERSION_CHECK(2, 0, 2)
   case 6:
 #endif
+    /* streamHandle tags the game's PCM rings with sample ID -1. Their bytes
+     * are copied verbatim from big-endian memory, unlike host sample banks. */
+    if (smp->compType == 2 && dspVoice[voiceIdx].smp_id == 0xffff) {
+      const u8* pcm = (const u8*)smp->addr + 2 * posHi;
+      return (s16)(((u16)pcm[0] << 8) | pcm[1]);
+    }
     return ((s16*)smp->addr)[posHi];
   case 3:
     return ((s32)((u8*)smp->addr)[posHi] - 128) << 8;
@@ -1647,11 +1660,17 @@ static int salAudioThreadFunc(void* data) {
   (void)data;
   u32 diagnosticFrames = 0;
   u32 diagnosticLowQueue = 0;
+  u32 diagnosticEmptyAfterMix = 0;
   u32 diagnosticPutFailures = 0;
   u32 diagnosticQueueErrors = 0;
   u64 diagnosticRenderNsMax = 0;
   int diagnosticQueueMin = INT_MAX;
   int diagnosticQueueMax = 0;
+  u32 diagnosticWaits = 0;
+  // One block is 5 ms at 32 kHz. Keep the original watermark through
+  // startup and loads, then drain one block per two stable seconds.
+  int targetFrames = SAL_MAX_QUEUED_FRAMES;
+  unsigned stableFrames = 0;
 
   SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_HIGH);
   while (SDL_GetAtomicInt(&salAudioThreadRunning)) {
@@ -1661,9 +1680,21 @@ static int salAudioThreadFunc(void* data) {
       SDL_Delay(1);
       continue;
     }
-    if (salAudioStream != NULL && queuedBytes > SAL_BUFFER_BYTES * SAL_MAX_QUEUED_FRAMES) {
-      SDL_Delay(1);
+    if (salAudioStream != NULL && queuedBytes > SAL_BUFFER_BYTES * targetFrames) {
+      ++diagnosticWaits;
+      SDL_Delay(3);
       continue;
+    }
+    if (queuedBytes < 3 * SAL_BUFFER_BYTES) {
+      targetFrames = SAL_MAX_QUEUED_FRAMES;
+      stableFrames = 0;
+    } else if (targetFrames > SAL_PREFILL_FRAMES) {
+      if (queuedBytes < 5 * SAL_BUFFER_BYTES) {
+        stableFrames = 0;
+      } else if (++stableFrames == 400) {
+        --targetFrames;
+        stableFrames = 0;
+      }
     }
 
     if (queuedBytes < diagnosticQueueMin)
@@ -1673,13 +1704,20 @@ static int salAudioThreadFunc(void* data) {
     if (queuedBytes < SAL_BUFFER_BYTES)
       ++diagnosticLowQueue;
 
-    const u64 renderStart = SDL_GetTicksNS();
+    const u64 renderStart = salAudioTimingDiagnostic ? SDL_GetTicksNS() : 0;
     if (userCallback) {
       userCallback();
     }
-    const u64 renderNs = SDL_GetTicksNS() - renderStart;
-    if (renderNs > diagnosticRenderNsMax)
-      diagnosticRenderNsMax = renderNs;
+    if (salAudioTimingDiagnostic) {
+      const u64 renderNs = SDL_GetTicksNS() - renderStart;
+      // A slow callback can drain a previously healthy queue before the next push.
+      // Only recheck blocks taking at least one audio period, in diagnostics mode.
+      if (renderNs >= 5000000 && queuedBytes > 0 && salAudioStream &&
+          SDL_GetAudioStreamQueued(salAudioStream) == 0)
+        ++diagnosticEmptyAfterMix;
+      if (renderNs > diagnosticRenderNsMax)
+        diagnosticRenderNsMax = renderNs;
+    }
 
     /* Push rendered buffer to SDL audio stream */
     s16* buf = salOutputBuffers[salOutputIndex];
@@ -1691,13 +1729,15 @@ static int salAudioThreadFunc(void* data) {
     if (salAudioTimingDiagnostic != NULL && ++diagnosticFrames == 200) {
       fprintf(salAudioTimingDiagnostic,
               "frames=%u queueMin=%d queueMax=%d lowQueue=%u renderMaxUs=%llu "
-              "queueErrors=%u putFailures=%u\n",
+              "queueErrors=%u putFailures=%u targetFrames=%d waits=%u emptyAfterSlowMix=%u\n",
               salAudioDumpFrameCount, diagnosticQueueMin, diagnosticQueueMax,
               diagnosticLowQueue, (unsigned long long)(diagnosticRenderNsMax / 1000),
-              diagnosticQueueErrors, diagnosticPutFailures);
+              diagnosticQueueErrors, diagnosticPutFailures, targetFrames, diagnosticWaits, diagnosticEmptyAfterMix);
       fflush(salAudioTimingDiagnostic);
       diagnosticFrames = 0;
+      diagnosticWaits = 0;
       diagnosticLowQueue = 0;
+      diagnosticEmptyAfterMix = 0;
       diagnosticPutFailures = 0;
       diagnosticQueueErrors = 0;
       diagnosticRenderNsMax = 0;

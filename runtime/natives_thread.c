@@ -9,6 +9,7 @@
 #include <string.h>
 #include <windows.h>
 #include "runtime.h"
+#include "thread_context.h"
 
 enum { READY = 1, RUNNING = 2, WAITING = 4, MORIBUND = 8 };
 /* OSThread offsets */
@@ -26,6 +27,8 @@ enum { READY = 1, RUNNING = 2, WAITING = 4, MORIBUND = 8 };
 typedef struct Thread {
     uint32_t guest;
     PPCContext* ctx;
+    PPCContext* home;   /* register storage owned by this guest thread */
+    PPCContext* resume_ctx; /* context pointer captured by a suspended coroutine */
     void* fiber;
     int state, suspend, prio;
     uint32_t wait_queue; /* guest OSThreadQueue it sleeps on */
@@ -41,6 +44,7 @@ static void sync(Thread* t) {
     st16(t->guest + T_STATE, (uint16_t)(t == cur && t->state == READY ? RUNNING : t->state));
     st32(t->guest + T_SUSPEND, (uint32_t)t->suspend);
     st32(t->guest + T_PRIO, (uint32_t)t->prio);
+    if (t->state == READY && t->suspend <= 0) ppc_idle_signal();
 }
 
 static Thread* find(uint32_t guest) {
@@ -83,6 +87,16 @@ static void call_switch_cb(PPCContext* ctx, uint32_t from_guest, uint32_t to_gue
     *ctx = saved;
 }
 
+static void bind_context(Thread* t, PPCContext* target) {
+    bind_registers(&t->ctx, t->home, target);
+}
+
+void thread_resume_context(PPCContext* target) {
+    if (!cur || cur->ctx == target || ppc_current != cur->ctx) return;
+    bind_context(cur, target);
+    ppc_current = target;
+}
+
 static void switch_to(Thread* t) {
     if (t == cur) {
         if (cpu_idle) {
@@ -98,6 +112,9 @@ static void switch_to(Thread* t) {
     uint32_t from_guest = cpu_idle ? 0u : from->guest;
     cpu_idle = 0;
     call_switch_cb(from->ctx, from_guest, t->guest);
+    from->resume_ctx = from->ctx;
+    if (from->ctx != from->home) bind_context(from, from->home);
+    if (t->resume_ctx && t->resume_ctx != t->home) bind_context(t, t->resume_ctx);
     cur = t;
     st32(0x800000E4, t->guest); /* __OSCurrentThread: OSGetThreadSpecific reads it (Tennis's heap per thread) */
     ppc_current = t->ctx;
@@ -146,7 +163,6 @@ static LONGLONG wake_timers(void) {
 /* Every thread, where it waits (lr: the caller of the wait; then one frame further up). */
 static int inside; /* (defined below) */
 void thread_dump(void) {
-    extern unsigned ppc_deferred_pending(void);
     fprintf(stderr, "  inside interrupts %d, scheduler off %d, deferred callbacks %u\n", inside, sched_disabled, ppc_deferred_pending());
     for (int i = 0; i < nthreads; i++) {
         Thread* w = threads[i];
@@ -157,9 +173,15 @@ void thread_dump(void) {
     }
 }
 
-/* Every thread waits: sleep until the next event, 1 ms at most (other host threads, DVD or sound, may queue
-   work meanwhile), on a high-resolution timer: no spinning near the deadline as Sleep's coarseness needed */
-static void idle_wait(LONGLONG ticks, LONGLONG freq) {
+/* Keep short polling for spin loops and unknown deadlines. In event mode,
+   a callback can wake the scheduler before the next timer or retrace. */
+static unsigned idle_sleeps, idle_signals, idle_failures;
+void thread_idle_report(void) {
+    fprintf(stderr, "idle: sleeps=%u signals=%u failures=%u\n", idle_sleeps, idle_signals, idle_failures);
+    idle_sleeps = idle_signals = idle_failures = 0;
+}
+
+static void idle_wait(LONGLONG ticks, LONGLONG freq, HANDLE event) {
     static HANDLE timer;
     static int tried;
     if (!tried) {
@@ -167,13 +189,23 @@ static void idle_wait(LONGLONG ticks, LONGLONG freq) {
         timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
     }
     LONGLONG hns = ticks * 10000000 / freq; /* 100 ns units */
-    if (hns > 40000) hns = 40000; /* 4 ms max: responsive to async wakeups while cutting timer syscalls 4x */
+    LONGLONG limit = event ? 200000 : 40000; /* 20 or 4 ms */
+    if (hns > limit) hns = limit;
     if (hns < 200) return;        /* < 20 us: avoid arming a kernel timer for an imminent deadline */
     if (!timer) { Sleep(1); return; } /* before Windows 10 1803 */
     LARGE_INTEGER due;
     due.QuadPart = -hns;
-    SetWaitableTimer(timer, &due, 0, NULL, NULL, FALSE);
-    WaitForSingleObject(timer, INFINITE);
+    if (!SetWaitableTimer(timer, &due, 0, NULL, NULL, FALSE)) {
+        ++idle_failures;
+        Sleep(1);
+        return;
+    }
+    ++idle_sleeps;
+    HANDLE handles[] = {timer, event};
+    DWORD result = event ? WaitForMultipleObjects(2, handles, FALSE, INFINITE)
+                         : WaitForSingleObject(timer, INFINITE);
+    if (result == WAIT_OBJECT_0 + 1) ++idle_signals;
+    if (result == WAIT_FAILED) { ++idle_failures; Sleep(1); }
 }
 
 static void waited(void);
@@ -213,11 +245,26 @@ static void block(void) {
             thread_dump();
             ppc_fatal(cur->ctx, cur->guest, "every thread is waiting: deadlock");
         }
+        static int initialized;
+        static HANDLE wake;
+        if (!initialized) {
+            initialized = 1;
+            const char* mode = getenv("DOLN_IDLE_EVENT");
+            if (mode && !strcmp(mode, "1")) {
+                wake = CreateEventW(NULL, FALSE, FALSE, NULL);
+                if (!wake) fprintf(stderr, "idle: event unavailable, using polling\n");
+            }
+        }
         LARGE_INTEGER now;
         QueryPerformanceCounter(&now);
+        /* A retrace or an alarm above may itself have queued a callback
+           before the event was armed. Preserve short polling in that case. */
+        HANDLE event = wake && next && !ppc_deferred_pending() ? wake : NULL;
+        if (event) ppc_idle_arm(event);
         ppc_park();
-        idle_wait(next ? next - now.QuadPart : freq.QuadPart, freq.QuadPart);
+        idle_wait(next ? next - now.QuadPart : freq.QuadPart, freq.QuadPart, event);
         ppc_unpark();
+        if (event) ppc_idle_arm(NULL);
     }
 }
 
@@ -266,6 +313,7 @@ void thread_disc_wait(PPCContext* c) {
 /* Interrupts normally come at the game's own wait points (block, ppc_spin). A game that stays away from them for
    100 ms is loading, or polling in a loop something that only an interrupt will change: they then come at its loops. */
 volatile int ppc_late;
+enum { AUDIO_POLL = 2 };
 static volatile LONGLONG last_wait;
 static DWORD WINAPI late_watch(void* arg) {
     LARGE_INTEGER now, freq;
@@ -274,6 +322,8 @@ static DWORD WINAPI late_watch(void* arg) {
         Sleep(4);
         QueryPerformanceCounter(&now);
         if (now.QuadPart - last_wait > freq.QuadPart / 10) ppc_late = 1;
+        else if (ppc_guest_waiting())
+            InterlockedCompareExchange((volatile LONG*)&ppc_late, AUDIO_POLL, 0);
     }
     return arg != NULL;
 }
@@ -287,8 +337,16 @@ static void waited(void) {
 
 void ppc_interrupt(PPCContext* c) {
     extern int vi_in_retrace(void);
-    ppc_late = 0;
+    LONG reason = InterlockedExchange((volatile LONG*)&ppc_late, 0);
     if (inside || vi_in_retrace() || !cur || c != cur->ctx || !(c->msr & 0x8000)) return;
+    // During a long load the mixer may need a guest callback well before
+    // the 100 ms watchdog. Yield only at an interruptible loop boundary.
+    if (ppc_guest_waiting()) {
+        ppc_park();
+        Sleep(0);
+        ppc_unpark();
+    }
+    if (reason == AUDIO_POLL) return;
     interrupts(c, cur);
     Thread* t = sched_disabled ? NULL : pick(cur);
     if (t && t != cur && t->prio < cur->prio) switch_to(t);
@@ -311,7 +369,7 @@ void ppc_spin(PPCContext* c) {
     LONGLONG wait = next ? next - now.QuadPart : freq.QuadPart / 1000;
     if (wait > freq.QuadPart / 1000) wait = freq.QuadPart / 1000; /* a file read or the sound may end sooner */
     ppc_park();
-    idle_wait(wait, freq.QuadPart);
+    idle_wait(wait, freq.QuadPart, NULL);
     ppc_unpark();
     waited();
 }
@@ -339,7 +397,7 @@ static void WINAPI thread_start(void* arg) {
 void threads_init(PPCContext* main_ctx) {
     static Thread main_thread;
     main_thread.guest = ld32(0x800000E4); /* OSGetCurrentThread() after __OSThreadInit: DefaultThread */
-    main_thread.ctx = main_ctx;
+    main_thread.home = main_thread.ctx = main_ctx;
     main_thread.fiber = ConvertThreadToFiber(NULL);
     main_thread.state = READY;
     main_thread.prio = (int)ld32(main_thread.guest + T_PRIO);
@@ -356,13 +414,14 @@ PPC_NATIVE(OSCreateThread) {
     Thread* t = find(g);
     if (!t) {
         t = calloc(1, sizeof *t);
-        t->ctx = calloc(1, sizeof *t->ctx);
+        t->home = t->ctx = calloc(1, sizeof *t->ctx);
         threads[nthreads++] = t;
     } else if (t->fiber) {
         DeleteFiber(t->fiber); /* the old thread on this struct is over */
     }
     /* OSThread: 0x310 bytes in Sunshine's SDK (0x318 erased its heap's next block), 0x318 in the later ones */
     memset(ppc_host(g), 0, memcmp(ppc_host(0x80000000), "GMS", 3) ? 0x318 : 0x310);
+    t->resume_ctx = NULL;
     t->guest = g;
     t->func = c->r[4];
     t->param = c->r[5];

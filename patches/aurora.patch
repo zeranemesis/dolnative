@@ -4139,7 +4139,7 @@ index eff0c65..43b1287 100644
  }
  
 diff --git a/lib/gfx/common.hpp b/lib/gfx/common.hpp
-index db245d0..0bdd125 100644
+index db245d0..a6fe3bd 100644
 --- a/lib/gfx/common.hpp
 +++ b/lib/gfx/common.hpp
 @@ -96,8 +96,11 @@ public:
@@ -4175,7 +4175,7 @@ index db245d0..0bdd125 100644
          abort();
        }
        // Exponential expansion to avoid O(n^2) time complexity.
-@@ -172,10 +179,10 @@ private:
+@@ -172,11 +179,11 @@ private:
  
  namespace aurora::gfx {
  inline constexpr bool UseTextureBuffer = true;
@@ -4183,13 +4183,15 @@ index db245d0..0bdd125 100644
 -inline constexpr uint64_t VertexBufferSize = 3145728;    // 3mb
 -inline constexpr uint64_t IndexBufferSize = 1048576;     // 1mb
 -inline constexpr uint64_t StorageBufferSize = 8388608;   // 8mb
-+inline constexpr uint64_t UniformBufferSize = 67108864;  // 64mb (dolnative: bigger scenes; TP's Forest Temple in 16:9 passed 32)
-+inline constexpr uint64_t VertexBufferSize = 16777216;   // 16mb
-+inline constexpr uint64_t IndexBufferSize = 8388608;     // 8mb
-+inline constexpr uint64_t StorageBufferSize = 33554432;  // 32mb
- inline constexpr uint64_t TextureUploadSize = 25165824;  // 24mb
+-inline constexpr uint64_t TextureUploadSize = 25165824;  // 24mb
++inline constexpr uint64_t UniformBufferSize = 12582912;  // 12mb (compacted uniforms ~5x smaller; >60MB pre-compaction equiv)
++inline constexpr uint64_t VertexBufferSize = 8388608;    // 8mb
++inline constexpr uint64_t IndexBufferSize = 4194304;     // 4mb
++inline constexpr uint64_t StorageBufferSize = 12582912;  // 12mb
++inline constexpr uint64_t TextureUploadSize = 8388608;   // 8mb (falls back to WriteTexture if exceeded)
  
  extern AuroraStats g_stats;
+ extern uint32_t g_drawCallCount;
 @@ -229,6 +236,8 @@ void shutdown();
  
  bool begin_frame();
@@ -4219,10 +4221,29 @@ index db245d0..0bdd125 100644
  static Range push_uniform(const T& data) {
    return push_uniform(reinterpret_cast<const uint8_t*>(&data), sizeof(T));
 diff --git a/lib/gfx/pipeline_cache.cpp b/lib/gfx/pipeline_cache.cpp
-index 04a4310..cad3967 100644
+index 04a4310..02fe54b 100644
 --- a/lib/gfx/pipeline_cache.cpp
 +++ b/lib/gfx/pipeline_cache.cpp
-@@ -385,24 +385,36 @@ static PendingPipeline* touch_pending_pipeline(PipelineRef hash, bool prioritize
+@@ -11,7 +11,9 @@
+ 
+ #include <algorithm>
+ #include <atomic>
++#include <chrono>
+ #include <condition_variable>
++#include <cstdlib>
+ #include <deque>
+ #include <filesystem>
+ #include <limits>
+@@ -68,6 +70,8 @@ constexpr size_t BuildPipelinesPerFrame = 1;
+ static std::thread g_pipelineThread;
+ static std::atomic_bool g_pipelineThreadEnd = false;
+ static std::condition_variable g_pipelineCv;
++// Separate waiters so a draw cannot consume the compiler's work notification.
++static std::condition_variable g_pipelineReady;
+ static absl::flat_hash_map<PipelineRef, CachedPipeline> g_pipelines;
+ static std::deque<PendingPipeline> g_priorityPipelines;
+ static std::deque<PendingPipeline> g_backgroundPipelines;
+@@ -385,24 +389,36 @@ static PendingPipeline* touch_pending_pipeline(PipelineRef hash, bool prioritize
  }
  
  static PipelineRef g_lastPipelineRef = std::numeric_limits<PipelineRef>::max();
@@ -4262,7 +4283,7 @@ index 04a4310..cad3967 100644
        if (persist && firstFrameUsed < pipelineIt->second.firstFrameUsed) {
          pipelineIt->second.firstFrameUsed = firstFrameUsed;
          cacheWrite = make_pipeline_cache_write(type, hash, config, firstFrameUsed);
-@@ -418,7 +430,7 @@ static PipelineRef find_pipeline_impl(ShaderType type, const PipelineConfig& con
+@@ -418,7 +434,7 @@ static PipelineRef find_pipeline_impl(ShaderType type, const PipelineConfig& con
      } else {
        if (!g_hasPipelineThread && g_pipelinesPerFrame < BuildPipelinesPerFrame) {
          g_pipelines.try_emplace(hash, CachedPipeline{
@@ -4271,7 +4292,7 @@ index 04a4310..cad3967 100644
                                            .firstFrameUsed = firstFrameUsed,
                                        });
          if (persist) {
-@@ -431,7 +443,7 @@ static PipelineRef find_pipeline_impl(ShaderType type, const PipelineConfig& con
+@@ -431,9 +447,10 @@ static PipelineRef find_pipeline_impl(ShaderType type, const PipelineConfig& con
          targetQueue.emplace_back(PendingPipeline{
              .hash = hash,
              .firstFrameUsed = firstFrameUsed,
@@ -4279,21 +4300,47 @@ index 04a4310..cad3967 100644
 +            .create = make(),
          });
          g_pendingPipelines.insert(hash);
++        ++queuedPipelines;
          if (persist) {
-@@ -451,6 +463,12 @@ static PipelineRef find_pipeline_impl(ShaderType type, const PipelineConfig& con
-     ++queuedPipelines;
-   }
+           cacheWrite = make_pipeline_cache_write(type, hash, config, firstFrameUsed);
+         }
+@@ -448,7 +465,12 @@ static PipelineRef find_pipeline_impl(ShaderType type, const PipelineConfig& con
  
+   if (notifyWorker) {
+     g_pipelineCv.notify_one();
+-    ++queuedPipelines;
++  }
++
 +  if (cacheReadyHit && !firstFrameUsedOverride.has_value()) {
 +    const size_t slot = static_cast<size_t>(hash) & (FastPipelineCacheSize - 1);
 +    g_fastPipelineHits[slot] = hash;
 +    g_fastPipelineValid[slot] = true;
-+  }
-+
-   return hash;
- }
+   }
  
-@@ -943,7 +961,8 @@ static size_t load_pipeline_cache_entries(ShaderType type, uint32_t configVersio
+   return hash;
+@@ -719,7 +741,12 @@ INSERT INTO aurora_schema VALUES ({});)",
+       "config_version = excluded.config_version, "
+       "config_size = excluded.config_size, "
+       "config = excluded.config, "
+-      "first_frame_used = MIN(pipeline_cache.first_frame_used, excluded.first_frame_used)",
++      "first_frame_used = MIN(pipeline_cache.first_frame_used, excluded.first_frame_used) "
++      // Replaying the bundled seed should not rewrite unchanged shader blobs.
++      "WHERE pipeline_cache.config_version IS NOT excluded.config_version "
++      "OR pipeline_cache.config_size IS NOT excluded.config_size "
++      "OR pipeline_cache.first_frame_used > excluded.first_frame_used "
++      "OR pipeline_cache.config IS NOT excluded.config",
+       -1, SQLITE_PREPARE_PERSISTENT, &g_pipelineCacheUpsertStmt, nullptr);
+   if (ret != SQLITE_OK) {
+     Log.error("Failed to prepare pipeline cache upsert statement: {}", sqlite3_errmsg(g_pipelineCacheDb));
+@@ -898,6 +925,7 @@ static void pipeline_worker() {
+       g_pendingPipelines.erase(pending.hash);
+       hasMore = !g_priorityPipelines.empty() || !g_backgroundPipelines.empty();
+     }
++    g_pipelineReady.notify_all();
+     if (!g_hasPipelineThread) {
+       ++g_pipelinesPerFrame;
+     }
+@@ -943,7 +971,8 @@ static size_t load_pipeline_cache_entries(ShaderType type, uint32_t configVersio
        continue;
      }
  
@@ -4303,7 +4350,7 @@ index 04a4310..cad3967 100644
      ++acceptedRows;
    }
  
-@@ -1009,19 +1028,19 @@ static void stop_pipeline_cache_writer() {
+@@ -1009,19 +1038,19 @@ static void stop_pipeline_cache_writer() {
  }
  
  template <>
@@ -4329,7 +4376,21 @@ index 04a4310..cad3967 100644
  }
  #endif
  
-@@ -1068,6 +1087,8 @@ void shutdown_pipeline_cache() {
+@@ -1052,8 +1081,12 @@ void initialize_pipeline_cache() {
+ 
+ void shutdown_pipeline_cache() {
+   if (g_hasPipelineThread) {
+-    g_pipelineThreadEnd = true;
++    {
++      std::lock_guard lock{g_pipelineMutex};
++      g_pipelineThreadEnd = true;
++    }
+     g_pipelineCv.notify_all();
++    g_pipelineReady.notify_all();
+     g_pipelineThread.join();
+   }
+   g_hasPipelineThread = false;
+@@ -1068,6 +1101,8 @@ void shutdown_pipeline_cache() {
    g_priorityPipelines.clear();
    g_backgroundPipelines.clear();
    g_pendingPipelines.clear();
@@ -4338,6 +4399,35 @@ index 04a4310..cad3967 100644
  
    queuedPipelines = 0;
    createdPipelines = 0;
+@@ -1088,10 +1123,25 @@ void end_pipeline_frame() {
+ }
+ 
+ bool get_pipeline(PipelineRef ref, wgpu::RenderPipeline& pipeline) {
+-  std::lock_guard guard{g_pipelineMutex};
+-  const auto it = g_pipelines.find(ref);
++  std::unique_lock lock{g_pipelineMutex};
++  auto it = g_pipelines.find(ref);
+   if (it == g_pipelines.end()) {
+-    return false;
++    // A draw skipped on its first use may never be repeated (e.g. a texture copy).
++    // Only wait on backends with a separate compiler. Never wait for unrelated preloads.
++    if (!g_hasPipelineThread || !g_pendingPipelines.contains(ref)) {
++      return false;
++    }
++    touch_pending_pipeline(ref, true);
++    static const bool trace = std::getenv("DOLN_TRACE_PIPELINES") != nullptr;
++    if (trace) Log.info("waiting for draw pipeline {:x}", static_cast<uint64_t>(ref));
++    if (!g_pipelineReady.wait_for(lock, std::chrono::seconds(5), [ref] {
++          return g_pipelineThreadEnd || !g_pendingPipelines.contains(ref);
++        })) {
++      Log.warn("timed out waiting for draw pipeline {:x}", static_cast<uint64_t>(ref));
++      return false;
++    }
++    it = g_pipelines.find(ref);
++    if (it == g_pipelines.end()) return false;
+   }
+   pipeline = it->second.pipeline;
+   return true;
 diff --git a/lib/gfx/pipeline_cache.hpp b/lib/gfx/pipeline_cache.hpp
 index 2e87f4c..3ce5a3e 100644
 --- a/lib/gfx/pipeline_cache.hpp
@@ -4485,7 +4575,7 @@ index ac7c91c..8dc4a45 100644
    u32 format() const noexcept { return mFormat != aurora::gfx::InvalidTextureFormat ? mFormat : raw_format(); }
    GXTexWrapMode wrap_s() const noexcept { return static_cast<GXTexWrapMode>(get_bits(mode0, 2, 0)); }
 diff --git a/lib/gfx/texture_convert.cpp b/lib/gfx/texture_convert.cpp
-index d1ed04c..1ce986d 100644
+index d1ed04c..f290024 100644
 --- a/lib/gfx/texture_convert.cpp
 +++ b/lib/gfx/texture_convert.cpp
 @@ -7,6 +7,10 @@
@@ -4513,11 +4603,20 @@ index d1ed04c..1ce986d 100644
          for (uint32_t y = 0; y < numRows; ++y) {
            auto* target = targetMip + (baseY + y) * w + baseX;
            const auto n = std::min(w - baseX, T::BlockWidth);
-@@ -365,6 +376,43 @@ struct TextureDecoderRGB5A3 {
-       target[x].a = ExpandTo8<3>(texel >> 12 & 0x7);
-     }
-   }
-+
+@@ -326,7 +337,8 @@ struct TextureDecoderC14X2 {
+   static void decode_texel(Target* target, const Source* in, const uint32_t x) { target[x] = bswap(in[x]) & 0x3fff; }
+ };
+ 
+-struct TextureDecoderRGB565 {
++template <bool HasAlpha>
++struct TiledRGB16 {
+   using Source = uint16_t;
+   using Target = RGBA8;
+ 
+@@ -334,6 +346,51 @@ struct TextureDecoderRGB565 {
+   static constexpr uint32_t BlockWidth = 4;
+   static constexpr uint32_t BlockHeight = 4;
+ 
 +#if defined(__AVX2__)
 +  template <int Bits, int Shift>
 +  static __m256i channel(__m256i pixels) {
@@ -4543,32 +4642,97 @@ index d1ed04c..1ce986d 100644
 +      const auto words = _mm256_cvtepu16_epi32(bytes);
 +      const auto pixels = _mm256_or_si256(_mm256_srli_epi32(words, 8),
 +                                         _mm256_slli_epi32(_mm256_and_si256(words, _mm256_set1_epi32(255)), 8));
-+      const auto opaque = rgba(channel<5, 10>(pixels), channel<5, 5>(pixels), channel<5, 0>(pixels),
-+                               _mm256_set1_epi32(255));
-+      const auto alpha = rgba(channel<4, 8>(pixels), channel<4, 4>(pixels), channel<4, 0>(pixels),
-+                              channel<3, 12>(pixels));
-+      const auto useAlpha = _mm256_cmpgt_epi32(_mm256_set1_epi32(0x8000), pixels);
-+      const auto result = _mm256_blendv_epi8(opaque, alpha, useAlpha);
++      __m256i result;
++      if constexpr (HasAlpha) {
++        const auto opaque = rgba(channel<5, 10>(pixels), channel<5, 5>(pixels), channel<5, 0>(pixels),
++                                 _mm256_set1_epi32(255));
++        const auto alpha = rgba(channel<4, 8>(pixels), channel<4, 4>(pixels), channel<4, 0>(pixels),
++                                channel<3, 12>(pixels));
++        const auto useAlpha = _mm256_cmpgt_epi32(_mm256_set1_epi32(0x8000), pixels);
++        result = _mm256_blendv_epi8(opaque, alpha, useAlpha);
++      } else {
++        result = rgba(channel<5, 11>(pixels), channel<6, 5>(pixels), channel<5, 0>(pixels),
++                      _mm256_set1_epi32(255));
++      }
 +      _mm_storeu_si128(reinterpret_cast<__m128i*>(target + y * stride), _mm256_castsi256_si128(result));
 +      _mm_storeu_si128(reinterpret_cast<__m128i*>(target + (y + 1) * stride), _mm256_extracti128_si256(result, 1));
 +    }
 +  }
 +#endif
++};
++
++struct TextureDecoderRGB565 : TiledRGB16<false> {
+   static void decode_texel(Target* target, const Source* in, const uint32_t x) {
+     const auto texel = bswap(in[x]);
+     target[x].r = ExpandTo8<5>(texel >> 11 & 0x1f);
+@@ -343,14 +400,7 @@ struct TextureDecoderRGB565 {
+   }
  };
  
- static ByteBuffer BuildRGBA8FromGCN(uint32_t width, uint32_t height, uint32_t mips, ArrayRef<uint8_t> data) {
-@@ -385,7 +433,9 @@ static ByteBuffer BuildRGBA8FromGCN(uint32_t width, uint32_t height, uint32_t mi
-         for (uint32_t c = 0; c < 2; ++c) {
-           for (uint32_t y = 0; y < 4; ++y) {
-             RGBA8* target = targetMip + (baseY + y) * w + baseX;
+-struct TextureDecoderRGB5A3 {
+-  using Source = uint16_t;
+-  using Target = RGBA8;
+-
+-  static constexpr uint32_t Frac = 1;
+-  static constexpr uint32_t BlockWidth = 4;
+-  static constexpr uint32_t BlockHeight = 4;
+-
++struct TextureDecoderRGB5A3 : TiledRGB16<true> {
+   static void decode_texel(Target* target, const Source* in, const uint32_t x) {
+     const auto texel = bswap(in[x]);
+     if ((texel & 0x8000) != 0) {
+@@ -382,21 +432,37 @@ static ByteBuffer BuildRGBA8FromGCN(uint32_t width, uint32_t height, uint32_t mi
+       const uint32_t baseY = by * 4;
+       for (uint32_t bx = 0; bx < bwidth; ++bx) {
+         const uint32_t baseX = bx * 4;
+-        for (uint32_t c = 0; c < 2; ++c) {
+-          for (uint32_t y = 0; y < 4; ++y) {
+-            RGBA8* target = targetMip + (baseY + y) * w + baseX;
 -            for (size_t x = 0; x < 4; ++x) {
-+            // a partial tile at the right or bottom edge (dolnative: a 560x66 texture wrote past the buffer)
-+            const size_t n = baseY + y < h ? std::min<size_t>(w - baseX, 4) : 0;
-+            for (size_t x = 0; x < n; ++x) {
-               if (c != 0) {
-                 target[x].g = in[x * 2];
-                 target[x].b = in[x * 2 + 1];
-@@ -599,8 +649,15 @@ ConvertedTexture convert_texture(u32 format, uint32_t width, uint32_t height, ui
+-              if (c != 0) {
+-                target[x].g = in[x * 2];
+-                target[x].b = in[x * 2 + 1];
+-              } else {
+-                target[x].a = in[x * 2];
+-                target[x].r = in[x * 2 + 1];
+-              }
+-            }
+-            in += 8;
++        const uint32_t rows = std::min(h - baseY, 4u);
++        const uint32_t cols = std::min(w - baseX, 4u);
++#if defined(__AVX2__)
++        if (rows == 4 && cols == 4) {
++          // The two 32-byte planes store AR and GB pairs. Interleave, then rotate ARGB to RGBA.
++          const auto ar = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(in));
++          const auto gb = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(in + 32));
++          const auto order = _mm256_setr_epi8(1,2,3,0, 5,6,7,4, 9,10,11,8, 13,14,15,12,
++                                               1,2,3,0, 5,6,7,4, 9,10,11,8, 13,14,15,12);
++          const auto even = _mm256_shuffle_epi8(_mm256_unpacklo_epi16(ar, gb), order);
++          const auto odd = _mm256_shuffle_epi8(_mm256_unpackhi_epi16(ar, gb), order);
++          auto* dst = targetMip + baseY * w + baseX;
++          _mm_storeu_si128(reinterpret_cast<__m128i*>(dst), _mm256_castsi256_si128(even));
++          _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + w), _mm256_castsi256_si128(odd));
++          _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + 2 * w), _mm256_extracti128_si256(even, 1));
++          _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + 3 * w), _mm256_extracti128_si256(odd, 1));
++          in += 64;
++          continue;
++        }
++#endif
++        for (uint32_t y = 0; y < rows; ++y) {
++          auto* dst = targetMip + (baseY + y) * w + baseX;
++          for (uint32_t x = 0; x < cols; ++x) {
++            const auto* src = in + y * 8 + x * 2;
++            dst[x].r = src[1];
++            dst[x].g = src[32];
++            dst[x].b = src[33];
++            dst[x].a = src[0];
+           }
+         }
++        in += 64;
+       }
+     }
+     targetMip += w * h;
+@@ -599,8 +665,15 @@ ConvertedTexture convert_texture(u32 format, uint32_t width, uint32_t height, ui
      converted = DecodeTiled<TextureDecoderI4>(width, height, mips, data);
      break;
    case GX_TF_I8:
@@ -4585,7 +4749,7 @@ index d1ed04c..1ce986d 100644
      converted = DecodeTiled<TextureDecoderIA4>(width, height, mips, data);
      break;
 diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
-index 9748556..134b21c 100644
+index 9748556..10b550e 100644
 --- a/lib/gx/command_processor.cpp
 +++ b/lib/gx/command_processor.cpp
 @@ -1,4 +1,11 @@
@@ -5577,7 +5741,7 @@ index 9748556..134b21c 100644
  static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* data, u32& pos, u32 size) {
    ZoneScoped;
    u32 vtxSize;
-@@ -1552,14 +2211,140 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
+@@ -1552,14 +2211,142 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
  
    u32 totalVtxBytes = vtxCount * vtxSize;
    if (pos + totalVtxBytes > size)
@@ -5706,8 +5870,11 @@ index 9748556..134b21c 100644
 +  }
  
    auto* lastDraw = !g_gxState.stateDirty ? gfx::get_last_draw_command<DrawData>() : nullptr;
++  // The VAT selector is part of the draw opcode, not a state change. A FIFO flush strip
++  // (format 7) followed by a textured quad can otherwise give the quad the strip's stride.
    const bool canMerge = lastDraw != nullptr && prim != GX_LINES && prim != GX_LINESTRIP && prim != GX_POINTS &&
-                         lastDraw->instanceCount == 1;
+-                        lastDraw->instanceCount == 1;
++                        lastDraw->mergeFmt == fmt && lastDraw->instanceCount == 1;
  
    // Push raw vertex data to buffer. Merged draws must remain byte-contiguous with the previous range.
 -  gfx::Range vertRange = gfx::push_verts(data + pos, totalVtxBytes, canMerge ? 0 : 4);
@@ -5720,7 +5887,7 @@ index 9748556..134b21c 100644
    pos += totalVtxBytes;
  
    // Try to merge with previous draw call
-@@ -1633,21 +2418,98 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
+@@ -1633,21 +2420,98 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
        continue;
      }
      auto& array = g_gxState.arrays[i];
@@ -5826,7 +5993,7 @@ index 9748556..134b21c 100644
  
    uint32_t instanceCount = 1;
    if (prim == GX_LINES) {
-@@ -1661,7 +2523,7 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
+@@ -1661,11 +2525,12 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
        .pipeline = pipeline,
        .vertRange = vertRange,
        .idxRange = idxRange,
@@ -5835,7 +6002,12 @@ index 9748556..134b21c 100644
        .vtxCount = vtxCount,
        .indexCount = numIndices,
        .instanceCount = instanceCount,
-@@ -1732,16 +2594,7 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+       .bindGroups = bindGroups,
++      .mergeFmt = lineMode == 0 ? fmt : GX_MAX_VTXFMT,
+       .dstAlpha = g_gxState.dstAlpha,
+   });
+ }
+@@ -1732,16 +2597,7 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
      bool le = data[pos] == 1;
      pos += 1;
  
@@ -5853,7 +6025,7 @@ index 9748556..134b21c 100644
    } else if (subCmd == GX_LOAD_AURORA_TEXOBJ) {
      CHECK(pos + 34 <= size, "GX_LOAD_AURORA_TEXOBJ read overrun");
      const auto texMapId = data[pos];
-@@ -1850,3 +2703,54 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1850,3 +2706,54 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
  }
  
  } // namespace aurora::gx::fifo
@@ -5932,10 +6104,10 @@ index 93feba1..602f40b 100644
  } // namespace aurora::gx::fifo
 diff --git a/lib/gx/direct.cpp b/lib/gx/direct.cpp
 new file mode 100644
-index 0000000..f819528
+index 0000000..f56c51d
 --- /dev/null
 +++ b/lib/gx/direct.cpp
-@@ -0,0 +1,455 @@
+@@ -0,0 +1,530 @@
 +#include "direct.hpp"
 +
 +#include "command_processor.hpp"
@@ -5944,6 +6116,7 @@ index 0000000..f819528
 +
 +#include <absl/container/flat_hash_map.h>
 +#include <cstring>
++#include <deque>
 +#include <vector>
 +
 +extern "C" const char* ppc_last_native;
@@ -6304,6 +6477,9 @@ index 0000000..f819528
 +  const void* list = nullptr;
 +  u32 size = 0;
 +  bool valid = false;
++  bool isDynamic = false;
++  u8 dynFmt = 0;
++  u32 dynVtxSize = 0;
 +  u64 head = 0;
 +  u64 mid = 0;
 +  u64 tail = 0;
@@ -6311,12 +6487,51 @@ index 0000000..f819528
 +};
 +constexpr u32 MeshPtrCacheMask = 4095u;
 +static MeshPtrCacheSlot sMeshPtrCache[MeshPtrCacheMask + 1u];
++static std::deque<Mesh> sDynMeshStorage;
++static absl::flat_hash_map<u64, const Mesh*> sDynMeshes;
++
++static bool try_parse_geom_dl(const u8* b, u32 size, Mesh& out, u8& firstFmt, u32& firstVtxSize) {
++  out.size = size;
++  out.prims.clear();
++  u32 off = 0;
++  bool haveFirst = false;
++  while (off < size) {
++    const u8 op = b[off];
++    if (op == 0) {
++      ++off;
++      continue;
++    }
++    if (op < 0x80 || op >= 0xC0 || off + 3u > size) {
++      return false;
++    }
++    const u8 fmt = op & 7u;
++    const u16 count = static_cast<u16>((static_cast<u16>(b[off + 1u]) << 8) | b[off + 2u]);
++    const u32 vsz = vertex_size(static_cast<GXVtxFmt>(fmt));
++    if (vsz == 0) {
++      return false;
++    }
++    const u32 pbytes = static_cast<u32>(count) * vsz;
++    if (off + 3u + pbytes > size) {
++      return false;
++    }
++    if (!haveFirst) {
++      firstFmt = fmt;
++      firstVtxSize = vsz;
++      haveFirst = true;
++    }
++    if (count != 0) {
++      out.prims.push_back(Prim{op, count, b + off + 3u, pbytes, {}});
++    }
++    off += 3u + pbytes;
++  }
++  return !out.prims.empty();
++}
 +
 +bool draw(const void* list, u32 size) {
 +  if (!sLoaded) {
 +    load();
 +  }
-+  if (sMeshes.empty() || list == nullptr || size == 0) {
++  if (list == nullptr || size == 0) {
 +    return false;
 +  }
 +  const u8* b = static_cast<const u8*>(list);
@@ -6329,41 +6544,73 @@ index 0000000..f819528
 +  auto& slot = sMeshPtrCache[slotIdx];
 +
 +  const Mesh* mesh = nullptr;
++  bool isDynamic = false;
 +  if (slot.valid && slot.list == list && slot.size == size && slot.head == head && slot.mid == mid &&
-+      slot.tail == tail) {
++      slot.tail == tail &&
++      (!slot.isDynamic || slot.dynVtxSize == vertex_size(static_cast<GXVtxFmt>(slot.dynFmt)))) {
 +    mesh = slot.mesh;
++    isDynamic = slot.isDynamic;
 +    if (mesh == nullptr) {
 +      return false;
 +    }
 +  } else {
-+    const auto it = sMeshes.find(hash(b, size));
-+    if (it == sMeshes.end() || it->second.size != size) {
-+      slot = {list, size, true, head, mid, tail, nullptr};
-+      static u64 sGeom = 0;
-+      static absl::flat_hash_map<const void*, u32> sSeen;
++    const u64 h = !sMeshes.empty() ? hash(b, size) : 0;
++    const auto it = !sMeshes.empty() ? sMeshes.find(h) : sMeshes.end();
++    if (it != sMeshes.end() && it->second.size == size) {
++      mesh = &it->second;
++      slot = {list, size, true, false, 0, 0, head, mid, tail, mesh};
++    } else {
 +      u32 k = 0;
 +      while (k < size && b[k] == 0) ++k;
 +      if (k < size && b[k] >= 0x80 && b[k] < 0xC0) {
-+        ++sGeom;
-+        static const bool dump = getenv("DOLN_MESH_DUMP") != nullptr;
-+        if (dump && sSeen.emplace(list, size).second && sSeen.size() < 40) {
-+          FILE* f = fopen(fmt::format("miss_{:p}_{}.bin", list, size).c_str(), "wb");
-+          fwrite(list, 1, size, f);
-+          fclose(f);
++        const u8 firstOpFmt = b[k] & 7u;
++        const u32 curVsz = vertex_size(static_cast<GXVtxFmt>(firstOpFmt));
++        const u64 dynKey =
++            (reinterpret_cast<uintptr_t>(list) * 0x9E3779B97F4A7C15ull) ^ (static_cast<u64>(size) << 16) ^ curVsz;
++        auto dit = sDynMeshes.find(dynKey);
++        if (dit != sDynMeshes.end() && dit->second->size == size) {
++          mesh = dit->second;
++          isDynamic = true;
++          slot = {list, size, true, true, firstOpFmt, curVsz, head, mid, tail, mesh};
++        } else {
++          Mesh parsed;
++          u8 pFmt = 0;
++          u32 pVsz = 0;
++          if (try_parse_geom_dl(b, size, parsed, pFmt, pVsz)) {
++            if (sDynMeshStorage.size() >= 4096) {
++              for (auto& s : sMeshPtrCache) {
++                if (s.isDynamic) {
++                  s.valid = false;
++                }
++              }
++              sDynMeshes.clear();
++              sDynMeshStorage.clear();
++            }
++            sDynMeshStorage.push_back(std::move(parsed));
++            mesh = &sDynMeshStorage.back();
++            sDynMeshes.insert_or_assign(dynKey, mesh);
++            isDynamic = true;
++            slot = {list, size, true, true, pFmt, pVsz, head, mid, tail, mesh};
++          }
 +        }
 +      }
-+      if ((++sMisses & (sMisses - 1)) == 0) {
-+        Log.info("lists not converted: {}, geometry {} (converted drawn: {})", sMisses, sGeom, sHits);
++      if (mesh == nullptr) {
++        slot = {list, size, true, false, 0, 0, head, mid, tail, nullptr};
++        static u64 sGeom = 0;
++        if (k < size && b[k] >= 0x80 && b[k] < 0xC0) {
++          ++sGeom;
++        }
++        if ((++sMisses & (sMisses - 1)) == 0) {
++          Log.info("lists not converted: {}, geometry {} (converted drawn: {})", sMisses, sGeom, sHits);
++        }
++        return false;
 +      }
-+      return false;
 +    }
-+    mesh = &it->second;
-+    slot = {list, size, true, head, mid, tail, mesh};
 +  }
 +
 +  ++sHits;
 +  for (const Prim& prim : mesh->prims) {
-+    fifo::g_idxMaxCache = &prim.idx;
++    fifo::g_idxMaxCache = isDynamic ? nullptr : &prim.idx;
 +    draw_vertices(static_cast<GXPrimitive>(prim.op & 0xF8), static_cast<GXVtxFmt>(prim.op & 7), prim.count,
 +                  prim.data, prim.size);
 +  }
@@ -6469,7 +6716,7 @@ index 0000000..581a6a5
 +    aurora::gx::fifo::drain();                                                                                         \
 +  } while (0)
 diff --git a/lib/gx/fifo.cpp b/lib/gx/fifo.cpp
-index 1e986e9..8e8387a 100644
+index 1e986e9..9ebe712 100644
 --- a/lib/gx/fifo.cpp
 +++ b/lib/gx/fifo.cpp
 @@ -1,11 +1,15 @@
@@ -6488,7 +6735,7 @@ index 1e986e9..8e8387a 100644
  static Module Log("aurora::gx::fifo");
  
  namespace detail {
-@@ -46,34 +50,44 @@ void patch_u32(const uint32_t offset, const uint32_t val) {
+@@ -46,34 +50,49 @@ void patch_u32(const uint32_t offset, const uint32_t val) {
    std::memcpy(detail::sBufferData + offset, &out, sizeof(out));
  }
  
@@ -6541,6 +6788,11 @@ index 1e986e9..8e8387a 100644
 +  g_streamCarryOk = false;
 +  if (g_streamCarry < pending.size()) {
 +    carry.assign(pending.begin() + g_streamCarry, pending.end());
++  } else if (carry.empty() && pending.capacity() <= 0x100000 && pending.capacity() > carry.capacity()) {
++    // Reuse storage between draws. A nested drain can leave its own
++    // incomplete command in carry, which must stay ahead of the next write.
++    pending.clear();
++    pending.swap(carry);
 +  }
 +  g_streamCarry = UINT32_MAX;
  }
@@ -7200,10 +7452,14 @@ index a5088fd..baaab5d 100644
    }
    if (data.indexCount == 0) {
 diff --git a/lib/gx/pipeline.hpp b/lib/gx/pipeline.hpp
-index 474c85c..b3fcb2b 100644
+index 474c85c..770836b 100644
 --- a/lib/gx/pipeline.hpp
 +++ b/lib/gx/pipeline.hpp
-@@ -16,7 +16,7 @@ struct DrawData {
+@@ -13,10 +13,11 @@ struct DrawData {
+   uint32_t indexCount;
+   uint32_t instanceCount;
+   GXBindGroups bindGroups;
++  GXVtxFmt mergeFmt = GX_MAX_VTXFMT;
    uint32_t dstAlpha;
  };
  
@@ -7213,28 +7469,127 @@ index 474c85c..b3fcb2b 100644
    uint32_t version = GXPipelineConfigVersion;
    uint32_t msaaSamples = 1;
 diff --git a/lib/gx/shader.cpp b/lib/gx/shader.cpp
-index 3671ed5..693f084 100644
+index 3671ed5..d7809c9 100644
 --- a/lib/gx/shader.cpp
 +++ b/lib/gx/shader.cpp
-@@ -379,10 +379,15 @@ static std::string tev_color_op(GXTevOp op, std::string_view bias, std::string_v
+@@ -331,14 +331,74 @@ static std::string alpha_arg_reg(GXTevAlphaArg arg, size_t stageIdx, const Shade
+   }
+ }
+ 
++static bool is_tev_zero(std::string_view s, std::string_view zero) {
++  return s == zero || s == "vec3f(0.0)"sv || s == "0.0"sv;
++}
++
++static bool is_tev_one(std::string_view s) { return s == "vec3f(1.0)"sv || s == "1.0"sv; }
++
++static bool tev_reg_needs_overflow(std::string_view reg, const std::array<bool, 4>& rgbUnit,
++                                   const std::array<bool, 4>& alphaUnit) {
++  int idx = -1;
++  if (reg.starts_with("prev"sv)) {
++    idx = 0;
++  } else if (reg.starts_with("tevreg0"sv)) {
++    idx = 1;
++  } else if (reg.starts_with("tevreg1"sv)) {
++    idx = 2;
++  } else if (reg.starts_with("tevreg2"sv)) {
++    idx = 3;
++  }
++  if (idx < 0) {
++    // Constants, sampled textures, rasterized color channels, and kcolors are guaranteed in [0.0, 1.0].
++    return false;
++  }
++  const bool isAlpha = reg.ends_with(".a"sv) || reg.ends_with(".aaa"sv);
++  return isAlpha ? !alphaUnit[idx] : !rgbUnit[idx];
++}
++
+ static std::string tev_op(GXTevOp op, std::string_view bias, std::string_view scale, std::string_view a,
+                           std::string_view b, std::string_view c, std::string_view d, std::string_view zero) {
+   switch (op) {
+     DEFAULT_FATAL("unimplemented tev op {}", underlying(op));
+   case GX_TEV_ADD:
+   case GX_TEV_SUB: {
+-    std::string_view neg = op == GX_TEV_SUB ? "-"sv : ""sv;
+-    return fmt::format("(({0}mix({1}, {2}, {3}) + {4}){5}){6}", neg, a, b, c, d, bias, scale);
++    const bool aZero = is_tev_zero(a, zero);
++    const bool bZero = is_tev_zero(b, zero);
++    const bool cZero = is_tev_zero(c, zero);
++    const bool cOne = is_tev_one(c);
++    const bool dZero = is_tev_zero(d, zero);
++    std::string term;
++    if (cZero) {
++      if (!aZero) {
++        term = std::string(a);
++      }
++    } else if (cOne) {
++      if (!bZero) {
++        term = std::string(b);
++      }
++    } else if (aZero && bZero) {
++      // zero
++    } else if (aZero) {
++      term = fmt::format("({} * {})", b, c);
++    } else {
++      term = fmt::format("mix({}, {}, {})", a, b, c);
++    }
++    std::string sum;
++    if (term.empty()) {
++      sum = dZero ? std::string(zero) : std::string(d);
++    } else if (dZero) {
++      sum = op == GX_TEV_SUB ? fmt::format("(-{})", term) : term;
++    } else {
++      sum = fmt::format("({}{} + {})", op == GX_TEV_SUB ? "-"sv : ""sv, term, d);
++    }
++    if (bias.empty() && scale.empty()) {
++      return sum;
++    }
++    if (scale.empty()) {
++      return fmt::format("({}{})", sum, bias);
++    }
++    return fmt::format("(({}{}){})", sum, bias, scale);
+   }
+   case GX_TEV_COMP_R8_GT:
+     return fmt::format("select({3}, {2}, round({0}.r * 255.0) > round({1}.r * 255.0)) + {4}", a, b, c, zero, d);
+@@ -372,17 +432,33 @@ static std::string tev_op(GXTevOp op, std::string_view bias, std::string_view sc
+ }
+ 
+ static std::string tev_color_op(GXTevOp op, std::string_view bias, std::string_view scale, bool clamp,
+-                                std::string_view a, std::string_view b, std::string_view c, std::string_view d) {
+-  const auto overflow = [](std::string_view reg) { return fmt::format("tev_overflow_vec3f({})", reg); };
+-  std::string expr = tev_op(op, bias, scale, overflow(a), overflow(b), overflow(c), d, "vec3(0)"sv);
++                                std::string_view a, std::string_view b, std::string_view c, std::string_view d,
++                                const std::array<bool, 4>& rgbUnit, const std::array<bool, 4>& alphaUnit) {
++  const auto overflow = [&](std::string_view reg) {
++    return tev_reg_needs_overflow(reg, rgbUnit, alphaUnit) ? fmt::format("tev_overflow_vec3f({})", reg)
++                                                           : std::string(reg);
++  };
++  std::string expr = tev_op(op, bias, scale, overflow(a), overflow(b), overflow(c), d, "vec3f(0.0)"sv);
+   return clamp ? fmt::format("clamp({}, vec3f(0.0), vec3f(1.0))", expr)
                 : fmt::format("clamp({}, vec3f(-4.0), vec3f(4.0))", expr);
  }
  
 +// ca, cb: the stage's colour A and B inputs, which the R8 / GR16 / BGR24 alpha comparisons read
  static std::string tev_alpha_op(GXTevOp op, std::string_view bias, std::string_view scale, bool clamp,
 -                                std::string_view a, std::string_view b, std::string_view c, std::string_view d) {
-+                                std::string_view a, std::string_view b, std::string_view c, std::string_view d,
-+                                std::string_view ca, std::string_view cb) {
-   const auto overflow = [](std::string_view reg) { return fmt::format("tev_overflow_f32({})", reg); };
+-  const auto overflow = [](std::string_view reg) { return fmt::format("tev_overflow_f32({})", reg); };
 -  std::string expr = tev_op(op, bias, scale, overflow(a), overflow(b), overflow(c), d, "0.0"sv);
-+  const auto overflow3 = [](std::string_view reg) { return fmt::format("tev_overflow_vec3f({})", reg); };
++                                std::string_view a, std::string_view b, std::string_view c, std::string_view d,
++                                std::string_view ca, std::string_view cb, const std::array<bool, 4>& rgbUnit,
++                                const std::array<bool, 4>& alphaUnit) {
++  const auto overflow = [&](std::string_view reg) {
++    return tev_reg_needs_overflow(reg, rgbUnit, alphaUnit) ? fmt::format("tev_overflow_f32({})", reg)
++                                                           : std::string(reg);
++  };
++  const auto overflow3 = [&](std::string_view reg) {
++    return tev_reg_needs_overflow(reg, rgbUnit, alphaUnit) ? fmt::format("tev_overflow_vec3f({})", reg)
++                                                           : std::string(reg);
++  };
 +  const bool on_color = op >= GX_TEV_COMP_R8_GT && op <= GX_TEV_COMP_BGR24_EQ;
 +  std::string expr = tev_op(op, bias, scale, on_color ? overflow3(ca) : overflow(a),
 +                            on_color ? overflow3(cb) : overflow(b), overflow(c), d, "0.0"sv);
    return clamp ? fmt::format("clamp({}, 0.0, 1.0)", expr) : fmt::format("clamp({}, -4.0, 4.0)", expr);
  }
  
-@@ -538,6 +543,15 @@ static inline std::string vtx_attr(const ShaderConfig& config, GXAttr attr) {
+@@ -538,6 +614,15 @@ static inline std::string vtx_attr(const ShaderConfig& config, GXAttr attr) {
      if (attr == GX_VA_CLR0 || attr == GX_VA_CLR1) {
        return "vec4f(0.0, 0.0, 0.0, 0.0)"s;
      }
@@ -7250,7 +7605,7 @@ index 3671ed5..693f084 100644
      UNLIKELY FATAL("unmapped vtx attr {}", underlying(attr));
    }
    if (attr == GX_VA_POS) {
-@@ -755,21 +769,24 @@ auto lighting_func(const ShaderConfig& config, const ColorChannelConfig& cc, u8
+@@ -755,21 +840,24 @@ auto lighting_func(const ShaderConfig& config, const ColorChannelConfig& cc, u8
      posVar = "mv_pos"sv;
    }
    std::string ambSrc, matSrc;
@@ -7285,7 +7640,7 @@ index 3671ed5..693f084 100644
    } else if (cc.matSrc == GX_SRC_REG) {
      matSrc = fmt::format("ubuf.cc{0}{1}_mat", i, alpha ? "a"sv : ""sv);
    }
-@@ -778,22 +795,24 @@ auto lighting_func(const ShaderConfig& config, const ColorChannelConfig& cc, u8
+@@ -778,22 +866,24 @@ auto lighting_func(const ShaderConfig& config, const ColorChannelConfig& cc, u8
    }
    GXDiffuseFn diffFn = cc.diffFn;
    std::string lightAttnFn;
@@ -7314,7 +7669,31 @@ index 3671ed5..693f084 100644
            var dist_attn = {1};
            attn = max(0.0, cos_attn / dist_attn);)""",
                                normal, dist_attn);
-@@ -925,34 +944,58 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+@@ -820,7 +910,7 @@ auto lighting_func(const ShaderConfig& config, const ColorChannelConfig& cc, u8
+       for (var i = 0u; i < {1}u; i++) {{
+           if ((ubuf.lightState{0}{9} & (1u << i)) == 0u) {{ continue; }}
+           var light = ubuf.lights[i];
+-          var ldir = light.pos - {6};
++          var ldir = light.pos - {6};{10}
+           var dist2 = dot(ldir, ldir);
+           var dist = sqrt(dist2);
+           ldir = ldir / dist;
+@@ -831,7 +921,13 @@ auto lighting_func(const ShaderConfig& config, const ColorChannelConfig& cc, u8
+       {7}{8} = ({4} * clamp(lighting, vec4f(0.0), vec4f(1.0))){8};
+     }})""",
+                      i, GX::MaxLights, lightAttnFn, lightDiffFn, matSrc, ambSrc, posVar, outVar, swizzle,
+-                     alpha ? "a"sv : ""sv);
++                     alpha ? "a"sv : ""sv,
++                     // Power Tennis uses (1e20, 1e20, 1e20) for a directional light. Its squared
++                     // length overflows f32. Rescale only when distance is unused by attenuation.
++                     cc.attnFn == GX_AF_SPOT ? ""sv : R"(
++          if (any(abs(ldir) > vec3f(1.0e19))) {
++              ldir = ldir / max(max(abs(ldir.x), abs(ldir.y)), abs(ldir.z));
++          })"sv);
+ }
+ 
+ std::string build_shader_source(const ShaderConfig& config) noexcept {
+@@ -925,34 +1021,58 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
          "\n    line_texcoord_mask: u32,";
      if (config.lineMode == 3) {
        // GX_POINTS: each instance = one vertex, expand to quad
@@ -7397,7 +7776,7 @@ index 3671ed5..693f084 100644
      vtxXfrAttrsPre += "\n    let in_pnmtxidx = ubuf.current_pnmtx;";
    }
  
-@@ -988,9 +1031,16 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+@@ -988,9 +1108,16 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
  
    if (config.lineMode == 0) {
      vtxXfrAttrsPre += fmt::format(
@@ -7417,7 +7796,7 @@ index 3671ed5..693f084 100644
    } else if (config.lineMode == 3) {
      // GX_POINTS: expand single vertex to axis-aligned screen-space square
      vtxXfrAttrsPre +=
-@@ -1014,7 +1064,9 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+@@ -1014,7 +1141,9 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
          "\n    let dir_px = select(vec2f(1.0, 0.0), normalize(delta_px), dot(delta_px, delta_px) > 1e-10);"
          "\n    let perp_px = vec2f(-dir_px.y, dir_px.x);"
          "\n    let line_width = ubuf.line_width * min(viewport_scale.x, viewport_scale.y);"
@@ -7428,7 +7807,7 @@ index 3671ed5..693f084 100644
          "\n    let offset_ndc = (offset_px * 2.0) / ubuf.render_viewport_size;"
          "\n    let clip_base = select(clip_a, clip_b, use_b);"
          "\n    out.pos = vec4f(clip_base.xy + offset_ndc * clip_base.w, clip_base.zw);";
-@@ -1024,18 +1076,28 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+@@ -1024,22 +1153,34 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
    } else {
      vtxXfrAttrsPre += "\n    out.pos.z += out.pos.w;";
    }
@@ -7461,11 +7840,20 @@ index 3671ed5..693f084 100644
    std::string fragmentFnPre;
    std::string fragmentFn;
  
-@@ -1048,15 +1110,18 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+   static std::array regName{"prev"sv, "tevreg0"sv, "tevreg1"sv, "tevreg2"sv};
++  std::array<bool, 4> rgbUnit{false, false, false, false};
++  std::array<bool, 4> alphaUnit{false, false, false, false};
+   for (u32 idx = 0; idx < config.tevStageCount; ++idx) {
+     const auto& stage = config.tevStages[idx];
+     {
+@@ -1047,27 +1188,38 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+       std::string op = tev_color_op(
            stage.colorOp.op, tev_bias(stage.colorOp.bias), tev_scale(stage.colorOp.scale), stage.colorOp.clamp,
            color_arg_reg(stage.colorPass.a, idx, config, stage), color_arg_reg(stage.colorPass.b, idx, config, stage),
-           color_arg_reg(stage.colorPass.c, idx, config, stage), color_arg_reg(stage.colorPass.d, idx, config, stage));
+-          color_arg_reg(stage.colorPass.c, idx, config, stage), color_arg_reg(stage.colorPass.d, idx, config, stage));
 -      fragmentFn += fmt::format("\n    // TEV stage {2}\n    {0} = vec4f({1}, {0}.a);", outReg, op, idx);
++          color_arg_reg(stage.colorPass.c, idx, config, stage), color_arg_reg(stage.colorPass.d, idx, config, stage),
++          rgbUnit, alphaUnit);
 +      // colour and alpha read the inputs as they were before this stage: the colour is written after both
 +      fragmentFn += fmt::format("\n    // TEV stage {1}\n    let tev_color{1} = {0};", op, idx);
      }
@@ -7477,13 +7865,31 @@ index 3671ed5..693f084 100644
 -          alpha_arg_reg(stage.alphaPass.c, idx, config, stage), alpha_arg_reg(stage.alphaPass.d, idx, config, stage));
 -      fragmentFn += fmt::format("\n    {0}.a = {1};", outReg, op);
 +          alpha_arg_reg(stage.alphaPass.c, idx, config, stage), alpha_arg_reg(stage.alphaPass.d, idx, config, stage),
-+          color_arg_reg(stage.colorPass.a, idx, config, stage), color_arg_reg(stage.colorPass.b, idx, config, stage));
++          color_arg_reg(stage.colorPass.a, idx, config, stage), color_arg_reg(stage.colorPass.b, idx, config, stage),
++          rgbUnit, alphaUnit);
 +      fragmentFn += fmt::format("\n    let tev_alpha{1} = {0};\n    {2} = vec4f(tev_color{1}, {2}.a);\n    {3}.a = tev_alpha{1};",
 +                                op, idx, regName[stage.colorOp.outReg], outReg);
      }
++    rgbUnit[stage.colorOp.outReg] = stage.colorOp.clamp;
++    alphaUnit[stage.alphaOp.outReg] = stage.alphaOp.clamp;
    }
  
-@@ -1171,11 +1236,11 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
++  bool prevOutUnit = false;
+   {
+     const auto& lastStage = config.tevStages[config.tevStageCount - 1];
+     if (lastStage.colorOp.outReg != 0) {
+       fragmentFn += fmt::format("\n    prev = vec4f({0}.rgb, prev.a);", regName[lastStage.colorOp.outReg]);
++      rgbUnit[0] = rgbUnit[lastStage.colorOp.outReg];
+     }
+     if (lastStage.alphaOp.outReg != 0) {
+       fragmentFn += fmt::format("\n    prev.a = {0}.a;", regName[lastStage.alphaOp.outReg]);
++      alphaUnit[0] = alphaUnit[lastStage.alphaOp.outReg];
+     }
++    prevOutUnit = rgbUnit[0] && alphaUnit[0];
+   }
+ 
+   if (info.loadsTevReg.test(0)) {
+@@ -1171,11 +1323,11 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
        const u32 lightIdx = tcg.type - GX_TG_BUMP0;
        vtxXfrAttrs += fmt::format(
            "\n    let bump_ldir{0} = normalize(ubuf.lights[{1}].pos - mv_pos);"
@@ -7498,7 +7904,7 @@ index 3671ed5..693f084 100644
        fragmentFnPre += fmt::format("\n    var tex{0}_uv = in.tex{0}_uv.xy;", i);
        continue;
      }
-@@ -1186,16 +1251,28 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+@@ -1186,16 +1338,28 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
        vtxXfrAttrs += fmt::format("\n    var tc{} = vec4f({}, 1.0);", i, vtx_attr(config, GX_VA_POS));
      } else if (tcg.src == GX_TG_NRM) {
        vtxXfrAttrs += fmt::format("\n    var tc{} = vec4f({}, 1.0);", i, vtx_attr(config, GX_VA_NRM));
@@ -7531,7 +7937,7 @@ index 3671ed5..693f084 100644
      if (tcg.type == GX_TG_MTX2x4 || tcg.type == GX_TG_MTX3x4) {
        if (info.indexAttr.test(GX_VA_TEX0MTXIDX + i)) {
          vtxXfrAttrs += fmt::format("\n    var tc{0}_tmp = tc{0} * ubuf.postex_mtx[in_texmtxidx{0} / 3u];", i);
-@@ -1203,7 +1280,11 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+@@ -1203,7 +1367,11 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
          vtxXfrAttrs += fmt::format("\n    var tc{0}_tmp = tc{0}.xyz;", i);
        } else {
          u32 texMtxIdx = (tcg.mtx) / 3;
@@ -7544,7 +7950,7 @@ index 3671ed5..693f084 100644
        }
        if (tcg.type == GX_TG_MTX2x4) {
          vtxXfrAttrs += fmt::format("\n    tc{0}_tmp.z = 1.0f;", i);
-@@ -1219,7 +1300,7 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+@@ -1219,7 +1387,7 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
      } else {
        u32 postMtxIdx = (tcg.postMtx - GX_PTTEXMTX0) / 3;
        vtxXfrAttrs +=
@@ -7553,7 +7959,7 @@ index 3671ed5..693f084 100644
      }
      // Apply line/point tex offset
      if (config.lineMode == 3) {
-@@ -1283,7 +1364,7 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+@@ -1283,7 +1451,7 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
      // The shader carries normalized UVs, so convert that texel-space result back
      // into normalized coordinates for the indirect texture sample.
      const auto scaleExpr =
@@ -7562,7 +7968,7 @@ index 3671ed5..693f084 100644
                      texCoordId, ind_scale(indStage.scaleS), ind_scale(indStage.scaleT), texMapId);
      fragmentFnPre += fmt::format(
          "\n    // Indirect stage {0}"
-@@ -1374,7 +1455,7 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+@@ -1374,7 +1542,7 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
            u32 mtxIdx = stage.indTexMtxId - GX_ITM_S0;
            u32 regTexCoord = underlying(stage.texCoordId);
            indirectOffsetTexel = fmt::format(
@@ -7571,7 +7977,7 @@ index 3671ed5..693f084 100644
                " * ubuf.ind_mtx[{2}][1][2] / 256.0",
                i, regTexCoord, mtxIdx);
          } else if (stage.indTexMtxId >= GX_ITM_T0 && stage.indTexMtxId <= GX_ITM_T2 && hasBaseCoord) {
-@@ -1382,7 +1463,7 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+@@ -1382,7 +1550,7 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
            u32 mtxIdx = stage.indTexMtxId - GX_ITM_T0;
            u32 regTexCoord = underlying(stage.texCoordId);
            indirectOffsetTexel = fmt::format(
@@ -7580,7 +7986,7 @@ index 3671ed5..693f084 100644
                " * ubuf.ind_mtx[{2}][1][2] / 256.0",
                i, regTexCoord, mtxIdx);
          }
-@@ -1419,7 +1500,7 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+@@ -1419,7 +1587,7 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
            baseCoordExpr = fmt::format("tex{}_uv", texCoordId);
          } else {
            fragmentFnPre +=
@@ -7589,7 +7995,7 @@ index 3671ed5..693f084 100644
            baseCoordExpr = fmt::format("ind{}_texel", i);
          }
        }
-@@ -1460,8 +1541,11 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+@@ -1460,8 +1628,11 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
        continue;
      }
  
@@ -7603,7 +8009,7 @@ index 3671ed5..693f084 100644
      if (uvIn.empty()) {
        // No indirect texturing
        uvIn = fmt::format("tex{0}_uv", underlying(stage.texCoordId));
-@@ -1470,8 +1554,11 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+@@ -1470,8 +1641,11 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
          fmt::format("\n    var sampled{0} = textureSampleBias(tex{1}, tex{1}_samp, {2}, ubuf.tex{1}_size_bias.z);", i,
                      underlying(stage.texMapId), uvIn);
    }
@@ -7617,7 +8023,7 @@ index 3671ed5..693f084 100644
    if (info.usesFog) {
      uniformPre +=
          "\n"
-@@ -1484,9 +1571,12 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+@@ -1484,9 +1658,12 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
          "}";
      uniBufAttrs += "\n    fog: Fog,";
  
@@ -7633,7 +8039,7 @@ index 3671ed5..693f084 100644
      switch (config.fogType) {
        DEFAULT_FATAL("invalid fog type {}", config.fogType);
      case GX_FOG_PERSP_LIN:
-@@ -1514,7 +1604,11 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+@@ -1514,7 +1691,11 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
      }
      fragmentFn += "\n    prev = vec4f(mix(prev.rgb, ubuf.fog.color.rgb, clamp(fogZ, 0.0, 1.0)), prev.a);";
    }
@@ -7646,7 +8052,18 @@ index 3671ed5..693f084 100644
    if (info.usedIndTexMtxs.any()) {
      uniBufAttrs += "\n    ind_mtx: array<mat2x4f, 3>,";
    }
-@@ -1563,6 +1657,72 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+@@ -1530,7 +1711,9 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
+         "var tex{0}_samp: sampler;",
+         i, i * 2, i * 2 + 1);
+   }
+-  fragmentFn += "\n    prev = tev_overflow_vec4f(prev);";
++  if (!prevOutUnit) {
++    fragmentFn += "\n    prev = tev_overflow_vec4f(prev);";
++  }
+   if (config.alphaCompare) {
+     const auto comp0 = alpha_compare(config.alphaCompare.comp0, config.alphaCompare.ref0);
+     const auto comp1 = alpha_compare(config.alphaCompare.comp1, config.alphaCompare.ref1);
+@@ -1563,6 +1746,72 @@ std::string build_shader_source(const ShaderConfig& config) noexcept {
    if constexpr (EnableNormalVisualization) {
      fragmentFn += "\n    prev = vec4f(in.nrm, prev.a);";
    }
@@ -7719,7 +8136,7 @@ index 3671ed5..693f084 100644
  
    const auto shaderSource = fmt::format(R"""(
  fn bswap32(v: u32, le: bool) -> u32 {{
-@@ -1921,15 +2081,21 @@ fn vs_main(
+@@ -1921,15 +2170,21 @@ fn vs_main(
  }}
  
  @fragment
@@ -8567,7 +8984,7 @@ index bb9ddec..ce1d8ab 100644
  }
  } // namespace aurora::gx
 diff --git a/lib/imgui.cpp b/lib/imgui.cpp
-index 02adbe1..9df8819 100644
+index 02adbe1..a4d8f5b 100644
 --- a/lib/imgui.cpp
 +++ b/lib/imgui.cpp
 @@ -31,6 +31,7 @@ static bool g_useSdlRenderer = false;
@@ -8586,9 +9003,76 @@ index 02adbe1..9df8819 100644
  }
  
  void process_event(const SDL_Event& event) noexcept {
-@@ -283,7 +285,29 @@ ImTextureID add_texture(uint32_t width, uint32_t height, const uint8_t* data) no
-     enqueue_texture_upload(create_texture_upload_buffer(width, height, data, copyBytesPerRow), dstView, dataLayout, size);
+@@ -199,44 +201,15 @@ void render(const wgpu::RenderPassEncoder& pass, const DrawData& drawData) noexc
    }
+ }
+ 
+-static wgpu::Buffer create_texture_upload_buffer(uint32_t width, uint32_t height, const uint8_t* data,
+-                                                 uint32_t copyBytesPerRow) {
+-  const uint32_t rowBytes = width * 4;
+-  const uint64_t uploadSize = static_cast<uint64_t>(copyBytesPerRow) * height;
+-  const wgpu::BufferDescriptor desc{
+-      .label = "imgui texture upload buffer",
+-      .usage = wgpu::BufferUsage::CopySrc,
+-      .size = uploadSize,
+-      .mappedAtCreation = true,
+-  };
+-  auto buffer = webgpu::g_device.CreateBuffer(&desc);
+-  auto* dst = static_cast<uint8_t*>(buffer.GetMappedRange(0, uploadSize));
+-  for (uint32_t row = 0; row < height; ++row) {
+-    std::memcpy(dst, data, rowBytes);
+-    dst += copyBytesPerRow;
+-    data += rowBytes;
+-  }
+-  buffer.Unmap();
+-  return buffer;
+-}
+-
+-static void enqueue_texture_upload(wgpu::Buffer buffer, wgpu::TexelCopyTextureInfo dst,
+-                                   wgpu::TexelCopyBufferLayout layout, wgpu::Extent3D size) {
+-  gfx::render_worker::enqueue_work([buffer = std::move(buffer), dst = std::move(dst), layout, size] {
+-    const wgpu::CommandEncoderDescriptor encoderDesc{
+-        .label = "imgui texture upload encoder",
+-    };
+-    auto encoder = webgpu::g_device.CreateCommandEncoder(&encoderDesc);
+-    const wgpu::TexelCopyBufferInfo src{
+-        .layout = layout,
+-        .buffer = buffer,
+-    };
+-    encoder.CopyBufferToTexture(&src, &dst, &size);
+-    const wgpu::CommandBufferDescriptor commandBufferDesc{
+-        .label = "imgui texture upload command buffer",
+-    };
+-    auto commandBuffer = encoder.Finish(&commandBufferDesc);
+-    webgpu::g_queue.Submit(1, &commandBuffer);
++// Keep CPU-drawn frames ordered with render submissions. The caller releases its pixels
++// immediately. WriteTexture accepts tightly packed rows and avoids mapping a GPU buffer
++// on the emulated game thread for every frame.
++static void enqueue_texture_upload(const wgpu::Texture& texture, const uint8_t* data, wgpu::Extent3D size) {
++  std::vector<uint8_t> pixels(data, data + static_cast<size_t>(size.width) * size.height * 4);
++  gfx::render_worker::enqueue_work([texture, pixels = std::move(pixels), size] {
++    const wgpu::TexelCopyTextureInfo dst{.texture = texture};
++    const wgpu::TexelCopyBufferLayout layout{.bytesPerRow = size.width * 4, .rowsPerImage = size.height};
++    webgpu::g_queue.WriteTexture(&dst, pixels.data(), pixels.size(), &layout, &size);
+   });
+ }
+ 
+@@ -271,19 +244,28 @@ ImTextureID add_texture(uint32_t width, uint32_t height, const uint8_t* data) no
+   };
+   auto texture = webgpu::g_device.CreateTexture(&textureDescriptor);
+   auto textureView = texture.CreateView(&textureViewDescriptor);
+-  {
+-    const wgpu::TexelCopyTextureInfo dstView{
+-        .texture = texture,
+-    };
+-    const uint32_t copyBytesPerRow = AURORA_ALIGN(width * 4, 256);
+-    const wgpu::TexelCopyBufferLayout dataLayout{
+-        .bytesPerRow = copyBytesPerRow,
+-        .rowsPerImage = height,
+-    };
+-    enqueue_texture_upload(create_texture_upload_buffer(width, height, data, copyBytesPerRow), dstView, dataLayout, size);
+-  }
++  enqueue_texture_upload(texture, data, size);
    g_wgpuTextures.push_back(texture);
 -  return reinterpret_cast<ImTextureID>(textureView.MoveToCHandle());
 +  const auto id = reinterpret_cast<ImTextureID>(textureView.MoveToCHandle());
@@ -8606,18 +9090,15 @@ index 02adbe1..9df8819 100644
 +    if (g_wgpuTextureIds[i] != id) continue;
 +    const wgpu::Texture& texture = g_wgpuTextures[i];
 +    if (texture.GetWidth() != width || texture.GetHeight() != height) return false;
-+    const uint32_t copyBytesPerRow = AURORA_ALIGN(width * 4, 256);
-+    const wgpu::TexelCopyBufferLayout dataLayout{.bytesPerRow = copyBytesPerRow, .rowsPerImage = height};
 +    const wgpu::Extent3D size{.width = width, .height = height, .depthOrArrayLayers = 1};
-+    enqueue_texture_upload(create_texture_upload_buffer(width, height, data, copyBytesPerRow),
-+                           wgpu::TexelCopyTextureInfo{.texture = texture}, dataLayout, size);
++    enqueue_texture_upload(texture, data, size);
 +    return true;
 +  }
 +  return false;
  }
  } // namespace aurora::imgui
  
-@@ -292,4 +316,7 @@ extern "C" {
+@@ -292,4 +274,7 @@ extern "C" {
  ImTextureID aurora_imgui_add_texture(uint32_t width, uint32_t height, const void* rgba8) {
    return aurora::imgui::add_texture(width, height, static_cast<const uint8_t*>(rgba8));
  }
@@ -8907,6 +9388,31 @@ index ed05584..130bb30 100644
  extern wgpu::BindGroup g_CopyBindGroup;
  extern wgpu::Instance g_instance;
  extern bool g_bcTexturesSupported;
+diff --git a/lib/webgpu/gpu_cache.cpp b/lib/webgpu/gpu_cache.cpp
+index acfa041..2b94376 100644
+--- a/lib/webgpu/gpu_cache.cpp
++++ b/lib/webgpu/gpu_cache.cpp
+@@ -1,3 +1,4 @@
++#include <cstdlib>
+ #include <cstring>
+ #include <cstdint>
+ #include <mutex>
+@@ -359,6 +360,15 @@ void cache_prune() {
+   if (!cache_init()) {
+     return;
+   }
++  // dolnative: keep shaders across levels and sessions so switching worlds never triggers
++  // destructive DELETE + VACUUM stutter. Only prune if explicitly requested or the DB grows very large.
++  static const bool forcePrune = std::getenv("DOLN_PRUNE_CACHE") != nullptr;
++  if (!forcePrune) {
++    const auto rowCount = select_uint64("SELECT COUNT(*) FROM cache");
++    if (!rowCount || *rowCount < 50000) {
++      return;
++    }
++  }
+   if (cache_keys_used.empty()) {
+     Log.warn("Skipping Dawn cache prune because no cache keys were used");
+     return;
 diff --git a/lib/window.cpp b/lib/window.cpp
 index 0d1a5c2..1d80f01 100644
 --- a/lib/window.cpp

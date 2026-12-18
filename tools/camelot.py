@@ -135,7 +135,7 @@ def prologue(o, x):
     return 0 <= x <= len(o) - 4 and (o[x:x + 2] == b"\x94\x21" or o[x:x + 4] == b"\x7c\x08\x02\xa6")
 
 
-def built_addresses(o):
+def built_addresses(o, *, scheduled=False):
     """Addresses code builds with lis rD,hi then addi/ori rD,rD,lo (or addi to another register) a few instructions
     later: callbacks an overlay hands out"""
     out = set()
@@ -144,7 +144,16 @@ def built_addresses(o):
         if w >> 26 != 15 or (w >> 16) & 31:  # lis rD = addis rD,0,hi
             continue
         d, hi = (w >> 21) & 31, (w & 0xFFFF) << 16
-        for v in words[i + 1:i + 8]:
+        # Tennis can schedule several floating-point operations between
+        # lis and addi. Their destination is an FPR, even if its number
+        # matches the GPR holding the address. Bound both scans.
+        slots = 7
+        for v in words[i + 1:i + (17 if scheduled else 8)]:
+            if scheduled and v >> 26 in (48, 50, 52, 54, 59, 63):
+                continue
+            if not slots or (scheduled and v >> 26 in (16, 18, 19)):
+                break
+            slots -= 1
             if v >> 26 in (14, 24) and (v >> 16) & 31 == d:  # addi / ori rX, rD, lo
                 lo = v & 0xFFFF
                 out.add((hi + (lo - 0x10000 if v >> 26 == 14 and lo & 0x8000 else lo)) & 0xFFFFFFFF)

@@ -5,6 +5,8 @@
    DOLN_INPUT=<file> drives port 1 live: lines appended to the file are played in order, one per line,
    "a", "start", "a+b 30", "sleft 20" (stick: sleft/sright/sup/sdown), "wait 60" (retraces; default 8),
    each followed by 8 retraces released. */
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
 #include <SDL3/SDL_scancode.h>
 #include <dolphin/pad.h>
 #include <stdlib.h>
@@ -62,14 +64,16 @@ static void read_input_file(void) {
     if (!f) return;
     fseek(f, input_pos, SEEK_SET);
     char line[128];
-    while (fgets(line, sizeof line, f)) {
+    /* Leave unread commands on disk when the ring is full. Advancing
+       input_pos past them silently skipped the rest of long test routes. */
+    while ((q_tail + 1) % 256 != q_head && fgets(line, sizeof line, f)) {
         if (!strchr(line, '\n')) break; /* the line is still being written */
         input_pos = ftell(f);
         Step st = {0, 0, 0, 8};
         char what[64] = {0};
         unsigned n = 0;
         int got = sscanf(line, "%63s %u", what, &n);
-        if (got < 1 || (q_tail + 1) % 256 == q_head) continue;
+        if (got < 1 || (got == 2 && !n)) continue;
         if (got == 2) st.frames = n;
         for (char* tok = strtok(what, "+"); tok; tok = strtok(NULL, "+")) {
             static const struct { const char* name; uint16_t bit; } names[] = {
@@ -105,7 +109,7 @@ static Step live_input(void) {
     }
     if (step_left) return queue[q_head];
     if (gap_left && --gap_left) return none;
-    read_input_file();
+    if (q_head == q_tail) read_input_file();
     if (q_head == q_tail) return none;
     step_left = queue[q_head].frames;
     fprintf(stderr, "dolnative: input %04X stick %d,%d for %u retraces (retrace %u)\n", queue[q_head].buttons,
@@ -145,18 +149,34 @@ PPC_NATIVE(PADInit) {
 /* PADStatus on the console: u16 button; s8 stickX, stickY, substickX, substickY;
    u8 triggerL, triggerR, analogA, analogB; s8 err (12 bytes) */
 PPC_NATIVE(PADRead) {
-    PADStatus st[PAD_MAX_CONTROLLERS];
-    memset(st, 0, sizeof st);
-    extern long long vi_perf_pad, qpc(void); /* DOLN_PERF (natives_vi.c) */
+    static PADStatus cached_st[PAD_MAX_CONTROLLERS];
+    static long long cached_at;
+    static long long qpc_1ms;
+    static int has_input_env = -1;
+    if (has_input_env < 0) has_input_env = getenv("DOLN_INPUT") != NULL;
+    extern long long vi_perf_pad, vi_last_pad, qpc(void); /* DOLN_PERF (natives_vi.c) */
+    if (!qpc_1ms) {
+        LARGE_INTEGER f;
+        QueryPerformanceFrequency(&f);
+        qpc_1ms = f.QuadPart / 1000;
+        if (qpc_1ms < 1) qpc_1ms = 1;
+    }
     long long t0 = qpc();
-    PADRead(st);
-    vi_perf_pad += qpc() - t0;
+    if (!cached_at || (t0 - cached_at) >= qpc_1ms) {
+        memset(cached_st, 0, sizeof cached_st);
+        PADRead(cached_st);
+        vi_last_pad = qpc();
+        vi_perf_pad += vi_last_pad - t0;
+        cached_at = vi_last_pad;
+    }
+    PADStatus st[PAD_MAX_CONTROLLERS];
+    memcpy(st, cached_st, sizeof st);
     st[0].button |= scripted_buttons();
     Step live = live_input();
     st[0].button |= live.buttons;
     if (live.sx) st[0].stickX = live.sx;
     if (live.sy) st[0].stickY = live.sy;
-    if (st[0].err != PAD_ERR_NONE && (getenv("DOLN_INPUT") || st[0].button)) st[0].err = PAD_ERR_NONE; /* script without a pad */
+    if (st[0].err != PAD_ERR_NONE && (has_input_env || st[0].button)) st[0].err = PAD_ERR_NONE; /* script without a pad */
     uint32_t s = c->r[3];
     for (int i = 0; i < 4; i++, s += 12) {
         st16(s, st[i].button);

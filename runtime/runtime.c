@@ -35,8 +35,20 @@ const char* ppc_func_name_at(uint32_t addr) {
 }
 
 uint32_t ppc_func_addr(const char* name) {
-    for (unsigned i = 0; i < ppc_func_count; i++)
-        if (!strcmp(ppc_funcs[i].name, name)) return ppc_funcs[i].addr;
+    /* AX alone looks up six names every 3 ms. Cache only immutable generated
+       entries, never the caller's string or a resolved REL call target. */
+    static _Thread_local const PPCFuncEntry* cache[256];
+    uint32_t hash = 2166136261u;
+    for (const unsigned char* p = (const unsigned char*)name; *p; ++p)
+        hash = (hash ^ *p) * 16777619u;
+    const PPCFuncEntry** slot = &cache[hash & 255u];
+    if (*slot && !strcmp((*slot)->name, name)) return (*slot)->addr;
+    for (unsigned i = 0; i < ppc_func_count; i++) {
+        if (!strcmp(ppc_funcs[i].name, name)) {
+            *slot = &ppc_funcs[i];
+            return ppc_funcs[i].addr;
+        }
+    }
     return 0;
 }
 
@@ -101,8 +113,26 @@ void ppc_guest_lock_init(void) {
 }
 void ppc_park(void) { if (GetCurrentThreadId() == game_thread) LeaveCriticalSection(&guest_lock); }
 void ppc_unpark(void) { if (GetCurrentThreadId() == game_thread) EnterCriticalSection(&guest_lock); }
-void ppc_guest_enter(void) { EnterCriticalSection(&guest_lock); }
+static volatile LONG guest_waiters;
+
+int ppc_guest_waiting(void) { return InterlockedCompareExchange(&guest_waiters, 0, 0) != 0; }
+
+void ppc_guest_enter(void) {
+    if (TryEnterCriticalSection(&guest_lock)) return;
+    InterlockedIncrement(&guest_waiters);
+    EnterCriticalSection(&guest_lock);
+    InterlockedDecrement(&guest_waiters);
+}
 void ppc_guest_leave(void) { LeaveCriticalSection(&guest_lock); }
+
+/* Access under guest_lock. Publish the auto-reset event before unlocking:
+   a callback can make work runnable before the scheduler starts waiting.
+   Audio mixing alone does not require the scheduler to run. */
+static HANDLE idle_event;
+void ppc_idle_arm(void* event) { idle_event = event; }
+void ppc_idle_signal(void) {
+    if (idle_event && SetEvent(idle_event)) idle_event = NULL;
+}
 
 typedef struct { uint32_t fn, a0, a1; } Deferred;
 static Deferred deferred_first[256], *deferred = deferred_first;
@@ -124,6 +154,7 @@ void ppc_defer(uint32_t fn, uint32_t a0, uint32_t a1) {
         fprintf(stderr, "dolnative: deferred callbacks grown to %u (0x%08X, 0x%08X queued first)\n", deferred_size, d[0].fn, d[deferred_tail - 1].fn);
     }
     deferred[deferred_tail++ % deferred_size] = (Deferred){fn, a0, a1};
+    ppc_idle_signal();
 }
 
 /* a callback queued and not run yet that will not come any more (a FIFO breakpoint disabled before the GPU met it) */

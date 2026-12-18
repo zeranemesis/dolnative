@@ -258,6 +258,7 @@ static void profile_report(unsigned n) {
         frames += samples[i].self;
     }
     fprintf(stderr, "profile: %u samples\n", frames);
+    if (!frames) return;
     qsort(fn_samples, fn_count, sizeof(FnSample), by_fn_self);
     for (int i = 0; i < 30 && i < fn_count; i++)
         fprintf(stderr, "  profile self %5.1f%% %s\n", 100.0 * fn_samples[i].self / frames, fn_samples[i].name);
@@ -273,12 +274,25 @@ static DWORD WINAPI profiler(void* arg) {
        thread in its loader locks hangs) */
     int start = atoi(getenv("DOLN_PROFILE"));
     Sleep((start < 10 ? 10 : start) * 1000);
+    /* DOLN_PROFILE_AFTER_MS filters out the ordinary start of each frame.
+       Sample while suspended, so the timestamp and stack describe the same frame. */
+    const char* after = getenv("DOLN_PROFILE_AFTER_MS");
+    LARGE_INTEGER hz;
+    QueryPerformanceFrequency(&hz);
+    LONGLONG threshold = after ? (LONGLONG)(atof(after) * hz.QuadPart / 1000.) : 0;
+    extern volatile LONGLONG vi_profile_present;
     for (unsigned n = 1;; n++) {
         Sleep(1);
         SuspendThread(game_thread);
         CONTEXT ctx = {0};
         ctx.ContextFlags = CONTEXT_FULL;
         GetThreadContext(game_thread, &ctx);
+        if (threshold > 0) {
+            LARGE_INTEGER now;
+            QueryPerformanceCounter(&now);
+            LONGLONG last = vi_profile_present;
+            if (!last || now.QuadPart - last < threshold) ctx.Rip = 0;
+        }
         for (int i = 0; i < 16 && ctx.Rip; i++) {
             count(ctx.Rip, i == 0);
             DWORD64 base;

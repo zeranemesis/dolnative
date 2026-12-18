@@ -62,6 +62,8 @@ static uint32_t resume_status;
 static PpcRestoreFn resume_restore;
 
 void ppc_setjmp_resumed(PPCContext* c) {
+    extern void thread_resume_context(PPCContext* target);
+    thread_resume_context(c);
     resume_restore(c, resuming->guest);
     c->r[3] = resume_status ? resume_status : 1;
 }

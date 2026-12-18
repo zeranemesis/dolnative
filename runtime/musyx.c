@@ -102,7 +102,15 @@ static SND_PARAMETER_INFO* para_info(uint32_t g, SND_PARAMETER_INFO* out, SND_PA
 
 /* sndFXStartEx(fid, vol, pan, studio) */
 PPC_NATIVE(sndFXStartEx) {
-    c->r[3] = MX(sndFXStartEx((SND_FXID)c->r[3], (u8)c->r[4], (u8)c->r[5], (u8)c->r[6]));
+    const SND_FXID fid = (SND_FXID)c->r[3];
+    c->r[3] = MX(sndFXStartEx(fid, (u8)c->r[4], (u8)c->r[5], (u8)c->r[6]));
+    if (tracing()) {
+        extern FX_TAB* dataGetFX(u16 fid);
+        const FX_TAB* fx = dataGetFX(fid);
+        TRACE("fx %u vol %u pan %u studio %u from %08X macro %u group %u -> %08X\n",
+              fid, (u8)c->r[4], (u8)c->r[5], (u8)c->r[6], c->lr,
+              fx ? fx->macro : 0xffffu, fx ? fx->vGroup : 0xffu, c->r[3]);
+    }
 }
 /* sndFXStartParaInfo(fid, vol, pan, studio, paraInfo) */
 PPC_NATIVE(sndFXStartParaInfo) {
@@ -417,14 +425,28 @@ static SND_FVECTOR* vec(uint32_t g, SND_FVECTOR* v) {
     v->x = ldf(g); v->y = ldf(g + 4); v->z = ldf(g + 8);
     return v;
 }
+/* A null emitter plays once. The ninth integer argument is the studio. */
+PPC_NATIVE(sndAddEmitter2StudioEx) {
+    Emitter* e = c->r[3] ? twin(c->r[3], sizeof(Emitter)) : NULL;
+    if (c->r[3] && !e) { c->r[3] = SND_ID_ERROR; return; }
+    SND_FVECTOR p, d;
+    SND_FVECTOR *pp = vec(c->r[4], &p), *dp = vec(c->r[5], &d);
+    u8 studio = (u8)ld32(c->r[1] + 8);
+    c->r[3] = MX(sndAddEmitter2StudioEx(e ? &e->em : NULL, pp, dp, (f32)c->f[1].d, (f32)c->f[2].d,
+                                        c->r[6], (SND_FXID)c->r[7], (u16)c->r[8], (u8)c->r[9], (u8)c->r[10], studio));
+    TRACE("emitter fx %u studio %u vol %u id %08X lr %08X\n", (u16)c->r[7], studio, (u8)c->r[9], c->r[3], c->lr);
+}
 /* sndAddEmitterParaEx(em, pos, dir, maxDis, comp, flags, fxid, groupid, maxVol, minVol | stack: room, para) */
 PPC_NATIVE(sndAddEmitterParaEx) {
+    /* NULL requests one-shot playback. Only retained emitters need persistent parameters. */
     Emitter* e = twin(c->r[3], sizeof(Emitter));
-    if (!e) { c->r[3] = 0; return; }
+    if (c->r[3] && !e) { c->r[3] = SND_ID_ERROR; return; }
     SND_FVECTOR p, d;
-    SND_PARAMETER_INFO* pi = para_info(ld32(c->r[1] + 12), &e->info, e->arr, 32);
+    SND_PARAMETER_INFO info;
+    SND_PARAMETER arr[32];
+    SND_PARAMETER_INFO* pi = para_info(ld32(c->r[1] + 12), e ? &e->info : &info, e ? e->arr : arr, 32);
     SND_FVECTOR *pp = vec(c->r[4], &p), *dp = vec(c->r[5], &d);
-    c->r[3] = MX(sndAddEmitterParaEx(&e->em, pp, dp, (f32)c->f[1].d, (f32)c->f[2].d, c->r[6], (SND_FXID)c->r[7],
+    c->r[3] = MX(sndAddEmitterParaEx(e ? &e->em : NULL, pp, dp, (f32)c->f[1].d, (f32)c->f[2].d, c->r[6], (SND_FXID)c->r[7],
                                      (u16)c->r[8], (u8)c->r[9], (u8)c->r[10], NULL, pi));
 }
 /* sndUpdateEmitter(em, pos, dir, maxVol, room) */
@@ -439,6 +461,15 @@ PPC_NATIVE(sndRemoveEmitter) { Emitter* e = twin(c->r[3], sizeof(Emitter)); c->r
 PPC_NATIVE(sndCheckEmitter) { Emitter* e = twin(c->r[3], sizeof(Emitter)); c->r[3] = e ? MX(sndCheckEmitter(&e->em)) : 0; }
 PPC_NATIVE(sndEmitterVoiceID) { Emitter* e = twin(c->r[3], sizeof(Emitter)); c->r[3] = e ? MX(sndEmitterVoiceID(&e->em)) : SND_ID_ERROR; }
 
+PPC_NATIVE(sndAddListener) {
+    SND_LISTENER* li = twin(c->r[3], sizeof(SND_LISTENER));
+    if (!li) { c->r[3] = 0; return; }
+    SND_FVECTOR p, d, h, u;
+    SND_FVECTOR *pp = vec(c->r[4], &p), *dp = vec(c->r[5], &d), *hp = vec(c->r[6], &h), *up = vec(c->r[7], &u);
+    c->r[3] = MX(sndAddListener(li, pp, dp, hp, up, (f32)c->f[1].d, (f32)c->f[2].d, (f32)c->f[3].d,
+                                c->r[8], (u8)c->r[9], NULL));
+    TRACE("listener vol %u result %u\n", (u8)c->r[9], c->r[3]);
+}
 /* sndAddListenerEx(li, pos, dir, heading, up, front_sur, back_sur, soundSpeed, volPosOffset, flags, vol, room) */
 PPC_NATIVE(sndAddListenerEx) {
     SND_LISTENER* li = twin(c->r[3], sizeof(SND_LISTENER));

@@ -89,8 +89,13 @@ def main(out):
     src = f"""#include <stdio.h>
 #include <stdlib.h>
 #include "ppc.h"
-const PPCFuncEntry ppc_funcs[1] = {{0}};
-const unsigned ppc_func_count = 0;
+/* fx35 and fx40 share the low byte of their FNV-1a hash. */
+const PPCFuncEntry ppc_funcs[] = {{
+    {{0x80000010u, NULL, "fx35"}},
+    {{0x80000020u, NULL, "fx40"}},
+    {{0x80000030u, NULL, "fx35"}}
+}};
+const unsigned ppc_func_count = sizeof ppc_funcs / sizeof *ppc_funcs;
 const PPCVar ppc_vars[1];
 const unsigned ppc_var_count = 0;
 const PPCRelSection ppc_rel_sections[1];
@@ -99,6 +104,9 @@ const PPCRelModule ppc_rel_modules[1];
 const unsigned ppc_rel_module_count = 0;
 uint32_t ppc_rel_bases[256 * PPC_REL_MAX_SECTIONS];
 int ppc_rel_overlay_hit;
+uint32_t ppc_rel_stale(uint32_t a, unsigned* module) {{ (void)a; (void)module; return 0; }}
+void ppc_rel_stale_call(PPCContext* ctx, void (*fn)(PPCContext*), unsigned module) {{ abort(); }}
+void ppc_rel_dump(uint32_t a) {{ (void)a; }}
 uint32_t ppc_rel_virtual(uint32_t a) {{ (void)a; return 0; }}
 void ppc_gx_pipe(uint32_t a, uint64_t v, int size) {{ (void)v; (void)size; ppc_hardware_access(a); }}
 static int failed;
@@ -106,7 +114,67 @@ static void check(int ok, const char* name) {{ printf("%s  %s\\n", ok ? "ok  " :
 
 {chr(10).join(funcs_c)}
 
+#ifdef _WIN32
+#include <windows.h>
+#include "runtime.h"
+static DWORD WINAPI mixer(void* arg) {{
+    (void)arg;
+    ppc_guest_enter();
+    int waiting = ppc_guest_waiting();
+    ppc_idle_signal();
+    ppc_guest_leave();
+    return waiting;
+}}
+
+static void test_guest_lock(void) {{
+    ppc_guest_lock_init();
+    check(!ppc_guest_waiting(), "no guest waiter at startup");
+    HANDLE worker = CreateThread(NULL, 0, mixer, NULL, 0, NULL);
+    if (!worker) {{ check(0, "create mixer thread"); return; }}
+    ULONGLONG deadline = GetTickCount64() + 3000;
+    while (!ppc_guest_waiting() && GetTickCount64() < deadline) Sleep(1);
+    check(ppc_guest_waiting() && WaitForSingleObject(worker, 0) == WAIT_TIMEOUT,
+          "mixer waits while game owns the guest");
+    HANDLE wake = CreateEventW(NULL, FALSE, FALSE, NULL);
+    check(wake != NULL, "create scheduler wake event");
+    ppc_idle_arm(wake);
+    ppc_park();
+    DWORD result = 1;
+    check(WaitForSingleObject(worker, 3000) == WAIT_OBJECT_0 &&
+          GetExitCodeThread(worker, &result) && result == 0 && !ppc_guest_waiting(),
+          "mixer clears its wait on acquisition");
+    CloseHandle(worker);
+    ppc_unpark();
+    ppc_idle_arm(NULL);
+    ppc_park();
+    if (wake) {{
+        check(WaitForSingleObject(wake, 0) == WAIT_OBJECT_0,
+              "callback completing before the scheduler waits preserves its signal");
+        check(WaitForSingleObject(wake, 0) == WAIT_TIMEOUT, "wake event resets after one wait");
+        ppc_guest_enter();
+        ppc_idle_arm(wake);
+        ppc_guest_leave();
+        check(WaitForSingleObject(wake, 0) == WAIT_TIMEOUT, "mixing without new work leaves scheduler asleep");
+        ppc_guest_enter();
+        ppc_idle_arm(NULL);
+        ppc_idle_signal();
+        ppc_guest_leave();
+        check(WaitForSingleObject(wake, 0) == WAIT_TIMEOUT, "no wake after scheduler disarms event");
+        CloseHandle(wake);
+    }}
+}}
+#endif
+
 int main(void) {{
+#ifdef _WIN32
+    test_guest_lock();
+    char symbol[] = "fx35";
+    check(ppc_func_addr(symbol) == 0x80000010u, "first matching function wins");
+    memcpy(symbol, "fx40", sizeof symbol);
+    check(ppc_func_addr(symbol) == 0x80000020u && ppc_func_addr("fx35") == 0x80000010u &&
+          ppc_func_addr("fx35") == 0x80000010u && !ppc_func_addr("missing"),
+          "name cache handles collisions, reused buffers and misses");
+#endif
     ppc_mem = calloc(1, 0x01900000);
 {chr(10).join(tests_c)}
     printf("%d failed\\n", failed);

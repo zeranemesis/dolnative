@@ -7,6 +7,9 @@
 uint32_t ppc_rel_bases[PPC_REL_MAX_MODULES * PPC_REL_MAX_SECTIONS];
 static uint32_t loaded_header[PPC_REL_MAX_MODULES]; /* guest OSModuleInfo of each linked module, by translation index */
 
+/* Camelot loads a raw section base, not an OSModuleInfo header. */
+static unsigned char camelot_base[PPC_REL_MAX_MODULES];
+
 /* OSModuleInfo: id 0x00, numSections 0x0C, sectionInfoOffset 0x10 (an address once linked); OSModuleHeader
    adds bssSize 0x20. Section entries: offset (address once linked, bit 0 = code), size. */
 static const PPCRelModule* identify(uint32_t m) {
@@ -48,6 +51,7 @@ static void linked(PPCContext* c, uint32_t m) {
     uint32_t nsec = ld32(m + 0x0C), info = ld32(m + 0x10);
     for (uint32_t s = 0; s < nsec && s < PPC_REL_MAX_SECTIONS; s++)
         RB(r->index, s) = ld32(info + 8 * s) & ~1u;
+    camelot_base[r->index] = 0;
     loaded_header[r->index] = m;
     extern void vi_rel_linked(const char* name);
     vi_rel_linked(r->name);
@@ -126,9 +130,9 @@ uint32_t ppc_rel_virtual(uint32_t addr) {
 /* For a call that found no function: where each linked module's sections are (dolnative debugging) */
 void ppc_rel_dump(uint32_t addr) {
     for (unsigned i = 0; i < PPC_REL_MAX_MODULES; i++) {
-        if (!loaded_header[i]) continue;
+        if (!loaded_header[i] || camelot_base[i]) continue;
         uint32_t m = loaded_header[i], nsec = ld32(m + 0x0C), info = ld32(m + 0x10);
-        for (uint32_t s = 0; s < nsec; s++)
+        for (uint32_t s = 0; s < nsec && s < PPC_REL_MAX_SECTIONS; s++)
             if (ld32(info + 8 * s + 4))
                 fprintf(stderr, "dolnative: module %u (header 0x%08X) section %u at 0x%08X size 0x%X%s\n", i, m, s,
                         ld32(info + 8 * s) & ~1u, ld32(info + 8 * s + 4), ld32(info + 8 * s) & 1 ? " code" : "");
@@ -182,6 +186,7 @@ PPC_NATIVE(CamelotRelocate) {
     for (unsigned i = 0; i < ppc_rel_section_count; i++)
         if (ppc_rel_sections[i].module == r->index)
             RB(r->index, ppc_rel_sections[i].section) = base + (ppc_rel_sections[i].vbase - r->bss_size);
+    camelot_base[r->index] = 1;
     loaded_header[r->index] = base;
     extern void ppc_icache_invalidate(void);
     ppc_icache_invalidate();

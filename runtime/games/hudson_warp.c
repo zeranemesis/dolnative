@@ -22,7 +22,7 @@ static int is_game(const char* id) {
 }
 static uint32_t sel_ovl(void) { return is_game("GP5") ? 112u : is_game("GP6") || is_game("GP7") ? 118u : 86u; /* selmenuDLL */ }
 static int sweep_count, sweep_pos;
-static int warp_stage; /* 0 = idle, 1 = waiting in selmenuDll, 2 = running zone, 3 = done */
+static int warp_stage; /* 0 = idle, 1 = waiting in selmenuDll, 2 = running zone, 3 = done, 4 = returning, 5 = loading menu */
 static int warp_wait;
 
 static void init_sweep(void) {
@@ -195,6 +195,16 @@ static void launch_target(PPCContext* c, int target) {
     *c = saved;
 }
 
+/* A large outgoing overlay can take longer than the old 30-field delay
+   to unload. Entering the next game during that interval bypasses the
+   menu's audio group selection (e.g. m401 -> m402 loses group 19). */
+void hudson_warp_linked(const char* name) {
+    if (warp_stage == 5 && !_stricmp(name, "selmenuDll")) {
+        warp_stage = 1;
+        warp_wait = 30;
+    }
+}
+
 static int return_pending, launch_pending = -1;
 void hudson_warp_tick(PPCContext* c) {
     if (warp_stage == 1) {
@@ -236,8 +246,7 @@ PPC_NATIVE(HuPrcVSleep) {
     } else if (return_pending) {
         return_pending = 0;
         fprintf(stderr, "dolnative: MP4 sweep return -> %u (next %d)\n", sel_ovl(), sweep_ids[sweep_pos]);
-        warp_stage = 1;
-        warp_wait = 30;
+        warp_stage = 5; /* wait for this return to actually link selmenuDll */
         PPCContext saved = *c;
         c->r[3] = sel_ovl();
         c->r[4] = 1;

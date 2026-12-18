@@ -51,7 +51,13 @@ int musyx_active; /* set by musyx.c's sndInit: MusyX then drives the AI */
 static uint32_t silence; /* what the previous AI buffer held: MusyX mixes elsewhere */
 static int dsp_rate_48k = 1; /* what this runtime always answered before (MP4 THP relies on it) */
 
-PPC_NATIVE(AIInit) { (void)c; }
+PPC_NATIVE(AIInit) {
+    (void)c;
+    /* The SDK AIInit selects 32 kHz. AX produces 160 stereo samples per 5 ms,
+       including games that never set the rate again (Budokai 2, Battle Stadium).
+       Leave other audio libraries' startup rates alone, notably MusyX movie sound. */
+    if (ppc_func_addr("__AXNextFrame")) dsp_rate_48k = 0;
+}
 PPC_NATIVE(AIInitDMA) { ai_dma_addr = c->r[3]; ai_dma_len = c->r[4]; ai_dma_fresh = 1; }
 PPC_NATIVE(AIStartDMA) { (void)c; ai_running = 1; }
 PPC_NATIVE(AIStopDMA) { (void)c; ai_running = 0; }
@@ -78,6 +84,8 @@ static void play(uint32_t addr, uint32_t len, int rate) {
         if (out) SDL_DestroyAudioStream(out);
         out = NULL;
         out_rate = rate;
+        if (getenv("DOLN_AUDIO_DUMP"))
+            fprintf(stderr, "ai: output rate=%d Hz, block=%u bytes\n", rate, len);
         if (SDL_InitSubSystem(SDL_INIT_AUDIO)) {
             SDL_AudioSpec spec = {SDL_AUDIO_S16LE, 2, rate};
             out = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);

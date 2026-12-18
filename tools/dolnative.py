@@ -10,6 +10,7 @@ import argparse
 import glob
 import hashlib
 import lzma
+import mmap
 import os
 import shutil
 import subprocess
@@ -159,16 +160,55 @@ def host_cpu_profile():
     return profile if result.returncode == 0 and profile in ("sse2", "avx2", "avx512") else "sse2"
 
 
+def game_creation_flags():
+    # Only the game is prioritized. Keep compilation and shader preparation
+    # at their existing priority, and leave the rest of Windows untouched.
+    priority = os.environ.get("DOLN_GAME_PRIORITY", "above_normal")
+    if os.name == "nt" and priority == "above_normal":
+        return subprocess.ABOVE_NORMAL_PRIORITY_CLASS
+    return 0
+
+
+def shaders_prepared(game, exe, seed):
+    # A previous build's cache may require a long recompilation. Only wait
+    # automatically when this executable has finished its preparation pass.
+    done = os.path.join(game, "shaders.done")
+    try:
+        return os.path.getmtime(done) >= max(os.path.getmtime(exe), os.path.getmtime(seed))
+    except OSError:
+        return False
+
+
+def supports(exe, marker):
+    # The generated executables can be hundreds of MB. Search their mapped contents in place.
+    with open(exe, "rb") as binary, mmap.mmap(binary.fileno(), 0, access=mmap.ACCESS_READ) as image:
+        return image.find(marker.encode("ascii")) >= 0 or image.find(marker.encode("utf-16-le")) >= 0
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("iso", nargs="?", help="the disc (.iso, .gcm, .rvz, .zip...); none: the game menu")
     ap.add_argument("--decomp", help="decomp-toolkit checkout of this game (symbols); without one the functions are "
                     "found in the DOL and named from the games built before with a decomp")
+    ap.add_argument("--reuse-shaders", action="store_true", help="copy existing graphic caches into a timed benchmark")
+    ap.add_argument("--wait-shaders", action="store_true", help="finish known shader pipelines before starting the game")
+    ap.add_argument("--benchmark", metavar="DIR", help="record native frame and audio timings in a new directory")
+    ap.add_argument("--benchmark-seconds", type=int, help="request a clean exit after this many seconds in an isolated benchmark")
     ap.add_argument("--no-run", action="store_true")
     ap.add_argument("--shaders", action="store_true", help="prepare the game and compile its known shaders, without running it")
-    ap.add_argument("--rebuild", action="store_true", help="translate and compile again")
+    build_options = ap.add_mutually_exclusive_group()
+    build_options.add_argument("--relink", action="store_true", help="rebuild native code using the existing translation")
+    build_options.add_argument("--rebuild", action="store_true", help="translate and compile again")
     ap.add_argument("--trace", help="debugging: regex of functions that print a line when called")
     args = ap.parse_args()
+    if args.reuse_shaders and not args.benchmark_seconds:
+        ap.error("--reuse-shaders requires --benchmark-seconds")
+    if args.wait_shaders and (not args.iso or args.shaders or args.no_run):
+        ap.error("--wait-shaders requires a disc and a normal game launch")
+    if args.benchmark_seconds is not None and (not args.benchmark or args.benchmark_seconds < 1):
+        ap.error("--benchmark-seconds requires --benchmark and a positive duration")
+    if args.benchmark and (not args.iso or args.shaders or args.no_run):
+        ap.error("--benchmark requires a disc and a normal game launch")
 
     cache = os.path.join(os.environ["LOCALAPPDATA"], "dolnative")
     if not args.iso:  # the menu: built (incrementally), then opened apart from this console
@@ -197,8 +237,9 @@ def main():
         with open(profile_file, encoding="ascii") as f:
             cached_cpu = f.read().strip()
     translate = args.rebuild or not os.path.exists(exe)
-    if not translate and cached_cpu != cpu:
-        print(f"CPU profile changed from {cached_cpu} to {cpu}", flush=True)
+    if not translate and (args.relink or cached_cpu != cpu):
+        if cached_cpu != cpu:
+            print(f"CPU profile changed from {cached_cpu} to {cpu}", flush=True)
         # Reuse the most recent translation, including the legacy gen2 cache.
         translations = [os.path.join(game, name) for name in ("gen", "gen2")
                         if os.path.isfile(os.path.join(game, name, "table.c"))]
@@ -276,11 +317,12 @@ def main():
              + (["--config", os.path.join(config_dir, "config.yml")] if config_dir else []), log=log)
         step("model meshes", [sys.executable, os.path.join(ROOT, "tools", "j3d_meshes.py"), args.iso,
                               os.path.join(game, "meshes.bin")], log=log)
-    if translate or cached_cpu != cpu:
+    if translate or args.relink or cached_cpu != cpu:
         env = msvc_env()
         build = os.path.join(cache, "build")  # shared: Aurora and MusyX are compiled once for every game
         step("configuration", ["cmake", "-S", ROOT, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
-                               "-DCMAKE_C_COMPILER=clang-cl", "-DCMAKE_CXX_COMPILER=clang-cl", f"-DGEN_DIR={gen}", f"-DDOLN_CPU={cpu}"],
+                               "-DCMAKE_C_COMPILER=clang-cl", "-DCMAKE_CXX_COMPILER=clang-cl",
+                               "-DDOLN_TRAIN=OFF", "-DDOLN_PROFILE=", "-DDOLN_FAST_FLUSH=OFF", f"-DGEN_DIR={gen}", f"-DDOLN_CPU={cpu}"],
              env=env, log=log)
         step("compilation", ["cmake", "--build", build], env=env, log=log)
         for f in glob.glob(os.path.join(build, "*.exe")) + glob.glob(os.path.join(build, "*.dll")) + glob.glob(os.path.join(build, "*.pdb")):
@@ -296,9 +338,19 @@ def main():
             shutil.copyfileobj(src, dst)
         os.replace(seed + ".part", seed)
     if args.shaders:
-        with open(exe, "rb") as f:
-            if b"DOLN_SHADERS" not in f.read():  # built before this option: it would start the game
-                sys.exit("this game was built before --shaders: --rebuild it")
+        if not supports(exe, "DOLN_SHADERS"):  # older executables would start the game
+            sys.exit("this game was built before --shaders: --rebuild it")
+        # Keep the game's own pipeline descriptions, including those learned
+        # on previous runs. Isolated profiles must never update a local seed.
+        if ("DOLN_USER_DIR" not in os.environ and os.environ.get("APPDATA")
+                and game_id.isascii() and game_id.isalnum()):
+            import sqlite3
+            from shader_seeds import merge_seed
+            cache_db = os.path.join(os.environ["APPDATA"], "dolnative", "shaders", game_id, "pipeline_cache.db")
+            try:
+                merge_seed(seed, [cache_db])
+            except (OSError, sqlite3.Error, ValueError) as error:
+                print(f"keeping existing shader seed: {error}", file=sys.stderr)
         code = subprocess.run([exe, os.path.abspath(args.iso)], cwd=game, env=dict(os.environ, DOLN_SHADERS="1")).returncode
         if code == 0:
             open(os.path.join(game, "shaders.done"), "w").close()
@@ -306,11 +358,71 @@ def main():
     if not args.no_run:
         import mods
         env = mods.prepare(game_id, args.iso, game)
-        if env:
-            with open(exe, "rb") as f:
-                if b"DOLN_TEXTURES" not in f.read():
-                    sys.exit("this game was built before mods: --rebuild it, or disable its mods")
-        sys.exit(subprocess.run([exe, os.path.abspath(args.iso)], cwd=game, env=dict(os.environ, **env)).returncode)
+        if env and not supports(exe, "DOLN_TEXTURES"):
+            sys.exit("this game was built before mods: --rebuild it, or disable its mods")
+        launch_env = dict(os.environ, **env)
+        game_flags = game_creation_flags()
+        if args.wait_shaders:
+            if not supports(exe, "DOLN_WAIT_SHADERS"):
+                sys.exit("this build predates --wait-shaders: use --relink")
+            launch_env["DOLN_WAIT_SHADERS"] = "1"
+        elif not args.benchmark and "DOLN_USER_DIR" not in launch_env and shaders_prepared(game, exe, seed):
+            launch_env.setdefault("DOLN_WAIT_SHADERS", "1")
+        if args.benchmark:
+            import json
+            from pathlib import Path
+            from benchmark import summarize, audio_summary, idle_summary, snapshot_shaders
+            from process_metrics import monitor
+            if not supports(exe, "DOLN_FRAME_TIMES"):
+                sys.exit("this build predates frame timing support: use --relink")
+            dest = Path(args.benchmark).resolve()
+            if dest.exists():
+                sys.exit(f"choose a new benchmark directory: {dest}")
+            dest.mkdir(parents=True)
+            snapshots = []
+            if args.benchmark_seconds:
+                state = dest / "state"
+                state.mkdir()
+                if args.reuse_shaders:
+                    if not game_id.isalnum():
+                        sys.exit("invalid game ID for shader cache")
+                    source = Path(os.environ["APPDATA"]) / "dolnative" / "shaders" / game_id
+                    try:
+                        snapshots = snapshot_shaders(source, state)
+                    except (ValueError, OSError) as error:
+                        sys.exit(str(error))
+                    if not snapshots:
+                        sys.exit("no cached shaders available for this game")
+                launch_env.update(DOLN_USER_DIR=str(state), DOLN_RA="0")
+            frames = dest / "frames.csv"
+            launch_env.update(DOLN_FRAME_TIMES=str(frames),
+                              PARTYBOARD_AUDIO_TIMING_DIAGNOSTICS=str(dest / "audio.log"))
+            with (dest / "runtime.log").open("wb") as log:
+                launch_env["DOLN_PERF"] = "1"
+                with subprocess.Popen([exe, os.path.abspath(args.iso)], cwd=game, env=launch_env,
+                                      creationflags=game_flags, stdout=log, stderr=subprocess.STDOUT) as proc:
+                    metrics = monitor(proc, args.benchmark_seconds,
+                                      frames if launch_env.get("DOLN_WAIT_SHADERS") == "1" else None)
+                    code = proc.returncode
+            result = {"game": game_id, "dol_sha1": sha1, "cpu": cpu, "exit_code": code}
+            try:
+                result.update(metrics)
+                result["priority_requested"] = "above_normal" if game_flags else "normal"
+                if args.benchmark_seconds:
+                    result["shader_snapshots"] = snapshots
+                result.update(summarize(frames))
+                result.update(audio_summary(dest / "audio.log"))
+                idle = idle_summary(dest / "runtime.log")
+                if idle:
+                    result.update(idle)
+                    result["idle_event_requested"] = launch_env.get("DOLN_IDLE_EVENT") == "1"
+            except (OSError, KeyError, ValueError, TypeError) as error:
+                result["error"] = str(error)
+            report = json.dumps(result, indent=2)
+            (dest / "summary.json").write_text(report + "\n", encoding="utf-8")
+            print(report)
+            sys.exit(code or int("error" in result))
+        sys.exit(subprocess.run([exe, os.path.abspath(args.iso)], cwd=game, env=launch_env, creationflags=game_flags).returncode)
 
 
 if __name__ == "__main__":
