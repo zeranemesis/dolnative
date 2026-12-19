@@ -5,7 +5,7 @@ param([string]$Exe, [string]$Iso, [string]$Out, [int]$Secs = 60, [int]$Every = 5
 New-Item -ItemType Directory -Force $Out | Out-Null
 Remove-Item env:DOLN_MP4_SWEEP, env:DOLN_MP4_SWEEP_SECS -ErrorAction SilentlyContinue # left by a sweep in this process
 Remove-Item "$Out\*.png", "$Out\*.ppm" -ErrorAction SilentlyContinue
-$env:DOLN_USER_DIR = $Out; $env:DOLN_PERF = "1"; $env:DOLN_INPUT = "$Out\input.txt"; $env:DOLN_ASPECT = $Aspect
+$env:DOLN_USER_DIR = $Out; $env:DOLN_PERF = "1"; Remove-Item "$Out\frames.csv" -ErrorAction SilentlyContinue; $env:DOLN_FRAME_TIMES = "$Out\frames.csv"; $env:DOLN_INPUT = "$Out\input.txt"; $env:DOLN_ASPECT = $Aspect
 $env:AURORA_SHOT_REQ = "$Out\shot.req"
 if ($Aspect -like "wide*") { $env:DOLN_WINDOW = "1600x900" } else { Remove-Item env:DOLN_WINDOW -ErrorAction SilentlyContinue }
 foreach ($e in $Env) { $k, $v = $e -split "=", 2; Set-Item "env:$k" $v }

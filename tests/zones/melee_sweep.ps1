@@ -8,7 +8,7 @@ $todo = [System.Collections.ArrayList]@([int[]]($Stages -split ",")); $run = 0
 while ($todo.Count -and $run -lt 60) {
   $run++; $o = "$Out\run$run"; New-Item -ItemType Directory -Force $o | Out-Null
   $warp = "$o\warp.txt"
-  $env:DOLN_USER_DIR = $o; $env:DOLN_ASPECT = $Aspect; $env:DOLN_PERF = "1"; $env:DOLN_MELEE_WARP = $warp
+  $env:DOLN_USER_DIR = $o; $env:DOLN_ASPECT = $Aspect; $env:DOLN_PERF = "1"; Remove-Item "$o\frames.csv" -ErrorAction SilentlyContinue; $env:DOLN_FRAME_TIMES = "$o\frames.csv"; $env:DOLN_MELEE_WARP = $warp
   $env:AURORA_SHOT_REQ = "$o\shot.req"; $env:DOLN_WINDOW = if ($Aspect -like "wide*") { "1600x900" } else { "1200x900" }
   $p = Start-Process $Exe -ArgumentList "`"$Iso`"" -WorkingDirectory (Split-Path $Exe) -PassThru -RedirectStandardOutput "$o\stdout.txt" -RedirectStandardError "$o\stderr.txt"
   Start-Sleep 25 # title screen
@@ -37,5 +37,5 @@ while ($todo.Count -and $run -lt 60) {
   $todo.RemoveRange(0, [Math]::Min($todo.Count, $done))
 }
 python -c "import glob,os,sys; from PIL import Image; [ (Image.open(f).save(f[:-4]+'.png'), os.remove(f)) for f in glob.glob(sys.argv[1]+'/*.ppm') ]" $Out
-foreach ($k in "AURORA_SHOT_REQ", "DOLN_USER_DIR", "DOLN_ASPECT", "DOLN_PERF", "DOLN_WINDOW", "DOLN_MELEE_WARP") { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
+foreach ($k in "AURORA_SHOT_REQ", "DOLN_USER_DIR", "DOLN_ASPECT", "DOLN_PERF","DOLN_FRAME_TIMES", "DOLN_WINDOW", "DOLN_MELEE_WARP") { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
 "MELEE SWEEP DONE: $Out\summary.txt"

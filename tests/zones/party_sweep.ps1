@@ -9,7 +9,7 @@ New-Item -ItemType Directory -Force $Out | Out-Null
 $todo = [System.Collections.ArrayList]@([int[]]($Ids -split ",")); $run = 0
 while ($todo.Count) {
   $run++; $o = "$Out\run$run"; New-Item -ItemType Directory -Force $o | Out-Null
-  $env:DOLN_USER_DIR = $o; $env:DOLN_PERF = "1"; $env:DOLN_INPUT = "$o\input.txt"
+  $env:DOLN_USER_DIR = $o; $env:DOLN_PERF = "1"; Remove-Item "$o\frames.csv" -ErrorAction SilentlyContinue; $env:DOLN_FRAME_TIMES = "$o\frames.csv"; $env:DOLN_INPUT = "$o\input.txt"
   $env:DOLN_MP4_SWEEP = ($todo -join ","); $env:DOLN_MP4_SWEEP_SECS = "$Secs"
   foreach ($e in $Env) { $k, $v = $e -split "=", 2; Set-Item "env:$k" $v }
   $in = "wait 1500`nstart 10`nwait 200`na 10`n" + $(if ($Script) { $Script -replace ";", "`n" } else { "wait 99999" }) + "`n"

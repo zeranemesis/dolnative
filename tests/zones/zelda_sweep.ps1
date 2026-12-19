@@ -17,7 +17,7 @@ $todo = [System.Collections.ArrayList]@(0..($Stages.Count - 1)); $run = 0
 while ($todo.Count -and $run -lt 60) {
   $run++; $o = "$Out\run$run"; New-Item -ItemType Directory -Force $o | Out-Null
   if ($Card) { Copy-Item $Card "$o\$CardName" }
-  $env:DOLN_USER_DIR = $o; $env:DOLN_INPUT = "$o\input.txt"; $env:DOLN_ASPECT = $Aspect; $env:DOLN_PERF = "1"
+  $env:DOLN_USER_DIR = $o; $env:DOLN_INPUT = "$o\input.txt"; $env:DOLN_ASPECT = $Aspect; $env:DOLN_PERF = "1"; Remove-Item "$o\frames.csv" -ErrorAction SilentlyContinue; $env:DOLN_FRAME_TIMES = "$o\frames.csv"
   $env:AURORA_SHOT_REQ = "$o\shot.req"
   if ($Aspect -like "wide*") { $env:DOLN_WINDOW = "1600x900" } else { $env:DOLN_WINDOW = "1200x900" }
   $env:DOLN_ZELDA_SWEEP = ($todo | ForEach-Object { $Stages[$_] }) -join ";"
@@ -51,5 +51,5 @@ while ($todo.Count -and $run -lt 60) {
   else { $todo.RemoveRange(0, [Math]::Min($todo.Count, $seen + 1)) }
 }
 python -c "import glob,os,sys; from PIL import Image; [ (Image.open(f).save(f[:-4]+'.png'), os.remove(f)) for f in glob.glob(sys.argv[1]+'/*.ppm') ]" $Out
-foreach ($k in "AURORA_SHOT_REQ", "DOLN_USER_DIR","DOLN_INPUT","DOLN_ASPECT","DOLN_PERF","DOLN_WINDOW","DOLN_ZELDA_SWEEP","DOLN_ZELDA_SWEEP_START","DOLN_ZELDA_SWEEP_SECS") { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
+foreach ($k in "AURORA_SHOT_REQ", "DOLN_USER_DIR","DOLN_INPUT","DOLN_ASPECT","DOLN_PERF","DOLN_FRAME_TIMES","DOLN_WINDOW","DOLN_ZELDA_SWEEP","DOLN_ZELDA_SWEEP_START","DOLN_ZELDA_SWEEP_SECS") { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
 "ZELDA SWEEP DONE: $Out\summary.txt"
