@@ -1060,6 +1060,38 @@ PPC_NATIVE(GXSetVtxAttrFmtv) {
     for (uint32_t p = c->r[4]; ld32(p) != GX_VA_NULL; p += 16)
         GXSetVtxAttrFmt((GXVtxFmt)c->r[3], (GXAttr)ld32(p), (GXCompCnt)ld32(p + 4), (GXCompType)ld32(p + 8), ld8(p + 12));
 }
+/* the getters read Aurora's state: the game's own copy of the GX registers is never written (Wind Waker's map
+   saved format 0 with them and put back zeros, so its arrow's vertices spilled into the command stream) */
+PPC_NATIVE(GXGetVtxAttrFmt) {
+    GXCompCnt cnt; GXCompType type; u8 frac;
+    GXGetVtxAttrFmt((GXVtxFmt)c->r[3], (GXAttr)c->r[4], &cnt, &type, &frac);
+    st32(c->r[5], cnt); st32(c->r[6], type); st8(c->r[7], frac);
+}
+PPC_NATIVE(GXGetVtxAttrFmtv) {
+    GXVtxAttrFmtList v[GX_VA_TEX7 - GX_VA_POS + 2];
+    GXGetVtxAttrFmtv((GXVtxFmt)c->r[3], v);
+    uint32_t p = c->r[4];
+    for (int i = 0;; i++, p += 16) {
+        st32(p, v[i].attr);
+        if (v[i].attr == GX_VA_NULL) break;
+        st32(p + 4, v[i].cnt); st32(p + 8, v[i].type); st8(p + 12, v[i].frac);
+    }
+}
+PPC_NATIVE(GXGetVtxDesc) {
+    GXAttrType t;
+    GXGetVtxDesc((GXAttr)c->r[3], &t);
+    st32(c->r[4], t);
+}
+PPC_NATIVE(GXGetVtxDescv) {
+    GXVtxDescList v[GX_VA_TEX7 + 3];
+    GXGetVtxDescv(v);
+    uint32_t p = c->r[3];
+    for (int i = 0;; i++, p += 8) {
+        st32(p, v[i].attr);
+        if (v[i].attr == GX_VA_NULL) break;
+        st32(p + 4, v[i].type);
+    }
+}
 /* GXSetProjectionv(f32 v[7]): type, then the six projection terms */
 PPC_NATIVE(GXSetProjectionv) {
     cover_off();
