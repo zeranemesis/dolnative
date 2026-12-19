@@ -390,6 +390,7 @@ extern void AuroraSetViewportPolicy(int policy); /* 0 fit, 1 stretch */
    the screen's edges). Widescreen fills the window and patched Aurora widens the 3D and places the 2D
    (aurora_set_widescreen). Never stretched: the user's rule (no "stretch", no HUD kept in the middle either). */
 static int aspect_mode, rel_43; /* rel_43: the loaded REL is shown at 4:3 with bars in widescreen */
+static int rel_tiled; /* widened, its empty sides painted over from the picture (aurora_set_side_tiles) */
 static int rel_hud_3d; /* its 2D stays with the 3D it frames, at the 4:3 scale, none carried to the edges */
 extern void aurora_set_widescreen(float k, int hud);
 extern void AuroraGetRenderSize(uint32_t* width, uint32_t* height);
@@ -408,7 +409,7 @@ static void widescreen_update(void) {
     extern void aurora_set_present_trim(float t); /* MP6 and MP7 draw 6 rows short at the top and bottom */
     aurora_set_present_trim(aspect_mode && (!memcmp(ppc_host(0x80000000), "GP6", 3) || !memcmp(ppc_host(0x80000000), "GP7", 3)) ? 0.0135f : 0.f);
     extern void aurora_set_widescreen_fill(float k); /* no black sides around a scene kept in 4:3 */
-    aurora_set_widescreen_fill(aspect_mode && rel_43 && w && h ? 4.f * (float)h / (3.f * (float)w) : 0.f);
+    aurora_set_widescreen_fill(aspect_mode && rel_tiled && w && h ? 4.f * (float)h / (3.f * (float)w) : 0.f);
     extern void aurora_set_widescreen_backdrops(int on);
     extern void aurora_set_widescreen_apart(int on);
     if (!memcmp(ppc_host(0x80000000), "GMS", 3)) aurora_set_widescreen_apart(1);
@@ -440,9 +441,10 @@ void vi_rel_linked(const char* name) {
     extern void hudson_warp_linked(const char* name);
     hudson_warp_linked(name);
     static const char* const crop[] = {"m503", "m504", "m506", "m510", "m515", "m523", "m534"};
-    /* cropping would cut where they play (penguins' ice, m516's floor, m521's clocks, m532's stage, m539's counters,
-       m565's star, m573's field) */
-    static const char* const bars[] = {"m505", "m516", "m521", "m532", "m539", "m552", "m565", "m573", "m574"};
+    /* cropping would cut where they play (penguins' ice, m516's floor, m521's clocks, m565's star, m573's field), and
+       widened they show black past their sides (m552 is 2D); m532's stage and m539's slots are widened instead. Their
+       bars painted with mirrored strips of their own edges was tried: the doubled toys, trees and panels showed */
+    static const char* const bars[] = {"m505", "m516", "m521", "m552", "m565", "m573"};
     /* MP4: m434's pond has nothing modelled at the sides and builds its water from quarter-screen views copied to
        textures, its players black in it once widened; m412's snowfield ends at a top corner past the 4:3 picture, in
        play too (cropped, the pond would be cut); m415's carpet too (cropped, its painted paper vanishes) */
@@ -459,10 +461,19 @@ void vi_rel_linked(const char* name) {
     aurora_set_widescreen_rows(mp5); /* its minigames' four score panels in a row */
     extern void aurora_set_widescreen_backdrops(int on);
     aurora_set_widescreen_backdrops(mp5); /* its round backdrops and skies write depth; MP4's grounds do too */
+    /* the pinball table (m574) ends at the 4:3 edges: widened, its sides carry on its own starry sky, purple wall and flowers (each band:
+       rows 0..1 of the picture, strip offset and width from its edge, rows it is taken from) instead of a blur */
+    static const float pinball[] = {0.f, .37f, .008f, .16f, .012f, .09f, .37f, .71f, .008f, .03f, .43f, .27f,
+                                    .71f, 1.f, .008f, .17f, .86f, .14f};
+    extern void aurora_set_side_tiles(const float* bands, int count);
+    const float* tiles = mp5 && !_strnicmp(name, "m574", 4) ? pinball : NULL;
+    int ntiles = tiles ? 3 : 0;
     rel_43 = (mp5 && name_in(name, bars, sizeof bars / sizeof *bars)) ||
              (mp4 && name_in(name, bars4, sizeof bars4 / sizeof *bars4)) ||
              /* the rules page: its film, drawn in the corner then covered by a 4:3 page, showed beside it */
              ((mp6 || mp7) && !_strnicmp(name, "inst", 4));
+    rel_tiled = tiles != NULL;
+    aurora_set_side_tiles(tiles, ntiles);
     /* MP5's file select: each save's box holds a 3D bubble; carried to the edges the boxes left their bubbles */
     rel_hud_3d = mp5 && !_strnicmp(name, "filesel", 7);
     /* Pushy Penguins reads its baked penguin copies back with the CPU and turns their black into transparency */
@@ -679,6 +690,16 @@ static void retrace(PPCContext* c) {
     if (watch_every > 0 && retrace_count % watch_every == 0) {
         extern void ppc_watch(PPCContext* c);
         ppc_watch(c);
+    }
+    static int threads_every = -1; /* DOLN_THREADS_EVERY: retraces between two dumps of where each thread waits */
+    if (threads_every < 0) threads_every = getenv("DOLN_THREADS_EVERY") ? atoi(getenv("DOLN_THREADS_EVERY")) : 0;
+    if (threads_every > 0 && retrace_count % threads_every == 0) {
+        extern void thread_dump(void);
+        fprintf(stderr, "threads at retrace %u (game lr 0x%08X):\n", retrace_count, c->lr);
+        thread_dump();
+        uint32_t sp = c->r[1];
+        for (int k = 0; k < 12 && (sp & 0xFE000000u) == 0x80000000u; k++, sp = ld32(sp))
+            fprintf(stderr, "    game <- %08X (%s)\n", ld32(sp + 4), ppc_func_name_at(ld32(sp + 4)));
     }
     in_retrace++;
     xfb_by_cpu(gx_frame_copied || hsd_presented);

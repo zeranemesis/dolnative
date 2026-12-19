@@ -338,7 +338,10 @@ static void waited(void) {
 void ppc_interrupt(PPCContext* c) {
     extern int vi_in_retrace(void);
     LONG reason = InterlockedExchange((volatile LONG*)&ppc_late, 0);
+    extern _Bool aurora_gx_in_primitive(void);
     if (inside || vi_in_retrace() || !cur || c != cur->ctx || !(c->msr & 0x8000)) return;
+    /* not between a GXBegin and its last vertex: a callback's GX call would cut the draw (Wind Waker's particles) */
+    if (aurora_gx_in_primitive()) { ppc_late = reason; return; }
     // During a long load the mixer may need a guest callback well before
     // the 100 ms watchdog. Yield only at an interruptible loop boundary.
     if (ppc_guest_waiting()) {

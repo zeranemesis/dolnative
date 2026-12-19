@@ -6716,7 +6716,7 @@ index 0000000..581a6a5
 +    aurora::gx::fifo::drain();                                                                                         \
 +  } while (0)
 diff --git a/lib/gx/fifo.cpp b/lib/gx/fifo.cpp
-index 1e986e9..9ebe712 100644
+index 1e986e9..6b2c9a7 100644
 --- a/lib/gx/fifo.cpp
 +++ b/lib/gx/fifo.cpp
 @@ -1,11 +1,15 @@
@@ -6735,7 +6735,7 @@ index 1e986e9..9ebe712 100644
  static Module Log("aurora::gx::fifo");
  
  namespace detail {
-@@ -46,34 +50,49 @@ void patch_u32(const uint32_t offset, const uint32_t val) {
+@@ -46,36 +50,57 @@ void patch_u32(const uint32_t offset, const uint32_t val) {
    std::memcpy(detail::sBufferData + offset, &out, sizeof(out));
  }
  
@@ -6779,10 +6779,10 @@ index 1e986e9..9ebe712 100644
 +  static std::vector<uint8_t> carry;
 +  std::vector<uint8_t> pending;
 +  pending.swap(carry);
-+  const bool carried = !pending.empty();
 +  pending.insert(pending.end(), detail::sBufferData, detail::sBufferData + detail::sBufferSize);
    detail::sBufferSize = 0;
 +  g_streamCarry = UINT32_MAX;
++  const bool carried = !pending.empty();
 +  g_streamCarryOk = !carried && pending.size() < 0x100000;
 +  process(pending.data(), static_cast<uint32_t>(pending.size()), true);
 +  g_streamCarryOk = false;
@@ -6797,7 +6797,15 @@ index 1e986e9..9ebe712 100644
 +  g_streamCarry = UINT32_MAX;
  }
  
++} // namespace aurora::gx::fifo
++
++// dolnative: a primitive is being sent (GXBegin without all its vertices yet): an interrupt must not drain it
++extern "C" bool aurora_gx_in_primitive() { return aurora::gx::vtx::active() && !aurora::gx::dl::recording(); }
++
++namespace aurora::gx::fifo {
  const uint8_t* get_buffer_data() { return detail::sBufferData; }
+ uint32_t get_buffer_size() { return detail::sBufferSize; }
+ void clear_buffer() { detail::sBufferSize = 0; }
 diff --git a/lib/gx/fifo.hpp b/lib/gx/fifo.hpp
 index 01a63e5..852fbc9 100644
 --- a/lib/gx/fifo.hpp
@@ -9107,18 +9115,20 @@ index 02adbe1..a4d8f5b 100644
 +}
  }
 diff --git a/lib/webgpu/gpu.cpp b/lib/webgpu/gpu.cpp
-index a969465..3833d91 100644
+index a969465..def4f09 100644
 --- a/lib/webgpu/gpu.cpp
 +++ b/lib/webgpu/gpu.cpp
-@@ -2,6 +2,7 @@
+@@ -1,7 +1,9 @@
+ #include "gpu.hpp"
  
  #include <algorithm>
++#include <mutex>
  #include <array>
 +#include <atomic>
  #include <cmath>
  #include <cstdint>
  #include <string_view>
-@@ -31,6 +32,8 @@ void clear_offscreen_cache();
+@@ -31,6 +33,8 @@ void clear_offscreen_cache();
  } // namespace aurora::gfx
  
  namespace aurora::webgpu {
@@ -9127,7 +9137,7 @@ index a969465..3833d91 100644
  static Module Log("aurora::gpu");
  
  wgpu::Device g_device;
-@@ -46,6 +49,7 @@ TextureWithSampler g_depthBuffer;
+@@ -46,6 +50,7 @@ TextureWithSampler g_depthBuffer;
  static wgpu::BindGroupLayout g_CopyBindGroupLayout;
  wgpu::RenderPipeline g_CopyPipeline;
  wgpu::BindGroup g_CopyBindGroup;
@@ -9135,26 +9145,32 @@ index a969465..3833d91 100644
  static AuroraSampler g_Resampler = SAMPLER_BILINEAR;
  static wgpu::BindGroupLayout g_ResampleBindGroupLayout;
  static wgpu::RenderPipeline g_ResamplePipeline;
-@@ -67,6 +71,9 @@ struct ResampleUniformBlock {
+@@ -67,6 +72,12 @@ struct ResampleUniformBlock {
    uint32_t samplerMode = 0;
    float frameWidth = 0.f;
    float frameHeight = 0.f;
 +  float fillK = 0.f;
 +  float trim = 0.f;
-+  float pad[3] = {};
++  uint32_t bandCount = 0; // dolnative: see side_tiles
++  float pad[2] = {};
++  float bandA[16] = {}; // per band: target y0, y1, source offset from the edge, source width
++  float bandB[16] = {}; // per band: source y, source height
  };
  
  constexpr std::string_view resampleShaderSource = R"(
-@@ -74,6 +81,8 @@ struct Uniforms {
+@@ -74,6 +85,11 @@ struct Uniforms {
      sampler_mode: u32,
      frame_width: f32,
      frame_height: f32,
 +    fill_k: f32,
 +    trim: f32, // the share of the picture cut on each side (Mario Party 6 and 7 leave black rows at the top and bottom)
++    band_count: u32,
++    band_a: array<vec4<f32>, 4>,
++    band_b: array<vec4<f32>, 4>,
  };
  
  struct VertexOutput {
-@@ -117,9 +126,9 @@ fn sample_area(frag_position: vec4<f32>) -> vec4<f32> {
+@@ -117,9 +133,9 @@ fn sample_area(frag_position: vec4<f32>) -> vec4<f32> {
      let source_size = vec2<f32>(textureDimensions(t));
      let target_size = max(vec2<f32>(uniforms.frame_width, uniforms.frame_height), vec2<f32>(1.0, 1.0));
  
@@ -9166,7 +9182,7 @@ index a969465..3833d91 100644
                             vec2<f32>(0.0, 0.0), vec2<f32>(1.0, 1.0)) * source_size;
  
      let first_pixel = vec2<i32>(floor(source_min));
-@@ -153,9 +162,31 @@ fn sample_area(frag_position: vec4<f32>) -> vec4<f32> {
+@@ -153,9 +169,59 @@ fn sample_area(frag_position: vec4<f32>) -> vec4<f32> {
  
  // END AREA SAMPLER REGION
  
@@ -9188,10 +9204,38 @@ index a969465..3833d91 100644
 +    return vec4<f32>(sum / 100.0, 1.0);
 +}
 +
++fn mirror(v: f32, n: f32) -> f32 {
++    let m = v - floor(v / (2.0 * n)) * 2.0 * n;
++    return select(2.0 * n - m, m, m < n);
++}
++
++// dolnative: the sides tiled instead with bands of the picture itself, for a scene that ends at the 4:3 edges (Mario
++// Party 5's pinball): per band of rows, a strip taken from the picture's own edge, repeated mirrored across the side and
++// down the band, so it carries on the scene's own sky, walls or flowers
++fn side_tiles(uv: vec2<f32>) -> vec4<f32> {
++    let fk = uniforms.fill_k;
++    var i: u32 = 0u;
++    loop {
++        if (i + 1u >= uniforms.band_count || uv.y < uniforms.band_a[i].y) { break; }
++        i = i + 1u;
++    }
++    let a = uniforms.band_a[i];
++    let b = uniforms.band_b[i];
++    let x = uv.x - 0.5;
++    let u = mirror((abs(x) - fk * 0.5) / fk, a.w);
++    let px = select(1.0 - a.z - u, a.z + u, x < 0.0);
++    let py = b.x + mirror(uv.y - a.x, b.y);
++    return vec4<f32>(textureSampleLevel(t, s, vec2<f32>(0.5 - fk * 0.5 + px * fk, py), 0.0).rgb, 1.0);
++}
++
  @fragment
  fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
 -    var color = textureSample(t, s, in.uv);
 +    let uv = uniforms.trim + (1.0 - 2.0 * uniforms.trim) * in.uv;
++    // tiles start at their strips' offset: over the black edge some games leave around their picture
++    if (uniforms.fill_k > 0.0 && uniforms.band_count > 0u && abs(uv.x - 0.5) > uniforms.fill_k * (0.5 - uniforms.band_a[0].z)) {
++        return side_tiles(uv);
++    }
 +    if (uniforms.fill_k > 0.0 && abs(uv.x - 0.5) > uniforms.fill_k * 0.5 - 0.002) {
 +        return side_fill(uv);
 +    }
@@ -9199,7 +9243,7 @@ index a969465..3833d91 100644
      if (uniforms.sampler_mode == 1u) {
          color = sample_area(in.position);
      }
-@@ -177,13 +208,15 @@ wgpu::PresentMode best_present_mode(bool vsync) {
+@@ -177,13 +243,15 @@ wgpu::PresentMode best_present_mode(bool vsync) {
        return wgpu::PresentMode::FifoRelaxed;
      }
    } else {
@@ -9219,7 +9263,7 @@ index a969465..3833d91 100644
    }
    return wgpu::PresentMode::Fifo;
  }
-@@ -582,44 +615,61 @@ wgpu::BindGroup create_copy_bind_group(const TextureWithSampler& source) {
+@@ -582,44 +650,82 @@ wgpu::BindGroup create_copy_bind_group(const TextureWithSampler& source) {
    return g_device.CreateBindGroup(&bindGroupDescriptor);
  }
  
@@ -9227,6 +9271,19 @@ index a969465..3833d91 100644
 +} // namespace aurora::webgpu
 +// dolnative's pause: the image last presented is shown again (the game cleared its EFB after copying it out)
 +extern "C" void aurora_set_present_trim(float t) { aurora::webgpu::g_presentTrim = t; }
++namespace aurora::webgpu {
++static std::mutex g_sideTilesLock;
++static uint32_t g_sideTileCount;
++static float g_sideTiles[4][6];
++} // namespace aurora::webgpu
++// dolnative: the bands side_tiles fills the sides with (each: target y0, y1, source offset, width, source y, height, in
++// the 4:3 picture's units), none for the blurred edges
++extern "C" void aurora_set_side_tiles(const float* bands, int count) {
++  std::lock_guard lock(aurora::webgpu::g_sideTilesLock);
++  aurora::webgpu::g_sideTileCount = bands ? static_cast<uint32_t>(std::clamp(count, 0, 4)) : 0;
++  for (uint32_t i = 0; i < aurora::webgpu::g_sideTileCount; ++i)
++    std::copy_n(bands + 6 * i, 6, aurora::webgpu::g_sideTiles[i]);
++}
 +extern "C" void aurora_keep_frame(bool keep) { aurora::webgpu::g_keepPresented = keep; }
 +namespace aurora::webgpu {
 +
@@ -9244,13 +9301,22 @@ index a969465..3833d91 100644
 +    g_CopyBindGroup = create_copy_bind_group(g_resampledFrameBuffer);
    }
  
-   const ResampleUniformBlock uniform{
+-  const ResampleUniformBlock uniform{
++  ResampleUniformBlock uniform{
        .samplerMode = sampler_mode(g_Resampler),
        .frameWidth = static_cast<float>(width),
        .frameHeight = static_cast<float>(height),
 +      .fillK = g_sideFill.load(std::memory_order_relaxed),
 +      .trim = g_presentTrim.load(std::memory_order_relaxed),
    };
++  {
++    std::lock_guard lock(g_sideTilesLock);
++    uniform.bandCount = g_sideTileCount;
++    for (uint32_t i = 0; i < g_sideTileCount; ++i) {
++      std::copy_n(g_sideTiles[i], 4, uniform.bandA + 4 * i);
++      std::copy_n(g_sideTiles[i] + 4, 2, uniform.bandB + 4 * i);
++    }
++  }
    ASSERT(gfx::render_worker::is_worker_thread(), "Present resample queue write must run on the render worker");
    g_queue.WriteBuffer(g_ResampleUniformBuffer, 0, &uniform, sizeof(uniform));
  
@@ -9302,7 +9368,7 @@ index a969465..3833d91 100644
  
    const std::array attachments{
        wgpu::RenderPassColorAttachment{
-@@ -635,7 +685,7 @@ const TextureWithSampler& resample_present_source(const wgpu::CommandEncoder& en
+@@ -635,7 +741,7 @@ const TextureWithSampler& resample_present_source(const wgpu::CommandEncoder& en
    };
    const auto pass = encoder.BeginRenderPass(&renderPassDescriptor);
    pass.SetPipeline(g_ResamplePipeline);
@@ -9311,7 +9377,7 @@ index a969465..3833d91 100644
    pass.SetViewport(0.f, 0.f, static_cast<float>(width), static_cast<float>(height), 0.f, 1.f);
    pass.Draw(3);
    pass.End();
-@@ -965,6 +1015,7 @@ void shutdown() {
+@@ -965,6 +1071,7 @@ void shutdown() {
    g_CopyBindGroupLayout = {};
    g_CopyPipeline = {};
    g_CopyBindGroup = {};
@@ -9319,7 +9385,7 @@ index a969465..3833d91 100644
    g_ResampleBindGroupLayout = {};
    g_ResamplePipeline = {};
    g_ResampleUniformBuffer = {};
-@@ -1019,29 +1070,33 @@ bool refresh_surface(bool recreate) {
+@@ -1019,29 +1126,33 @@ bool refresh_surface(bool recreate) {
  }
  
  void resize_swapchain(uint32_t width, uint32_t height, uint32_t native_width, uint32_t native_height, bool force) {
