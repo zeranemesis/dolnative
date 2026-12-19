@@ -4749,7 +4749,7 @@ index d1ed04c..f290024 100644
      converted = DecodeTiled<TextureDecoderIA4>(width, height, mips, data);
      break;
 diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
-index 9748556..10b550e 100644
+index 9748556..b8fa743 100644
 --- a/lib/gx/command_processor.cpp
 +++ b/lib/gx/command_processor.cpp
 @@ -1,4 +1,11 @@
@@ -5093,9 +5093,14 @@ index 9748556..10b550e 100644
        break;
      }
  
-@@ -464,6 +665,10 @@ void process(const u8* data, u32 size, bool bigEndian) {
-       // Check if it's a draw command (0x80-0xBF range)
-       if (cmd >= 0x80) {
+@@ -461,9 +662,13 @@ void process(const u8* data, u32 size, bool bigEndian) {
+     }
+ 
+     default:
+-      // Check if it's a draw command (0x80-0xBF range)
+-      if (cmd >= 0x80) {
++      // Check if it's a draw command (0x80-0xBF range); 0xC0 and up are none (Wind Waker's dungeon map triangle)
++      if (cmd >= 0x80 && cmd < 0xC0) {
          handle_draw(cmd, data, pos, size, bigEndian);
 +      } else if (s_streamLenient) { // dolnative: a stream misread before (a draw's layout unknown): the rest dropped
 +        static bool said = false;
@@ -6852,7 +6857,7 @@ index 01a63e5..852fbc9 100644
 +float ws_fill(); // dolnative: the 4:3 picture's share of the screen's width, its sides to fill (0: none)
  } // namespace aurora::gx::fifo
 diff --git a/lib/gx/gx.cpp b/lib/gx/gx.cpp
-index 9ca9036..de85068 100644
+index 9ca9036..6b31bd0 100644
 --- a/lib/gx/gx.cpp
 +++ b/lib/gx/gx.cpp
 @@ -78,16 +78,40 @@ struct TlutObjectCache {
@@ -7127,7 +7132,7 @@ index 9ca9036..de85068 100644
    const std::array colorTargets{wgpu::ColorTargetState{
        .format = g_graphicsConfig.surfaceConfiguration.format,
        .blend = &blendState,
-@@ -777,6 +899,7 @@ u8 comp_cnt_count(GXAttr attr, GXCompCnt cnt) noexcept {
+@@ -777,11 +899,14 @@ u8 comp_cnt_count(GXAttr attr, GXCompCnt cnt) noexcept {
    Log.fatal("comp_cnt_count: Unsupported attr/cnt {} {}", attr, cnt);
  }
  
@@ -7135,7 +7140,15 @@ index 9ca9036..de85068 100644
  void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXVtxFmt fmt) noexcept {
    ZoneScoped;
  
-@@ -859,12 +982,39 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
+   const auto& vtxFmt = g_gxState.vtxFmts[fmt];
+-  config.shaderConfig.fogType = g_gxState.fog.type;
++  // dolnative: a type no GX has (Wind Waker's Fire Mountain set 0x90) draws without fog instead of stopping
++  const u32 fogType = g_gxState.fog.type;
++  config.shaderConfig.fogType = fogType > 15 || (fogType & 7) < 2 ? GX_FOG_NONE : g_gxState.fog.type;
+   u8 vtxOffset = 0;
+   for (int i = GX_VA_PNMTXIDX; i <= GX_VA_TEX7; ++i) {
+     const auto attr = static_cast<GXAttr>(i);
+@@ -859,12 +984,39 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
    if (g_gxState.alphaCompare) {
      config.shaderConfig.alphaCompare = g_gxState.alphaCompare;
    }
@@ -7177,7 +7190,7 @@ index 9ca9036..de85068 100644
        .cullMode = cullMode,
        .blendMode = g_gxState.blendMode,
        .blendFacSrc = g_gxState.blendFacSrc,
-@@ -875,10 +1025,77 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
+@@ -875,10 +1027,77 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
        .polygonOffsetScaleBits = std::bit_cast<uint32_t>(polygonOffsetScale),
        .polygonOffsetClampBits = std::bit_cast<uint32_t>(g_gxState.clamp),
        .depthCompare = g_gxState.depthCompare,
