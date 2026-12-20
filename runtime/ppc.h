@@ -1,6 +1,7 @@
 /* State and helpers used by the C that tools/recomp.py generates. Same header for every game. */
 #pragma once
 #include <math.h>
+#include <float.h>
 #include <setjmp.h>
 #include <stdint.h>
 #include <string.h>
@@ -172,6 +173,16 @@ static inline uint64_t fctiw(double x, int trunc) {
     return 0xFFF8000000000000ull | (uint32_t)v;
 }
 static inline double fsel(double a, double b, double c) { return a >= 0.0 ? b : c; }
+/* FPSCR[FPRF] (bits 15-19) from a result: C FL FG FE FU, read back by mcrfs (recomp.py's self.fprf) */
+static inline uint32_t fprf(uint32_t fpscr, double x, int single) {
+    uint32_t k, neg = signbit(x) != 0;
+    if (x != x) k = 0x11;
+    else if (isinf(x)) k = neg ? 0x09 : 0x05;
+    else if (x == 0.0) k = neg ? 0x12 : 0x02;
+    else if (fabs(x) < (single ? (double)FLT_MIN : DBL_MIN)) k = neg ? 0x18 : 0x14;
+    else k = neg ? 0x08 : 0x04;
+    return (fpscr & ~(0x1Fu << 12)) | (k << 12);
+}
 
 /* Paired-single quantized load/store, GQR layout: ld scale 29-24, ld type 18-16, st scale 13-8, st type 2-0. */
 /* 2^scale (6-bit signed): built from its exponent bits, exact as ldexp but without the call */

@@ -106,6 +106,10 @@ class Recompiler:
         self.code_relocs = code_relocs or {}
         self.funcs = funcs
         self.by_addr = {f.addr: f for f in funcs}
+        # a game that reads the class of an FP result back with mcrfs (Monkey Ball's sqrt tests "positive normal" that way)
+        # gets FPRF written after every scalar FP op; the others never read it
+        self.fprf = any((w := img.word(a)) is not None and w >> 26 == 63 and (w >> 1) & 0x3FF == 64 and (w >> 18) & 7 in (3, 4)
+                        for f in funcs for a in range(f.addr, f.end, 4))
         self.add_entry_points(funcs)
         import bisect
         addrs = [f.addr for f in funcs]  # funcs are sorted by address
@@ -574,6 +578,9 @@ class Recompiler:
             return f"{reg} = {D}; ppc_lc_dma();"
         return f"{D} = {reg};" if xo == 339 else f"{reg} = {D};"
 
+    def set_fprf(self, d, single):
+        return f" c->fpscr = fprf(c->fpscr, {F(d)}, {single});" if self.fprf else ""
+
     def fp_rec(self, rc):
         return " cr_set(c, 1, (c->fpscr >> 28) & 0xF);" if rc else ""
 
@@ -585,7 +592,7 @@ class Recompiler:
              30: f"-fma({A}, {C}, -{B})", 31: f"-fma({A}, {C}, {B})"}.get(xo)
         if e is None:
             raise Unsupported(f"op59 xo {xo}")
-        return f"{F(d)} = rs({e}); {P1(d)} = {F(d)};" + self.fp_rec(rc)
+        return f"{F(d)} = rs({e}); {P1(d)} = {F(d)};" + self.set_fprf(d, 1) + self.fp_rec(rc)
 
     def op63(self, fn, w, d, a, b, cc, rc):
         xo5 = (w >> 1) & 31
@@ -596,7 +603,7 @@ class Recompiler:
                  30: f"-fma({A}, {C}, -{B})", 31: f"-fma({A}, {C}, {B})"}.get(xo5)
             if e is None:
                 raise Unsupported(f"op63 xo5 {xo5}")
-            return f"{D} = {e};" + self.fp_rec(rc)
+            return f"{D} = {e};" + (self.set_fprf(d, 0) if xo5 != 23 else "") + self.fp_rec(rc)
         xo = (w >> 1) & 0x3FF
         if xo in (0, 32):
             return f"cmp_f(c, {d >> 2}, {A}, {B});"
@@ -604,7 +611,7 @@ class Recompiler:
                   15: f"{FU(d)} = fctiw({B}, 1);", 40: f"{D} = -{B};", 72: f"{FU(d)} = {FU(b)};",
                   136: f"{D} = -fabs({B});", 264: f"{D} = fabs({B});", 583: f"{FU(d)} = c->fpscr;"}
         if xo in simple:
-            return simple[xo] + self.fp_rec(rc)
+            return simple[xo] + (self.set_fprf(d, 1) if xo == 12 else "") + self.fp_rec(rc)
         # FPSCR writes: rounding mode / exception enables are not applied to the host (shortcut: default rounding only)
         if xo == 711:
             fm = (w >> 17) & 0xFF
