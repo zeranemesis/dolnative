@@ -4773,7 +4773,7 @@ index d1ed04c..f290024 100644
      converted = DecodeTiled<TextureDecoderIA4>(width, height, mips, data);
      break;
 diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
-index 9748556..0ad67c8 100644
+index 9748556..be829ac 100644
 --- a/lib/gx/command_processor.cpp
 +++ b/lib/gx/command_processor.cpp
 @@ -1,4 +1,11 @@
@@ -5385,7 +5385,7 @@ index 9748556..0ad67c8 100644
        break;
      }
    }
-@@ -1539,9 +1816,397 @@ static u32 calculate_last_vtx_size(GXVtxFmt fmt) {
+@@ -1539,9 +1816,400 @@ static u32 calculate_last_vtx_size(GXVtxFmt fmt) {
  
  static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, gfx::Range vertRange);
  
@@ -5688,7 +5688,10 @@ index 9748556..0ad67c8 100644
 +      k = 1.f, ky = 1.f / g_wsK; // a textured backdrop drawn before any 3D of a picture not split (MP4 Beach Volley mode select)
 +    } else if (full && ylo < -1.02f && yhi > 1.02f) {
 +      k = 1.f, ky = 1.f / g_wsK; // a layer past the top and bottom too covers the screen, not a 4:3 frame (Sunshine's pause shade)
-+    } else if (full && g_gxState.wholePictureCopies.contains(g_gxState.loadedTextures[0].data)) {
++    } else if (full && std::any_of(g_gxState.tevStages.begin(), g_gxState.tevStages.begin() + g_gxState.numTevStages,
++                                   [](const auto& st) { return st.texMapId < MaxTextures &&
++                                       g_gxState.wholePictureCopies.contains(g_gxState.loadedTextures[st.texMapId].data); })) {
++      // (in any stage: Skies of Arcadia's colour pass reads a 128x128 table first, then the copy)
 +      // the whole picture copied and drawn back (MP4 Candlelight Fright's afterimage, Sunshine's pause backdrop at
 +      // half size): as wide as the copy
 +      k = 1.f;
@@ -5783,7 +5786,7 @@ index 9748556..0ad67c8 100644
  static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* data, u32& pos, u32 size) {
    ZoneScoped;
    u32 vtxSize;
-@@ -1552,14 +2217,142 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
+@@ -1552,14 +2220,142 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
  
    u32 totalVtxBytes = vtxCount * vtxSize;
    if (pos + totalVtxBytes > size)
@@ -5929,7 +5932,7 @@ index 9748556..0ad67c8 100644
    pos += totalVtxBytes;
  
    // Try to merge with previous draw call
-@@ -1633,21 +2426,98 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
+@@ -1633,21 +2429,98 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
        continue;
      }
      auto& array = g_gxState.arrays[i];
@@ -6035,7 +6038,7 @@ index 9748556..0ad67c8 100644
  
    uint32_t instanceCount = 1;
    if (prim == GX_LINES) {
-@@ -1661,11 +2531,12 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
+@@ -1661,11 +2534,12 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
        .pipeline = pipeline,
        .vertRange = vertRange,
        .idxRange = idxRange,
@@ -6049,7 +6052,7 @@ index 9748556..0ad67c8 100644
        .dstAlpha = g_gxState.dstAlpha,
    });
  }
-@@ -1732,16 +2603,7 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1732,16 +2606,7 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
      bool le = data[pos] == 1;
      pos += 1;
  
@@ -6067,7 +6070,7 @@ index 9748556..0ad67c8 100644
    } else if (subCmd == GX_LOAD_AURORA_TEXOBJ) {
      CHECK(pos + 34 <= size, "GX_LOAD_AURORA_TEXOBJ read overrun");
      const auto texMapId = data[pos];
-@@ -1850,3 +2712,54 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1850,3 +2715,54 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
  }
  
  } // namespace aurora::gx::fifo
