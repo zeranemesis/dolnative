@@ -7,6 +7,7 @@
 
 static uint8_t* fst;        /* host copy, big-endian as on disc */
 static uint32_t fst_count;  /* entries */
+static uint32_t fst_size;   /* bytes */
 static const char* fst_names;
 
 static uint32_t rd32(const uint8_t* p) { return (uint32_t)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
@@ -21,6 +22,7 @@ static void load_fst(void) {
     if (fst || !disc_read(hdr, 0, sizeof hdr)) return;
     uint32_t off = rd32(hdr + 0x424), size = rd32(hdr + 0x428);
     fst = malloc(size);
+    fst_size = size;
     if (!disc_read(fst, off, size)) ppc_fatal(ppc_current, off, "cannot read the FST");
     fst_count = entry_length(0);
     fst_names = (const char*)fst + 12 * fst_count;
@@ -91,8 +93,10 @@ static uint32_t current_dir; /* entry of the current directory (DVDChangeDir) */
 static int32_t path_to_entry(const char* path) {
     load_fst();
     uint32_t dir = current_dir;
-    if (*path == '/') { dir = 0; path++; }
     while (*path) {
+        /* a '/' starting any name goes back to the root, as in the SDK: Pikmin 2 asks for
+           "/user/Abe/Pellet/pal///user/Abe/Pellet/pal/pellet_texts.szs" */
+        if (*path == '/') { dir = 0; path++; continue; }
         const char* end = strchr(path, '/');
         size_t n = end ? (size_t)(end - path) : strlen(path);
         if (n == 1 && path[0] == '.') {
@@ -142,7 +146,23 @@ static void finish_block(uint32_t block, int32_t result) {
     st32(block + 0x20, (uint32_t)result); /* transferredSize */
 }
 
-PPC_NATIVE(DVDInit) { (void)c; load_fst(); }
+/* Where the IPL leaves the FST for the game's own DVD code (DVDOpenDir, DVDReadDir... translated, reading the FST
+   in memory through __DVDFSInit's pointers): the console puts it at the top of MEM1, here the arena already ends at
+   the native area, so it goes at the top of the VM range instead.
+   shortcut: the VM library (Crash Nitro Kart) pages from 0x7E000000; fine while a game's VM stays under 31 MiB. */
+#define FST_GUEST 0x7FF00000u
+PPC_NATIVE(DVDInit) {
+    load_fst();
+    static int placed;
+    if (!placed++ && fst) {
+        if (fst_size > 0x80000000u - FST_GUEST) ppc_fatal(c, fst_size, "FST too big for its place");
+        memcpy(ppc_host(FST_GUEST), fst, fst_size); /* after load_mods: mod files at their new places */
+        st32(0x80000038, FST_GUEST); /* OSBootInfo FSTLocation */
+        st32(0x8000003C, fst_size);  /* FSTMaxLength */
+    }
+    /* Pikmin 2 mounted /AudioRes with DVDOpenDir/DVDReadDir: FstStart was 0, PSound.aaf not found, P2Assert */
+    if (ppc_func_addr("__DVDFSInit")) ppc_call_name(c, "__DVDFSInit");
+}
 PPC_NATIVE(DVDConvertPathToEntrynum) {
     const char* path = guest_str(c->r[3]);
     c->r[3] = (uint32_t)path_to_entry(path);

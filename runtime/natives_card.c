@@ -116,6 +116,14 @@ PPC_NATIVE(CARDCheckEx) {
     c->r[3] = (uint32_t)r;
     TRACE_RESULT("CARDCheckEx");
 }
+/* CARDCheckExAsync(chan, xferBytes, callback): Pikmin 2's card check; the game's own copy waits on the EXI hardware */
+PPC_NATIVE(CARDCheckExAsync) {
+    s32 x = 0, r = CARDCheckEx((s32)c->r[3], &x);
+    if (c->r[4]) st32(c->r[4], (uint32_t)x);
+    done(c->r[5], c->r[3], r);
+    c->r[3] = (uint32_t)r;
+    TRACE_RESULT("CARDCheckExAsync");
+}
 PPC_NATIVE(CARDFreeBlocks) {
     s32 b = 0, f = 0, r = CARDFreeBlocks((s32)c->r[3], &b, &f);
     if (c->r[4]) st32(c->r[4], (uint32_t)b);
