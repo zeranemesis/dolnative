@@ -665,6 +665,20 @@ static void xfb_by_cpu(int copied) {
     }
     shown = sum;
     xfb_convert(rgba, p, n / 2);
+    { /* DOLN_XFB_DUMP=<prefix>: every 100th picture the CPU wrote as <prefix>NNN.ppm (shot.req does not see this layer) */
+        static const char* dump; static int checked, count;
+        if (!checked) checked = 1, dump = getenv("DOLN_XFB_DUMP");
+        if (dump && count++ % 100 == 0) {
+            char path[512];
+            snprintf(path, sizeof path, "%s%03d.ppm", dump, count / 100);
+            FILE* f = fopen(path, "wb");
+            if (f) {
+                fprintf(f, "P6 %u %u 255\n", xfb_w, xfb_h);
+                for (uint32_t i = 0; i < xfb_w * xfb_h; i++) fwrite(rgba + 4 * i, 1, 3, f);
+                fclose(f);
+            }
+        }
+    }
     overlay_xfb(rgba, xfb_w, xfb_h);
     on = 1;
     gx_frame_copied = 1; /* shown at this retrace */

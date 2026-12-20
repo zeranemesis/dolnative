@@ -95,6 +95,9 @@ PPC_NATIVE(OSInit) {
     static int done;
     if (done++) return;
     ppc_call_name(c, "OSDisableInterrupts");
+    if (!stack_top) /* no __init_registers symbol (Crazy Taxi): crt0's first frame, chained to -1, sits 8 below the top */
+        for (uint32_t f = c->r[1], n = 0; f >= 0x80000000u && f < 0x81800000u && n < 64; f = ld32(f), n++)
+            if (ld32(f) == 0xFFFFFFFFu) { stack_top = f + 8; break; }
     ppc_call1(c, "OSSetArenaLo", ((stack_top > dol_end ? stack_top : dol_end) + 31) & ~31u);
     ppc_call1(c, "OSSetArenaHi", NATIVE_AREA_LO);
     ppc_call_name(c, "OSInitAlarm");
