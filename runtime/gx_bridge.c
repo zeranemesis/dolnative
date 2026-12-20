@@ -780,17 +780,36 @@ PPC_NATIVE(GXInit) {
     }
     c->r[3] = fifo_obj;
 }
-PPC_NATIVE(GXGetCPUFifo) { c->r[3] = fifo_obj; }
-PPC_NATIVE(GXGetGPFifo) { c->r[3] = fifo_obj; }
+/* the objects last set are given back: Pokemon XD's breakpoint callback acts only once the GPU left the default one */
+static uint32_t cpu_fifo, gp_fifo;
+PPC_NATIVE(GXGetCPUFifo) { c->r[3] = cpu_fifo ? cpu_fifo : fifo_obj; }
+PPC_NATIVE(GXGetGPFifo) { c->r[3] = gp_fifo ? gp_fifo : fifo_obj; }
 /* the FIFO is drawn as it is written: never over its high mark, read and commands idle (Skies of Arcadia's
    hang check loops forever on a high mark that does not move) */
 PPC_NATIVE_LATE(GXGetGPStatus) { st8(c->r[3], 0); st8(c->r[4], 1); st8(c->r[5], 1); st8(c->r[6], 1); st8(c->r[7], 0); }
-PPC_NATIVE(GXSetCPUFifo) { (void)c; }
-PPC_NATIVE(GXSetGPFifo) { (void)c; }
+/* memory the CPU wrote through the pipe: already drawn as it was written */
+static uint32_t cpuf_lo[16], cpuf_hi[16];
+static int cpuf_n;
+PPC_NATIVE(GXSetCPUFifo) {
+    cpu_fifo = c->r[3];
+    uint32_t lo = ld32(c->r[3]), hi = ld32(c->r[3] + 4);
+    for (int k = 0; k < cpuf_n; k++) if (cpuf_lo[k] == lo) return;
+    if (cpuf_n < 16) { cpuf_lo[cpuf_n] = lo; cpuf_hi[cpuf_n++] = hi; }
+}
+static void gpu_run_memory(uint32_t rd, uint32_t wr);
+/* the GPU reads what the FIFO holds between its pointers: Pokemon XD writes its copy-to-XFB and draw done into
+   memory itself and points the GPU at them */
+PPC_NATIVE(GXSetGPFifo) {
+    gp_fifo = c->r[3];
+    uint32_t rd = ld32(c->r[3] + 20), wr = ld32(c->r[3] + 24);
+    if (c->r[3] == fifo_obj || c->r[3] == cpu_fifo || wr <= rd || wr - rd > 0x100000) return;
+    for (int k = 0; k < cpuf_n; k++) if (rd >= cpuf_lo[k] && rd < cpuf_hi[k]) return;
+    gpu_run_memory(rd, wr);
+}
 PPC_NATIVE(GXSaveCPUFifo) { (void)c; }
 PPC_NATIVE(GXInitFifoBase) { (void)c; }
 PPC_NATIVE(GXInitFifoLimits) { (void)c; }
-PPC_NATIVE(GXInitFifoPtrs) { (void)c; }
+PPC_NATIVE(GXInitFifoPtrs) { st32(c->r[3] + 20, c->r[4]); st32(c->r[3] + 24, c->r[5]); st32(c->r[3] + 28, c->r[5] - c->r[4]); }
 PPC_NATIVE(GXResetWriteGatherPipe) { (void)c; }
 
 /* ---- draw sync: the console raises an interrupt when the token passes the GPU; here, at the next wait */
@@ -838,6 +857,21 @@ PPC_NATIVE(GXDrawDone) {
     (void)c;
     GXDrawDone();
     if (draw_done_cb) ppc_defer(draw_done_cb, 0, 0);
+}
+
+/* a buffer of BP writes only (Pokemon XD's copy to the XFB) goes through the pipe, which knows the copies and
+   tokens written inline; anything else runs as a display list */
+static void gpu_run_memory(uint32_t rd, uint32_t wr) {
+    static int said;
+    if (said++ < 3) fprintf(stderr, "gx: GPU reads 0x%08X..0x%08X written to memory by the game\n", rd, wr);
+    const uint8_t* b = (const uint8_t*)ppc_host(rd);
+    uint32_t n = wr - rd, i = 0;
+    while (i + 5 <= n && b[i] == 0x61) i += 5;
+    for (uint32_t k = i; k < n; k++) if (b[k]) { GXCallDisplayList(ppc_host(rd), n); return; }
+    for (i = 0; i + 5 <= n && b[i] == 0x61; i += 5) {
+        ppc_gx_pipe(0xCC008000u, 0x61, 1);
+        ppc_gx_pipe(0xCC008000u, (uint32_t)b[i + 1] << 24 | b[i + 2] << 16 | b[i + 3] << 8 | b[i + 4], 4);
+    }
 }
 
 /* ---- performance counters and copy-mode details with no meaning on the host */
