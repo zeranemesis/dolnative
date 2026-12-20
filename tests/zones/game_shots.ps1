@@ -11,6 +11,7 @@ if ($Aspect -like "wide*") { $env:DOLN_WINDOW = "1600x900" } else { Remove-Item 
 foreach ($e in $Env) { $k, $v = $e -split "=", 2; Set-Item "env:$k" $v }
 (($Script -replace ";", "`n") + "`n") | Out-File -Encoding ascii -NoNewline "$Out\input.txt"
 $p = Start-Process $Exe -ArgumentList "`"$Iso`"" -WorkingDirectory (Split-Path $Exe) -PassThru -RedirectStandardOutput "$Out\stdout.txt" -RedirectStandardError "$Out\stderr.txt"
+for ($t = 0; $t -lt 600 -and -not $p.HasExited -and -not (Select-String -Quiet "frame 1 presented" "$Out\stderr.txt" -ErrorAction SilentlyContinue); $t++) { Start-Sleep 1 } # shader preparation (DOLN_WAIT_SHADERS) holds the first image back
 $end = (Get-Date).AddSeconds($Secs); $n = 0
 $null = $p.Handle
 while (-not $p.HasExited -and (Get-Date) -lt $end) {

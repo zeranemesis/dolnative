@@ -88,7 +88,7 @@ index c902931..49ac714 100644
  void GXSetCurrentMtx(u32 id);
  void GXSetViewportJitter(f32 left, f32 top, f32 wd, f32 ht, f32 nearz, f32 farz, u32 field);
 diff --git a/lib/aurora.cpp b/lib/aurora.cpp
-index dc5ae5b..2c49c00 100644
+index dc5ae5b..875be92 100644
 --- a/lib/aurora.cpp
 +++ b/lib/aurora.cpp
 @@ -1,3 +1,4 @@
@@ -96,13 +96,14 @@ index dc5ae5b..2c49c00 100644
  #include <aurora/aurora.h>
  
  #ifdef AURORA_ENABLE_GX
-@@ -13,8 +14,16 @@
+@@ -13,8 +14,17 @@
  #endif
  
  #include "input.hpp"
 +#include <cstdio>
 +#include <memory>
 +#include <string>
++#include <thread>
 +#include <vector>
  #include "internal.hpp"
  #include "window.hpp"
@@ -113,7 +114,7 @@ index dc5ae5b..2c49c00 100644
  
  #include <SDL3/SDL_filesystem.h>
  #include <magic_enum.hpp>
-@@ -22,6 +31,11 @@
+@@ -22,6 +32,11 @@
  #include "system_info.hpp"
  #include "tracy/Tracy.hpp"
  
@@ -125,7 +126,7 @@ index dc5ae5b..2c49c00 100644
  namespace aurora {
  AuroraConfig g_config;
  uint32_t g_sdlCustomEventsStart;
-@@ -145,7 +159,9 @@ AuroraInfo initialize(int argc, char* argv[], const AuroraConfig& config) noexce
+@@ -145,7 +160,9 @@ AuroraInfo initialize(int argc, char* argv[], const AuroraConfig& config) noexce
    ASSERT(window::create_renderer(), "Failed to initialize SDL renderer: {}", SDL_GetError());
  #endif
  
@@ -136,7 +137,7 @@ index dc5ae5b..2c49c00 100644
  
  #ifdef AURORA_ENABLE_GX
    gfx::initialize();
-@@ -177,6 +193,10 @@ AuroraInfo initialize(int argc, char* argv[], const AuroraConfig& config) noexce
+@@ -177,6 +194,10 @@ AuroraInfo initialize(int argc, char* argv[], const AuroraConfig& config) noexce
  }
  
  void shutdown() noexcept {
@@ -147,7 +148,7 @@ index dc5ae5b..2c49c00 100644
  #ifdef AURORA_ENABLE_RMLUI
    rmlui::shutdown();
  #endif
-@@ -199,6 +219,26 @@ const AuroraEvent* update() noexcept {
+@@ -199,6 +220,26 @@ const AuroraEvent* update() noexcept {
  }
  
  bool begin_frame() noexcept {
@@ -174,7 +175,7 @@ index dc5ae5b..2c49c00 100644
    ZoneScoped;
  #ifdef AURORA_ENABLE_GX
    {
-@@ -226,10 +266,87 @@ bool begin_frame() noexcept {
+@@ -226,10 +267,92 @@ bool begin_frame() noexcept {
    return true;
  }
  
@@ -236,21 +237,26 @@ index dc5ae5b..2c49c00 100644
 +      [shot](wgpu::MapAsyncStatus status, wgpu::StringView) {
 +        if (status != wgpu::MapAsyncStatus::Success) return;
 +        const auto* p = static_cast<const uint8_t*>(shot->buffer.GetConstMappedRange(0, uint64_t{shot->bytesPerRow} * shot->height));
-+        const std::string tmp = shot->path + ".part";
-+        if (FILE* f = p ? std::fopen(tmp.c_str(), "wb") : nullptr) {
-+          std::fprintf(f, "P6\n%u %u\n255\n", shot->width, shot->height);
-+          std::vector<uint8_t> row(shot->width * 3);
-+          for (uint32_t y = 0; y < shot->height; ++y) {
-+            const uint8_t* s = p + y * shot->bytesPerRow;
-+            for (uint32_t x = 0; x < shot->width; ++x, s += 4)
-+              row[x * 3] = shot->bgra ? s[2] : s[0], row[x * 3 + 1] = s[1], row[x * 3 + 2] = shot->bgra ? s[0] : s[2];
-+            std::fwrite(row.data(), 1, row.size(), f);
-+          }
-+          std::fclose(f);
-+          std::remove(shot->path.c_str());
-+          std::rename(tmp.c_str(), shot->path.c_str()); // whole or nothing for the one waiting for it
++        if (p == nullptr) return shot->buffer.Unmap();
++        std::vector<uint8_t> rgb(size_t{shot->width} * shot->height * 3);
++        for (uint32_t y = 0; y < shot->height; ++y) {
++          const uint8_t* s = p + y * shot->bytesPerRow;
++          uint8_t* d = rgb.data() + size_t{y} * shot->width * 3;
++          for (uint32_t x = 0; x < shot->width; ++x, s += 4, d += 3)
++            d[0] = shot->bgra ? s[2] : s[0], d[1] = s[1], d[2] = shot->bgra ? s[0] : s[2];
 +        }
 +        shot->buffer.Unmap();
++        // the file on its own thread: creating and closing it (antivirus scan) held the render thread ~200 ms
++        std::thread([path = shot->path, w = shot->width, h = shot->height, rgb = std::move(rgb)] {
++          const std::string tmp = path + ".part";
++          if (FILE* f = std::fopen(tmp.c_str(), "wb")) {
++            std::fprintf(f, "P6\n%u %u\n255\n", w, h);
++            std::fwrite(rgb.data(), 1, rgb.size(), f);
++            std::fclose(f);
++            std::remove(path.c_str());
++            std::rename(tmp.c_str(), path.c_str()); // whole or nothing for the one waiting for it
++          }
++        }).detach();
 +      });
 +}
 +
@@ -262,7 +268,7 @@ index dc5ae5b..2c49c00 100644
    gfx::finish();
    auto imguiDrawData = imgui::freeze();
  
-@@ -268,8 +385,8 @@ void end_frame() noexcept {
+@@ -268,8 +391,8 @@ void end_frame() noexcept {
        if (rmlBindGroup) {
          presentBindGroup = rmlBindGroup;
        } else {
@@ -273,7 +279,7 @@ index dc5ae5b..2c49c00 100644
        }
        {
          const std::array attachments{
-@@ -315,12 +432,14 @@ void end_frame() noexcept {
+@@ -315,12 +438,14 @@ void end_frame() noexcept {
      } else {
        Log.info("Skipping present; window not presentable");
      }
@@ -288,7 +294,7 @@ index dc5ae5b..2c49c00 100644
      if (canPresent && g_surface) {
        ZoneScopedN("Present");
        auto presentStatus = g_surface.Present();
-@@ -387,6 +506,9 @@ void aurora_shutdown() { aurora::shutdown(); }
+@@ -387,6 +512,9 @@ void aurora_shutdown() { aurora::shutdown(); }
  const AuroraEvent* aurora_update() { return aurora::update(); }
  bool aurora_begin_frame() { return aurora::begin_frame(); }
  void aurora_end_frame() { aurora::end_frame(); }

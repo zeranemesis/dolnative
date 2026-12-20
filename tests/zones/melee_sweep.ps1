@@ -11,6 +11,7 @@ while ($todo.Count -and $run -lt 60) {
   $env:DOLN_USER_DIR = $o; $env:DOLN_ASPECT = $Aspect; $env:DOLN_PERF = "1"; Remove-Item "$o\frames.csv" -ErrorAction SilentlyContinue; $env:DOLN_FRAME_TIMES = "$o\frames.csv"; $env:DOLN_MELEE_WARP = $warp
   $env:AURORA_SHOT_REQ = "$o\shot.req"; $env:DOLN_WINDOW = if ($Aspect -like "wide*") { "1600x900" } else { "1200x900" }
   $p = Start-Process $Exe -ArgumentList "`"$Iso`"" -WorkingDirectory (Split-Path $Exe) -PassThru -RedirectStandardOutput "$o\stdout.txt" -RedirectStandardError "$o\stderr.txt"
+  for ($t = 0; $t -lt 600 -and -not $p.HasExited -and -not (Select-String -Quiet "frame 1 presented" "$o\stderr.txt" -ErrorAction SilentlyContinue); $t++) { Start-Sleep 1 } # shader preparation (DOLN_WAIT_SHADERS) holds the first image back
   Start-Sleep 25 # title screen
   $done = 0
   foreach ($st in @($todo)) {

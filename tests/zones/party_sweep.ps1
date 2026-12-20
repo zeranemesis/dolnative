@@ -17,6 +17,7 @@ while ($todo.Count) {
   if ($Aspect) { $env:DOLN_ASPECT = $Aspect }
   $env:AURORA_SHOT_REQ = "$o\shot.req"; if ($Aspect -like "wide*") { $env:DOLN_WINDOW = "1600x900" }
   $p = Start-Process $Exe -ArgumentList "`"$iso`"" -WorkingDirectory (Split-Path $Exe) -PassThru -RedirectStandardOutput "$o\stdout.txt" -RedirectStandardError "$o\stderr.txt"
+  for ($t = 0; $t -lt 600 -and -not $p.HasExited -and -not (Select-String -Quiet "frame 1 presented" "$o\stderr.txt" -ErrorAction SilentlyContinue); $t++) { Start-Sleep 1 } # shader preparation (DOLN_WAIT_SHADERS) holds the first image back
   $limit = (Get-Date).AddSeconds(60 + $todo.Count * ($Secs + 4)); $n = @{}; $zone = $null
   while (-not $p.HasExited -and (Get-Date) -lt $limit) {
     Start-Sleep $Every
