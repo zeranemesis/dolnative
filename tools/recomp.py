@@ -1279,7 +1279,8 @@ def rel_functions(rel, data, data_relocs, code_relocs, jumptables):
             if known is None:
                 # inside a vtable: the nearest start the code builds before it is not a switch's (MP7's m701:
                 # vtable at +0xF4, two null slots, then three thunks taken for a switch table)
-                before = max((k for k in switch if run[0] - 0x100 < k <= run[0]), default=None)
+                # (Harvest Moon's wlp1: vtables 0x170-0x1F0 past their start; a switch table's own start is nearest, True)
+                before = max((k for k in switch if run[0] - 0x800 < k <= run[0]), default=None)
                 if before is not None and switch[before] is False:
                     known = False
             # without code pointing at it: a run landing in one place with no stack frame opened is a switch
@@ -1493,7 +1494,7 @@ def read_natives(directory):
         for name in files:
             if name.endswith((".c", ".cpp")):
                 text = open(os.path.join(root, name), encoding="utf-8").read()
-                names.update(re.findall(r"PPC_NATIVE\((\w+)\)", text))
+                names.update(re.findall(r"PPC_NATIVE(?:_LATE)?\((\w+)\)", text))
     return names
 
 

@@ -185,6 +185,12 @@ void ppc_fatal(PPCContext* ctx, uint32_t addr, const char* what) {
     fprintf(stderr, "dolnative: r24-r31");
     for (int i = 24; i < 32; i++) fprintf(stderr, " %08X", ctx->r[i]);
     fprintf(stderr, "\n");
+    for (uint32_t sp = ctx->r[1], i = 0; sp && i < 12; i++) { /* the guest call chain, as for a hardware register */
+        uint32_t next = ld32(sp);
+        if (!next || next <= sp || next >= 0x81800000u) break;
+        fprintf(stderr, "  called from %s (0x%08X)\n", ppc_func_name_at(ld32(next + 4)), ld32(next + 4));
+        sp = next;
+    }
     /* DOLN_PEEK=addr[*],...: words to show when stopping; "*" also shows 64 bytes where that word points */
     for (const char* s = getenv("DOLN_PEEK"); s && *s;) {
         char* end;

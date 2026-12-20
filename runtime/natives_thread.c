@@ -176,6 +176,10 @@ void thread_dump(void) {
         fprintf(stderr, "  thread %08X prio %d state %d suspend %d queue %08X lr %08X (%s) <- %08X (%s)\n", w->guest,
                 w->prio, w->state, w->suspend, w->wait_queue, w->ctx->lr, ppc_func_name_at(w->ctx->lr), up,
                 ppc_func_name_at(up));
+        for (uint32_t sp = ld32(w->ctx->r[1]), k = 0; k < 8 && sp > 0x80000000u && sp < 0x81800000u && ld32(sp) > sp; k++) {
+            sp = ld32(sp); /* further up the guest call chain */
+            fprintf(stderr, "      <- %08X (%s)\n", ld32(sp + 4), ppc_func_name_at(ld32(sp + 4)));
+        }
     }
 }
 

@@ -387,6 +387,10 @@ PPC_NATIVE(sndAuxCallbackShutdownReverbHI) { SND_AUX_REVERBHI* r = rev_hi(c->r[3
 PPC_NATIVE(sndAuxCallbackShutdownChorus) { SND_AUX_CHORUS* r = chorus(c->r[3]); c->r[3] = MX(sndAuxCallbackShutdownChorus(r)); }
 PPC_NATIVE(sndAuxCallbackShutdownDelay) { SND_AUX_DELAY* r = delay(c->r[3]); c->r[3] = MX(sndAuxCallbackShutdownDelay(r)); }
 PPC_NATIVE(sndAuxCallbackUpdateSettingsDelay) { SND_AUX_DELAY* r = delay(c->r[3]); c->r[3] = MX(sndAuxCallbackUpdateSettingsDelay(r)); }
+/* translated, these free through the game's sal hooks, which sndSetHooks keeps native (Skies of Arcadia: a null call) */
+PPC_NATIVE_LATE(sndAuxCallbackUpdateSettingsReverbSTD) { SND_AUX_REVERBSTD* r = rev_std(c->r[3]); c->r[3] = MX(sndAuxCallbackUpdateSettingsReverbSTD(r)); }
+PPC_NATIVE_LATE(sndAuxCallbackUpdateSettingsReverbHI) { SND_AUX_REVERBHI* r = rev_hi(c->r[3]); c->r[3] = MX(sndAuxCallbackUpdateSettingsReverbHI(r)); }
+PPC_NATIVE_LATE(sndAuxCallbackUpdateSettingsChorus) { SND_AUX_CHORUS* r = chorus(c->r[3]); c->r[3] = MX(sndAuxCallbackUpdateSettingsChorus(r)); }
 
 /* The game passes MusyX's own effect callbacks (guest addresses): use the native ones, on the twins. */
 static SND_AUX_CALLBACK aux_callback(uint32_t g, uint32_t user, void** host_user) {

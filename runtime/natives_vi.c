@@ -77,7 +77,8 @@ PPC_NATIVE(VISetBlack) { black = (int)c->r[3]; }
 PPC_NATIVE(VISetNextFrameBuffer) { next_fb = c->r[3]; }
 PPC_NATIVE(VIGetNextFrameBuffer) { c->r[3] = next_fb; }
 PPC_NATIVE(VIGetCurrentFrameBuffer) { c->r[3] = current_fb; }
-PPC_NATIVE(VIGetRetraceCount) { c->r[3] = retrace_count; }
+/* polled in a loop until it moves (Skies of Arcadia, 9 -> 50 i/s): a call right after the last one waits for an interrupt */
+PPC_NATIVE(VIGetRetraceCount) { static long long seen[2]; ppc_idle(c, seen); c->r[3] = retrace_count; }
 PPC_NATIVE(VIGetNextField) { c->r[3] = (retrace_count + 1) & 1; }
 static uint32_t tv_format = (uint32_t)-1;
 PPC_NATIVE(VIGetTvFormat) { c->r[3] = tv_format == (uint32_t)-1 ? ld32(0x800000CC) : tv_format; }

@@ -61,10 +61,26 @@ static void* twin_init(TwinPool* p, uint32_t guest) {
     st32(guest + 4, i);
     return p->v[i].host;
 }
+void gx_canon_tex(GXTexObj* obj, uint32_t image, uint32_t w, uint32_t h, uint32_t fmt, uint32_t mip);
+/* A GXTexObj in the SDK's own layout (Harvest Moon keeps them ready-made in its files, copied word by word):
+   mode0 wrap bits, image0 width-1/height-1/format, image3 address >> 5, fmt at 0x14, tlut name at 0x18, mipmap flag 0x1F */
+static void* tex_from_sdk(uint32_t guest) {
+    uint32_t mode0 = ld32(guest), image0 = ld32(guest + 8), addr = 0x80000000u | (ld32(guest + 12) & 0x1FFFFFu) << 5;
+    uint32_t w = (image0 & 0x3FF) + 1, h = (image0 >> 10 & 0x3FF) + 1, fmt = ld32(guest + 0x14), tlut = ld32(guest + 0x18);
+    uint32_t mip = ld8(guest + 0x1F) & 1;
+    GXTexObj* t = twin_init(&tex_pool, guest);
+    if (fmt >= GX_TF_C4 && fmt <= GX_TF_C14X2)
+        GXInitTexObjCI(t, ppc_host(addr), w, h, (GXCITexFmt)fmt, (GXTexWrapMode)(mode0 & 3), (GXTexWrapMode)(mode0 >> 2 & 3), mip, tlut);
+    else GXInitTexObj(t, ppc_host(addr), w, h, (GXTexFmt)fmt, (GXTexWrapMode)(mode0 & 3), (GXTexWrapMode)(mode0 >> 2 & 3), mip);
+    gx_canon_tex(t, addr, w, h, fmt, mip);
+    return t;
+}
 /* Use: the tag travels with copies of the object, so a struct copy still finds its twin. */
 static void* twin_get(TwinPool* p, uint32_t guest) {
     uint32_t i = ld32(guest + 4);
     if (ld32(guest) != p->tag || i >= p->n) { /* never initialized: the console's GPU takes the zeroes; here a blank object */
+        if (p == &tex_pool && ld32(guest + 12) && ld32(guest + 0x14) <= GX_TF_CMPR && 0x477Fu >> ld32(guest + 0x14) & 1
+            && (ld32(guest + 8) >> 20 & 0xF) == (ld32(guest + 0x14) & 0xF)) return tex_from_sdk(guest); /* built in the game's files */
         static int said;
         if (said++ < 8) fprintf(stderr, "dolnative: GX object 0x%08X used before init (lr 0x%08X)\n", guest, ppc_current->lr);
         return twin_init(p, guest);
@@ -766,6 +782,9 @@ PPC_NATIVE(GXInit) {
 }
 PPC_NATIVE(GXGetCPUFifo) { c->r[3] = fifo_obj; }
 PPC_NATIVE(GXGetGPFifo) { c->r[3] = fifo_obj; }
+/* the FIFO is drawn as it is written: never over its high mark, read and commands idle (Skies of Arcadia's
+   hang check loops forever on a high mark that does not move) */
+PPC_NATIVE_LATE(GXGetGPStatus) { st8(c->r[3], 0); st8(c->r[4], 1); st8(c->r[5], 1); st8(c->r[6], 1); st8(c->r[7], 0); }
 PPC_NATIVE(GXSetCPUFifo) { (void)c; }
 PPC_NATIVE(GXSetGPFifo) { (void)c; }
 PPC_NATIVE(GXSaveCPUFifo) { (void)c; }

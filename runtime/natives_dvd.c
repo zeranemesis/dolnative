@@ -121,7 +121,8 @@ static int32_t path_to_entry(const char* path) {
 
 static int fill_file_info(uint32_t entry, uint32_t info) {
     if (entry >= fst_count || is_dir(entry)) return 0;
-    memset(ppc_host(info), 0, 0x3C);
+    st32(info + 0x0C, 0); /* as the SDK: state, callback, start, length; userData (0x2C) set before the open stays (Harvest Moon) */
+    st32(info + 0x38, 0);
     st32(info + 0x30, entry_offset(entry));
     st32(info + 0x34, entry_length(entry));
     return 1;

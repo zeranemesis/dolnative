@@ -79,6 +79,14 @@ extern const char* ppc_last_native; /* for crash reports: the native that ran la
     void g_##name(PPCContext* __restrict c) { ppc_last_native = #name; name##_native(c); } \
     static void name##_native(PPCContext* __restrict c)
 
+/* A native added after games were translated: an older translation keeps its own g_name (no duplicate symbol),
+   a newer one, which leaves g_name out, gets this one through the linker's alternate name */
+#define PPC_NATIVE_LATE(name)                                                    \
+    static void name##_native(PPCContext* __restrict c);                         \
+    void dn_##name(PPCContext* __restrict c) { ppc_last_native = #name; name##_native(c); } \
+    __pragma(comment(linker, "/alternatename:g_" #name "=dn_" #name))            \
+    static void name##_native(PPCContext* __restrict c)
+
 #if defined(_MSC_VER) && !defined(__clang__)
 #error "use clang-cl: the generated code relies on __builtin_bswap and __builtin_clz"
 #endif
