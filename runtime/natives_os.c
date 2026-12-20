@@ -84,7 +84,8 @@ PPC_NATIVE(OSPanic) {
 
 extern uint32_t dol_end;
 
-/* crt0's main stack: Sunshine's sits right after its bss, and the SDK's arena starts above it */
+/* crt0's main stack: Sunshine's sits right after its bss, and the SDK's arena starts above it; one at the top of memory
+   (Mario Golf) is not followed */
 static uint32_t stack_top;
 extern void g___init_registers_orig(PPCContext* c);
 PPC_NATIVE(__init_registers) { g___init_registers_orig(c); stack_top = c->r[1]; }
@@ -98,8 +99,9 @@ PPC_NATIVE(OSInit) {
     if (!stack_top) /* no __init_registers symbol (Crazy Taxi): crt0's first frame, chained to -1, sits 8 below the top */
         for (uint32_t f = c->r[1], n = 0; f >= 0x80000000u && f < 0x81800000u && n < 64; f = ld32(f), n++)
             if (ld32(f) == 0xFFFFFFFFu) { stack_top = f + 8; break; }
-    ppc_call1(c, "OSSetArenaLo", ((stack_top > dol_end ? stack_top : dol_end) + 31) & ~31u);
-    ppc_call1(c, "OSSetArenaHi", NATIVE_AREA_LO);
+    ppc_call1(c, "OSSetArenaLo", ((stack_top > dol_end && stack_top - dol_end < 0x100000u ? stack_top : dol_end) + 31) & ~31u);
+    /* shortcut: the size of a stack at the top is not known, 64 KB assumed below its top; read __ArenaHi if one overflows */
+    ppc_call1(c, "OSSetArenaHi", stack_top > dol_end && stack_top - dol_end >= 0x100000u && stack_top < NATIVE_AREA_LO ? (stack_top - 0x10000u) & ~31u : NATIVE_AREA_LO);
     ppc_call_name(c, "OSInitAlarm");
     if (ppc_func_addr("__OSModuleInit")) ppc_call_name(c, "__OSModuleInit");
     else st32(0x800030C8, 0), st32(0x800030CC, 0), st32(0x800030D0, 0); /* what it does: no module, no string table */

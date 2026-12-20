@@ -98,6 +98,12 @@ void thread_resume_context(PPCContext* target) {
 }
 
 static void switch_to(Thread* t) {
+    if (t == cur && t->fiber != GetCurrentFiber()) { /* re-created while it was ending: its old fiber stops here */
+        cpu_idle = 0;
+        ppc_current = t->ctx;
+        SwitchToFiber(t->fiber);
+        return;
+    }
     if (t == cur) {
         if (cpu_idle) {
             cpu_idle = 0;
@@ -419,8 +425,14 @@ PPC_NATIVE(OSCreateThread) {
         t = calloc(1, sizeof *t);
         t->home = t->ctx = calloc(1, sizeof *t->ctx);
         threads[nthreads++] = t;
-    } else if (t->fiber) {
-        DeleteFiber(t->fiber); /* the old thread on this struct is over */
+    } else if (t->fiber) { /* the old thread on this struct is over */
+        /* but its fiber may be the one running: an alarm in its exit (Sonic Gems' reset watch) re-creates it; deleting
+           the running fiber ends the whole host thread, so that one waits for the next creation */
+        static void* dead;
+        if (dead && dead != GetCurrentFiber()) DeleteFiber(dead), dead = NULL;
+        if (t->fiber == GetCurrentFiber()) /* its context too is still in use: the new thread gets its own */
+            dead = t->fiber, t->home = t->ctx = calloc(1, sizeof *t->ctx);
+        else DeleteFiber(t->fiber);
     }
     /* OSThread: 0x310 bytes in Sunshine's SDK (0x318 erased its heap's next block), 0x318 in the later ones */
     memset(ppc_host(g), 0, memcmp(ppc_host(0x80000000), "GMS", 3) ? 0x318 : 0x310);
