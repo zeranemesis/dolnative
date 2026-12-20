@@ -207,6 +207,16 @@ PPC_NATIVE(DVDReadAsyncPrio) {
     c->r[3] = n >= 0;
 }
 
+/* DVDInquiryAsync(block, info, callback): the drive's 32-byte description (a retail drive's revision, device
+   and date, as Dolphin answers); Super Monkey Ball asks for it at its title screen */
+static void inquiry(uint32_t block, uint32_t info) {
+    memset(ppc_host(info), 0, 0x20);
+    st16(info, 2); st16(info + 2, 0x20); st32(info + 4, 0x20020402);
+    st32(block + 0x0C, 0); st32(block + 0x20, 0x20);
+}
+PPC_NATIVE_LATE(DVDInquiryAsync) { inquiry(c->r[3], c->r[4]); ppc_defer(c->r[5], 0x20, c->r[3]); c->r[3] = 1; }
+PPC_NATIVE_LATE(DVDInquiry) { inquiry(c->r[3], c->r[4]); c->r[3] = 0x20; }
+
 PPC_NATIVE(DVDGetCommandBlockStatus) { ppc_run_deferred(c); c->r[3] = ld32(c->r[3] + 0x0C); }
 PPC_NATIVE(DVDGetDriveStatus) { ppc_run_deferred(c); c->r[3] = 0; }
 PPC_NATIVE(DVDCancel) { c->r[3] = 0; }
