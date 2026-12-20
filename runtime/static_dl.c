@@ -16,7 +16,8 @@ static bool run(const void* list, u32 size) {
     uint32_t guest = 0x80000000u | (uint32_t)((const uint8_t*)list - ppc_mem);
     for (unsigned i = 0; i < static_dl_count; i++) {
         const StaticDL* d = &static_dls[i];
-        uint32_t at = d->module ? (RB(d->module, d->section) ? RB(d->module, d->section) + d->addr : 0) : d->addr;
+        extern int ppc_rel_linked(unsigned module);
+        uint32_t at = d->module ? (ppc_rel_linked(d->module) ? RB(d->module, d->section) + d->addr : 0) : d->addr;
         if (at != guest || size > d->size + 31) continue;
         const u8* l = list;
         if (!same(d, l)) {

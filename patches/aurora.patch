@@ -3389,7 +3389,7 @@ index 9189346..489eaca 100644
                      // bit 0: SU tex regs
                      // bit 1: BP mask
 diff --git a/lib/dolphin/pad/pad.cpp b/lib/dolphin/pad/pad.cpp
-index 2d7f795..ca6ed04 100644
+index 2d7f795..8222bd6 100644
 --- a/lib/dolphin/pad/pad.cpp
 +++ b/lib/dolphin/pad/pad.cpp
 @@ -4,9 +4,13 @@
@@ -3477,7 +3477,7 @@ index 2d7f795..ca6ed04 100644
  } // namespace
  
  void PADSetSpec(u32 spec [[maybe_unused]]) {}
-@@ -373,6 +434,17 @@ BOOL PADInit() {
+@@ -373,6 +434,19 @@ BOOL PADInit() {
      state.m_axisMapping = g_defaultKeyAxis;
    });
  
@@ -3489,13 +3489,15 @@ index 2d7f795..ca6ed04 100644
 +  g_keyboardBindingsLoaded = true;
 +  // Keep the keyboard available as a local test controller even when a
 +  // stale controller_ports.dat marks every port as unassigned.
-+  std::ranges::for_each(g_keyboardBindings, [](auto& state) { state.m_mappingsSet = true; });
++  // Port 1 only, like a console with one pad: games count the connected pads (Super Monkey Ball
++  // picked 4 players and waited for 3 absent pads at the character select).
++  g_keyboardBindings[0].m_mappingsSet = true;
 +  SDL_AddEventWatch(keyboard_event_watch, nullptr);
 +
    return true;
  }
  
-@@ -680,6 +752,7 @@ u32 PADRead(PADStatus* status) {
+@@ -680,6 +754,7 @@ u32 PADRead(PADStatus* status) {
  
    int numKeys = 0;
    const bool* kbState = SDL_GetKeyboardState(&numKeys);
@@ -3503,7 +3505,7 @@ index 2d7f795..ca6ed04 100644
    const bool captureHeldInput = g_suppressHeldOnRead && !g_blockPAD;
    g_suppressHeldOnRead = false;
  
-@@ -691,7 +764,8 @@ u32 PADRead(PADStatus* status) {
+@@ -691,7 +766,8 @@ u32 PADRead(PADStatus* status) {
        rumbleSupport |= PAD_CHAN0_BIT;
      }
      auto controller = aurora::input::get_controller_for_player(i);
@@ -3513,7 +3515,7 @@ index 2d7f795..ca6ed04 100644
        status[i].err = PAD_ERR_NO_CONTROLLER;
        g_suppressedButtons[i] = 0;
        g_suppressLeftTrigger[i] = false;
-@@ -702,8 +776,8 @@ u32 PADRead(PADStatus* status) {
+@@ -702,8 +778,8 @@ u32 PADRead(PADStatus* status) {
      status[i].err = PAD_ERR_NONE;
      if (g_keyboardBindings[i].m_mappingsSet) {
        std::ranges::for_each(
@@ -3524,7 +3526,7 @@ index 2d7f795..ca6ed04 100644
                status[i].button |= mapping.padButton;
              } else if (is_mouse_scancode(mapping.scancode) && is_mouse_button_pressed(mapping.scancode)) {
                status[i].button |= mapping.padButton;
-@@ -714,7 +788,7 @@ u32 PADRead(PADStatus* status) {
+@@ -714,7 +790,7 @@ u32 PADRead(PADStatus* status) {
        for (const auto& binding : g_keyboardBindings[i].m_axisMapping) {
          bool pressed = false;
          if (binding.scancode > PAD_KEY_INVALID) {
@@ -3533,7 +3535,7 @@ index 2d7f795..ca6ed04 100644
          } else if (is_mouse_scancode(binding.scancode)) {
            pressed = is_mouse_button_pressed(binding.scancode);
          }
-@@ -907,8 +981,16 @@ u32 PADRead(PADStatus* status) {
+@@ -907,8 +983,16 @@ u32 PADRead(PADStatus* status) {
        if (g_virtualPadActive[i]) {
          merge_virtual_status(status[i], g_virtualPadStatus[i]);
        }

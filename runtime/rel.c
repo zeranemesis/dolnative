@@ -2,6 +2,7 @@
    which stays translated (it only patches memory). Once it is linked, this records where each section
    landed, which the translated code reads through RB(module, section), and lets indirect calls into
    the REL find the translated function. */
+#include <stdlib.h>
 #include "runtime.h"
 
 uint32_t ppc_rel_bases[PPC_REL_MAX_MODULES * PPC_REL_MAX_SECTIONS];
@@ -42,6 +43,7 @@ PPC_NATIVE(OSLinkFixed) {
 }
 
 static void linked(PPCContext* c, uint32_t m) {
+    if (getenv("DOLN_TRACE_REL")) fprintf(stderr, "dolnative: OSLink 0x%08X id %u -> %u\n", m, ld32(m), c->r[3]);
     if (!c->r[3] || !ppc_rel_module_count) return; /* no REL: not OSLink but a twin (Luigi's Mansion's sound) */
     const PPCRelModule* r = identify(m);
     if (!r) {
@@ -78,12 +80,12 @@ PPC_NATIVE(OSUnlink) {
             }
     g_OSUnlink_orig(c);
     for (unsigned i = 0; i < PPC_REL_MAX_MODULES; i++)
-        if (loaded_header[i] == m) {
-            loaded_header[i] = 0;
-            memset(&RB(i, 0), 0, PPC_REL_MAX_SECTIONS * sizeof(uint32_t));
-        }
+        if (loaded_header[i] == m) loaded_header[i] = 0; /* RB kept: code that unlinked its own module goes on
+                                                            running there (Super Monkey Ball leaving the menus) */
     ppc_icache_invalidate();
 }
+
+int ppc_rel_linked(unsigned module) { return loaded_header[module] != 0; }
 
 /* The translated function of code at addr in an unlinked module whose code is still there, or 0; *module its index */
 uint32_t ppc_rel_stale(uint32_t addr, unsigned* module) {
