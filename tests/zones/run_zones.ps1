@@ -26,7 +26,8 @@ $plan = [ordered]@{
   GP5P01 = { Child party_sweep.ps1 @("-Exe", (Exe GP5P01), "-Iso", (Disc "Mario Party 5*"), "-Out", "$Out\GP5P01", "-Ids", ((15..90) + 6, 96, 97, 115, 118, 119 -join ","), "-Secs", "14", "-Every", "6", "-Aspect", $Aspect) }
   GP6P01 = { Child party_sweep.ps1 @("-Exe", (Exe GP6P01), "-Iso", (Disc "Mario Party 6*"), "-Out", "$Out\GP6P01", "-Ids", (((2..117) + (119..130) | Where-Object { $_ -notin 5, 112, 121 }) -join ","), "-Sel", "118", "-Secs", "12", "-Every", "5", "-Aspect", $Aspect, "-Script", $party3) }
   GP7P01 = { Child party_sweep.ps1 @("-Exe", (Exe GP7P01), "-Iso", (Disc "Mario-Party-7*"), "-Out", "$Out\GP7P01", "-Ids", ((@(4) + (6..116) + (119..128)) -join ","), "-Sel", "118", "-Secs", "12", "-Every", "5", "-Aspect", $Aspect, "-Script", $party3) }
-  GM4P01 = { foreach ($c in ((33..38) + (40..45) + 47 + (49..59) + 68 + 69)) {
+  # 55, 57 (arenas) and 68 (award stage) left out: the warp loads them into a GP race, which has no data for them
+  GM4P01 = { foreach ($c in ((33..38) + (40..45) + 47 + (49..54) + 56 + 58 + 59 + 69)) {
       "course $c " + (Child game_shots.ps1 @("-Exe", (Exe GM4P01), "-Iso", (Disc "Mario Kart*"), "-Out", "$Out\GM4P01\$c", "-Secs", "85", "-Every", "20", "-Script", $push, "-Aspect", $Aspect, "-Env", "DOLN_MKDD_COURSE=$c") | Select-Object -Last 1) } }
   GZ2P01 = { Child zelda_sweep.ps1 @("-Exe", (Exe GZ2P01), "-Iso", (Disc "*Twilight Princess (Europe)*"), "-Card", "$L\test-cards\tp.raw", "-Script", $tpSc, "-StageList", ((Get-Content "$Z\tp_stages.txt") -join "|"), "-Out", "$Out\GZ2P01", "-Aspect", $Aspect) }
   GZLP01 = { Child zelda_sweep.ps1 @("-Exe", (Exe GZLP01), "-Iso", (Disc "*Wind Waker*"), "-Card", "$L\test-cards\tww.raw", "-Script", $twwSc, "-StageList", ((Get-Content "$Z\tww_stages.txt") -join "|"), "-Out", "$Out\GZLP01", "-Aspect", $Aspect) }
