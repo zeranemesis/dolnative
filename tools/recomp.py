@@ -795,10 +795,19 @@ class Recompiler:
         what an interrupt changes"""
         if self.is_spin(fn, target, addr):
             return "ppc_spin(c); "
+        if fn.addr <= target <= addr and self.img.word(addr) is not None and self.img.word(addr) >> 26 == 18 \
+                and not self.img.word(addr) & 1 and self.endless(fn):
+            return "{ static long long seen_[2]; ppc_idle(c, seen_); } "  # a pass with no wait in it waits for an interrupt
         calls = lambda w: w is not None and (w & 0xFC000001 == 0x48000001 or w & 0xFC0007FF in (0x4C000421, 0x4C000021))  # noqa: E731
         if fn.addr <= target <= addr and any(calls(self.img.word(a)) for a in range(target, addr, 4)):
             return "PPC_POLL(c); "
         return ""
+
+    def endless(self, fn):
+        """a function that never returns (no blr, no bctr): a thread's main loop, as Sonic Mega Collection's task loop that
+        polls without waiting, which the console's interrupts break into"""
+        return not any(w is not None and w >> 26 == 19 and (w >> 1) & 0x3FF in (16, 528) and not w & 1
+                       for w in (self.img.word(a) for a in range(fn.addr, fn.end, 4)))
 
     def stack_switch(self, fn):
         """A game's own coroutines (Sonic Adventure's njSwitchTask): the function takes r1 from a task's

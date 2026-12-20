@@ -361,6 +361,19 @@ void ppc_interrupt(PPCContext* c) {
     if (t && t != cur && t->prio < cur->prio) switch_to(t);
 }
 
+/* A thread's endless loop: a short pass (Sonic Mega Collection's task loop) without a wait in it polls for what only
+   an interrupt changes, so it waits for one; a pass that waited (VIWaitForRetrace) or worked long goes on as it is.
+   seen[0]: the last wait at the previous pass, seen[1]: when that pass ended. */
+void ppc_idle(PPCContext* c, long long* seen) {
+    LARGE_INTEGER now, freq;
+    QueryPerformanceCounter(&now);
+    QueryPerformanceFrequency(&freq);
+    if (seen[0] == last_wait && now.QuadPart - seen[1] < freq.QuadPart / 5000) ppc_spin(c);
+    else PPC_POLL(c);
+    QueryPerformanceCounter(&now);
+    seen[0] = last_wait, seen[1] = now.QuadPart;
+}
+
 void ppc_spin(PPCContext* c) {
     if (inside) { ppc_park(); Sleep(0); ppc_unpark(); return; } /* an interrupt handler that spins itself */
     Thread* me = cur;

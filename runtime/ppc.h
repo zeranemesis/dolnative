@@ -59,6 +59,7 @@ void ppc_interrupt(PPCContext* ctx);
 void ppc_stack_jump(PPCContext* ctx, uint32_t target, int saves, uint32_t sp, uint32_t lr); /* longjmp.c */
 void ppc_lc_dma(void); /* natives_lc.c */
 void ppc_spin(PPCContext* ctx); /* one pass of a loop that waits for an interrupt (natives_thread.c) */
+void ppc_idle(PPCContext* ctx, long long seen[2]); /* the back-edge of a loop that never returns (natives_thread.c) */
 
 /* setjmp-like guest functions (runtime/longjmp.c): the generated call site takes a host setjmp. */
 jmp_buf* ppc_setjmp_slot(PPCContext* ctx, uint32_t guest_buf);
