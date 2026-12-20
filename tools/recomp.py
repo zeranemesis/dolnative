@@ -801,7 +801,18 @@ class Recompiler:
         calls = lambda w: w is not None and (w & 0xFC000001 == 0x48000001 or w & 0xFC0007FF in (0x4C000421, 0x4C000021))  # noqa: E731
         if fn.addr <= target <= addr and any(calls(self.img.word(a)) for a in range(target, addr, 4)):
             return "PPC_POLL(c); "
+        if fn.addr <= target <= addr and not any(self.stores(self.img.word(a)) for a in range(target, addr + 4, 4)):
+            return "{ static long long seen_[2]; ppc_loop(c, seen_); } "  # ends only when an interrupt writes what it reads
         return ""
+
+    @staticmethod
+    def stores(w):
+        """an instruction that may write memory (or one not known: paired singles' indexed forms, op 4)"""
+        if w is None:
+            return True
+        op = w >> 26
+        return op in (4, 36, 37, 38, 39, 44, 45, 47, 52, 53, 54, 55, 60, 61) or op == 31 and (w >> 1) & 0x3FF in (
+            150, 151, 183, 215, 247, 407, 439, 661, 662, 663, 695, 725, 727, 759, 918, 983, 1014)
 
     def endless(self, fn):
         """a function that never returns (no blr, no bctr): a thread's main loop, as Sonic Mega Collection's task loop that

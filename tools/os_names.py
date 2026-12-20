@@ -14,6 +14,9 @@
 - GXInit: the unnamed function that calls __GXInitGX (or else __GXPEInit).
 - ARGetBaseAddress, ARGetSize: the two 8-byte functions right before __ARHandler (Metroid Prime).
 - __OSReadROM:the unnamed function that starts with DCInvalidateRange and waits for an EXIDma (the fonts).
+- GSTaskResume, GSTaskYield: Genius Sonority's tasks (Pokemon XD; our names), the two unnamed functions that call both
+  the save (stw r0,0(r3) .. stw r31,124(r3)) and the restore (lwz) of a task's registers and take r1 from +4: the
+  one that leaves by bctr resumes, the other yields (runtime/games/gs_task.c).
 - CARDSetAttributesAsync: the unnamed function after CARDSetStatusAsync that answers CARD_RESULT_NOPERM (-10)
   twice (CARDAttributes.c; Budokai): its translated copy reads a card control block the native card never mounts.
 
@@ -170,7 +173,7 @@ def name_functions(read, lines):
     if None not in mail and "JAudio1_DSPSendCommands" not in by_name:  # JAudio1 (LM, SMS)
         to, frm, send, rd = mail
         calls = {i: __import__("call_names").calls(read, a, s) for i, n, a, s in funcs if port_symbols.UNNAMED.match(n)}
-        hits = [i for i, c in calls.items() if c == [to, frm, send, to]]
+        hits = [i for i, c in calls.items() if len(c) <= 6 and [x for x in c if x in mail] == [to, frm, send, to]]  # AC: _savegpr/_restgpr around
         if len(hits) == 1:
             new[hits[0]] = "JAudio1_DSPSendCommands"
         addr = {i: a for i, _, a, _ in funcs}
@@ -255,6 +258,17 @@ def name_functions(read, lines):
                 and struct.unpack(f">{s // 4}I", read(a, s & ~3) or b"\0" * (s & ~3)).count(0x3860FFF6) >= 2]  # li r3,-10
         if len(hits) == 1:
             new[hits[0]] = "CARDSetAttributesAsync"
+    if "GSTaskResume" not in by_name:
+        word_set = lambda a, s: set(struct.unpack(f">{s // 4}I", read(a, s & ~3) or b"\0" * (s & ~3)))  # noqa: E731
+        small = [(i, n, a, s) for i, n, a, s in funcs if port_symbols.UNNAMED.match(n) and 0x40 <= s <= 0x100]
+        save = {a for i, n, a, s in small if {0x90030000, 0x90430008, 0x93E3007C} <= word_set(a, s)}
+        load = {a for i, n, a, s in small if {0x80030000, 0x80430008, 0x83E3007C} <= word_set(a, s)}
+        if len(save) == 1 and len(load) == 1:
+            both = {save.pop(), load.pop()}
+            for i, n, a, s in funcs:
+                if port_symbols.UNNAMED.match(n) and s <= 0x100 and 0x80230004 in word_set(a, s) \
+                        and both <= set(__import__("call_names").calls(read, a, s)):
+                    new[i] = "GSTaskResume" if 0x4E800420 in word_set(a, s) else "GSTaskYield"
     out = list(lines)
     for i, n in new.items():
         out[i] = n + out[i][out[i].index(" ="):]

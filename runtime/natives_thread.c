@@ -365,6 +365,14 @@ void ppc_interrupt(PPCContext* c) {
     if (t && t != cur && t->prio < cur->prio) switch_to(t);
 }
 
+/* A loop that stores and calls nothing (Baten Kaitos's idle thread on its empty job queue) ends when an interrupt or
+   another thread writes what it reads: after 4096 passes with no wait anywhere, every 64th lets the due interrupts
+   in, and a higher thread run, without sleeping (a long search loop loses nothing). seen: the last wait, passes since. */
+void ppc_loop(PPCContext* c, long long* seen) {
+    if (seen[0] != last_wait) seen[0] = last_wait, seen[1] = 0;
+    else if (++seen[1] > 4096 && !(seen[1] & 63)) { ppc_late = 1; ppc_interrupt(c); }
+}
+
 /* A thread's endless loop: a short pass (Sonic Mega Collection's task loop) without a wait in it polls for what only
    an interrupt changes, so it waits for one; a pass that waited (VIWaitForRetrace) or worked long goes on as it is.
    seen[0]: the last wait at the previous pass, seen[1]: when that pass ended. */

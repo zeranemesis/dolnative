@@ -229,7 +229,7 @@ void ppc_watch(PPCContext* c) {
     fprintf(stderr, "watch:");
     for (const char* s = spec; *s;) {
         uint32_t a = ppc_watch_eval(c, &s);
-        fprintf(stderr, " [%08X]=%08X", a, a >= 0x80000000u && a < 0x81800000u ? ld32(a) : 0);
+        fprintf(stderr, " [%08X]=%08X", a, (a >= 0x80000000u && a < 0x81800000u) || a >> 14 == 0xE0000000u >> 14 ? ld32(a) : 0);
         if (*s == ',') s++;
         else break;
     }

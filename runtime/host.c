@@ -152,7 +152,9 @@ static DWORD WINAPI watchdog(void* arg) {
     (void)arg;
     unsigned last = 0;
     for (int still = 0;; Sleep(1000)) {
-        if (vi_frames_shown != last) { last = vi_frames_shown; still = 0; continue; }
+        static int always = -1; /* DOLN_WATCHDOG=2: every 5 s, even while images come (a blank game that runs) */
+        if (always < 0) always = atoi(getenv("DOLN_WATCHDOG")) == 2;
+        if (!always && vi_frames_shown != last) { last = vi_frames_shown; still = 0; continue; }
         if (++still % 5) continue;
         /* nothing that takes a lock while the game thread is stopped (it may hold stderr's or the heap's):
            the frames are read then, printed once it runs again */
