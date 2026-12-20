@@ -19,6 +19,9 @@
   one that leaves by bctr resumes, the other yields (runtime/games/gs_task.c).
 - CARDSetAttributesAsync: the unnamed function after CARDSetStatusAsync that answers CARD_RESULT_NOPERM (-10)
   twice (CARDAttributes.c; Budokai): its translated copy reads a card control block the native card never mounts.
+- __setjmp, __longjmp: unnamed copies of the C library's (Kirby Air Ride's HSD): mflr r5 / mfcr r6 / stw r5,0(r3) /
+  stw r6,4(r3) / stw r1,8(r3), and lwz r5,0(r3) / lwz r6,4(r3) / mtlr r5 / mtcrf / lwz r1,8(r3). Translated as
+  plain code, longjmp came back to its caller on the setjmp's stack (runtime/natives_setjmp.c).
 
 python os_names.py main.dol symbols.txt out_symbols.txt
 """
@@ -269,6 +272,13 @@ def name_functions(read, lines):
                 if port_symbols.UNNAMED.match(n) and s <= 0x100 and 0x80230004 in word_set(a, s) \
                         and both <= set(__import__("call_names").calls(read, a, s)):
                     new[i] = "GSTaskResume" if 0x4E800420 in word_set(a, s) else "GSTaskYield"
+    if "__setjmp" not in by_name and "__longjmp" not in by_name:
+        head = lambda a: struct.unpack(">5I", read(a, 20) or b"\0" * 20)  # noqa: E731
+        jmp = {(0x7CA802A6, 0x7CC00026, 0x90A30000, 0x90C30004, 0x90230008): "__setjmp",
+               (0x80A30000, 0x80C30004, 0x7CA803A6, 0x7CCFF120, 0x80230008): "__longjmp"}
+        hits = [(i, jmp[head(a)]) for i, n, a, s in funcs if port_symbols.UNNAMED.match(n) and s >= 20 and head(a) in jmp]
+        if sorted(h[1] for h in hits) == ["__longjmp", "__setjmp"]:
+            new.update(hits)
     out = list(lines)
     for i, n in new.items():
         out[i] = n + out[i][out[i].index(" ="):]
