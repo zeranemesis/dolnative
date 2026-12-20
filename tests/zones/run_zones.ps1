@@ -14,6 +14,8 @@ function Report([string]$line) { # another program may be reading it
 function Child([string]$script, [string[]]$a) { & powershell -NoProfile -File "$Z\$script" @a 2>&1 | Select-Object -Last 3 }
 
 $push = "wait 500;start 10;" + ("wait 120;a 6;" * 50) + "wait 99999"
+# Left out, developers' test modules the game never loads: MP6 5, 112, 121 (jbtestdll, empty, prolog 0: jumps to 0 on the
+# console too), MP7 117 (safdll "Motion Check", maths printed to the log, nothing drawn).
 $party3 = "wait 1000;a 10;wait 250;a 10;wait 250;a 10;wait 99999"
 $tpSc = "wait 1500;" + ("a 10;wait 300;" * 4) + "start 10;wait 120;a 10;wait 300;start 10;wait 120;a 10;wait 300;a 10;wait 300;" + ("a 10;wait 300;" * 400) + "wait 99999"
 $twwSc = "wait 600;start 10;wait 200;a 6;wait 200;a 6;wait 120;a 6;wait 900;start 6;wait 400;start 6;wait 300;sup 40;wait 99999"
@@ -22,8 +24,8 @@ $smsSc = "wait 960;start 10;wait 360;start 10;wait 360;" + ("a 10;wait 180;" * 8
 $plan = [ordered]@{
   GMPE01 = { Child party_sweep.ps1 @("-Exe", (Exe GMPE01), "-Iso", (Disc "Mario Party 4*"), "-Out", "$Out\GMPE01", "-Ids", ((9..69) + (89..95) -join ","), "-Sel", "86", "-Secs", "14", "-Every", "6", "-Aspect", $Aspect, "-Script", "wait 300;start 10;wait 300;start 10;wait 300;a 10;wait 300;a 10;wait 99999") }
   GP5P01 = { Child party_sweep.ps1 @("-Exe", (Exe GP5P01), "-Iso", (Disc "Mario Party 5*"), "-Out", "$Out\GP5P01", "-Ids", ((15..90) + 6, 96, 97, 115, 118, 119 -join ","), "-Secs", "14", "-Every", "6", "-Aspect", $Aspect) }
-  GP6P01 = { Child party_sweep.ps1 @("-Exe", (Exe GP6P01), "-Iso", (Disc "Mario Party 6*"), "-Out", "$Out\GP6P01", "-Ids", ((2..117) + (119..130) -join ","), "-Sel", "118", "-Secs", "12", "-Every", "5", "-Aspect", $Aspect, "-Script", $party3) }
-  GP7P01 = { Child party_sweep.ps1 @("-Exe", (Exe GP7P01), "-Iso", (Disc "Mario-Party-7*"), "-Out", "$Out\GP7P01", "-Ids", ((@(4) + (6..117) + (119..128)) -join ","), "-Sel", "118", "-Secs", "12", "-Every", "5", "-Aspect", $Aspect, "-Script", $party3) }
+  GP6P01 = { Child party_sweep.ps1 @("-Exe", (Exe GP6P01), "-Iso", (Disc "Mario Party 6*"), "-Out", "$Out\GP6P01", "-Ids", (((2..117) + (119..130) | Where-Object { $_ -notin 5, 112, 121 }) -join ","), "-Sel", "118", "-Secs", "12", "-Every", "5", "-Aspect", $Aspect, "-Script", $party3) }
+  GP7P01 = { Child party_sweep.ps1 @("-Exe", (Exe GP7P01), "-Iso", (Disc "Mario-Party-7*"), "-Out", "$Out\GP7P01", "-Ids", ((@(4) + (6..116) + (119..128)) -join ","), "-Sel", "118", "-Secs", "12", "-Every", "5", "-Aspect", $Aspect, "-Script", $party3) }
   GM4P01 = { foreach ($c in ((33..38) + (40..45) + 47 + (49..59) + 68 + 69)) {
       "course $c " + (Child game_shots.ps1 @("-Exe", (Exe GM4P01), "-Iso", (Disc "Mario Kart*"), "-Out", "$Out\GM4P01\$c", "-Secs", "85", "-Every", "20", "-Script", $push, "-Aspect", $Aspect, "-Env", "DOLN_MKDD_COURSE=$c") | Select-Object -Last 1) } }
   GZ2P01 = { Child zelda_sweep.ps1 @("-Exe", (Exe GZ2P01), "-Iso", (Disc "*Twilight Princess (Europe)*"), "-Card", "$L\test-cards\tp.raw", "-Script", $tpSc, "-StageList", ((Get-Content "$Z\tp_stages.txt") -join "|"), "-Out", "$Out\GZ2P01", "-Aspect", $Aspect) }
