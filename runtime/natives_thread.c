@@ -491,6 +491,14 @@ PPC_NATIVE(OSWakeupThread) {
 
 PPC_NATIVE(OSYieldThread) { ppc_spin(c); }
 
+/* OSCheckActiveThreads: the SDK walks __OSActiveThreadQueue and panics on a broken link; our threads are not on it
+   (Pikmin calls it each frame). The count of threads not over. */
+PPC_NATIVE(OSCheckActiveThreads) {
+    int n = 0;
+    for (int i = 0; i < nthreads; i++) n += threads[i]->state != 0 && threads[i]->state != MORIBUND;
+    c->r[3] = (uint32_t)n;
+}
+
 /* A thread that is over: a detached one goes back to state 0, as the SDK does (OSSetIdleFunction makes its
    thread again only then: MP4's second movie was never decoded), a joinable one waits as MORIBUND */
 static int ended_state(Thread* t) { return ld16(t->guest + T_ATTR) & ATTR_DETACH ? 0 : MORIBUND; }

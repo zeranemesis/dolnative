@@ -133,7 +133,8 @@ def split(word, s, e):
     jumps.sort()
     for a in range(s, e - 4, 4):
         reach = max([reach] + [hi for lo, hi in jumps if lo == a])
-        if word.get(a) in (0x4E800020, 0x4C000064) and reach <= a and word.get(a + 4):
+        w = word.get(a, 0)  # blr, rfi, or b (a tail call: Pikmin's ctor right after one, in __construct_new_array)
+        if (w in (0x4E800020, 0x4C000064) or w >> 26 == 18 and not w & 1) and reach <= a and word.get(a + 4):
             cuts.append(a + 4)
     return cuts + [e]
 
@@ -158,6 +159,10 @@ def _selftest():
     assert got == [(0x80003000, 8), (0x80003008, 8), (0x80003010, 8)], got
     code = [0x41820008, 0x4E800020, 0x4E800020, 0x38600001, 0x4E800020]  # beq over a blr; then an unused function
     assert split(dict(zip(range(0, 20, 4), code)), 0, 20) == [12, 20]
+    code = [0x3863FFF8, 0x48001000, 0x38000001, 0x4E800020]  # subi; b elsewhere (tail call); then another function
+    assert split(dict(zip(range(0, 16, 4), code)), 0, 16) == [8, 16]
+    code = [0x38000001, 0x4182000C, 0x4BFFFFF8, 0x60000000, 0x4E800020]  # a loop's b back, its exit jumps past it
+    assert split(dict(zip(range(0, 20, 4), code)), 0, 20) == [20]
 
 
 if __name__ == "__main__":

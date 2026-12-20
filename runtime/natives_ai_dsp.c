@@ -23,15 +23,12 @@ PPC_NATIVE(DSPReset) { (void)c; }
 PPC_NATIVE(DSPHalt) { (void)c; }
 PPC_NATIVE(DSPUnhalt) { (void)c; }
 /* The task never runs, but its init callback (DSPTaskInfo +0x28) is what the console calls once the
-   microcode booted: AX (Melee) spins until it has run. */
+   microcode booted: AX (Melee) spins until it has run. It comes after the call, as the interrupt would:
+   Super Monkey Ball's MusyX clears its "booted" flag after DSPAddTask, then waits for the callback to set it. */
 uint32_t dsp_task; /* the last one added (games/ax_native.c) */
 PPC_NATIVE(DSPAddTask) {
     uint32_t task = dsp_task = c->r[3], init_cb = ld32(task + 0x28);
-    if (init_cb) {
-        PPCContext saved = *c;
-        ppc_call_indirect(c, init_cb);
-        *c = saved;
-    }
+    if (init_cb) ppc_defer(init_cb, task, 0);
     c->r[3] = task;
 }
 PPC_NATIVE(DSPCancelTask) { (void)c; }

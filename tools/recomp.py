@@ -839,7 +839,7 @@ class Recompiler:
                     return False
                 loads, dst = True, [0] + list(range(3, 13))
             elif op == 19 and (w >> 1) & 0x3FF in (16, 150):
-                if w & 1:
+                if w & 1 or (w >> 1) & 0x3FF == 16 and d & 0x14 == 0x14:  # blr: the "loop" returns (Pikmin's empty-queue check)
                     return False
             elif op == 31:
                 xo = (w >> 1) & 0x3FF

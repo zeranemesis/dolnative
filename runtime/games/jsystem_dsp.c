@@ -479,6 +479,13 @@ static uint32_t func(const char* name) {
 PPC_NATIVE(DspBoot__FPFPv_v) {
     request_cb = c->r[3];
     uint32_t start = func("Dsp_Running_Start__Fv"), flag = ppc_var("DSP_prior_yield");
+    if (!flag && !start) { /* neither name (Pikmin): the byte DsyncFrame2 tests first, its lbz rX, d(r13) */
+        uint32_t sync2 = func("DsyncFrame2__FUlUlUl");
+        for (uint32_t a = sync2; a && a < sync2 + 0x40 && !flag; a += 4) {
+            uint32_t ins = ld32(a);
+            if (ins >> 26 == 34 && (ins >> 16 & 31) == 13) flag = c->r[13] + (uint32_t)(int16_t)ins;
+        }
+    }
     if (flag) st8(flag, 1); /* where the function has no name (MKDD) */
     if (start) {
         uint32_t lr = c->lr;
@@ -529,9 +536,10 @@ PPC_NATIVE(DSPSendCommands2__FPUlUlPFUs_v) {
         break;
     case 0x82: { /* one frame of `ss` subframes: one mail, one interrupt each */
         uint32_t subframes = (cmd >> 16) & 0xFF;
-        /* Sunshine and The Wind Waker send JAudio1's commands this way: its ucode's mixing (j1_frame) */
+        /* Sunshine, The Wind Waker and Pikmin send JAudio1's commands this way: its ucode's mixing (j1_frame) */
         static int sms = -1;
-        if (sms < 0) sms = !memcmp(ppc_host(0x80000000), "GMS", 3) || !memcmp(ppc_host(0x80000000), "GZL", 3);
+        if (sms < 0) sms = !memcmp(ppc_host(0x80000000), "GMS", 3) || !memcmp(ppc_host(0x80000000), "GZL", 3)
+                           || !memcmp(ppc_host(0x80000000), "GPI", 3);
         if (sms) j1_frame(subframes, n > 1 ? ld32(cmds + 4) : 0, n > 2 ? ld32(cmds + 8) : 0, (int16_t)(cmd & 0xFFFF));
         else mix_frame(subframes, n > 1 ? ld32(cmds + 4) : 0, n > 2 ? ld32(cmds + 8) : 0, cmd & 0xFFFF);
         for (uint32_t i = 0; i < subframes; i++) {
