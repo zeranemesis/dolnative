@@ -312,7 +312,7 @@ class Recompiler:
                 if w & 1:
                     body = f"{{ uint32_t t = c->lr; c->lr = 0x{addr + 4:08X}u; ppc_call_indirect(c, t); }}"
                 else:
-                    body = "return;"
+                    body = "ppc_catch_jump(c); return;" if getattr(fn, "catch_jump", False) else "return;"
                 return self.wrap(pre, cnd, body)
             if xo == 528:  # bcctr
                 pre, cnd = self.cond(d, a, allow_ctr=False)
@@ -926,6 +926,10 @@ class Recompiler:
             return "\n".join(out + [f'    ppc_fatal(c, 0x{fn.addr:08X}u, "untranslatable, needs native code");', "}"])
         if getattr(fn, "stack_switch", False):
             out.append("    const uint32_t entry_sp = c->r[1], entry_lr = c->lr;")
+        if getattr(fn, "catch_pads", None):  # a throw lands here: ExPPC_LongJump's host longjmp (runtime/longjmp.c)
+            cases = " ".join(f"case 0x{p:08X}u: goto L_{p:08X};" for p in fn.catch_pads)
+            out.append(f"    {{ jmp_buf* hb = ppc_catch_slot(c->r[1]); if (setjmp(*hb)) switch (ppc_catch_pc) {{ {cases} "
+                       f'default: ppc_fatal(c, ppc_catch_pc, "no catch block there"); return; }} PPC_SETJMP_TAKEN(hb); }}')
         if self.trace and self.trace.search(fn.name):
             once = "static int traced; if (!traced++) " if os.environ.get("DOLN_TRACE_ONCE") else ""  # each function once
             out.append(f'    {once}fprintf(stderr, "call {fn.name} r3=%08X r4=%08X r5=%08X lr=%08X\\n", c->r[3], c->r[4], c->r[5], c->lr);')
@@ -1550,6 +1554,51 @@ def read_map(path):
 OWN_GX_STATE = re.compile(r"GX(SetVtxDesc|GetVtxDesc|GetTexObj\w*|InitTexObj\w*|InitLight\w*|SetDispCopy\w*)$")
 
 
+def catch_pads(img, funcs):
+    """C++ catch blocks, from the exception tables __init_cpp_exceptions registers: {function: [handler]}.
+    Index entries (function, size | flags, table); a table: a 4-byte header, (start, size, action) ranges up to
+    a zero word, then actions; CATCHBLOCK (12) and CATCHBLOCK32 (16) hold the handler's offset in the function."""
+    init = next((f.addr for f in funcs if f.name == "__init_cpp_exceptions"), None)
+    if init is None:
+        return {}
+    hi, info = {}, None
+    for a in range(init, init + 64, 4):  # lis rX,hi / addi r3,rX,lo: _eti_init_info
+        w = img.word(a) or 0
+        if w >> 26 == 15:
+            hi[(w >> 21) & 31] = (w & 0xFFFF) << 16
+        elif w >> 26 == 14 and (w >> 21) & 31 == 3 and (w >> 16) & 31 in hi:
+            info = (hi[(w >> 16) & 31] + s16(w & 0xFFFF)) & 0xFFFFFFFF
+            break
+    if info is None or img.word(info) is None:
+        return {}
+    start, end = img.word(info), img.word(info + 4)
+    ents = sorted((img.word(e), img.word(e + 4), img.word(e + 8)) for e in range(start, end, 12))
+    tables = sorted({t for _, _, t in ents}) + [start]
+    sizes = {0: 0, 1: 2, 2: 6, 3: 10, 4: 6, 5: 10, 6: 10, 7: 10, 8: 14, 9: 18, 10: 6, 11: 10, 12: 10, 13: 2, 14: 0, 16: 14}
+    out = {}
+    for fa, fs, t in ents:
+        lim = tables[tables.index(t) + 1]
+        b = b"".join((img.word(x) or 0).to_bytes(4, "big") for x in range(t, lim, 4))
+        off = 4
+        while off + 4 <= len(b) and int.from_bytes(b[off:off + 4], "big"):
+            off += 8
+        off += 4
+        while off + 2 <= len(b):
+            typ = b[off] & 0x7F
+            if typ == 15:
+                size = 10 + 4 * int.from_bytes(b[off + 2:off + 4], "big")
+            elif typ in sizes:
+                size = sizes[typ]
+            else:
+                break
+            if typ in (12, 16):
+                pc = int.from_bytes(b[off + 8:off + (10 if typ == 12 else 12)], "big")
+                if pc < fs & ~3:
+                    out.setdefault(fa, set()).add(fa + pc)
+            off += 2 + size
+    return out
+
+
 def read_natives(directory):
     names = set()
     for root, _, files in os.walk(directory):
@@ -1643,6 +1692,13 @@ def main():
         for f in funcs:
             if f.native and OWN_GX_STATE.match(f.name):
                 f.native, f.cname = False, f.cname + "_game"
+    pads = catch_pads(img, funcs)
+    for f in funcs:
+        if f.addr in pads:
+            f.catch_pads = sorted(p for p in pads[f.addr] if f.addr <= p < f.end)
+            f.labels.update(f.catch_pads)
+        # ExPPC_LongJump: puts back the catching function's registers and returns to its handler (mr r8,r5; mr r2,r4)
+        f.catch_jump = img.word(f.addr) == 0x7CA82B78 and img.word(f.addr + 4) == 0x7C822378
     rc = Recompiler(img, funcs, jumptables, args.setjmp.split(","), code_relocs)
     rc.trace = re.compile(args.trace) if args.trace else None
     os.makedirs(args.out, exist_ok=True)

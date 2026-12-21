@@ -328,6 +328,13 @@ def name_functions(read, lines):
         hits = [(i, jmp[head(a)]) for i, n, a, s in funcs if port_symbols.UNNAMED.match(n) and s >= 20 and head(a) in jmp]
         if sorted(h[1] for h in hits) == ["__longjmp", "__setjmp"]:
             new.update(hits)
+    # DVDCancelAll unnamed (Doshin): the function after cbForCancelSync that calls DVDCancelAsync. Translated, it
+    # waits for the drive's cancel callback, which the host's instant reads never send
+    if "DVDCancelAll" not in by_name and "cbForCancelSync" in by_name and "DVDCancelAsync" in by_name:
+        k = next(k for k, f in enumerate(funcs) if f[2] == by_name["cbForCancelSync"])
+        if k + 1 < len(funcs) and port_symbols.UNNAMED.match(funcs[k + 1][1]) \
+                and by_name["DVDCancelAsync"] in __import__("call_names").calls(read, *funcs[k + 1][2:4]):
+            new[funcs[k + 1][0]] = "DVDCancelAll"
     vp, jitter = by_name.get("GXSetViewport"), by_name.get("GXSetViewportJitter")
     if vp and jitter:
         i, _, a, s = next(f for f in funcs if f[2] == vp)

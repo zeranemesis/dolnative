@@ -181,3 +181,34 @@ void ppc_stack_jump(PPCContext* c, uint32_t target, int saves, uint32_t sp, uint
     switch_fiber(to->fiber);
     if (stack_dead) { DeleteFiber(stack_dead); stack_dead = NULL; }
 }
+
+/* C++ exceptions: see ppc_catch_slot in ppc.h. A live frame's entry stack pointer is unique on its fiber, and a
+   newer record for the same one is from a later call: the newest match wins. */
+typedef struct { uint32_t sp; void* fiber; jmp_buf hb; } CatchRec;
+static CatchRec catches[256];
+static unsigned ncatch;
+uint32_t ppc_catch_pc;
+
+jmp_buf* ppc_catch_slot(uint32_t entry_sp) {
+    void* f = GetCurrentFiber();
+    for (unsigned i = 0; i < 256 && i < ncatch; i++) {  /* again the same frame (a loop calling it): reuse */
+        CatchRec* r = &catches[(ncatch - 1 - i) % 256];
+        if (r->sp == entry_sp && r->fiber == f) return &r->hb;
+    }
+    CatchRec* r = &catches[ncatch++ % 256];  /* shortcut: 256 nested catching frames at most, plenty for a game */
+    r->sp = entry_sp;
+    r->fiber = f;
+    return &r->hb;
+}
+
+void ppc_catch_jump(PPCContext* c) {
+    uint32_t sp = ld32(c->r[1]);  /* the catching frame's back chain: its caller's stack pointer */
+    void* f = GetCurrentFiber();
+    ppc_catch_pc = c->lr;
+    if (getenv("DOLN_TRACE_JMP")) fprintf(stderr, "catch: to %08X sp %08X\n", c->lr, c->r[1]);
+    for (unsigned i = 0; i < 256 && i < ncatch; i++) {
+        CatchRec* r = &catches[(ncatch - 1 - i) % 256];
+        if (r->sp == sp && r->fiber == f) longjmp(r->hb, 1);
+    }
+    ppc_fatal(c, c->lr, "no frame for this catch block");
+}

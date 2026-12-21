@@ -65,6 +65,12 @@ void ppc_loop(PPCContext* ctx, long long seen[2]); /* the back-edge of a loop th
 
 /* setjmp-like guest functions (runtime/longjmp.c): the generated call site takes a host setjmp. */
 jmp_buf* ppc_setjmp_slot(PPCContext* ctx, uint32_t guest_buf);
+/* C++ catch blocks: a function that has some takes this host setjmp on entry (keyed by its caller's stack pointer,
+   its frame's back chain); the game's ExPPC_LongJump, once the registers are back, jumps there with the handler in
+   ppc_catch_pc */
+jmp_buf* ppc_catch_slot(uint32_t entry_sp);
+extern uint32_t ppc_catch_pc;
+void ppc_catch_jump(PPCContext* ctx);
 void ppc_setjmp_resumed(PPCContext* ctx);
 /* Windows' longjmp unwinds the stack when the buffer names a frame; a coroutine jump only needs the
    registers back (like the guest's), so the frame is cleared once setjmp has filled the buffer. */

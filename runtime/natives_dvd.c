@@ -235,4 +235,5 @@ PPC_NATIVE_LATE(DVDInquiry) { inquiry(c->r[3], c->r[4]); c->r[3] = 0x20; }
 PPC_NATIVE(DVDGetCommandBlockStatus) { ppc_run_deferred(c); c->r[3] = ld32(c->r[3] + 0x0C); }
 PPC_NATIVE(DVDGetDriveStatus) { ppc_run_deferred(c); c->r[3] = 0; }
 PPC_NATIVE(DVDCancel) { c->r[3] = 0; }
+PPC_NATIVE_LATE(DVDCancelAll) { c->r[3] = 0; } /* reads end at once: nothing is ever left to cancel */
 PPC_NATIVE(DVDCheckDisk) { c->r[3] = 1; }
