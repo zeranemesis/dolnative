@@ -3661,7 +3661,7 @@ index 2f87117..1570745 100644
  
  constexpr uint32_t ClearPipelineConfigVersion = 2;
 diff --git a/lib/gfx/common.cpp b/lib/gfx/common.cpp
-index eff0c65..43b1287 100644
+index eff0c65..e47bed3 100644
 --- a/lib/gfx/common.cpp
 +++ b/lib/gfx/common.cpp
 @@ -44,8 +44,8 @@ std::vector<std::string> g_debugMarkers;
@@ -4070,6 +4070,15 @@ index eff0c65..43b1287 100644
    }
  }
  
+@@ -1076,7 +1293,7 @@ bool begin_frame() {
+   g_currentRenderPass = 0;
+   // Refresh render viewport/scissor from logical in case FB size changed
+   g_cachedViewport = gx::map_logical_viewport(gx::g_gxState.logicalViewport);
+-  g_cachedScissor = gx::map_logical_scissor(gx::g_gxState.logicalScissor);
++  g_cachedScissor = gx::map_logical_scissor(gx::g_gxState.logicalScissor, true);
+   push_command(CommandType::SetViewport, Command::Data{.setViewport = g_cachedViewport});
+   push_command(CommandType::SetScissor, Command::Data{.setScissor = g_cachedScissor});
+   begin_pipeline_frame();
 @@ -1106,6 +1323,20 @@ void finish() {
    }
  }
@@ -7027,7 +7036,7 @@ index 01a63e5..852fbc9 100644
 +float ws_fill(); // dolnative: the 4:3 picture's share of the screen's width, its sides to fill (0: none)
  } // namespace aurora::gx::fifo
 diff --git a/lib/gx/gx.cpp b/lib/gx/gx.cpp
-index 9ca9036..96f8970 100644
+index 9ca9036..1ca862c 100644
 --- a/lib/gx/gx.cpp
 +++ b/lib/gx/gx.cpp
 @@ -25,6 +25,8 @@
@@ -7167,7 +7176,47 @@ index 9ca9036..96f8970 100644
    }
    return handle;
  }
-@@ -365,6 +411,9 @@ void evict_texture_object(u32 texObjId) noexcept {
+@@ -304,7 +350,10 @@ gfx::Viewport map_logical_viewport(const gfx::Viewport& logicalViewport) noexcep
+   };
+ }
+ 
+-gfx::ClipRect map_logical_scissor(const gfx::ClipRect& logicalScissor) noexcept {
++namespace fifo {
++extern float g_wsK;
++}
++gfx::ClipRect map_logical_scissor(const gfx::ClipRect& logicalScissor, bool draw) noexcept {
+   if (g_gxState.viewportPolicy == AURORA_VIEWPORT_NATIVE) {
+     return logicalScissor;
+   }
+@@ -318,9 +367,16 @@ gfx::ClipRect map_logical_scissor(const gfx::ClipRect& logicalScissor) noexcept
+   const float scaleX = static_cast<float>(targetWidth) / static_cast<float>(logicalFbWidth);
+   const float scaleY = static_cast<float>(targetHeight) / static_cast<float>(logicalFbHeight);
+ 
+-  const float left = static_cast<float>(logicalScissor.x) * scaleX;
++  float left = static_cast<float>(logicalScissor.x) * scaleX;
+   const float top = static_cast<float>(logicalScissor.y) * scaleY;
+-  const float right = static_cast<float>(logicalScissor.x + logicalScissor.width) * scaleX;
++  float right = static_cast<float>(logicalScissor.x + logicalScissor.width) * scaleX;
++  // dolnative widescreen: a side within the outer tenth of the picture goes to the screen's edge, where the HUD near
++  // it is carried (Harvest Moon's dialogues, cut down their first letters); a side further in (split screens) stays
++  if (draw && fifo::g_wsK < 1.f) {
++    if (logicalScissor.x < static_cast<int32_t>(logicalFbWidth / 10)) left = 0.f;
++    if (logicalScissor.x + logicalScissor.width > static_cast<int32_t>(logicalFbWidth - logicalFbWidth / 10))
++      right = static_cast<float>(targetWidth);
++  }
+   const float bottom = static_cast<float>(logicalScissor.y + logicalScissor.height) * scaleY;
+ 
+   const auto mappedLeft = std::clamp(static_cast<int32_t>(std::floor(left)), 0, static_cast<int32_t>(targetWidth));
+@@ -350,7 +406,7 @@ void set_render_viewport(const gfx::Viewport& viewport) noexcept {
+ 
+ void set_logical_scissor(const gfx::ClipRect& scissor) noexcept {
+   g_gxState.logicalScissor = scissor;
+-  set_render_scissor(map_logical_scissor(g_gxState.logicalScissor));
++  set_render_scissor(map_logical_scissor(g_gxState.logicalScissor, true));
+ }
+ 
+ void set_render_scissor(const gfx::ClipRect& scissor) noexcept {
+@@ -365,6 +421,9 @@ void evict_texture_object(u32 texObjId) noexcept {
      clear_texture_dependency(texObjId, it->second.tlutObjId);
      s_textureObjectCaches.erase(it);
    }
@@ -7177,7 +7226,7 @@ index 9ca9036..96f8970 100644
    // If there is a loaded slot with this ID, mark it as no_cache to avoid inserting it when it's resolved.
    // This also handles the case where the texture was created, loaded, and immediately destroyed before we resolved it.
    for (auto& obj : g_gxState.loadedTextures) {
-@@ -447,8 +496,13 @@ void resolve_sampled_textures(const ShaderInfo& info) noexcept {
+@@ -447,8 +506,13 @@ void resolve_sampled_textures(const ShaderInfo& info) noexcept {
      auto& textureBind = g_gxState.textures[i];
      if (obj.texObjId != 0 && obj.texObjId == textureBind.texObj.texObjId &&
          obj.texDataVersion == textureBind.texObj.texDataVersion) {
@@ -7193,7 +7242,7 @@ index 9ca9036..96f8970 100644
      }
  
      gfx::TextureHandle handle;
-@@ -456,8 +510,16 @@ void resolve_sampled_textures(const ShaderInfo& info) noexcept {
+@@ -456,8 +520,16 @@ void resolve_sampled_textures(const ShaderInfo& info) noexcept {
      const GXState::CopyTextureRef* copyRef = copyIt != g_gxState.copyTextures.end() ? &copyIt->second : nullptr;
      if (is_palette_format(obj.format())) {
        const auto tlutIdx = static_cast<size_t>(obj.tlut);
@@ -7212,7 +7261,7 @@ index 9ca9036..96f8970 100644
          if (tlut.data != nullptr) {
            if (copyRef != nullptr) {
              handle = resolve_dynamic_palette_texture(obj, *copyRef, tlut);
-@@ -468,6 +530,11 @@ void resolve_sampled_textures(const ShaderInfo& info) noexcept {
+@@ -468,6 +540,11 @@ void resolve_sampled_textures(const ShaderInfo& info) noexcept {
        }
      } else if (copyRef != nullptr) {
        handle = copyRef->handle;
@@ -7224,7 +7273,7 @@ index 9ca9036..96f8970 100644
      } else if (obj.data != nullptr) {
        handle = resolve_static_texture(obj);
      }
-@@ -557,7 +624,50 @@ static inline wgpu::BlendState to_blend_state(GXBlendMode mode, GXBlendFactor sr
+@@ -557,7 +634,50 @@ static inline wgpu::BlendState to_blend_state(GXBlendMode mode, GXBlendFactor sr
      break;
    case GX_BM_LOGIC:
      switch (op) {
@@ -7276,7 +7325,7 @@ index 9ca9036..96f8970 100644
      case GX_LO_CLEAR:
        colorBlendComponent = {
            .operation = wgpu::BlendOperation::Add,
-@@ -600,6 +710,10 @@ static inline wgpu::BlendState to_blend_state(GXBlendMode mode, GXBlendFactor sr
+@@ -600,6 +720,10 @@ static inline wgpu::BlendState to_blend_state(GXBlendMode mode, GXBlendFactor sr
  
  static inline wgpu::ColorWriteMask to_write_mask(bool colorUpdate, bool alphaUpdate) {
    wgpu::ColorWriteMask writeMask = wgpu::ColorWriteMask::None;
@@ -7287,7 +7336,7 @@ index 9ca9036..96f8970 100644
    if (colorUpdate) {
      writeMask |= wgpu::ColorWriteMask::Red | wgpu::ColorWriteMask::Green | wgpu::ColorWriteMask::Blue;
    }
-@@ -620,6 +734,7 @@ static inline wgpu::PrimitiveState to_primitive_state(GXCullMode gx_cullMode) {
+@@ -620,6 +744,7 @@ static inline wgpu::PrimitiveState to_primitive_state(GXCullMode gx_cullMode) {
      cullMode = wgpu::CullMode::Back;
      break;
    case GX_CULL_NONE:
@@ -7295,7 +7344,7 @@ index 9ca9036..96f8970 100644
      break;
    }
    return {
-@@ -645,6 +760,15 @@ wgpu::RenderPipeline build_pipeline(const PipelineConfig& config, ArrayRef<wgpu:
+@@ -645,6 +770,15 @@ wgpu::RenderPipeline build_pipeline(const PipelineConfig& config, ArrayRef<wgpu:
    };
    const auto blendState =
        to_blend_state(config.blendMode, config.blendFacSrc, config.blendFacDst, config.blendOp, config.dstAlpha);
@@ -7311,7 +7360,7 @@ index 9ca9036..96f8970 100644
    const std::array colorTargets{wgpu::ColorTargetState{
        .format = g_graphicsConfig.surfaceConfiguration.format,
        .blend = &blendState,
-@@ -777,11 +901,14 @@ u8 comp_cnt_count(GXAttr attr, GXCompCnt cnt) noexcept {
+@@ -777,11 +911,14 @@ u8 comp_cnt_count(GXAttr attr, GXCompCnt cnt) noexcept {
    Log.fatal("comp_cnt_count: Unsupported attr/cnt {} {}", attr, cnt);
  }
  
@@ -7327,7 +7376,7 @@ index 9ca9036..96f8970 100644
    u8 vtxOffset = 0;
    for (int i = GX_VA_PNMTXIDX; i <= GX_VA_TEX7; ++i) {
      const auto attr = static_cast<GXAttr>(i);
-@@ -856,15 +983,50 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
+@@ -856,15 +993,50 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
    for (u8 i = 0; i < g_gxState.numTexGens; ++i) {
      config.shaderConfig.tcgs[i] = g_gxState.tcgs[i];
    }
@@ -7380,7 +7429,7 @@ index 9ca9036..96f8970 100644
        .cullMode = cullMode,
        .blendMode = g_gxState.blendMode,
        .blendFacSrc = g_gxState.blendFacSrc,
-@@ -875,10 +1037,77 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
+@@ -875,10 +1047,77 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
        .polygonOffsetScaleBits = std::bit_cast<uint32_t>(polygonOffsetScale),
        .polygonOffsetClampBits = std::bit_cast<uint32_t>(g_gxState.clamp),
        .depthCompare = g_gxState.depthCompare,
@@ -7460,7 +7509,7 @@ index 9ca9036..96f8970 100644
  
  GXBindGroups build_bind_groups(const ShaderInfo& info) noexcept {
 diff --git a/lib/gx/gx.hpp b/lib/gx/gx.hpp
-index 287bbd7..597f940 100644
+index 287bbd7..ed43134 100644
 --- a/lib/gx/gx.hpp
 +++ b/lib/gx/gx.hpp
 @@ -1,4 +1,5 @@
@@ -7580,6 +7629,15 @@ index 287bbd7..597f940 100644
  struct ShaderInfo;
  
  void initialize() noexcept;
+@@ -401,7 +436,7 @@ void evict_texture_object(u32 texObjId) noexcept;
+ void evict_tlut_object(u32 tlutObjId) noexcept;
+ Vec2<uint32_t> logical_fb_size() noexcept;
+ gfx::Viewport map_logical_viewport(const gfx::Viewport& logicalViewport) noexcept;
+-gfx::ClipRect map_logical_scissor(const gfx::ClipRect& logicalScissor) noexcept;
++gfx::ClipRect map_logical_scissor(const gfx::ClipRect& logicalScissor, bool draw = false) noexcept;
+ void set_logical_viewport(const gfx::Viewport& viewport) noexcept;
+ void set_render_viewport(const gfx::Viewport& viewport) noexcept;
+ void set_logical_scissor(const gfx::ClipRect& scissor) noexcept;
 @@ -447,8 +482,9 @@ struct ShaderConfig {
    u8 fogType = GX_FOG_NONE;
    u8 vtxStride = 0;
@@ -8375,10 +8433,10 @@ index 3671ed5..5f2353c 100644
    return shaderSource;
  }
 diff --git a/lib/gx/shader_info.cpp b/lib/gx/shader_info.cpp
-index bb9ddec..ce1d8ab 100644
+index bb9ddec..2744cd7 100644
 --- a/lib/gx/shader_info.cpp
 +++ b/lib/gx/shader_info.cpp
-@@ -4,6 +4,335 @@
+@@ -4,6 +4,377 @@
  
  #include <tracy/Tracy.hpp>
  
@@ -8552,6 +8610,30 @@ index bb9ddec..ce1d8ab 100644
 +        if (row || col) group[root(q)] = root(r);
 +      }
 +  }
++  { // the lines of one text (small draws of one texture, the next line starting under the last one's start): one
++    // piece, not each line where its own length puts it (Harvest Moon's dialogues)
++    std::vector<int8_t> txt(n, 1);
++    std::vector<std::array<float, 4>> tb(n, {1e30f, -1e30f, 1e30f, -1e30f});
++    for (uint32_t i = 0; i < n; ++i) {
++      const uint32_t r = root(i);
++      const float* x = g_wsDraws[i].box;
++      if (x[1] - x[0] > 0.2f || x[3] - x[2] > 0.2f || g_wsDraws[i].tex != g_wsDraws[r].tex || outside(x)) txt[r] = 0;
++      auto& b = tb[r];
++      b = {std::min(b[0], x[0]), std::max(b[1], x[1]), std::min(b[2], x[2]), std::max(b[3], x[3])};
++    }
++    for (uint32_t r = 0; r < n; ++r)
++      for (uint32_t q = r + 1; q < n; ++q) {
++        if (root(r) != r || root(q) != q || !txt[r] || !txt[q] || g_wsDraws[r].tex != g_wsDraws[q].tex) continue;
++        auto &a = tb[r], &c = tb[q];
++        const float line = std::min(a[3] - a[2], c[3] - c[2]); // (a joined piece is several lines high)
++        const float vgap = std::max(a[2], c[2]) - std::min(a[3], c[3]);
++        if (line < 0.2f && vgap < 0.6f * line && std::fabs(a[0] - c[0]) < 0.15f) {
++          group[q] = r;
++          a = {std::min(a[0], c[0]), std::max(a[1], c[1]), std::min(a[2], c[2]), std::max(a[3], c[3])};
++          q = r; // (again from the start: a line under the grown piece)
++        }
++      }
++  }
 +  std::vector<float> lo(n, 1e30f), hi(n, -1e30f);
 +  for (uint32_t i = 0; i < n; ++i) {
 +    const uint32_t r = root(i);
@@ -8650,6 +8732,24 @@ index bb9ddec..ce1d8ab 100644
 +  // (most of it: TWW's rupees, appearing around a sparkle seen alone, do not start from its place)
 +  std::vector<int32_t> old(n, 0);
 +  for (uint32_t i = 0; i < n; ++i) old[root(i)] += seen[i] ? 1 : -1;
++  // a text (small draws of one texture: Harvest Moon's letters, typed one by one) moves as one: carried to the edge
++  // while its line was short, it stays there as the line grows past the middle; letters each on their own place
++  // left gaps in the words and cut letters (the outline drawn apart from the letter)
++  std::vector<int8_t> text(n, 1);
++  for (uint32_t i = 0; i < n; ++i) {
++    const uint32_t r = root(i);
++    const float* b = g_wsDraws[i].box;
++    if (b[1] - b[0] > 0.2f || b[3] - b[2] > 0.2f || g_wsDraws[i].tex != g_wsDraws[r].tex) text[r] = 0;
++  }
++  std::vector<float> textWant(n, 0.f);
++  std::vector<int32_t> textLed(n, -1);
++  for (uint32_t i = 0; i < n; ++i) {
++    const uint32_t r = root(i);
++    if (text[r] && textWant[r] == 0.f) textWant[r] = now[i].want; // (the first set: the part carried, if any)
++    if (text[r] && seen[i] && textLed[r] < 0) textLed[r] = static_cast<int32_t>(i);
++  }
++  for (uint32_t i = 0; i < n; ++i)
++    if (text[root(i)]) now[i].want = textWant[root(i)], now[i].off = textLed[root(i)] >= 0 ? now[textLed[root(i)]].off : now[i].want;
 +  for (uint32_t i = 0; i < n; ++i) {
 +    const WsDraw& d = g_wsDraws[i];
 +    if (!seen[i] && led[root(i)] >= 0 && old[root(i)] >= 0) now[i].off = now[led[root(i)]].off; // new in its piece: with it
@@ -8714,7 +8814,7 @@ index bb9ddec..ce1d8ab 100644
  namespace aurora::gx {
  // TODO: remove, just for testing
  bool enableLodBias = true;
-@@ -27,44 +356,47 @@ Vec4<float> texture_size_bias(const gfx::TextureBind& tex) {
+@@ -27,44 +398,47 @@ Vec4<float> texture_size_bias(const gfx::TextureBind& tex) {
    return {width, height, tex.texObj.lod_bias() + vpBias, 0.0f};
  }
  
@@ -8771,7 +8871,7 @@ index bb9ddec..ce1d8ab 100644
      }
      break;
    case GX_CC_KONST:
-@@ -74,28 +406,28 @@ void color_arg_reg_info(GXTevColorArg arg, const TevStage& stage, ShaderInfo& in
+@@ -74,28 +448,28 @@ void color_arg_reg_info(GXTevColorArg arg, const TevStage& stage, ShaderInfo& in
      case GX_TEV_KCSEL_K0_G:
      case GX_TEV_KCSEL_K0_B:
      case GX_TEV_KCSEL_K0_A:
@@ -8804,7 +8904,7 @@ index bb9ddec..ce1d8ab 100644
        break;
      default:
        break;
-@@ -110,34 +442,35 @@ void alpha_arg_reg_info(GXTevAlphaArg arg, const TevStage& stage, ShaderInfo& in
+@@ -110,34 +484,35 @@ void alpha_arg_reg_info(GXTevAlphaArg arg, const TevStage& stage, ShaderInfo& in
    switch (arg) {
    case GX_CA_APREV:
      if (!info.writesTevReg.test(GX_TEVPREV)) {
@@ -8849,7 +8949,7 @@ index bb9ddec..ce1d8ab 100644
      }
      break;
    case GX_CA_KONST:
-@@ -146,25 +479,25 @@ void alpha_arg_reg_info(GXTevAlphaArg arg, const TevStage& stage, ShaderInfo& in
+@@ -146,25 +521,25 @@ void alpha_arg_reg_info(GXTevAlphaArg arg, const TevStage& stage, ShaderInfo& in
      case GX_TEV_KASEL_K0_G:
      case GX_TEV_KASEL_K0_B:
      case GX_TEV_KASEL_K0_A:
@@ -8879,7 +8979,7 @@ index bb9ddec..ce1d8ab 100644
        break;
      default:
        break;
-@@ -192,16 +525,12 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -192,16 +567,12 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
    for (int attr = 0; attr < config.attrs.size(); attr++) {
      const auto attrType = config.attrs[attr].attrType;
      if ((attr == GX_VA_PNMTXIDX || (attr >= GX_VA_TEX0MTXIDX && attr <= GX_VA_TEX7MTXIDX)) && attrType == GX_DIRECT) {
@@ -8898,7 +8998,7 @@ index bb9ddec..ce1d8ab 100644
    for (int i = 0; i < config.tevStageCount; ++i) {
      const auto& stage = config.tevStages[i];
      // Color pass
-@@ -209,7 +538,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -209,7 +580,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      color_arg_reg_info(stage.colorPass.b, stage, info);
      color_arg_reg_info(stage.colorPass.c, stage, info);
      color_arg_reg_info(stage.colorPass.d, stage, info);
@@ -8907,7 +9007,7 @@ index bb9ddec..ce1d8ab 100644
  
      // Alpha pass
      alpha_arg_reg_info(stage.alphaPass.a, stage, info);
-@@ -219,8 +548,8 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -219,8 +590,8 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      if (!info.writesTevReg.test(stage.alphaOp.outReg)) {
        // If we're writing alpha to a register that's not been
        // written to in the shader, load from uniform buffer
@@ -8918,7 +9018,7 @@ index bb9ddec..ce1d8ab 100644
      }
    }
    for (int i = 0; i < config.tevStageCount; ++i) {
-@@ -233,27 +562,40 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -233,27 +604,40 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      const bool usesTevTexCoord = stage.indTexMtxId != GX_ITM_OFF || stage.indTexWrapS != GX_ITW_OFF ||
                                   stage.indTexWrapT != GX_ITW_OFF || stage.indTexAddPrev;
      if (usesTevTexCoord && stage.texCoordId != GX_TEXCOORD_NULL) {
@@ -8968,7 +9068,7 @@ index bb9ddec..ce1d8ab 100644
      }
    }
  
-@@ -264,10 +606,39 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -264,11 +648,40 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      }
      const auto& tcg = config.tcgs[i];
      if (tcg.type >= GX_TG_BUMP0 && tcg.type <= GX_TG_BUMP7) {
@@ -8981,9 +9081,9 @@ index bb9ddec..ce1d8ab 100644
 +    // dolnative: SRTG reads its channel's lit colour (The Wind Waker's toon ramps), which must then be computed
 +    if (tcg.type == GX_TG_SRTG && (tcg.src == GX_TG_COLOR0 || tcg.src == GX_TG_COLOR1)) {
 +      SETCHK(info.sampledColorChannels, tcg.src - GX_TG_COLOR0);
-+    }
-+  }
-+
+     }
+   }
+ 
 +  info.dynamicMtxIdx = config.attrs[GX_VA_PNMTXIDX].attrType != GX_NONE;
 +  for (int i = 0; i < info.sampledTexCoords.size(); ++i) {
 +    if (!info.sampledTexCoords.test(i)) {
@@ -8997,8 +9097,8 @@ index bb9ddec..ce1d8ab 100644
 +        u32 texMtxIdx = tcg.mtx / 3;
 +        SETCHK(info.usedPostexMtx, texMtxIdx);
 +      }
-     }
-   }
++    }
++  }
 +  if (info.dynamicMtxIdx) {
 +    // 10 position matrices, 10 texture matrices, 10 normal matrices.
 +    info.uniformSize += sizeof(Mat3x4<float>) * 30;
@@ -9006,10 +9106,11 @@ index bb9ddec..ce1d8ab 100644
 +    // Active position + normal matrix, plus only referenced texture matrices.
 +    info.uniformSize += sizeof(Mat3x4<float>) * (2 + info.usedPostexMtx.count());
 +  }
- 
++
    info.uniformSize += info.loadsTevReg.count() * sizeof(Vec4<float>);
    for (int i = 0; i < info.sampledColorChannels.size(); ++i) {
-@@ -309,16 +680,15 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+     if (info.sampledColorChannels.test(i)) {
+@@ -309,16 +722,15 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      const auto& tcg = config.tcgs[i];
      if (tcg.postMtx != GX_PTIDENTITY) {
        u32 postMtxIdx = (tcg.postMtx - GX_PTTEXMTX0) / 3;
@@ -9029,7 +9130,7 @@ index bb9ddec..ce1d8ab 100644
    if (info.usedIndTexMtxs.any()) {
      info.uniformSize += MaxIndTexMtxs * sizeof(Mat2x4<float>);
    }
-@@ -398,18 +768,110 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
+@@ -398,18 +810,110 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
        buf.append<u32>(line_texcoord_mask());
      }
    }
@@ -9150,7 +9251,7 @@ index bb9ddec..ce1d8ab 100644
    }
  
    for (int i = 0; i < info.loadsTevReg.size(); ++i) {
-@@ -452,8 +914,8 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
+@@ -452,8 +956,8 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
        buf.append(g_gxState.kcolors[i]);
      }
    }
@@ -9161,7 +9262,7 @@ index bb9ddec..ce1d8ab 100644
        buf.append(g_gxState.ptTexMtxs[i]);
      }
    }
-@@ -462,9 +924,15 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
+@@ -462,9 +966,15 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
      Fog fog{.color = state.color, .a = state.a, .b = state.b, .c = state.c};
      buf.append(fog);
    }
@@ -9180,7 +9281,7 @@ index bb9ddec..ce1d8ab 100644
    }
    if (info.usedIndTexMtxs.any()) {
      for (int i = 0; i < MaxIndTexMtxs; ++i) {
-@@ -482,6 +950,14 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
+@@ -482,6 +992,14 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
      buf.append(texture_size_bias(tex));
    }
    g_gxState.stateDirty = false;

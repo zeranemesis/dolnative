@@ -147,7 +147,9 @@ if(LLD_LINK)
   set(CMAKE_LINKER "${LLD_LINK}" CACHE FILEPATH "" FORCE)
   set(DOLN_LTO_FLAGS -flto=thin)
   target_compile_options(dolnative PRIVATE -flto=thin)
-  target_link_options(dolnative PRIVATE "/lldltocache:${CMAKE_BINARY_DIR}/ltocache")
+  target_link_options(dolnative PRIVATE "/lldltocache:${CMAKE_BINARY_DIR}/ltocache"
+    # without a limit it grew past 20 GB: entries of games built a while ago go
+    "/lldltocachepolicy:cache_size_bytes=4g:prune_after=168h")
 endif()
 foreach(_t aurora_core aurora_gx aurora_gd aurora_pad aurora_si aurora_mtx aurora_vi aurora_os aurora_card musyx)
   if(TARGET ${_t})
@@ -160,7 +162,8 @@ if(DOLN_TRAIN OR DOLN_PROFILE)
   set_property(SOURCE ${RUNTIME_SOURCES} APPEND PROPERTY COMPILE_OPTIONS "${pgo_flag}")
   target_compile_options(musyx PRIVATE "${pgo_flag}")
 endif()
-target_link_options(dolnative PRIVATE /DEBUG)
+# /DEBUG alone keeps every unreferenced function and data (lld, like link.exe): /OPT:REF drops them
+target_link_options(dolnative PRIVATE /DEBUG /OPT:REF)
 target_link_libraries(dolnative PRIVATE aurora::core aurora::gx aurora::card aurora::pad aurora::vi aurora::si
   aurora::mtx aurora::os musyx rcheevos SDL3::SDL3 dbghelp winmm winhttp)
 

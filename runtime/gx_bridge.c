@@ -79,7 +79,7 @@ void gx_canon_tex(GXTexObj* obj, uint32_t image, uint32_t w, uint32_t h, uint32_
 /* A GXTexObj in the SDK's own layout (Harvest Moon keeps them ready-made in its files, copied word by word):
    mode0 wrap bits, image0 width-1/height-1/format, image3 address >> 5, fmt at 0x14, tlut name at 0x18, mipmap flag 0x1F */
 static void* tex_from_sdk(uint32_t guest) {
-    uint32_t mode0 = ld32(guest), image0 = ld32(guest + 8), addr = 0x80000000u | (ld32(guest + 12) & 0x1FFFFFu) << 5;
+    uint32_t mode0 = ld32(guest) == TAG_TEX ? 0 : ld32(guest), image0 = ld32(guest + 8), /* our tag left there: clamp */ addr = 0x80000000u | (ld32(guest + 12) & 0x1FFFFFu) << 5;
     uint32_t w = (image0 & 0x3FF) + 1, h = (image0 >> 10 & 0x3FF) + 1, fmt = ld32(guest + 0x14), tlut = ld32(guest + 0x18);
     uint32_t mip = ld8(guest + 0x1F) & 1;
     GXTexObj* t = twin_init(&tex_pool, guest);
@@ -87,7 +87,14 @@ static void* tex_from_sdk(uint32_t guest) {
         GXInitTexObjCI(t, ppc_host(addr), w, h, (GXCITexFmt)fmt, (GXTexWrapMode)(mode0 & 3), (GXTexWrapMode)(mode0 >> 2 & 3), mip, tlut);
     else GXInitTexObj(t, ppc_host(addr), w, h, (GXTexFmt)fmt, (GXTexWrapMode)(mode0 & 3), (GXTexWrapMode)(mode0 >> 2 & 3), mip);
     gx_canon_tex(t, addr, w, h, fmt, mip);
+    Twin* tw = twin_find(&tex_pool, guest);
+    tw->w0 = ld32(guest + 8), tw->w1 = ld32(guest + 12);
     return t;
+}
+/* the SDK's words of a GXTexObj made by the game's own code (from its files) */
+static int sdk_tex(uint32_t guest) {
+    return ld32(guest + 12) && ld32(guest + 0x14) <= GX_TF_CMPR && 0x477Fu >> ld32(guest + 0x14) & 1
+        && (ld32(guest + 8) >> 20 & 0xF) == (ld32(guest + 0x14) & 0xF);
 }
 /* Use: the tag travels with copies of the object, so a struct copy still finds its twin. */
 static void* tlut_from_sdk(uint32_t guest);
@@ -98,12 +105,16 @@ static void* twin_get(TwinPool* p, uint32_t guest) {
     }
     uint32_t i = ld32(guest + 4);
     if (ld32(guest) != p->tag || i >= p->n) { /* never initialized: the console's GPU takes the zeroes; here a blank object */
-        if (p == &tex_pool && ld32(guest + 12) && ld32(guest + 0x14) <= GX_TF_CMPR && 0x477Fu >> ld32(guest + 0x14) & 1
-            && (ld32(guest + 8) >> 20 & 0xF) == (ld32(guest + 0x14) & 0xF)) return tex_from_sdk(guest); /* built in the game's files */
+        if (p == &tex_pool && sdk_tex(guest)) return tex_from_sdk(guest); /* built in the game's files */
         static int said;
         if (said++ < 8) fprintf(stderr, "dolnative: GX object 0x%08X used before init (lr 0x%08X)\n", guest, ppc_current->lr);
         return twin_init(p, guest);
     }
+    /* the tag of an object inited here, but the SDK's words written over it by the game since (Harvest Moon copies
+       its font's object from its files where an older texture was inited: its text came out as bars) */
+    const Twin* w = &p->v[i];
+    if (p == &tex_pool && (w->w0 | w->w1) && (ld32(guest + 8) != w->w0 || ld32(guest + 12) != w->w1) && sdk_tex(guest))
+        return tex_from_sdk(guest);
     return p->v[i].host;
 }
 
@@ -319,6 +330,21 @@ static void sdk_words(uint32_t guest, const GXTexObj* t, uint32_t image, uint32_
     st32(guest + 12, (image & 0x1FFFFFFF) >> 5);
     st32(guest + 0x14, fmt);
     st8(guest + 0x1F, (uint8_t)(mip != 0));
+    /* loadCnt (32-byte tiles, every level) and loadFmt, as the SDK's GXInitTexObj: what a game's own
+       GXPreLoadEntireTexture copies to TMEM (Harvest Moon's font) */
+    static const uint8_t shift[16][2] = {{3, 3}, {3, 2}, {3, 2}, {2, 2}, {2, 2}, {2, 2}, {2, 2}, {0, 0},
+                                         {3, 3}, {3, 2}, {2, 2}, {0, 0}, {0, 0}, {0, 0}, {3, 3}, {0, 0}};
+    static const uint8_t load_fmt[16] = {1, 2, 2, 2, 2, 2, 3, 0, 1, 2, 2, 0, 0, 0, 0, 0};
+    uint32_t tw = (((const uint32_t*)t)[2] & 0x3FF) + 1, th = (((const uint32_t*)t)[2] >> 10 & 0x3FF) + 1, n = 0;
+    for (;;) {
+        n += ((tw + (1u << shift[fmt & 15][0]) - 1) >> shift[fmt & 15][0]) * ((th + (1u << shift[fmt & 15][1]) - 1) >> shift[fmt & 15][1]);
+        if (!mip || (tw == 1 && th == 1)) break;
+        tw = tw > 1 ? tw / 2 : 1, th = th > 1 ? th / 2 : 1;
+    }
+    st16(guest + 0x1C, (uint16_t)(n & 0x7FFF));
+    st8(guest + 0x1E, load_fmt[fmt & 15]);
+    Twin* w = twin_find(&tex_pool, guest);
+    w->w0 = ld32(guest + 8), w->w1 = ld32(guest + 12);
 }
 /* GXInitTexObj(obj, image, w, h, fmt, wrap_s, wrap_t, mipmap) */
 PPC_NATIVE(GXInitTexObj) {
@@ -353,6 +379,7 @@ PPC_NATIVE(GXInitTexObjTlut) { GXInitTexObjTlut(twin_get(&tex_pool, c->r[3]), c-
 PPC_NATIVE(GXInitTexObjData) {
     GXInitTexObjData(twin_get(&tex_pool, c->r[3]), host_or_null(c->r[4]));
     st32(c->r[3] + 12, (c->r[4] & 0x1FFFFFFF) >> 5);
+    if (ld32(c->r[3]) == tex_pool.tag && ld32(c->r[3] + 4) < tex_pool.n) tex_pool.v[ld32(c->r[3] + 4)].w1 = ld32(c->r[3] + 12);
 }
 
 PPC_NATIVE(GXGetTexObjFmt) {
@@ -434,7 +461,52 @@ PPC_NATIVE(GXLoadTexObj) {
     load_tex(c->r[3], c->r[4]);
 }
 /* GXLoadTexObjPreLoaded(obj, region, id): regions are a TMEM detail Aurora does not have */
-PPC_NATIVE(GXLoadTexObjPreLoaded) { load_tex(c->r[3], c->r[5]); }
+/* ---- TMEM preloads (a game's own GXPreLoadEntireTexture: BP 0x60 address, 0x61 TMEM, 0x63 count and type): the
+   console keeps what was copied while the game reuses the memory (Harvest Moon's font), so a copy is kept here,
+   by TMEM address, and a texture loaded with a preloaded region (GXLoadTexObjPreLoaded) is made from it. */
+typedef struct { uint8_t* data; uint32_t tmem, size, gen, key; GXTexObj obj; } Preload;
+static Preload preloads[256]; /* TMEM is 1 MB: overlapping copies are dropped, so few stay */
+static uint32_t preload_gen, pl_addr, pl_even;
+static void tmem_load(uint32_t mode) {
+    uint32_t count = mode & 0x7FFF, size = count * ((mode >> 15 & 3) == 3 ? 64 : 32);
+    uint32_t phys = (pl_addr & 0x1FFFFF) << 5, tmem = (pl_even & 0x7FFF) << 5;
+    if (!count || phys >= 0x01800000) return;
+    if (size > 0x01800000 - phys) size = 0x01800000 - phys;
+    Preload* p = NULL;
+    Preload* old = &preloads[0];
+    for (int i = 0; i < 256; i++) {
+        Preload* q = &preloads[i];
+        if (!q->data) { if (!p) p = q; continue; }
+        if (q->gen < old->gen) old = q;
+        if (q->tmem == tmem) p = q;
+        else if (q->tmem < tmem + size && tmem < q->tmem + q->size) { free(q->data); q->data = NULL; if (q->key) GXDestroyTexObj(&q->obj); q->key = 0; }
+    }
+    if (!p) p = old;
+    p->data = realloc(p->data, size);
+    memcpy(p->data, ppc_host(0x80000000u | phys), size);
+    p->tmem = tmem, p->size = size, p->gen = ++preload_gen;
+}
+PPC_NATIVE(GXLoadTexObjPreLoaded) {
+    uint32_t image1 = ld32(c->r[4]), tmem = (image1 & 0x7FFF) << 5;
+    for (int i = 0; image1 >> 21 & 1 && i < 256; i++) {
+        Preload* p = &preloads[i];
+        if (!p->data || p->tmem != tmem) continue;
+        GXTexObj* t = twin_get(&tex_pool, c->r[3]);
+        uint32_t w = GXGetTexObjWidth(t), h = GXGetTexObjHeight(t), fmt = GXGetTexObjFmt(t), mip = GXGetTexObjMipMap(t);
+        if (fmt >= GX_TF_C4 && fmt <= GX_TF_C14X2) break; /* shortcut: palette textures still read memory */
+        if (GXGetTexBufferSize((u16)w, (u16)h, fmt, (GXBool)mip, mip ? 10 : 0) > p->size) break;
+        uint32_t key = p->gen * 2654435761u ^ w << 20 ^ h << 8 ^ fmt << 1 ^ mip | 1;
+        if (p->key != key) {
+            if (p->key) GXDestroyTexObj(&p->obj);
+            GXInitTexObj(&p->obj, p->data, (u16)w, (u16)h, (GXTexFmt)fmt, GX_CLAMP, GX_CLAMP, (GXBool)mip);
+            p->key = key;
+        }
+        memcpy(&p->obj, t, 8); /* the game's wrap, filters and LOD (Aurora's mode0, mode1) */
+        GXLoadTexObj(&p->obj, (GXTexMapID)c->r[5]);
+        return;
+    }
+    load_tex(c->r[3], c->r[5]);
+}
 
 /* GXInitTlutObj(obj, lut, fmt, n_entries) */
 /* the SDK's GXTlutObj: format << 10, 0x64 << 24 | physical address >> 5, number of entries */
@@ -1117,6 +1189,9 @@ void ppc_gx_pipe(uint32_t a, uint64_t v, int size) {
     int copy_tex = 0;
     if (size == 4 && bp_next) {
         uint32_t reg = (uint32_t)(v >> 24), val = (uint32_t)v & 0xFFFFFF;
+        if (reg == 0x60) pl_addr = val;
+        else if (reg == 0x61) pl_even = val;
+        else if (reg == 0x63) tmem_load(val);
         if (reg == 0x43) pix_fmt = val & 7; /* PE control: the EFB's pixel format */
         if (reg == 0x49) cp_src = val;
         else if (reg == 0x4A) cp_size = val;
