@@ -8433,10 +8433,10 @@ index 3671ed5..5f2353c 100644
    return shaderSource;
  }
 diff --git a/lib/gx/shader_info.cpp b/lib/gx/shader_info.cpp
-index bb9ddec..2744cd7 100644
+index bb9ddec..9b03693 100644
 --- a/lib/gx/shader_info.cpp
 +++ b/lib/gx/shader_info.cpp
-@@ -4,6 +4,377 @@
+@@ -4,6 +4,380 @@
  
  #include <tracy/Tracy.hpp>
  
@@ -8452,6 +8452,7 @@ index bb9ddec..2744cd7 100644
 +void ws_note_viewport(float x0, float x1);
 +void ws_new_frame();
 +extern float g_wsFill;
++float ws_fill();
 +void ws_pass_viewports(bool toTexture);
 +bool ws_viewport_holding(float lo, float hi, float& centre);
 +bool ws_viewport_border(float lo, float hi);
@@ -8656,7 +8657,9 @@ index bb9ddec..2744cd7 100644
 +    // over a split-screen viewport, give or take a needle past its side: with it
 +    else if (ws_viewport_holding(lo[r] + (hi[r] - lo[r] > 0.2f ? 0.05f : 0.f), hi[r] - (hi[r] - lo[r] > 0.2f ? 0.05f : 0.f), centre))
 +      off = (1.f - k) * centre;
-+    else if (!g_wsHud) off = 0.f;
++    // sides filled from the 4:3 picture's edges (Harry Potter's language menu over a whole-screen picture): what
++    // went there would be painted over
++    else if (!g_wsHud || ws_fill() > 0.f) off = 0.f;
 +    // (on the left, a piece may reach a little past the middle: Sunshine's counters joined to its lives; a menu
 +    // joined to a side panel reaches further and stays)
 +    else if (lo[r] > 0.f && hi[r] >= 0.8f) off = (1.f - k * (1.f - hi[r])) - k * hi[r];                       // keeps its right margin
@@ -8814,7 +8817,7 @@ index bb9ddec..2744cd7 100644
  namespace aurora::gx {
  // TODO: remove, just for testing
  bool enableLodBias = true;
-@@ -27,44 +398,47 @@ Vec4<float> texture_size_bias(const gfx::TextureBind& tex) {
+@@ -27,44 +401,47 @@ Vec4<float> texture_size_bias(const gfx::TextureBind& tex) {
    return {width, height, tex.texObj.lod_bias() + vpBias, 0.0f};
  }
  
@@ -8871,7 +8874,7 @@ index bb9ddec..2744cd7 100644
      }
      break;
    case GX_CC_KONST:
-@@ -74,28 +448,28 @@ void color_arg_reg_info(GXTevColorArg arg, const TevStage& stage, ShaderInfo& in
+@@ -74,28 +451,28 @@ void color_arg_reg_info(GXTevColorArg arg, const TevStage& stage, ShaderInfo& in
      case GX_TEV_KCSEL_K0_G:
      case GX_TEV_KCSEL_K0_B:
      case GX_TEV_KCSEL_K0_A:
@@ -8904,7 +8907,7 @@ index bb9ddec..2744cd7 100644
        break;
      default:
        break;
-@@ -110,34 +484,35 @@ void alpha_arg_reg_info(GXTevAlphaArg arg, const TevStage& stage, ShaderInfo& in
+@@ -110,34 +487,35 @@ void alpha_arg_reg_info(GXTevAlphaArg arg, const TevStage& stage, ShaderInfo& in
    switch (arg) {
    case GX_CA_APREV:
      if (!info.writesTevReg.test(GX_TEVPREV)) {
@@ -8949,7 +8952,7 @@ index bb9ddec..2744cd7 100644
      }
      break;
    case GX_CA_KONST:
-@@ -146,25 +521,25 @@ void alpha_arg_reg_info(GXTevAlphaArg arg, const TevStage& stage, ShaderInfo& in
+@@ -146,25 +524,25 @@ void alpha_arg_reg_info(GXTevAlphaArg arg, const TevStage& stage, ShaderInfo& in
      case GX_TEV_KASEL_K0_G:
      case GX_TEV_KASEL_K0_B:
      case GX_TEV_KASEL_K0_A:
@@ -8979,7 +8982,7 @@ index bb9ddec..2744cd7 100644
        break;
      default:
        break;
-@@ -192,16 +567,12 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -192,16 +570,12 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
    for (int attr = 0; attr < config.attrs.size(); attr++) {
      const auto attrType = config.attrs[attr].attrType;
      if ((attr == GX_VA_PNMTXIDX || (attr >= GX_VA_TEX0MTXIDX && attr <= GX_VA_TEX7MTXIDX)) && attrType == GX_DIRECT) {
@@ -8998,7 +9001,7 @@ index bb9ddec..2744cd7 100644
    for (int i = 0; i < config.tevStageCount; ++i) {
      const auto& stage = config.tevStages[i];
      // Color pass
-@@ -209,7 +580,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -209,7 +583,7 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      color_arg_reg_info(stage.colorPass.b, stage, info);
      color_arg_reg_info(stage.colorPass.c, stage, info);
      color_arg_reg_info(stage.colorPass.d, stage, info);
@@ -9007,7 +9010,7 @@ index bb9ddec..2744cd7 100644
  
      // Alpha pass
      alpha_arg_reg_info(stage.alphaPass.a, stage, info);
-@@ -219,8 +590,8 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -219,8 +593,8 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      if (!info.writesTevReg.test(stage.alphaOp.outReg)) {
        // If we're writing alpha to a register that's not been
        // written to in the shader, load from uniform buffer
@@ -9018,7 +9021,7 @@ index bb9ddec..2744cd7 100644
      }
    }
    for (int i = 0; i < config.tevStageCount; ++i) {
-@@ -233,27 +604,40 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -233,27 +607,40 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      const bool usesTevTexCoord = stage.indTexMtxId != GX_ITM_OFF || stage.indTexWrapS != GX_ITW_OFF ||
                                   stage.indTexWrapT != GX_ITW_OFF || stage.indTexAddPrev;
      if (usesTevTexCoord && stage.texCoordId != GX_TEXCOORD_NULL) {
@@ -9068,7 +9071,7 @@ index bb9ddec..2744cd7 100644
      }
    }
  
-@@ -264,11 +648,40 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -264,11 +651,40 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      }
      const auto& tcg = config.tcgs[i];
      if (tcg.type >= GX_TG_BUMP0 && tcg.type <= GX_TG_BUMP7) {
@@ -9110,7 +9113,7 @@ index bb9ddec..2744cd7 100644
    info.uniformSize += info.loadsTevReg.count() * sizeof(Vec4<float>);
    for (int i = 0; i < info.sampledColorChannels.size(); ++i) {
      if (info.sampledColorChannels.test(i)) {
-@@ -309,16 +722,15 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -309,16 +725,15 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      const auto& tcg = config.tcgs[i];
      if (tcg.postMtx != GX_PTIDENTITY) {
        u32 postMtxIdx = (tcg.postMtx - GX_PTTEXMTX0) / 3;
@@ -9130,7 +9133,7 @@ index bb9ddec..2744cd7 100644
    if (info.usedIndTexMtxs.any()) {
      info.uniformSize += MaxIndTexMtxs * sizeof(Mat2x4<float>);
    }
-@@ -398,18 +810,110 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
+@@ -398,18 +813,110 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
        buf.append<u32>(line_texcoord_mask());
      }
    }
@@ -9251,7 +9254,7 @@ index bb9ddec..2744cd7 100644
    }
  
    for (int i = 0; i < info.loadsTevReg.size(); ++i) {
-@@ -452,8 +956,8 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
+@@ -452,8 +959,8 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
        buf.append(g_gxState.kcolors[i]);
      }
    }
@@ -9262,7 +9265,7 @@ index bb9ddec..2744cd7 100644
        buf.append(g_gxState.ptTexMtxs[i]);
      }
    }
-@@ -462,9 +966,15 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
+@@ -462,9 +969,15 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
      Fog fog{.color = state.color, .a = state.a, .b = state.b, .c = state.c};
      buf.append(fog);
    }
@@ -9281,7 +9284,7 @@ index bb9ddec..2744cd7 100644
    }
    if (info.usedIndTexMtxs.any()) {
      for (int i = 0; i < MaxIndTexMtxs; ++i) {
-@@ -482,6 +992,14 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
+@@ -482,6 +995,14 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
      buf.append(texture_size_bias(tex));
    }
    g_gxState.stateDirty = false;

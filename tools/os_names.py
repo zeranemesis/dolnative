@@ -29,9 +29,11 @@
 - __setjmp, __longjmp: unnamed copies of the C library's (Kirby Air Ride's HSD): mflr r5 / mfcr r6 / stw r5,0(r3) /
   stw r6,4(r3) / stw r1,8(r3), and lwz r5,0(r3) / lwz r6,4(r3) / mtlr r5 / mtcrf / lwz r1,8(r3). Translated as
   plain code, longjmp came back to its caller on the setjmp's stack (runtime/natives_setjmp.c).
-- not GXSetViewport: a function named so, away from GXSetViewportJitter and not calling it, loses the name. AXInit has the same
+- not GXSetViewport: a function named so, away from GXSetViewportJitter and not calling it, loses the name; then
+  GXSetViewport is the small unnamed function right after GXSetViewportJitter calling what it calls (__GXSetViewport). AXInit has the same
   code (li r3,n / bl AXInitEx), and Harry Potter's got the name: the native drew instead and AX never started, so its
-  films waited forever for their sound.
+  films waited forever for their sound; its own GXSetViewport, translated, left GXGetViewportv at 640x480 and its
+  subtitles and black bars were drawn 48 lines too high.
 
 python os_names.py main.dol symbols.txt out_symbols.txt
 """
@@ -331,6 +333,12 @@ def name_functions(read, lines):
         i, _, a, s = next(f for f in funcs if f[2] == vp)
         if abs(a - jitter) > 0x1000 and jitter not in __import__("call_names").calls(read, a, s):  # later SDKs: its own code, next to it
             new[i] = f"fn_{a:08X}"
+    elif jitter:  # unnamed: the small function right after GXSetViewportJitter that calls what it calls (__GXSetViewport)
+        k = next(k for k, f in enumerate(funcs) if f[2] == jitter)
+        calls = __import__("call_names").calls
+        if k + 1 < len(funcs) and port_symbols.UNNAMED.match(funcs[k + 1][1]) and funcs[k + 1][3] <= 0x60 \
+                and set(calls(read, *funcs[k][2:4])) & set(calls(read, *funcs[k + 1][2:4])):
+            new[funcs[k + 1][0]] = "GXSetViewport"
     out = list(lines)
     for i, n in new.items():
         out[i] = n + out[i][out[i].index(" ="):]
