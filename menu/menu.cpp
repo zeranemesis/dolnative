@@ -247,7 +247,7 @@ static std::vector<Game> find_games(const std::vector<std::wstring>& folders) {
 }
 
 // ---- the settings, kept in menu.json; each one an index into its values, 0 the console's look ----
-enum { SCALE, ASPECT, MSAA, ANISOTROPY, FULLSCREEN, VSYNC, PAL60, TARGET_FPS, FPS, RA, RA_HARDCORE, kChoices };
+enum { SCALE, ASPECT, SIDES, MSAA, ANISOTROPY, FULLSCREEN, VSYNC, PAL60, TARGET_FPS, FPS, RA, RA_HARDCORE, kChoices };
 struct Choice {
   const char* key;                    // in menu.json
   const wchar_t* label;
@@ -263,6 +263,9 @@ static const Choice kChoiceList[kChoices] = {
    L"4:3 garde l'image d'origine avec des bandes sur les côtés. Le 16:9 adaptatif remplit l'écran large sans jamais "
    L"déformer l'image : plus de décor sur les côtés, le HUD suivant les bords de l'écran (une scène sans décor hors "
    L"cadre est recadrée ou garde ses bandes)."},
+  {"sides", L"Côtés des scènes en 4:3", {"black", "fill"}, {L"Bandes noires", L"Prolongés depuis l'image"},
+   L"En 16:9, quand une scène ne peut pas être élargie (menus, images plein écran, flipper…) : bandes noires "
+   L"sur les côtés, ou côtés remplis en prolongeant les bords de l'image."},
   {"msaa", L"Anticrénelage (MSAA)", {"1", "2", "4", "8"}, {L"Désactivé", L"2×", L"4×", L"8×"},
    L"Adoucit les bords en escalier des objets 3D. Plus la valeur est haute, plus la carte graphique travaille."},
   {"anisotropy", L"Filtrage anisotrope", {"1", "2", "4", "8", "16"}, {L"Désactivé", L"2×", L"4×", L"8×", L"16×"},
@@ -810,6 +813,7 @@ int main(int argc, char** argv) {
     // a setting at its first value passes nothing: the game as it is
     pass(L"DOLN_SCALE", c[SCALE] ? kChoiceList[SCALE].names[c[SCALE]] : nullptr);
     pass(L"DOLN_ASPECT", c[ASPECT] ? kChoiceList[ASPECT].names[c[ASPECT]] : nullptr);
+    pass(L"DOLN_SIDES", c[SIDES] ? "fill" : nullptr);
     pass(L"DOLN_MSAA", c[MSAA] ? kChoiceList[MSAA].names[c[MSAA]] : nullptr);
     pass(L"DOLN_ANISOTROPY", c[ANISOTROPY] ? kChoiceList[ANISOTROPY].names[c[ANISOTROPY]] : nullptr);
     pass(L"DOLN_FULLSCREEN", c[FULLSCREEN] ? "1" : nullptr);

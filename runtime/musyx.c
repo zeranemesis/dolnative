@@ -40,6 +40,7 @@ PPC_NATIVE(sndInit) {
     TRACE("init -> %d\n", (int)c->r[3]);
 }
 PPC_NATIVE(sndQuit) { (void)c; MXV(sndQuit()); }
+PPC_NATIVE_LATE(sndSilence) { (void)c; MXV(sndSilence()); } /* Doshin: stops everything when a scene changes */
 PPC_NATIVE(sndIsInstalled) { c->r[3] = MX(sndIsInstalled()); }
 PPC_NATIVE(sndOutputMode) { MXV(sndOutputMode((SND_OUTPUTMODE)c->r[3])); }
 PPC_NATIVE(sndVolume) {

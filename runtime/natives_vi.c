@@ -379,6 +379,7 @@ static void aurora_log(AuroraLogLevel level, const char* module, const char* msg
 /* Enhancements, all off unless asked (the menu sets them; without them the game looks as on the console):
      DOLN_SCALE=1..8  render at that multiple of the console's 640x480, or "window": the window's pixels
      DOLN_ASPECT=wide-hud  the picture's shape (see vi_set_aspect)
+     DOLN_SIDES=fill  in widescreen, a scene kept in 4:3 has its sides drawn from its edges (else black bands)
      DOLN_MSAA=2|4|8  DOLN_ANISOTROPY=2..16  DOLN_FULLSCREEN=1  DOLN_VSYNC=1  DOLN_FPS=1 (a counter) */
 static int env_int(const char* name, int fallback) {
     const char* v = getenv(name);
@@ -494,6 +495,8 @@ static void apply_enhancements(void) {
     const char* aspect = getenv("DOLN_ASPECT");
     /* "wide" (HUD in the middle) was folded into it; "stretch" and anything else: 4:3 */
     vi_set_aspect(aspect && (!strcmp(aspect, "wide-hud") || !strcmp(aspect, "wide")));
+    extern void aurora_set_side_fill(int on); /* DOLN_SIDES=fill: a 4:3 scene's sides drawn from its edges, else black */
+    aurora_set_side_fill(getenv("DOLN_SIDES") && !strcmp(getenv("DOLN_SIDES"), "fill"));
 }
 
 /* DOLN_SHADERS=1 (tools/dolnative.py --shaders): compiles the shaders the game is known to use (the list merged
