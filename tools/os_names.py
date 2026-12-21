@@ -19,6 +19,13 @@
   one that leaves by bctr resumes, the other yields (runtime/games/gs_task.c).
 - CARDSetAttributesAsync: the unnamed function after CARDSetStatusAsync that answers CARD_RESULT_NOPERM (-10)
   twice (CARDAttributes.c; Budokai): its translated copy reads a card control block the native card never mounts.
+- ARQGetChunkSize: the unnamed 8-byte function right after ARQSetChunkSize, reading the variable it sets (Pokemon XD:
+  translated, it read the variable the native ARQInit never set, and its file system divided by 0 and never started).
+- CARDFastOpen: a function named CARDOpen that does not call __CARDGetFileNo but checks its second parameter as a
+  file number (cmpwi 127) is CARDFastOpen (Pokemon XD: the native CARDOpen got a NULL name and Aurora threw).
+- GXInitTexObjWrapMode, GXInitTexObjTlut: the unnamed 0x1C-byte function that puts r4 and r5 in bits 0-1 and 2-3 of
+  the object's first word, and the 8-byte `stw r4,0x18(r3)` right after it (Pokemon XD: translated, they wrote over
+  the native object's tag and its text and logos were drawn with a blank texture).
 - __setjmp, __longjmp: unnamed copies of the C library's (Kirby Air Ride's HSD): mflr r5 / mfcr r6 / stw r5,0(r3) /
   stw r6,4(r3) / stw r1,8(r3), and lwz r5,0(r3) / lwz r6,4(r3) / mtlr r5 / mtcrf / lwz r1,8(r3). Translated as
   plain code, longjmp came back to its caller on the setjmp's stack (runtime/natives_setjmp.c).
@@ -275,6 +282,20 @@ def name_functions(read, lines):
                 and struct.unpack(f">{s // 4}I", read(a, s & ~3) or b"\0" * (s & ~3)).count(0x3860FFF6) >= 2]  # li r3,-10
         if len(hits) == 1:
             new[hits[0]] = "CARDSetAttributesAsync"
+    if "ARQSetChunkSize" in by_name and "ARQGetChunkSize" not in by_name:  # arq.c: ARQSetChunkSize, ARQGetChunkSize
+        k = next(j for j, f in enumerate(funcs) if f[1] == "ARQSetChunkSize")
+        st, get = read(funcs[k][2], funcs[k][3] & ~3) or b"", k + 1 < len(funcs) and read(funcs[k + 1][2], 8)
+        if get and funcs[k + 1][3] == 8 and port_symbols.UNNAMED.match(funcs[k + 1][1]):
+            d = sda_access(struct.unpack(">I", get[:4])[0], 32)
+            stw = {(w & 0xFFFF) for w in struct.unpack(f">{len(st) // 4}I", st) if w >> 26 == 36 and (w >> 16) & 31 == 13}
+            if d is not None and d in stw and get[4:] == struct.pack(">I", BLR):
+                new[funcs[k + 1][0]] = "ARQGetChunkSize"
+    if "CARDFastOpen" not in by_name and "CARDOpen" in by_name and "__CARDGetFileNo" in by_name:
+        i, _, a, sz = next(f for f in funcs if f[1] == "CARDOpen")
+        ws = struct.unpack(f">{sz // 4}I", read(a, sz & ~3) or b"\0" * (sz & ~3))
+        if by_name["__CARDGetFileNo"] not in __import__("call_names").calls(read, a, sz) \
+                and any(w >> 26 == 11 and w & 0xFFFF == 0x7F for w in ws[:12]):  # cmpwi rX,127
+            new[i] = "CARDFastOpen"
     if "GSTaskResume" not in by_name:
         word_set = lambda a, s: set(struct.unpack(f">{s // 4}I", read(a, s & ~3) or b"\0" * (s & ~3)))  # noqa: E731
         small = [(i, n, a, s) for i, n, a, s in funcs if port_symbols.UNNAMED.match(n) and 0x40 <= s <= 0x100]
@@ -286,6 +307,15 @@ def name_functions(read, lines):
                 if port_symbols.UNNAMED.match(n) and s <= 0x100 and 0x80230004 in word_set(a, s) \
                         and both <= set(__import__("call_names").calls(read, a, s)):
                     new[i] = "GSTaskResume" if 0x4E800420 in word_set(a, s) else "GSTaskYield"
+    if "GXInitTexObjWrapMode" not in by_name:  # GXTexture.c
+        wrap = struct.pack(">7I", 0x80030000, 0x508007BE, 0x90030000, 0x80030000, 0x50A0173A, 0x90030000, BLR)
+        hits = [k for k, f in enumerate(funcs) if f[3] == 0x1C and port_symbols.UNNAMED.match(f[1]) and read(f[2], 0x1C) == wrap]
+        if len(hits) == 1:
+            k = hits[0]
+            new[funcs[k][0]] = "GXInitTexObjWrapMode"
+            if k + 1 < len(funcs) and funcs[k + 1][3] == 8 and port_symbols.UNNAMED.match(funcs[k + 1][1]) \
+                    and "GXInitTexObjTlut" not in by_name and read(funcs[k + 1][2], 8) == struct.pack(">2I", 0x90830018, BLR):
+                new[funcs[k + 1][0]] = "GXInitTexObjTlut"
     if "__setjmp" not in by_name and "__longjmp" not in by_name:
         head = lambda a: struct.unpack(">5I", read(a, 20) or b"\0" * 20)  # noqa: E731
         jmp = {(0x7CA802A6, 0x7CC00026, 0x90A30000, 0x90C30004, 0x90230008): "__setjmp",

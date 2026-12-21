@@ -1013,6 +1013,7 @@ def load_rels(iso, config, img, funcs, used):
     """Adds every REL of the decomp config: code at its virtual address, functions, relocations."""
     import camelot
     import disc
+    import fsys
     import rarc
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(config)))) if config else None
     files = disc.list_files(iso)
@@ -1032,6 +1033,17 @@ def load_rels(iso, config, img, funcs, used):
                     print(f"warning: {f}: {e}", file=sys.stderr)
                     continue
                 listed += [{"object": f"{f}:{n}", "auto": True} for n in inner if n.lower().endswith(".rel")]
+        fsys_rels = {}  # Genius Sonority's archives (Pokemon XD): its RELs, LZSS-packed inside (fsys.py)
+        with open(iso, "rb") as fh:
+            for f in files:
+                if f.lower().endswith(".fsys"):
+                    def read(o, k, base=files[f][0]):
+                        fh.seek(base + o)
+                        return fh.read(k)
+                    for name, data in fsys.rels(read):
+                        if data not in fsys_rels.values():  # the same module in several archives
+                            fsys_rels[f"{f}:{name}"] = data
+        listed += [{"object": k, "auto": True, "data": v} for k, v in fsys_rels.items()]
         if any(f.name == "CamelotRelocate" for f in funcs):  # Camelot's own modules (camelot.py), every file a candidate
             with open(iso, "rb") as fh:
                 def kind(f):
@@ -1047,10 +1059,12 @@ def load_rels(iso, config, img, funcs, used):
         if ".arc:" in obj.lower():
             obj, inner = obj.split(":", 1)  # a file inside a RARC archive (TP: files/RELS.arc:rels/mmem/x.rel)
         path = on_disc.get("files/" + obj.split("files/", 1)[-1].lower())
-        if path is None:
+        if "data" in m:  # already read out of its archive (FSYS)
+            data = m["data"]
+        elif path is None:
             print(f"warning: {m['object']} is not on the disc", file=sys.stderr)
             continue
-        if inner is None:
+        elif inner is None:
             data = disc.read_file(iso, path, files)
         else:
             if path not in archives:
@@ -1080,7 +1094,8 @@ def load_rels(iso, config, img, funcs, used):
                 raise SystemExit(f"{m['object']}: not a REL")
             print(f"warning: {m['object']} is not a REL", file=sys.stderr)  # SADX has such files
             continue
-        rel["name"] = os.path.basename(m["object"]).split(".")[0] if not m.get("camelot") else \
+        rel["name"] = m["object"].split(":")[-1] if "data" in m else \
+            os.path.basename(m["object"]).split(".")[0] if not m.get("camelot") else \
             "cam_" + m["object"].split("files/", 1)[-1].replace("/", "_")
         rel["conf"] = m
         # module ids are not unique (MP4: almost every REL is module 1), so a REL is known by its index here

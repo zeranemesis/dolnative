@@ -842,7 +842,7 @@ index 0611778..c75bed2 100644
  }
  }
 diff --git a/lib/dolphin/gx/GXDispList.cpp b/lib/dolphin/gx/GXDispList.cpp
-index e165cd1..8881a98 100644
+index e165cd1..edbbc7f 100644
 --- a/lib/dolphin/gx/GXDispList.cpp
 +++ b/lib/dolphin/gx/GXDispList.cpp
 @@ -3,10 +3,20 @@
@@ -874,13 +874,27 @@ index e165cd1..8881a98 100644
    // Flush any pending dirty state into the display list
    if (__gx->dirtyState != 0) {
      __GXSetDirtyState();
-@@ -48,22 +59,45 @@ u32 GXEndDisplayList() {
+@@ -48,22 +59,59 @@ u32 GXEndDisplayList() {
  }
  
  void GXCallDisplayList(const void* data, u32 nbytes) {
 -  // Flush any pending dirty state before calling
 +  // dolnative: a list built here through GX calls runs those calls again (direct.hpp)
 +  aurora::gx::vtx::flush();
++  if (aurora::gx::dl::fifo_recording()) { // a game FIFO calls it: the GPU will, when it reads the FIFO
++    if (__gx->dirtyState != 0) {
++      __GXSetDirtyState();
++    }
++    struct Call {
++      const void* data;
++      u32 nbytes;
++    };
++    const Call call{data, nbytes};
++    aurora::gx::dl::record_raw(
++        [](const void* p) { GXCallDisplayList(static_cast<const Call*>(p)->data, static_cast<const Call*>(p)->nbytes); },
++        &call, sizeof(call));
++    return;
++  }
 +  if (aurora::gx::dl::recording()) { // a list called from inside a list: the console ignores that call
 +    return;
 +  }
@@ -930,12 +944,44 @@ index e165cd1..8881a98 100644
  }
  
  void GXCallDisplayListLE(const void* data, u32 nbytes) {
-@@ -86,3 +120,28 @@ void GXCallDisplayListLE(const void* data, u32 nbytes) {
+@@ -86,3 +134,60 @@ void GXCallDisplayListLE(const void* data, u32 nbytes) {
    aurora::gx::fifo::process(static_cast<const u8*>(data), nbytes, false);
  }
  }
 +
 +extern "C" {
++// dolnative: a game FIFO recorded (runtime/gx_bridge.c): the GX calls until dolnative_fifo_end are kept and run
++// when the game points the GPU at the tag written at `tag`; unlike a display list, the SDK's state is not restored
++void dolnative_fifo_begin(void* tag) {
++  if (__gx->dirtyState != 0) {
++    __GXSetDirtyState();
++  }
++  aurora::gx::fifo::begin_display_list(static_cast<u8*>(tag), 32);
++  aurora::gx::dl::mark_fifo();
++}
++void dolnative_fifo_end() {
++  aurora::gx::vtx::flush();
++  if (__gx->dirtyState != 0) {
++    __GXSetDirtyState();
++  }
++  aurora::gx::fifo::end_display_list();
++}
++bool dolnative_fifo_recording() { return aurora::gx::dl::fifo_recording(); }
++// the GPU reads a recorded FIFO: what it sets is the GPU's state, not the SDK's copy the CPU keeps writing from
++void dolnative_fifo_run(const void* tag) {
++  static __GXData_struct keep;
++  std::memcpy(&keep, __gx, sizeof(keep));
++  GXCallDisplayList(tag, 32);
++  std::memcpy(__gx, &keep, sizeof(keep));
++}
++// a step kept in the FIFO being recorded (a copy: it reads the picture the draws before it make)
++void dolnative_fifo_record(void (*fn)(const void*), const void* payload, u32 size) {
++  aurora::gx::vtx::flush();
++  if (__gx->dirtyState != 0) {
++    __GXSetDirtyState();
++  }
++  aurora::gx::dl::record_raw(fn, payload, size);
++}
 +void aurora_set_static_dl_hook(bool (*hook)(const void* list, u32 size)) { sStaticDLHook = hook; }
 +
 +// The lists called until it is cleared are read by the command processor (an engine's lists from model files
@@ -1032,7 +1078,7 @@ index 8cb2b59..209f23d 100644
 +int GXHasCopyTex(const void* dest) { return g_gxState.copyTextures.contains(dest); }
  }
 diff --git a/lib/dolphin/gx/GXFrameBuffer.cpp b/lib/dolphin/gx/GXFrameBuffer.cpp
-index c196cf6..450d0c2 100644
+index c196cf6..1199842 100644
 --- a/lib/dolphin/gx/GXFrameBuffer.cpp
 +++ b/lib/dolphin/gx/GXFrameBuffer.cpp
 @@ -1,5 +1,6 @@
@@ -1109,7 +1155,7 @@ index c196cf6..450d0c2 100644
  }
  
  // TODO GXSetDispCopyFrame2Field
-@@ -119,88 +158,90 @@ void GXSetTexCopyDst(u16 wd, u16 ht, GXTexFmt fmt, GXBool mipmap) {
+@@ -119,88 +158,116 @@ void GXSetTexCopyDst(u16 wd, u16 ht, GXTexFmt fmt, GXBool mipmap) {
  u32 GXSetDispCopyYScale(f32 vscale) { return 0; }
  
  void GXSetCopyClear(GXColor color, u32 depth) {
@@ -1152,6 +1198,32 @@ index c196cf6..450d0c2 100644
 +}
  
  void GXCopyTex(void* dest, GXBool clear) {
++  if (aurora::gx::dl::fifo_recording()) { // dolnative: a copy in a game FIFO happens when the GPU reads it
++    struct Copy {
++      void* dest;
++      GXBool clear;
++      decltype(g_gxState.texCopySrc) src;
++      decltype(g_gxState.texCopyDstWidth) w;
++      decltype(g_gxState.texCopyDstHeight) h;
++      decltype(g_gxState.texCopyFmt) fmt;
++      decltype(g_gxState.texCopyMipmap) mip;
++    };
++    const Copy cp{dest, clear, g_gxState.texCopySrc, g_gxState.texCopyDstWidth, g_gxState.texCopyDstHeight,
++                  g_gxState.texCopyFmt, g_gxState.texCopyMipmap};
++    aurora::gx::vtx::flush();
++    aurora::gx::dl::record_raw(
++        [](const void* p) {
++          const auto* c = static_cast<const Copy*>(p);
++          g_gxState.texCopySrc = c->src;
++          g_gxState.texCopyDstWidth = c->w;
++          g_gxState.texCopyDstHeight = c->h;
++          g_gxState.texCopyFmt = c->fmt;
++          g_gxState.texCopyMipmap = c->mip;
++          GXCopyTex(c->dest, c->clear);
++        },
++        &cp, sizeof(cp));
++    return;
++  }
    aurora::gx::fifo::drain();
  
 -  const auto rect = aurora::gx::map_logical_scissor(g_gxState.texCopySrc);
@@ -4245,10 +4317,10 @@ index db245d0..a6fe3bd 100644
  static Range push_uniform(const T& data) {
    return push_uniform(reinterpret_cast<const uint8_t*>(&data), sizeof(T));
 diff --git a/lib/gfx/pipeline_cache.cpp b/lib/gfx/pipeline_cache.cpp
-index 04a4310..02fe54b 100644
+index 04a4310..34266b4 100644
 --- a/lib/gfx/pipeline_cache.cpp
 +++ b/lib/gfx/pipeline_cache.cpp
-@@ -11,7 +11,9 @@
+@@ -11,12 +11,15 @@
  
  #include <algorithm>
  #include <atomic>
@@ -4258,8 +4330,19 @@ index 04a4310..02fe54b 100644
  #include <deque>
  #include <filesystem>
  #include <limits>
-@@ -68,6 +70,8 @@ constexpr size_t BuildPipelinesPerFrame = 1;
- static std::thread g_pipelineThread;
+ #include <mutex>
+ #include <thread>
++#include <vector>
+ 
+ #include <SDL3/SDL_iostream.h>
+ #include <absl/container/flat_hash_map.h>
+@@ -65,9 +68,12 @@ constexpr size_t BuildPipelinesPerFrame = 5;
+ #else
+ constexpr size_t BuildPipelinesPerFrame = 1;
+ #endif
+-static std::thread g_pipelineThread;
++// dolnative: several compilers, so the pipelines a new effect needs at once are built side by side
++static std::vector<std::thread> g_pipelineThreads;
  static std::atomic_bool g_pipelineThreadEnd = false;
  static std::condition_variable g_pipelineCv;
 +// Separate waiters so a draw cannot consume the compiler's work notification.
@@ -4267,7 +4350,7 @@ index 04a4310..02fe54b 100644
  static absl::flat_hash_map<PipelineRef, CachedPipeline> g_pipelines;
  static std::deque<PendingPipeline> g_priorityPipelines;
  static std::deque<PendingPipeline> g_backgroundPipelines;
-@@ -385,24 +389,36 @@ static PendingPipeline* touch_pending_pipeline(PipelineRef hash, bool prioritize
+@@ -385,24 +391,36 @@ static PendingPipeline* touch_pending_pipeline(PipelineRef hash, bool prioritize
  }
  
  static PipelineRef g_lastPipelineRef = std::numeric_limits<PipelineRef>::max();
@@ -4307,7 +4390,7 @@ index 04a4310..02fe54b 100644
        if (persist && firstFrameUsed < pipelineIt->second.firstFrameUsed) {
          pipelineIt->second.firstFrameUsed = firstFrameUsed;
          cacheWrite = make_pipeline_cache_write(type, hash, config, firstFrameUsed);
-@@ -418,7 +434,7 @@ static PipelineRef find_pipeline_impl(ShaderType type, const PipelineConfig& con
+@@ -418,7 +436,7 @@ static PipelineRef find_pipeline_impl(ShaderType type, const PipelineConfig& con
      } else {
        if (!g_hasPipelineThread && g_pipelinesPerFrame < BuildPipelinesPerFrame) {
          g_pipelines.try_emplace(hash, CachedPipeline{
@@ -4316,7 +4399,7 @@ index 04a4310..02fe54b 100644
                                            .firstFrameUsed = firstFrameUsed,
                                        });
          if (persist) {
-@@ -431,9 +447,10 @@ static PipelineRef find_pipeline_impl(ShaderType type, const PipelineConfig& con
+@@ -431,9 +449,10 @@ static PipelineRef find_pipeline_impl(ShaderType type, const PipelineConfig& con
          targetQueue.emplace_back(PendingPipeline{
              .hash = hash,
              .firstFrameUsed = firstFrameUsed,
@@ -4328,7 +4411,7 @@ index 04a4310..02fe54b 100644
          if (persist) {
            cacheWrite = make_pipeline_cache_write(type, hash, config, firstFrameUsed);
          }
-@@ -448,7 +465,12 @@ static PipelineRef find_pipeline_impl(ShaderType type, const PipelineConfig& con
+@@ -448,7 +467,12 @@ static PipelineRef find_pipeline_impl(ShaderType type, const PipelineConfig& con
  
    if (notifyWorker) {
      g_pipelineCv.notify_one();
@@ -4342,7 +4425,7 @@ index 04a4310..02fe54b 100644
    }
  
    return hash;
-@@ -719,7 +741,12 @@ INSERT INTO aurora_schema VALUES ({});)",
+@@ -719,7 +743,12 @@ INSERT INTO aurora_schema VALUES ({});)",
        "config_version = excluded.config_version, "
        "config_size = excluded.config_size, "
        "config = excluded.config, "
@@ -4356,15 +4439,39 @@ index 04a4310..02fe54b 100644
        -1, SQLITE_PREPARE_PERSISTENT, &g_pipelineCacheUpsertStmt, nullptr);
    if (ret != SQLITE_OK) {
      Log.error("Failed to prepare pipeline cache upsert statement: {}", sqlite3_errmsg(g_pipelineCacheDb));
-@@ -898,6 +925,7 @@ static void pipeline_worker() {
+@@ -867,17 +896,14 @@ static void pipeline_worker() {
+   tracy::SetThreadName("Pipeline compilation thread");
+ #endif
+ 
+-  bool hasMore = false;
+   while (g_hasPipelineThread || g_pipelinesPerFrame < BuildPipelinesPerFrame) {
+     PendingPipeline pending;
+     {
+       std::unique_lock lock{g_pipelineMutex};
+-      if (g_hasPipelineThread) {
+-        if (!hasMore) {
+-          g_pipelineCv.wait(lock, [] {
+-            return !g_priorityPipelines.empty() || !g_backgroundPipelines.empty() || g_pipelineThreadEnd;
+-          });
+-        }
++      if (g_hasPipelineThread) { // several compilers: the work seen may be taken
++        g_pipelineCv.wait(lock, [] {
++          return !g_priorityPipelines.empty() || !g_backgroundPipelines.empty() || g_pipelineThreadEnd;
++        });
+       } else if (g_priorityPipelines.empty() && g_backgroundPipelines.empty()) {
+         return;
+       }
+@@ -896,8 +922,8 @@ static void pipeline_worker() {
+                                                 .firstFrameUsed = pending.firstFrameUsed,
+                                             });
        g_pendingPipelines.erase(pending.hash);
-       hasMore = !g_priorityPipelines.empty() || !g_backgroundPipelines.empty();
+-      hasMore = !g_priorityPipelines.empty() || !g_backgroundPipelines.empty();
      }
 +    g_pipelineReady.notify_all();
      if (!g_hasPipelineThread) {
        ++g_pipelinesPerFrame;
      }
-@@ -943,7 +971,8 @@ static size_t load_pipeline_cache_entries(ShaderType type, uint32_t configVersio
+@@ -943,7 +969,8 @@ static size_t load_pipeline_cache_entries(ShaderType type, uint32_t configVersio
        continue;
      }
  
@@ -4374,7 +4481,7 @@ index 04a4310..02fe54b 100644
      ++acceptedRows;
    }
  
-@@ -1009,19 +1038,19 @@ static void stop_pipeline_cache_writer() {
+@@ -1009,19 +1036,19 @@ static void stop_pipeline_cache_writer() {
  }
  
  template <>
@@ -4400,7 +4507,18 @@ index 04a4310..02fe54b 100644
  }
  #endif
  
-@@ -1052,8 +1081,12 @@ void initialize_pipeline_cache() {
+@@ -1037,7 +1064,9 @@ void initialize_pipeline_cache() {
+     g_hasPipelineThread = false;
+   } else {
+     g_hasPipelineThread = true;
+-    g_pipelineThread = std::thread(pipeline_worker);
++    unsigned n = std::clamp(std::thread::hardware_concurrency() / 2, 1u, 8u);
++    if (const char* env = std::getenv("AURORA_PIPELINE_THREADS"); env != nullptr) n = std::clamp(std::atoi(env), 1, 16);
++    for (unsigned i = 0; i < n; ++i) g_pipelineThreads.emplace_back(pipeline_worker);
+   }
+ 
+   const size_t loadedCount = load_pipeline_cache();
+@@ -1052,9 +1081,14 @@ void initialize_pipeline_cache() {
  
  void shutdown_pipeline_cache() {
    if (g_hasPipelineThread) {
@@ -4410,11 +4528,14 @@ index 04a4310..02fe54b 100644
 +      g_pipelineThreadEnd = true;
 +    }
      g_pipelineCv.notify_all();
+-    g_pipelineThread.join();
 +    g_pipelineReady.notify_all();
-     g_pipelineThread.join();
++    for (auto& t : g_pipelineThreads) t.join();
++    g_pipelineThreads.clear();
    }
    g_hasPipelineThread = false;
-@@ -1068,6 +1101,8 @@ void shutdown_pipeline_cache() {
+ 
+@@ -1068,6 +1102,8 @@ void shutdown_pipeline_cache() {
    g_priorityPipelines.clear();
    g_backgroundPipelines.clear();
    g_pendingPipelines.clear();
@@ -4423,7 +4544,7 @@ index 04a4310..02fe54b 100644
  
    queuedPipelines = 0;
    createdPipelines = 0;
-@@ -1088,10 +1123,25 @@ void end_pipeline_frame() {
+@@ -1088,10 +1124,25 @@ void end_pipeline_frame() {
  }
  
  bool get_pipeline(PipelineRef ref, wgpu::RenderPipeline& pipeline) {
@@ -6149,10 +6270,10 @@ index 93feba1..602f40b 100644
  } // namespace aurora::gx::fifo
 diff --git a/lib/gx/direct.cpp b/lib/gx/direct.cpp
 new file mode 100644
-index 0000000..f56c51d
+index 0000000..7ef08fa
 --- /dev/null
 +++ b/lib/gx/direct.cpp
-@@ -0,0 +1,530 @@
+@@ -0,0 +1,535 @@
 +#include "direct.hpp"
 +
 +#include "command_processor.hpp"
@@ -6193,6 +6314,7 @@ index 0000000..f56c51d
 +  std::vector<u8> stream;
 +  bool gd = false; // written through GD (J3D): on the console its registers bypass the SDK's own copy of the state
 +  const void* buffer = nullptr;
++  bool fifo = false; // a game FIFO's commands (mark_fifo): its run lets the lists it calls run
 +  bool calledInPlace = false; // run from the buffer it was built in (not from a copy the game made of it)
 +};
 +std::vector<Recording> sRecordings;
@@ -6310,6 +6432,7 @@ index 0000000..f56c51d
 +  sCurrent = &sRecordings[sCurrentId];
 +  sCurrent->stream.clear();
 +  sCurrent->gd = false;
++  sCurrent->fifo = false;
 +  sCurrent->buffer = list;
 +  sCurrent->calledInPlace = false;
 +  sLastBytesOff = UINT32_MAX;
@@ -6348,7 +6471,8 @@ index 0000000..f56c51d
 +    return true;
 +  }
 +  fifo::drain();
-+  ++sReplaying;
++  const bool fifoRun = sRecordings[id].fifo; // the GPU reading a FIFO: the lists it calls run
++  if (!fifoRun) ++sReplaying;
 +  // a GD list sets the GPU's registers, not the SDK's copy of them: the SDK's state (and what it has yet to
 +  // send) is as before it, so a later partial SDK call resends the game's values, not the list's
 +  const bool gd = sRecordings[id].gd;
@@ -6372,10 +6496,12 @@ index 0000000..f56c51d
 +  if (gd) {
 +    std::memcpy(__gx, &saved, sizeof(saved));
 +  }
-+  --sReplaying;
++  if (!fifoRun) --sReplaying;
 +  return true;
 +}
 +void mark_gd() noexcept { sCurrent->gd = true; }
++void mark_fifo() noexcept { sCurrent->fifo = true; }
++bool fifo_recording() noexcept { return sCurrent != nullptr && sCurrent->fifo; }
 +} // namespace aurora::gx::dl
 +
 +namespace aurora::gx::vtx {
@@ -6685,10 +6811,10 @@ index 0000000..f56c51d
 +extern "C" u32 dolnative_gd_end() { aurora::gx::dl::sGdList = false; return aurora::gx::fifo::end_display_list(); }
 diff --git a/lib/gx/direct.hpp b/lib/gx/direct.hpp
 new file mode 100644
-index 0000000..581a6a5
+index 0000000..5d75496
 --- /dev/null
 +++ b/lib/gx/direct.hpp
-@@ -0,0 +1,71 @@
+@@ -0,0 +1,75 @@
 +#pragma once
 +// dolnative: GX without command streams. Each GX call sets Aurora's state itself; a display list built by the
 +// game (GXBeginDisplayList ... GXEndDisplayList) keeps the calls themselves and GXCallDisplayList runs them
@@ -6719,6 +6845,10 @@ index 0000000..581a6a5
 +bool replay(const void* list);
 +// A list is being run: a call to a list met now is ignored, as the console does
 +bool replaying() noexcept;
++// dolnative: the recording is a game FIFO's commands (Pokemon XD records each layer in its own FIFO and has the
++// GPU read them later, in another order): a list called from it is a call the GPU makes, kept as a step
++void mark_fifo() noexcept;
++bool fifo_recording() noexcept;
 +} // namespace aurora::gx::dl
 +
 +// The vertices of the primitive begun by GXBegin: the game writes them (GXPosition..., or its own stores to the

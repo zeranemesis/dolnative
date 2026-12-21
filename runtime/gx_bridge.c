@@ -12,9 +12,12 @@ static void put_f32s(uint32_t a, const float* v, int n) { for (int i = 0; i < n;
 
 /* ---- objects bigger on PC than on the console: a host twin, found through a tag in the guest object */
 #define TAG_TEX 0x444E5458u  /* "DNTX" */
-#define TAG_TLUT 0x444E544Cu /* "DNTL" */
+/* TLUT objects have no room for a tag (12 bytes, all read by a game's own GX code: Pokemon XD loads its palettes
+   with BP registers from them): they keep the SDK's layout and are found by address, checked against the words
+   written there */
+#define TAG_TLUT 0
 
-typedef struct { uint32_t guest; void* host; } Twin;
+typedef struct { uint32_t guest; void* host; uint32_t w0, w1; } Twin;
 typedef struct { Twin* v; uint32_t* htab; uint32_t n, cap, hmask; size_t size; uint32_t tag; } TwinPool;
 static TwinPool tex_pool = {0, 0, 0, 0, 0, sizeof(GXTexObj), TAG_TEX};
 static TwinPool tlut_pool = {0, 0, 0, 0, 0, sizeof(GXTlutObj), TAG_TLUT};
@@ -33,7 +36,7 @@ static void twin_rehash(TwinPool* p, uint32_t hcap) {
 
 /* Init: one twin per guest address (reused when the game re-inits the same object). */
 static void* twin_init(TwinPool* p, uint32_t guest) {
-    uint32_t i = ld32(guest) == p->tag ? ld32(guest + 4) : UINT32_MAX;
+    uint32_t i = p->tag && ld32(guest) == p->tag ? ld32(guest + 4) : UINT32_MAX;
     if (i >= p->n || p->v[i].guest != guest) {
         i = UINT32_MAX;
         if (p->htab) {
@@ -57,9 +60,20 @@ static void* twin_init(TwinPool* p, uint32_t guest) {
         while (p->htab[s] != UINT32_MAX) s = (s + 1) & p->hmask;
         p->htab[s] = i;
     }
-    st32(guest, p->tag);
-    st32(guest + 4, i);
+    if (p->tag) {
+        st32(guest, p->tag);
+        st32(guest + 4, i);
+    }
     return p->v[i].host;
+}
+static Twin* twin_find(TwinPool* p, uint32_t guest) {
+    if (p->htab)
+        for (uint32_t s = (guest * 2654435761u >> 16) & p->hmask;; s = (s + 1) & p->hmask) {
+            uint32_t k = p->htab[s];
+            if (k == UINT32_MAX) break;
+            if (p->v[k].guest == guest) return &p->v[k];
+        }
+    return NULL;
 }
 void gx_canon_tex(GXTexObj* obj, uint32_t image, uint32_t w, uint32_t h, uint32_t fmt, uint32_t mip);
 /* A GXTexObj in the SDK's own layout (Harvest Moon keeps them ready-made in its files, copied word by word):
@@ -76,7 +90,12 @@ static void* tex_from_sdk(uint32_t guest) {
     return t;
 }
 /* Use: the tag travels with copies of the object, so a struct copy still finds its twin. */
+static void* tlut_from_sdk(uint32_t guest);
 static void* twin_get(TwinPool* p, uint32_t guest) {
+    if (!p->tag) { /* a TLUT: the one made for these words at this address, else one made from them */
+        Twin* t = twin_find(p, guest);
+        return t && t->w0 == ld32(guest) && t->w1 == ld32(guest + 4) ? t->host : tlut_from_sdk(guest);
+    }
     uint32_t i = ld32(guest + 4);
     if (ld32(guest) != p->tag || i >= p->n) { /* never initialized: the console's GPU takes the zeroes; here a blank object */
         if (p == &tex_pool && ld32(guest + 12) && ld32(guest + 0x14) <= GX_TF_CMPR && 0x477Fu >> ld32(guest + 0x14) & 1
@@ -293,12 +312,21 @@ void gx_canon_tex(GXTexObj* obj, uint32_t image, uint32_t w, uint32_t h, uint32_
     canonicalize(obj, key, ppc_host(image), size, TEXOBJ_ID, TEXOBJ_VERSION, destroy_tex, sizeof(GXTexObj));
 }
 
+/* The words of the SDK's layout the tag leaves free (image0, image3, fmt, mipmap flag), for a game whose own GX code
+   reads them to set the registers itself (Pokemon XD: its text and logos came out blank) */
+static void sdk_words(uint32_t guest, const GXTexObj* t, uint32_t image, uint32_t fmt, uint32_t mip) {
+    st32(guest + 8, ((const uint32_t*)t)[2] & 0xFFFFFF);
+    st32(guest + 12, (image & 0x1FFFFFFF) >> 5);
+    st32(guest + 0x14, fmt);
+    st8(guest + 0x1F, (uint8_t)(mip != 0));
+}
 /* GXInitTexObj(obj, image, w, h, fmt, wrap_s, wrap_t, mipmap) */
 PPC_NATIVE(GXInitTexObj) {
     GXTexObj* t = twin_init(&tex_pool, c->r[3]);
     GXInitTexObj(t, host_or_null(c->r[4]), (u16)c->r[5], (u16)c->r[6],
                  (GXTexFmt)c->r[7], (GXTexWrapMode)c->r[8], (GXTexWrapMode)c->r[9], (GXBool)c->r[10]);
     gx_canon_tex(t, c->r[4], c->r[5] & 0xFFFF, c->r[6] & 0xFFFF, c->r[7], c->r[10] & 0xFF);
+    sdk_words(c->r[3], t, c->r[4], c->r[7], c->r[10] & 0xFF);
 }
 /* GXInitTexObjCI(obj, image, w, h, fmt, wrap_s, wrap_t, mipmap, tlut_name): the 9th argument is on the stack */
 PPC_NATIVE(GXInitTexObjCI) {
@@ -307,6 +335,8 @@ PPC_NATIVE(GXInitTexObjCI) {
                    (GXCITexFmt)c->r[7], (GXTexWrapMode)c->r[8], (GXTexWrapMode)c->r[9], (GXBool)c->r[10],
                    ld32(c->r[1] + 8));
     gx_canon_tex(t, c->r[4], c->r[5] & 0xFFFF, c->r[6] & 0xFFFF, c->r[7], c->r[10] & 0xFF);
+    sdk_words(c->r[3], t, c->r[4], c->r[7], c->r[10] & 0xFF);
+    st32(c->r[3] + 0x18, ld32(c->r[1] + 8));
 }
 /* GXInitTexObjLOD(obj, min, mag, min_lod, max_lod, lod_bias, bias_clamp, edge_lod, aniso) */
 PPC_NATIVE(GXInitTexObjLOD) {
@@ -320,7 +350,10 @@ PPC_NATIVE(GXInitTexObjWrapMode) {
     GXInitTexObjWrapMode(twin_get(&tex_pool, c->r[3]), (GXTexWrapMode)c->r[4], (GXTexWrapMode)c->r[5]);
 }
 PPC_NATIVE(GXInitTexObjTlut) { GXInitTexObjTlut(twin_get(&tex_pool, c->r[3]), c->r[4]); }
-PPC_NATIVE(GXInitTexObjData) { GXInitTexObjData(twin_get(&tex_pool, c->r[3]), host_or_null(c->r[4])); }
+PPC_NATIVE(GXInitTexObjData) {
+    GXInitTexObjData(twin_get(&tex_pool, c->r[3]), host_or_null(c->r[4]));
+    st32(c->r[3] + 12, (c->r[4] & 0x1FFFFFFF) >> 5);
+}
 
 PPC_NATIVE(GXGetTexObjFmt) {
     if (ld32(c->r[3]) != tex_pool.tag) { c->r[3] = ld32(c->r[3] + 0x14); return; } /* inited by the game's own GX code (MPT): the SDK's layout */
@@ -404,12 +437,22 @@ PPC_NATIVE(GXLoadTexObj) {
 PPC_NATIVE(GXLoadTexObjPreLoaded) { load_tex(c->r[3], c->r[5]); }
 
 /* GXInitTlutObj(obj, lut, fmt, n_entries) */
-PPC_NATIVE(GXInitTlutObj) {
-    GXTlutObj* t = twin_init(&tlut_pool, c->r[3]);
-    uint32_t lut = c->r[4], n = c->r[6] & 0xFFFF;
-    GXInitTlutObj(t, host_or_null(lut), (GXTlutFmt)c->r[5], (u16)n);
-    gx_canon_tlut(t, lut, c->r[5], n);
+/* the SDK's GXTlutObj: format << 10, 0x64 << 24 | physical address >> 5, number of entries */
+static GXTlutObj* tlut_init(uint32_t guest, uint32_t lut, uint32_t fmt, uint32_t n) {
+    GXTlutObj* t = twin_init(&tlut_pool, guest);
+    GXInitTlutObj(t, host_or_null(lut), (GXTlutFmt)fmt, (u16)n);
+    gx_canon_tlut(t, lut, fmt, n);
+    st32(guest, (fmt & 3) << 10);
+    st32(guest + 4, 0x64000000u | (lut & 0x3FFFFFFF) >> 5);
+    st16(guest + 8, (uint16_t)n);
+    Twin* w = twin_find(&tlut_pool, guest);
+    w->w0 = ld32(guest), w->w1 = ld32(guest + 4);
+    return t;
 }
+static void* tlut_from_sdk(uint32_t guest) {
+    return tlut_init(guest, 0x80000000u | (ld32(guest + 4) & 0x1FFFFF) << 5, ld32(guest) >> 10 & 3, ld16(guest + 8));
+}
+PPC_NATIVE(GXInitTlutObj) { tlut_init(c->r[3], c->r[4], c->r[5], c->r[6] & 0xFFFF); }
 PPC_NATIVE(GXLoadTlut) { GXLoadTlut(twin_get(&tlut_pool, c->r[3]), c->r[4]); }
 
 /* Texture-cache and TLUT regions: TMEM management, which Aurora does not need. */
@@ -697,7 +740,20 @@ PPC_NATIVE(GXCallDisplayList) {
     GXCallDisplayList(ppc_host(c->r[3]), c->r[4]);
     vi_check_frame_capacity();
 }
-PPC_NATIVE(GXBeginDisplayList) { GXBeginDisplayList(ppc_host(c->r[3]), c->r[4]); }
+/* A list built while a FIFO is recorded: its commands go to the list, not the FIFO (Pokemon XD, after the name) */
+static void rec_close(void);
+static void rec_open(uint32_t f);
+static uint32_t rec_fifo, dl_paused;
+PPC_NATIVE(GXBeginDisplayList) {
+    dl_paused = rec_fifo;
+    rec_close();
+    GXBeginDisplayList(ppc_host(c->r[3]), c->r[4]);
+}
+PPC_NATIVE(GXEndDisplayList) {
+    c->r[3] = (uint32_t)GXEndDisplayList();
+    if (dl_paused) rec_open(dl_paused);
+    dl_paused = 0;
+}
 
 /* ---- frame buffer copies */
 /* GXSetDispCopyYScale's answer: the lines the copy will have (Crash Nitro Kart sizes its clipping on it) */
@@ -790,26 +846,79 @@ PPC_NATIVE_LATE(GXGetGPStatus) { st8(c->r[3], 0); st8(c->r[4], 1); st8(c->r[5], 
 /* memory the CPU wrote through the pipe: already drawn as it was written */
 static uint32_t cpuf_lo[16], cpuf_hi[16];
 static int cpuf_n;
+/* Pokemon XD writes each layer to its own FIFO and has the GPU read them later, in another order: fn_802B1824
+   points it at [write pointer before, write pointer after] of each. Once the game points the GPU at a FIFO object
+   other than the CPU's (decoupled), what is sent to a CPU FIFO is recorded (Aurora: dolnative_fifo_begin), its
+   32-byte tag written where the commands would be and the write pointer moved past it (the game reads it in the
+   object); the GPU pointed at a range runs the tags in it. */
+extern void dolnative_fifo_begin(void* tag);
+extern void dolnative_fifo_end(void);
+extern void dolnative_fifo_run(const void* tag);
+static int decoupled;
+static void rec_close(void) {
+    if (!rec_fifo) return;
+    dolnative_fifo_end();
+    st32(rec_fifo + 24, ld32(rec_fifo + 24) + 32);
+    rec_fifo = 0;
+}
+static void rec_open(uint32_t f) {
+    uint32_t base = ld32(f), top = ld32(f + 4), wr = ld32(f + 24);
+    if (!base || top < base + 64) return;
+    if (wr < base || wr + 32 > top) st32(f + 24, wr = base); /* around the ring, as the console's FIFO */
+    dolnative_fifo_begin(ppc_host(wr));
+    rec_fifo = f;
+}
 PPC_NATIVE(GXSetCPUFifo) {
+    rec_close();
     cpu_fifo = c->r[3];
     uint32_t lo = ld32(c->r[3]), hi = ld32(c->r[3] + 4);
-    for (int k = 0; k < cpuf_n; k++) if (cpuf_lo[k] == lo) return;
-    if (cpuf_n < 16) { cpuf_lo[cpuf_n] = lo; cpuf_hi[cpuf_n++] = hi; }
+    int known = 0;
+    for (int k = 0; k < cpuf_n; k++) known |= cpuf_lo[k] == lo;
+    if (!known && cpuf_n < 16) { cpuf_lo[cpuf_n] = lo; cpuf_hi[cpuf_n++] = hi; }
+    if (decoupled && c->r[3] != fifo_obj && c->r[3] != gp_fifo) rec_open(c->r[3]);
 }
 static void gpu_run_memory(uint32_t rd, uint32_t wr);
 /* the GPU reads what the FIFO holds between its pointers: Pokemon XD writes its copy-to-XFB and draw done into
-   memory itself and points the GPU at them */
+   memory itself and points the GPU at them, and its layers, recorded */
 PPC_NATIVE(GXSetGPFifo) {
-    gp_fifo = c->r[3];
-    uint32_t rd = ld32(c->r[3] + 20), wr = ld32(c->r[3] + 24);
-    if (c->r[3] == fifo_obj || c->r[3] == cpu_fifo || wr <= rd || wr - rd > 0x100000) return;
+    uint32_t f = c->r[3], rd = ld32(f + 20), wr = ld32(f + 24);
+    gp_fifo = f;
+    if (f == fifo_obj || f == cpu_fifo) { /* attached: the GPU reads the CPU's FIFO as it is written */
+        if (f == rec_fifo) {
+            uint32_t tag = ld32(f + 24);
+            rec_close();
+            dolnative_fifo_run(ppc_host(tag));
+        }
+        return;
+    }
+    decoupled = 1;
+    if (wr == rd) return;
+    uint32_t base = ld32(f), top = ld32(f + 4), resume = rec_fifo;
+    int ran = 0;
+    rec_close(); /* what the CPU wrote until now can be read */
+    for (uint32_t a = rd, n = 0; a != wr && n < 0x10000; a += 32, n++) {
+        if (a + 32 > top) a = base;
+        if (a == wr) break;
+        static const uint8_t magic[8] = {0, 0, 0, 0, 'D', 'N', 'D', 'L'};
+        if (!memcmp(ppc_host(a), magic, 8)) { dolnative_fifo_run(ppc_host(a)); ran++; }
+    }
+    if (resume) rec_open(resume);
+    if (ran || wr <= rd || wr - rd > 0x100000) return;
     for (int k = 0; k < cpuf_n; k++) if (rd >= cpuf_lo[k] && rd < cpuf_hi[k]) return;
     gpu_run_memory(rd, wr);
 }
-PPC_NATIVE(GXSaveCPUFifo) { (void)c; }
+/* the write pointer is where the commands sent so far end: a recording ends there, the next begins */
+PPC_NATIVE(GXSaveCPUFifo) { if (c->r[3] == rec_fifo) { rec_close(); rec_open(c->r[3]); } }
 PPC_NATIVE(GXInitFifoBase) { (void)c; }
 PPC_NATIVE(GXInitFifoLimits) { (void)c; }
-PPC_NATIVE(GXInitFifoPtrs) { st32(c->r[3] + 20, c->r[4]); st32(c->r[3] + 24, c->r[5]); st32(c->r[3] + 28, c->r[5] - c->r[4]); }
+PPC_NATIVE(GXInitFifoPtrs) {
+    /* the write pointer moved (not only the read one, as the breakpoint callback does): what was recorded since
+       the last tag is dropped with it */
+    int moved = c->r[3] == rec_fifo && c->r[5] != ld32(c->r[3] + 24);
+    if (moved) { dolnative_fifo_end(); rec_fifo = 0; }
+    st32(c->r[3] + 20, c->r[4]); st32(c->r[3] + 24, c->r[5]); st32(c->r[3] + 28, c->r[5] - c->r[4]);
+    if (moved) rec_open(c->r[3]);
+}
 PPC_NATIVE(GXResetWriteGatherPipe) { (void)c; }
 
 /* ---- draw sync: the console raises an interrupt when the token passes the GPU; here, at the next wait */

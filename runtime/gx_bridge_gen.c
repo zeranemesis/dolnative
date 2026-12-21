@@ -17,7 +17,6 @@ PPC_NATIVE(GXSetTevIndWarp) {  GXSetTevIndWarp((GXTevStageID)c->r[3], (GXIndTexS
 PPC_NATIVE(GXSetScissor) {   GXSetScissor((u32)c->r[3], (u32)c->r[4], (u32)c->r[5], (u32)c->r[6]); }
 PPC_NATIVE(GXSetCullMode) {  GXSetCullMode((GXCullMode)c->r[3]); }
 PPC_NATIVE(GXSetCoPlanar) {  GXSetCoPlanar((GXBool)c->r[3]); }
-PPC_NATIVE(GXEndDisplayList) {  c->r[3] = (uint32_t)GXEndDisplayList(); }
 PPC_NATIVE(GXDrawCylinder) {  GXDrawCylinder((u8)c->r[3]); }
 PPC_NATIVE(GXDrawTorus) {  GXDrawTorus((f32)c->f[1].d, (u8)c->r[3], (u8)c->r[4]); }
 PPC_NATIVE(GXDrawSphere) {  GXDrawSphere((u8)c->r[3], (u8)c->r[4]); }

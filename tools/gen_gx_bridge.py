@@ -14,7 +14,7 @@ import sys
 INT_TYPES = {"u8", "u16", "u32", "s8", "s16", "s32", "BOOL", "bool", "GXBool", "int", "unsigned"}
 FLOAT_TYPES = {"f32", "f64", "float", "double"}
 # written by hand in gx_bridge.c even though their arguments are scalars (they also raise callbacks)
-HAND_WRITTEN = {"GXDrawDone", "GXSetDrawDone"}
+HAND_WRITTEN = {"GXDrawDone", "GXSetDrawDone", "GXEndDisplayList"}  # GXEndDisplayList: resumes a recorded FIFO
 COLOR_TYPES = {"GXColor": "GXColor", "GXColorS10": "GXColorS10"}  # by value: a pointer in PPC EABI
 
 PROTO = re.compile(r"^\s*(?:extern\s+)?([A-Za-z_][\w\s\*]*?)\s*\b(GX\w+)\s*\(([^;{)]*)\)\s*;", re.M)

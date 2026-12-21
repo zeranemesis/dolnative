@@ -207,6 +207,21 @@ PPC_NATIVE(DVDReadAsyncPrio) {
     c->r[3] = n >= 0;
 }
 
+/* DVDReadAbsAsyncPrio(block, addr, length, offset, callback, prio): Pokemon XD reads its archives by disc offset
+   (translated, it went to the drive's registers and never finished: no file was ever read) */
+static void read_abs(PPCContext* c) {
+    uint32_t block = c->r[3], addr = c->r[4], len = c->r[5], off = c->r[6];
+    if (tracing()) fprintf(stderr, "dvd: read abs %08X, %X bytes -> %08X\n", off, len, addr);
+    int32_t n = disc_read(ppc_host(addr), off, len) ? (int32_t)len : -1;
+    if (n > 0) { extern void note_flush(uint32_t a, uint32_t n); note_flush(addr, len); }
+    st32(block + 0x28, c->r[7]);
+    finish_block(block, n);
+    ppc_defer(c->r[7], (uint32_t)n, block);
+    c->r[3] = 1;
+}
+PPC_NATIVE_LATE(DVDReadAbsAsyncPrio) { read_abs(c); }
+PPC_NATIVE_LATE(DVDReadAbsAsyncForBS) { read_abs(c); }
+
 /* DVDInquiryAsync(block, info, callback): the drive's 32-byte description (a retail drive's revision, device
    and date, as Dolphin answers); Super Monkey Ball asks for it at its title screen */
 static void inquiry(uint32_t block, uint32_t info) {
