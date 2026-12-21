@@ -1162,8 +1162,27 @@ def load_rels(iso, config, img, funcs, used):
                             return False
                         s = e
                     return s == t
+                # a table of callbacks or a vtable (not a switch's cases: close together, none a frame setup): an entry
+                # right after a blr or a b starts a function even where code before it also branches there (Mario
+                # Golf's shared tail "r3 = 1, r4 = 0xFFFF" at 0x80416D8C, its vtables of leaves in cam_D_F_V)
+                spread = set()
+                ws = [int.from_bytes(data[k:k + 4], "big") for k in range(camelot.PREFIX, len(data) - 3, 4)]
+                k = 0
+                while k < len(ws):
+                    e = k
+                    while e < len(ws) and b <= ws[e] < b + n and not ws[e] & 3:
+                        e += 1
+                    run = ws[k:e]
+                    if len(run) >= 3 and (max(run) - min(run) > 0x2000
+                                          or any(camelot.prologue(data, camelot.PREFIX + x - b) for x in run)):
+                        spread.update(run)
+                    k = e + 1
+                ends = lambda t: ow(t - 4) == 0x4E800020 or (ow(t - 4) or 0) >> 26 == 18 and not ow(t - 4) & 3  # noqa: E731
+                tail = {t for t in spread if ends(t)}
+                # a thunk: one b after a blr or a b (Mario Golf's cam_D_F_V at 0x8049256C, an address it builds)
+                tail |= {t for t in inside if b <= t < b + n and (ow(t) or 0) >> 26 == 18 and not ow(t) & 3 and ends(t)}
                 rel["entries"] = {rel["vbase"][1] + t - b for t in outside | inside if b <= t < b + n and not t & 3
-                                  and (camelot.prologue(data, camelot.PREFIX + t - b) or free(t))}
+                                  and (camelot.prologue(data, camelot.PREFIX + t - b) or t in tail or free(t))}
                 # its table of branches at +8 (the DOL builds those addresses with lis/addi, not as words)
                 x = b + 8
                 while ow(x) is not None and ow(x) >> 26 == 18 and not ow(x) & 3:
@@ -1259,6 +1278,11 @@ def rel_functions(rel, data, data_relocs, code_relocs, jumptables):
                 word[vb[i] + k] = struct.unpack_from(">I", data, off + k)[0]
     starts = {vb[i] for i, (off, size, ex) in enumerate(secs) if size and ex and off}
     starts |= rel.get("entries", set())
+    if rel.get("camelot") and word:  # a module's table of branches at +8 (Mario Golf's cam_B_G_U: three of them)
+        x = min(word)
+        while x in word and word[x] >> 26 == 18 and not word[x] & 3:
+            starts.add(x)
+            x += 4
     h = struct.unpack_from(">12I4B3I", data, 0)
     for sec, off in zip(h[12:15], h[16:19]):  # prolog, epilog, unresolved
         if sec in vb and secs[sec][2] and vb[sec] + off in word:
@@ -1398,6 +1422,11 @@ def find_jumptables(img, funcs):
             relative = add >> 26 == 31 and (add >> 1) & 0x3FF == 266 and (add >> 21) & 31 == ry
             if relative:
                 prev = prev[1:]
+                # instructions scheduled between the lwzx and the add (Mario Golf's overlays: a lis r8 there)
+                ins = (add >> 16) & 31, (add >> 11) & 31
+                while len(prev) > 2 and not (prev[1] >> 26 == 31 and (prev[1] >> 1) & 0x3FF == 23) \
+                        and (prev[1] >> 21) & 31 not in ins and len(prev) > 1 and prev[1] >> 26 in (14, 15, 24, 25):
+                    prev = prev[:1] + prev[2:]
             lwzx = prev[1]
             if relative:
                 ry = (lwzx >> 21) & 31

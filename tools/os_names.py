@@ -130,6 +130,20 @@ def name_functions(read, lines):
             if {b"REL32 %x\n", b"SDA21 %x %x\n"} <= strs:
                 new[i] = "CamelotRelocate"
                 break
+        else:
+            # without the messages (Mario Golf): the SDA21 case puts r13 or r2 in the rA field (oris 0x000D and
+            # 0x0002) and the REL24 one keeps the branch's 0x03FFFFFC; exactly one function does all three
+            found = []
+            for i, n, a, s in funcs:
+                if not port_symbols.UNNAMED.match(n) or not 0x100 <= s <= 0x400:
+                    continue
+                ws = struct.unpack(f">{s // 4}I", read(a, s & ~3) or b"\0" * (s & ~3))
+                oris = {w & 0xFFFF for w in ws if w >> 26 == 25}
+                rel24 = any(w >> 26 == 21 and (w >> 6 & 31, w >> 1 & 31) == (6, 29) for w in ws)
+                if {0x000D, 0x0002} <= oris and rel24:
+                    found.append(i)
+            if len(found) == 1:
+                new[found[0]] = "CamelotRelocate"
     if "OSGetArenaHi" not in by_name:
         for k in range(len(funcs) - 3):
             group = funcs[k:k + 4]
