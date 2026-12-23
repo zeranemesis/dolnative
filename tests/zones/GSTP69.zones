@@ -1,0 +1,278 @@
+# SSX Tricky. Piste 802956F4 et type 802956F8, puis depart 8015E090 ; retour 80071F00 et +54 du jeu (GSTP69.md).
+# La preparation passe par les vrais menus (langue, carte memoire, titre, pilote, epreuve) jusqu'a une premiere course a
+# Garibaldi, pour que le pilote soit choisi. r13-7C60* : +C chargement (10 = fini), +72C course, +730 menus.
+mash32 r13-7C60*+72C*+14 0 100 a 6/start 6/a 6
+until32 r13-7C60*+C 10 3600
+wait 300
+zone Garibaldi
+call 80071F00 0x80292A44
+set8 r13-7C60*+72C*+54 1
+until32 r13-7C60*+72C 0 3000
+until32 r13-7C60*+C 10 3000
+unless32 r13-7C60*+730 0 3000
+wait 300
+set32 802956F4 0
+set32 802956F8 2
+call 8015E090 r13-7C60*+730*
+unless32 r13-7C60*+72C 0 3600
+until32 r13-7C60*+72C*+14 0 3600
+until32 r13-7C60*+C 10 3600
+wait 240
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 420
+zone Snowdream
+call 80071F00 0x80292A44
+set8 r13-7C60*+72C*+54 1
+until32 r13-7C60*+72C 0 3000
+until32 r13-7C60*+C 10 3000
+unless32 r13-7C60*+730 0 3000
+wait 300
+set32 802956F4 1
+set32 802956F8 2
+call 8015E090 r13-7C60*+730*
+unless32 r13-7C60*+72C 0 3600
+until32 r13-7C60*+72C*+14 1 3600
+until32 r13-7C60*+C 10 3600
+wait 240
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 420
+zone Elysium Alps
+call 80071F00 0x80292A44
+set8 r13-7C60*+72C*+54 1
+until32 r13-7C60*+72C 0 3000
+until32 r13-7C60*+C 10 3000
+unless32 r13-7C60*+730 0 3000
+wait 300
+set32 802956F4 2
+set32 802956F8 2
+call 8015E090 r13-7C60*+730*
+unless32 r13-7C60*+72C 0 3600
+until32 r13-7C60*+72C*+14 2 3600
+until32 r13-7C60*+C 10 3600
+wait 240
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 420
+zone Mesablanca
+call 80071F00 0x80292A44
+set8 r13-7C60*+72C*+54 1
+until32 r13-7C60*+72C 0 3000
+until32 r13-7C60*+C 10 3000
+unless32 r13-7C60*+730 0 3000
+wait 300
+set32 802956F4 3
+set32 802956F8 2
+call 8015E090 r13-7C60*+730*
+unless32 r13-7C60*+72C 0 3600
+until32 r13-7C60*+72C*+14 3 3600
+until32 r13-7C60*+C 10 3600
+wait 240
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 420
+zone Merqury City
+call 80071F00 0x80292A44
+set8 r13-7C60*+72C*+54 1
+until32 r13-7C60*+72C 0 3000
+until32 r13-7C60*+C 10 3000
+unless32 r13-7C60*+730 0 3000
+wait 300
+set32 802956F4 4
+set32 802956F8 2
+call 8015E090 r13-7C60*+730*
+unless32 r13-7C60*+72C 0 3600
+until32 r13-7C60*+72C*+14 4 3600
+until32 r13-7C60*+C 10 3600
+wait 240
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 420
+zone Aloha Ice Jam
+call 80071F00 0x80292A44
+set8 r13-7C60*+72C*+54 1
+until32 r13-7C60*+72C 0 3000
+until32 r13-7C60*+C 10 3000
+unless32 r13-7C60*+730 0 3000
+wait 300
+set32 802956F4 5
+set32 802956F8 2
+call 8015E090 r13-7C60*+730*
+unless32 r13-7C60*+72C 0 3600
+until32 r13-7C60*+72C*+14 5 3600
+until32 r13-7C60*+C 10 3600
+wait 240
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 420
+zone Pipedream
+call 80071F00 0x80292A44
+set8 r13-7C60*+72C*+54 1
+until32 r13-7C60*+72C 0 3000
+until32 r13-7C60*+C 10 3000
+unless32 r13-7C60*+730 0 3000
+wait 300
+set32 802956F4 6
+set32 802956F8 3
+call 8015E090 r13-7C60*+730*
+unless32 r13-7C60*+72C 0 3600
+until32 r13-7C60*+72C*+14 6 3600
+until32 r13-7C60*+C 10 3600
+wait 240
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 420
+zone Untracked
+call 80071F00 0x80292A44
+set8 r13-7C60*+72C*+54 1
+until32 r13-7C60*+72C 0 3000
+until32 r13-7C60*+C 10 3000
+unless32 r13-7C60*+730 0 3000
+wait 300
+set32 802956F4 7
+set32 802956F8 1
+call 8015E090 r13-7C60*+730*
+unless32 r13-7C60*+72C 0 3600
+until32 r13-7C60*+72C*+14 7 3600
+until32 r13-7C60*+C 10 3600
+wait 240
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 420
+zone Tokyo Megaplex
+call 80071F00 0x80292A44
+set8 r13-7C60*+72C*+54 1
+until32 r13-7C60*+72C 0 3000
+until32 r13-7C60*+C 10 3000
+unless32 r13-7C60*+730 0 3000
+wait 300
+set32 802956F4 8
+set32 802956F8 2
+call 8015E090 r13-7C60*+730*
+unless32 r13-7C60*+72C 0 3600
+until32 r13-7C60*+72C*+14 8 3600
+until32 r13-7C60*+C 10 3600
+wait 240
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 420
+zone Trick Tutorial
+call 80071F00 0x80292A44
+set8 r13-7C60*+72C*+54 1
+until32 r13-7C60*+72C 0 3000
+until32 r13-7C60*+C 10 3000
+unless32 r13-7C60*+730 0 3000
+wait 300
+set32 802956F4 10
+set32 802956F8 6
+call 8015E090 r13-7C60*+730*
+unless32 r13-7C60*+72C 0 3600
+until32 r13-7C60*+72C*+14 10 3600
+until32 r13-7C60*+C 10 3600
+wait 240
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 420
+zone Alaska
+call 80071F00 0x80292A44
+set8 r13-7C60*+72C*+54 1
+until32 r13-7C60*+72C 0 3000
+until32 r13-7C60*+C 10 3000
+unless32 r13-7C60*+730 0 3000
+wait 300
+set32 802956F4 11
+set32 802956F8 2
+call 8015E090 r13-7C60*+730*
+unless32 r13-7C60*+72C 0 3600
+until32 r13-7C60*+72C*+14 11 3600
+until32 r13-7C60*+C 10 3600
+wait 240
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 420
+zone Menus
+call 80071F00 0x80292A44
+set8 r13-7C60*+72C*+54 1
+until32 r13-7C60*+72C 0 3000
+until32 r13-7C60*+C 10 3000
+unless32 r13-7C60*+730 0 3000
+wait 300
+wait 300

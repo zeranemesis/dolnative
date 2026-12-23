@@ -1,0 +1,104 @@
+# The Legend of Zelda: Collector's Edition (PZLP01, Europe) - BROUILLON, jamais lance. Voir PZLP01.md
+# Ne couvre que le menu du disque. Les 7 programmes lances sont d'autres main.dol, pas encore traduits.
+# 8031A518 etat (6 menu, 8 fiche du jeu, 11 explication des commandes, 14 a 17 lancement), 8031A51C choix (0 a 6).
+mash32 8031A518 6 200 a 4
+wait 120
+
+zone menu_choix_film_WindWaker
+until32 8031A518 6
+set32 8031A51C 0
+wait 30
+until32 8031A51C 0
+
+zone menu_choix_film_retrospective
+until32 8031A518 6
+set32 8031A51C 1
+wait 30
+until32 8031A51C 1
+
+zone menu_choix_Majora_Mask
+until32 8031A518 6
+set32 8031A51C 2
+wait 30
+until32 8031A51C 2
+
+zone menu_choix_Ocarina_of_Time
+until32 8031A518 6
+set32 8031A51C 3
+wait 30
+until32 8031A51C 3
+
+zone menu_choix_Zelda_II_NES
+until32 8031A518 6
+set32 8031A51C 4
+wait 30
+until32 8031A51C 4
+
+zone menu_choix_Zelda_NES
+until32 8031A518 6
+set32 8031A51C 5
+wait 30
+until32 8031A51C 5
+
+zone menu_choix_demo_WindWaker
+until32 8031A518 6
+set32 8031A51C 6
+wait 30
+until32 8031A51C 6
+
+zone fiche_Majora_Mask
+mash32 8031A518 6 60 b 4
+wait 60
+set32 8031A51C 2
+wait 30
+press a 4
+until32 8031A518 8
+until32 8031A51C 2
+
+zone commandes_Majora_Mask
+until32 8031A518 8
+press a 4
+until32 8031A518 11
+until32 8031A51C 2
+
+zone fiche_Ocarina_of_Time
+mash32 8031A518 6 60 b 4
+wait 60
+set32 8031A51C 3
+wait 30
+press a 4
+until32 8031A518 8
+until32 8031A51C 3
+
+zone commandes_Ocarina_of_Time
+until32 8031A518 8
+press a 4
+until32 8031A518 11
+until32 8031A51C 3
+
+zone fiche_Zelda_II_NES
+mash32 8031A518 6 60 b 4
+wait 60
+set32 8031A51C 4
+wait 30
+press a 4
+until32 8031A518 8
+until32 8031A51C 4
+
+zone fiche_Zelda_NES
+mash32 8031A518 6 60 b 4
+wait 60
+set32 8031A51C 5
+wait 30
+press a 4
+until32 8031A518 8
+until32 8031A51C 5
+
+zone fiche_demo_WindWaker
+mash32 8031A518 6 60 b 4
+wait 60
+set32 8031A51C 6
+wait 30
+press a 4
+until32 8031A518 8
+until32 8031A51C 6

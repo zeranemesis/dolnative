@@ -86,6 +86,9 @@ class Func:
         self.jump_targets = []
         self.labels = set()
         self.native = False  # replaced by a PPC_NATIVE in the runtime; the translation is kept as <cname>_orig
+        self.entry = False   # code entered in the middle of another function (add_entry_points)
+        self.resumed = ()    # where the functions it calls jump back into it (resumed_loops)
+        self.resumes = False # an entry that is such a place
         self.native_reasons = set()
         self.errors = []
         self.module = 0    # REL module id (0: the DOL)
@@ -110,7 +113,7 @@ class Recompiler:
         # gets FPRF written after every scalar FP op; the others never read it
         self.fprf = any((w := img.word(a)) is not None and w >> 26 == 63 and (w >> 1) & 0x3FF == 64 and (w >> 18) & 7 in (3, 4)
                         for f in funcs for a in range(f.addr, f.end, 4))
-        self.add_entry_points(funcs)
+        self.add_entry_points(funcs, jumptables)
         import bisect
         addrs = [f.addr for f in funcs]  # funcs are sorted by address
         targets = {}
@@ -127,7 +130,7 @@ class Recompiler:
         for f, es in targets.values():
             f.jump_targets = sorted(set(f.jump_targets) | es)
 
-    def add_entry_points(self, funcs):
+    def add_entry_points(self, funcs, jumptables=()):
         """Code entered in the middle from another function (CodeWarrior's _savegpr_N / _restgpr_N,
         hand-written assembly) gets one extra C function per entry, translated from there to the end."""
         starts = sorted(self.by_addr)
@@ -148,14 +151,68 @@ class Recompiler:
                 i = bisect.bisect_right(starts, t) - 1
                 if i >= 0 and t < self.by_addr[starts[i]].end:
                     new.add((t, self.by_addr[starts[i]]))
+        # a handler of a dispatch table right after another's bctr (the NES games of Zelda Collector's Edition): discovery
+        # leaves it inside the function before, as it cannot tell it from the first case of a switch it does not know
+        # (once one is known, the words around it too, wherever they point)
+        cases = {t for table in jumptables for t in table}
+        for base, seg in self.img.segs:
+            inside = {}  # place of the word: (target, its function)
+            for k, (t,) in enumerate(struct.iter_unpack(">I", bytes(seg[:len(seg) // 4 * 4]))) if base < REL_VBASE else ():
+                if t >> 24 not in (0x80, 0x81) or t & 3 or t in self.by_addr or t in cases:
+                    continue
+                i = bisect.bisect_right(starts, t) - 1
+                if i >= 0 and t < self.by_addr[starts[i]].end:
+                    inside[k] = t, self.by_addr[starts[i]]
+            i = bisect.bisect_right(starts, base) - 1
+            code = i >= 0 and base < self.by_addr[starts[i]].end or base in self.by_addr
+            sure = [k for k, (t, _) in inside.items() if self.img.word(t - 4) == 0x4E800420]
+            new.update(inside[k] for k in sure)
+            while sure and not code:
+                k = sure.pop()
+                near = [n for n in range(k - 16, k + 17) if n in inside and inside[n] not in new]
+                new.update(inside[n] for n in near)
+                sure += near
         for t, host in sorted(new, key=lambda x: x[0]):
             e = Func(t, host.end - t, f"{host.name}+0x{t - host.addr:X}", c_name(f"{host.name}_{t:08X}", t, used))
+            e.entry = True
             for k in ("module", "section", "sec_vbase"):  # a REL's: its switches are on offsets too
                 if hasattr(host, k):
                     setattr(e, k, getattr(host, k))
             funcs.append(e)
             self.by_addr[t] = e
+        self.resumed_loops(funcs)
         funcs.sort(key=lambda f: f.addr)
+
+    def resumed_loops(self, funcs):
+        """A dispatch loop (blrl) whose handlers, other functions, mostly end by a jump into the loop instead of a return
+        (the 6502 of Zelda Collector's Edition's NES games). As calls, each one would start the loop again on top of the
+        last: a jump there returns to the loop instead, with the place in lr."""
+        jumps, calls = collections.Counter(), set()
+        for f in funcs:
+            for addr in range(f.addr, f.end, 4) if not f.entry else ():
+                w = self.img.word(addr)
+                if w is None or w >> 26 not in (16, 18):
+                    continue
+                e = self.by_addr.get(self.branch_target(addr, w))
+                if e and e.entry and not f.addr <= e.addr < f.end:
+                    jumps[e.addr] += 1
+                    if w & 1:
+                        calls.add(e.end)
+        for f in funcs:
+            words = [] if f.entry or f.end in calls else [self.img.word(a) for a in range(f.addr, f.end, 4)]
+            if 0x4E800021 not in words or sum(w is not None and w & 0xFC0007FF == 0x4C000020 for w in words) != 1:
+                continue
+            at = [e for e in funcs if e.entry and f.addr < e.addr < f.end and jumps[e.addr]]
+            if sum(jumps[e.addr] for e in at) >= 8:
+                f.resumed = [e.addr for e in at]
+                for e in at:
+                    e.resumes = True
+
+    @staticmethod
+    def resume(fn):
+        """after a call or a jump out of fn: where the callee asks to go on, if it does"""
+        fn.labels.update(fn.resumed)
+        return " switch (c->lr) { " + " ".join(f"case 0x{t:08X}u: goto L_{t:08X};" for t in fn.resumed) + " }" if fn.resumed else ""
 
     # ---- branches -------------------------------------------------------
     def branch_target(self, addr, w):
@@ -217,7 +274,10 @@ class Recompiler:
             sr = self.inline_save_restore(target)
             if sr:
                 return f"c->lr = 0x{addr + 4:08X}u; {sr}"
-            return f"c->lr = 0x{addr + 4:08X}u; {g.cname}(c);"
+            # a hand-written subroutine may leave by its host's epilogue, straight to the host's caller (Star Fox
+            # Adventures' modelAnimBuildJointMatrices): the frame is gone then, and this function is over too
+            left = f" if (c->lr != 0x{addr + 4:08X}u) return;" if g.entry else ""
+            return f"c->lr = 0x{addr + 4:08X}u; {g.cname}(c);{self.resume(fn)}{left}"
         if target == addr + 4:  # bl $+4 / bcl 20,31,$+4: reads its own address
             return f"c->lr = 0x{addr + 4:08X}u;"
         if any(lo <= target < hi for lo, hi in OVERLAYS):
@@ -225,15 +285,15 @@ class Recompiler:
         raise Unsupported(f"call into the middle of a function 0x{target:08X}")
 
     def jump(self, fn, target):
-        if fn.addr <= target < fn.end:
+        g = self.by_addr.get(target)
+        if fn.addr <= target < fn.end and not (fn.entry and g and g.resumes):
             fn.labels.add(target)
             return f"goto L_{target:08X};"
-        g = self.by_addr.get(target)
         if g:
             sr = self.inline_save_restore(target)
             if sr:
                 return f"{sr} return;"
-            return f"{g.cname}(c); return;"
+            return f"{g.cname}(c);{self.resume(fn)} return;"
         if any(lo <= target < hi for lo, hi in OVERLAYS):
             return f"ppc_call_indirect(c, 0x{target:08X}u); return;"
         raise Unsupported(f"jump into the middle of a function 0x{target:08X}")
@@ -310,14 +370,14 @@ class Recompiler:
             if xo == 16:  # bclr
                 pre, cnd = self.cond(d, a)
                 if w & 1:
-                    body = f"{{ uint32_t t = c->lr; c->lr = 0x{addr + 4:08X}u; ppc_call_indirect(c, t); }}"
+                    body = f"{{ uint32_t t = c->lr; c->lr = 0x{addr + 4:08X}u; ppc_call_indirect(c, t);{self.resume(fn)} }}"
                 else:
                     body = "ppc_catch_jump(c); return;" if getattr(fn, "catch_jump", False) else "return;"
                 return self.wrap(pre, cnd, body)
             if xo == 528:  # bcctr
                 pre, cnd = self.cond(d, a, allow_ctr=False)
                 if w & 1:
-                    body = f"c->lr = 0x{addr + 4:08X}u; ppc_call_indirect(c, c->ctr);"
+                    body = f"c->lr = 0x{addr + 4:08X}u; ppc_call_indirect(c, c->ctr);{self.resume(fn)}"
                 elif fn.jump_targets and fn.module:
                     # a REL's jump table holds addresses where the game loaded it: switch on the offset
                     cases = " ".join(f"case 0x{t - fn.sec_vbase:X}u: goto L_{t:08X};" for t in fn.jump_targets)
@@ -328,12 +388,12 @@ class Recompiler:
                 elif fn.jump_targets:
                     cases = " ".join(f"case 0x{t:08X}u: goto L_{t:08X};" for t in fn.jump_targets)
                     fn.labels.update(fn.jump_targets)
-                    body = f"switch (c->ctr) {{ {cases} default: ppc_call_indirect(c, c->ctr); return; }}"
+                    body = f"switch (c->ctr) {{ {cases} default: ppc_call_indirect(c, c->ctr);{self.resume(fn)} return; }}"
                 elif (saves := self.stack_switch(fn)) is not None:
                     fn.stack_switch = True
                     body = f"ppc_stack_jump(c, c->ctr, {int(saves)}, entry_sp, entry_lr); return;"
                 else:
-                    body = "ppc_call_indirect(c, c->ctr); return;"
+                    body = f"ppc_call_indirect(c, c->ctr);{self.resume(fn)} return;"
                 return self.wrap(pre, cnd, body)
             crops = {257: "{A} & {B}", 129: "{A} & ~{B}", 289: "~({A} ^ {B})", 225: "~({A} & {B})",
                      33: "~({A} | {B})", 449: "{A} | {B}", 417: "{A} | ~{B}", 193: "{A} ^ {B}"}
@@ -517,7 +577,11 @@ class Recompiler:
             return f"{D} = c->sr[{a & 15}];"
         if xo == 210:
             return f"c->sr[{a & 15}] = {D};"
-        if xo in (54, 86, 470, 982, 278, 246, 598, 854, 306):
+        if xo == 242:  # mtsrin: the segment by rB's top 4 bits (F-Zero GX's page table set-up)
+            return f"c->sr[{B} >> 28] = {D};"
+        if xo == 659:  # mfsrin
+            return f"{D} = c->sr[{B} >> 28];"
+        if xo in (54, 86, 470, 982, 278, 246, 598, 854, 306, 566):  # 566 tlbsync, as tlbie (306): the host maps memory
             return "/* cache/sync: no meaning natively */"
         if xo == 1014:
             return f"memset(ppc_host(({RA0(a)} + {B}) & ~31u), 0, 32);"
@@ -803,14 +867,22 @@ class Recompiler:
         if self.is_spin(fn, target, addr):
             return "ppc_spin(c); "
         if fn.addr <= target <= addr and self.img.word(addr) is not None and self.img.word(addr) >> 26 == 18 \
-                and not self.img.word(addr) & 1 and self.endless(fn):
+                and not self.img.word(addr) & 1 and self.endless(fn) and not self.leaves(target, addr):
             return "{ static long long seen_[2]; ppc_idle(c, seen_); } "  # a pass with no wait in it waits for an interrupt
         calls = lambda w: w is not None and (w & 0xFC000001 == 0x48000001 or w & 0xFC0007FF in (0x4C000421, 0x4C000021))  # noqa: E731
         if fn.addr <= target <= addr and any(calls(self.img.word(a)) for a in range(target, addr, 4)):
             return "PPC_POLL(c); "
-        if fn.addr <= target <= addr and not any(self.stores(self.img.word(a)) for a in range(target, addr + 4, 4)):
+        if fn.addr <= target <= addr and (not any(self.stores(self.img.word(a)) for a in range(target, addr + 4, 4))
+                                          or self.is_spin(fn, target, addr, constants=True)):
             return "{ static long long seen_[2]; ppc_loop(c, seen_); } "  # ends only when an interrupt writes what it reads
         return ""
+
+    def leaves(self, start, end):
+        """a loop with a way out: work inside the endless one (Mario Superstar Baseball's list of what to draw, taken for
+        a wait, slept at each object: 20 images a second)"""
+        words = ((a, self.img.word(a)) for a in range(start, end, 4))
+        return any(w is not None and w >> 26 in (16, 18) and not w & 1 and not start <= self.branch_target(a, w) <= end
+                   for a, w in words)
 
     @staticmethod
     def stores(w):
@@ -834,20 +906,31 @@ class Recompiler:
         other = lambda op: any(w >> 26 == op and (w >> 21) & 31 == 1 and (w >> 16) & 31 not in (0, 1) for w in words)
         return other(36) if other(32) and 0x4E800420 in words else None
 
-    def is_spin(self, fn, target, addr):
+    def is_spin(self, fn, target, addr, constants=False):
         """True when the code from target to the branch back at addr only reads: memory, then its own registers,
-        each pass the same as the one before. Such a loop ends only when an interrupt writes what it reads."""
+        each pass the same as the one before. Such a loop ends only when an interrupt writes what it reads.
+        constants: it may also store what never changes (Pokemon Colosseum's ARAM read clears its request's flag while it
+        waits for it); such a loop may end by itself after a pass or two, so poll() does not make it wait."""
         if not (fn.addr <= target <= addr and addr - target <= 64):
             return False
         written, live, loads = set(), set(), False
+        stored, known = set(), set()  # registers stored; those that hold a constant here, whatever the way taken
+        joins = {self.branch_target(a, w) for a in range(target, addr, 4)
+                 for w in (self.img.word(a),) if w is not None and w >> 26 in (16, 18)}
         for a in range(target, addr + 4, 4):
             w = self.img.word(a)
             if w is None or a in self.code_relocs and w >> 26 == 18:
                 return False
+            if a in joins:
+                known.clear()
             op, d, ra, rb = w >> 26, (w >> 21) & 31, (w >> 16) & 31, (w >> 11) & 31
             src, dst = [], []
             if op in (32, 34, 40, 42):
                 loads, src, dst = True, [ra], [d]
+            elif constants and op in (36, 38, 44):  # stw, stb, sth
+                src = [ra]
+                if d not in known:
+                    stored.add(d)
             elif op in (14, 15):
                 src, dst = ([ra] if ra else []), [d]
             elif op in (10, 11):
@@ -886,7 +969,10 @@ class Recompiler:
                 return False
             live |= {r for r in src if r not in written}
             written |= set(dst)
-        return loads and not live & written
+            known -= set(dst)
+            if op in (14, 15) and not ra:
+                known.add(d)
+        return loads and not (live | stored) & written
 
     def is_getter(self, f):
         """a few loads and a return (OSGetCurrentThread-like)"""
@@ -898,6 +984,8 @@ class Recompiler:
 
     # ---- one function ---------------------------------------------------
     def function(self, fn):
+        if fn.resumes:
+            return f"/* {fn.name} */\nvoid {fn.cname}(PPCContext* __restrict c) {{ c->lr = 0x{fn.addr:08X}u; }}  /* resumed_loops */"
         lines, targets = [], None
         for addr in range(fn.addr, fn.end, 4):
             w = self.img.word(addr)
@@ -914,6 +1002,11 @@ class Recompiler:
                 if prev is not None and (prev == 0x4E800020 or (prev >> 26 == 18 and not prev & 1)) \
                         and not any(addr <= t < fn.end for t in targets):
                     break  # unreachable bytes after the end (CodeWarrior's AltiVec _restvr next to _restgpr in MP7)
+                if w and w < 0x100 and prev is not None:
+                    # an assertion as some studios wrote it: an illegal instruction (.long 1, .long 2) stops the console
+                    # there. The rest of the function is sound (Spider-Man 2, DBZ Sagas)
+                    lines.append((addr, f'ppc_fatal(c, 0x{addr:08X}u, "an assertion of the game failed"); return;'))
+                    continue
                 fn.errors.append(f"0x{addr:08X} ({w:08X}): {e}")
                 lines.append((addr, f'ppc_fatal(c, 0x{addr:08X}u, "untranslated: {e}"); return;'))
         pipe = self.pipe_commands(fn)
@@ -1013,9 +1106,10 @@ def rel_symbols(path):
             yield m.group(1), m.group(2), int(m.group(3), 16), int(size.group(1), 16) if size else 0, m.group(4)
 
 
-def load_rels(iso, config, img, funcs, used):
+def load_rels(iso, config, img, funcs, used, saved=None):
     """Adds every REL of the decomp config: code at its virtual address, functions, relocations."""
     import camelot
+    import cvm
     import disc
     import fsys
     import rarc
@@ -1055,6 +1149,22 @@ def load_rels(iso, config, img, funcs, used):
                     return fh.read(1)
                 listed += [{"object": f, "auto": True, "camelot": True, "overlay": kind(f) == b"\x01"} for f in files
                            if f.lower().startswith("files/") and files[f][1] > 8 and kind(f) in (b"\x01", b"\x02")]
+        dol = b"".join(bytes(seg) for _, seg in img.segs).upper()
+        with open(iso, "rb") as fh:  # Sonic CD's levels: ELF programs in the CRI volume this program names (cvm.py)
+            for f in files:
+                if f.lower().endswith(".cvm") and os.path.basename(f).upper().encode() in dol:
+                    def part(o, k, base=files[f][0]):
+                        fh.seek(base + o)
+                        return fh.read(k)
+                    for name, (at, size) in cvm.volume(part, files[f][1]).items():
+                        found = cvm.program(part(at, size)) if name.lower().endswith(".elf") else None
+                        if found:
+                            listed.append({"object": f"{f}:{os.path.basename(name)}", "auto": True, "camelot": True, "data": found})
+    if saved and os.path.isdir(saved):  # F-Zero GX's main module, deciphered by the game: not on the disc as a REL
+        for n in sorted(os.listdir(saved)):
+            if n.lower().endswith(".rel"):
+                with open(os.path.join(saved, n), "rb") as fh:
+                    listed.append({"object": f"saved:{n[:-4]}", "auto": True, "data": fh.read()})
     seen_ids = set()
     for m in listed:
         # "files/dll/x.rel" or "orig/<version>/files/dll/x.rel"; disc names are case-insensitive like the DVD API
@@ -1079,7 +1189,7 @@ def load_rels(iso, config, img, funcs, used):
                 continue
         if m.get("camelot"):
             try:
-                found = camelot.overlay(data) if m["overlay"] else camelot.module(data)
+                found = data if "data" in m else camelot.overlay(data) if m["overlay"] else camelot.module(data)
             except (ValueError, IndexError) as e:
                 print(f"warning: {m['object']}: {e}", file=sys.stderr)
                 found = None
@@ -1155,6 +1265,10 @@ def load_rels(iso, config, img, funcs, used):
         for rel, data in mods:
             if rel.get("fixed"):
                 b, n = rel["fixed"], rel["sections"][1][1]
+                if "functions" in rel:  # an ELF program names its own
+                    OVERLAYS.append((b, b + n))
+                    OVERLAY_MAP[rel["index"]] = (b, rel["vbase"][1])
+                    continue
                 inside = {int.from_bytes(data[k:k + 4], "big") for k in range(camelot.PREFIX, len(data) - 3, 4)}
                 inside |= camelot.built_addresses(data[camelot.PREFIX:])  # lis/addi pairs (callbacks it passes)
                 ow = lambda a, b=b, n=n, data=data: (int.from_bytes(data[camelot.PREFIX + a - b:camelot.PREFIX + a - b + 4], "big")  # noqa: E731
@@ -1216,11 +1330,20 @@ def load_rels(iso, config, img, funcs, used):
         bss = next((size for off, size, ex in rel["sections"] if size and not off), 0)
         if rel.get("camelot"):  # known by its relocation table's hash; its size, and where section 1 was translated
             text, bss = rel["sections"][1][1], rel["vbase"][1]
-        modules.append((mid, rel["id"], text, bss, rel["name"], rel.get("fixed", 0)))
+        modules.append((mid, rel["id"], text, bss, rel["name"], rel.get("fixed", 0) | ("functions" in rel)))
         for i, (off, size, ex) in enumerate(rel["sections"]):
             if size and ex:
                 img.add(rel["vbase"][i], data[off:off + size])
                 sections.append((mid, i, rel["vbase"][i], size))
+        if "functions" in rel:
+            if rel["sections"][2:]:
+                img.add(rel["vbase"][2], data[rel["sections"][2][0]:])  # its switch tables
+            for a, size, name in rel["functions"]:
+                va = rel["vbase"][1] + a - rel["fixed"]
+                f = Func(va, size & ~3, f"{rel['name']}:{name}", c_name(f"{rel['name']}_{name}", va, used))
+                f.module, f.section, f.sec_vbase = mid, 1, rel["vbase"][1]
+                funcs.append(f)
+            continue
         if rel["conf"].get("auto"):
             cr, dr = code_relocs, data_relocs
             if rel.get("camelot"):  # hundreds of modules linked only to the DOL: each one's relocations alone
@@ -1271,6 +1394,13 @@ def kept_switch(word, src, rd):
             return False
         if (w & 0xFC1F07FF) == (0x7C00002E | rd << 16) and 0x4E800420 in [word.get(x + 4 * k) for k in range(1, 5)]:
             return True
+        if w & 0xFFFF0000 == 0x90010000 | rd << 21:  # put on the stack, read back for the switch (Puzzle Collection's Dr. Mario)
+            for y in range(x + 4, x + 0x400, 4):
+                v = word.get(y)
+                if v is None or v == 0x4E800020 or v & 0xFC1FFFFF == 0x90010000 | w & 0xFFFF:
+                    break
+                if v & 0xFC1FFFFF == 0x80010000 | w & 0xFFFF and kept_switch(word, y, v >> 21 & 31):
+                    return True
         op = w >> 26
         if op in (14, 15, 32, 33, 34, 35, 40, 41, 42, 43, 46) and (w >> 21) & 31 == rd \
                 or op in (21, 24, 25, 28, 29) and (w >> 16) & 31 == rd:
@@ -1280,6 +1410,10 @@ def kept_switch(word, src, rd):
 
 assert kept_switch({0: 0, 4: 0x7C63202E, 8: 0x7C6903A6, 12: 0x4E800420}, 0, 3)  # lwzx r3,r3,r4; mtctr; bctr
 assert not kept_switch({0: 0, 4: 0x4E800020, 8: 0x7C63202E, 12: 0x7C6903A6, 16: 0x4E800420}, 0, 3)  # blr first
+# stw r0,136(r1); li r0,0; lwz r5,136(r1); lwzx r0,r5,r0; mtctr; bctr, then the slot written again before it is read
+_STACKED = {0: 0, 4: 0x90010088, 8: 0x38000000, 12: 0x80A10088, 16: 0x7C05002E, 20: 0x7C0903A6, 24: 0x4E800420}
+assert kept_switch(_STACKED, 0, 0)
+assert not kept_switch({**_STACKED, 8: 0x90610088}, 0, 0)
 
 
 def rel_functions(rel, data, data_relocs, code_relocs, jumptables):
@@ -1433,6 +1567,13 @@ def find_jumptables(img, funcs):
                 continue
             # the base may be set far before (Melee PAL: loaded once, 357 instructions above, in a loop)
             prev = [img.word(addr - 4 * k) or 0 for k in range(1, 512) if addr - 4 * k >= f.addr]
+            # or at the head of a longer function (Nintendo Puzzle Collection's N64 display lists: 1782 above, on the
+            # stack), never past a blr: discovery scans whole sections, another function's registers mean nothing
+            for k in range(512, 0 if 0x4E800020 in prev else 4096):
+                w = img.word(addr - 4 * k) if addr - 4 * k >= f.addr else None
+                if w in (None, 0x4E800020):
+                    break
+                prev.append(w)
             if len(prev) < 4 or (prev[0] & 0xFC1FFFFF) != 0x7C0903A6:
                 continue
             ry = (prev[0] >> 21) & 31
@@ -1465,20 +1606,26 @@ def find_jumptables(img, funcs):
                     if slot is not None:  # the base kept on the stack (Melee PAL): the store that put it there
                         if op == 36 and (w >> 16) & 31 == 1 and w & 0xFFFF == slot:
                             ra, slot = (w >> 21) & 31, None
-                    elif lo is None and op == 32 and (w >> 21) & 31 == ra and (w >> 16) & 31 == 1:
-                        slot = w & 0xFFFF  # lwz ra, d(r1)
+                    elif hi is None and op == 32 and (w >> 21) & 31 == ra and (w >> 16) & 31 == 1:
+                        slot = w & 0xFFFF  # lwz ra, d(r1): the base, or its lis (Sonic Adventure 2)
                     elif op == 31 and (w >> 1) & 0x3FF == 444 and (w >> 16) & 31 == ra and (w >> 21) & 31 == (w >> 11) & 31:
                         ra = (w >> 21) & 31  # mr ra, rs: the table address was built in rs
                     elif lo is None and op == 14 and (w >> 21) & 31 == ra and (w >> 16) & 31:
                         lo = w & 0xFFFF
                         lo -= 0x10000 if lo & 0x8000 else 0
                         ra = (w >> 16) & 31  # addi ra, rb, lo: lis set rb
+                    elif lo is not None and hi is None and op == 14 and (w >> 21) & 31 == ra and (w >> 16) & 31:
+                        lo += (w & 0xFFFF) - (0x10000 if w & 0x8000 else 0)  # in two steps (Tetris Worlds' yacc parser)
+                        ra = (w >> 16) & 31
                     elif lo is not None and hi is None and op == 15 and (w >> 21) & 31 == ra and not (w >> 16) & 31:
                         hi = w & 0xFFFF
                         far = j > 157
                 if lo is not None and hi is not None:
                     break
-            if (lo is None or hi is None) and count and near_cmp and not relative and not fixed:
+            # found, but in the function before (discovery scans whole sections; SSX Tricky's r25): no code addresses there
+            wrong = lo is not None and hi is not None and not (
+                f.addr <= (img.word(((hi << 16) + lo) & 0xFFFFFFFF) or 0) < f.end)
+            if (lo is None or hi is None or wrong) and count and near_cmp and not relative and not fixed:
                 # the base set below, at the head of a loop the compiler moved after its body (Melee PAL's fighter
                 # scripts): a lis/addi there whose table has exactly the cases, all near
                 for ra in ((lwzx >> 16) & 31, (lwzx >> 11) & 31):
@@ -1513,6 +1660,60 @@ def find_jumptables(img, funcs):
             if entries and (count is None or len(entries) == count):
                 tables.append(entries)
     return tables
+
+
+def _far_switch(gap):  # lis r3; addi r3; stw r3,8(r1); [gap]; cmplwi r0,1; bgt; lwz r3,8(r1); slwi; lwzx; mtctr; bctr
+    code = [0x3C608001, 0x38630000, 0x90610008] + gap + [0x28000001, 0x41810010, 0x80610008, 0x5400103A, 0x7C03002E,
+                                                         0x7C0903A6, 0x4E800420]
+    img, f = Image(), type("F", (), {"addr": 0x80000000, "end": 0x80000000 + 4 * len(code)})
+    img.add(0x80000000, struct.pack(f">{len(code)}I", *code))
+    img.add(0x80010000, struct.pack(">2I", 0x80000000, 0x80000004))
+    return find_jumptables(img, [f])
+
+
+def _switch_two_addi():  # lis r9; addi r8, r9; addi r12, r8
+    code = [0x28000001, 0x41810028, 0x3D208001, 0x39090000, 0x39880000, 0x540A103A, 0x7D8C502E, 0x7D8903A6, 0x4E800420]
+    img, f = Image(), type("F", (), {"addr": 0x80000000, "end": 0x80000000 + 4 * len(code)})
+    img.add(0x80000000, struct.pack(f">{len(code)}I", *code))
+    img.add(0x80010000, struct.pack(">2I", 0x80000000, 0x80000004))
+    return find_jumptables(img, [f])
+
+
+assert _switch_two_addi() == [[0x80000000, 0x80000004]]
+assert _far_switch([0x60000000] * 2000) == [[0x80000000, 0x80000004]]
+assert _far_switch([0x60000000] * 1000 + [0x4E800020] + [0x60000000] * 999) == []  # another function's base
+
+
+def _switch_after_another():  # lis r4; addi r4 (the function before's); blr; a switch on r4, set after its body
+    code = [0x3C808002, 0x38840000, 0x4E800020, 0x28000001, 0x41810010, 0x5400103A, 0x7C04002E, 0x7C0903A6, 0x4E800420,
+            0x3CA08001, 0x38850000, 0x4BFFFFE0]
+    img, f = Image(), type("F", (), {"addr": 0x80000000, "end": 0x80000000 + 4 * len(code)})
+    img.add(0x80000000, struct.pack(f">{len(code)}I", *code))
+    img.add(0x80010000, struct.pack(">2I", 0x80000024, 0x80000028))
+    return find_jumptables(img, [f])
+
+
+assert _switch_after_another() == [[0x80000024, 0x80000028]]
+
+
+def _shared_epilogue():  # f: stwu; bl sub; b out; sub: nop; out: addi r1; blr. sub returns to f's caller, not into f
+    img, f = Image(), Func(0x80000000, 24, "f", "g_f")
+    img.add(0x80000000, struct.pack(">6I", 0x9421FFF0, 0x48000009, 0x48000008, 0x60000000, 0x38210010, 0x4E800020))
+    return Recompiler(img, [f], []).function(f)
+
+
+def _resumed_loop():  # f: loop: blrl; b loop; blr. Eight handlers jump to the loop, the last one returns
+    img, fs = Image(), [Func(0x80000000, 16, "f", "g_f")] + [Func(0x80000010 + 4 * i, 4, f"h{i}", f"g_h{i}") for i in range(9)]
+    img.add(0x80000000, struct.pack(">13I", 0x60000000, 0x4E800021, 0x4BFFFFFC, 0x4E800020,
+                                    *(0x48000000 | (-12 - 4 * i) & 0x3FFFFFC for i in range(8)), 0x4E800020))
+    r = Recompiler(img, fs, [])
+    return [r.function(r.by_addr[a]) for a in (0x80000000, 0x80000004, 0x80000010, 0x80000030)]
+
+
+_loop = _resumed_loop()
+assert "ppc_call_indirect(c, t); switch (c->lr) { case 0x80000004u: goto L_80000004; } }" in _loop[0]
+assert "{ c->lr = 0x80000004u; }" in _loop[1] and "g_f_80000004(c); return;" in _loop[2] and "g_f" not in _loop[3]
+assert "g_f_8000000C(c); if (c->lr != 0x80000008u) return;" in _shared_epilogue()
 
 
 def texture_wrap_symbols(entries, img):
@@ -1656,6 +1857,7 @@ def main():
                     help="comma-separated setjmp-like functions (their longjmp returns to the call site)")
     ap.add_argument("--iso", help="disc image, to translate the RELs that --config lists")
     ap.add_argument("--config", help="decomp-toolkit config.yml (REL list, their symbols and splits)")
+    ap.add_argument("--saved-rels", help="folder of modules the game made itself, saved by the runtime at OSLink")
     ap.add_argument("--per-file", type=int, default=250)
     ap.add_argument("--trace", help="regex of function names that print a line when called (debugging)")
     args = ap.parse_args()
@@ -1678,7 +1880,7 @@ def main():
         jumptables.append([img.word(base + i) for i in range(0, size, 4)])
     code_relocs, rel_sections, rel_modules = {}, [], []
     if args.iso:  # with a config, the RELs it lists; without, every REL on the disc
-        code_relocs, rel_jt, rel_sections, rel_modules = load_rels(args.iso, args.config, img, funcs, used)
+        code_relocs, rel_jt, rel_sections, rel_modules = load_rels(args.iso, args.config, img, funcs, used, args.saved_rels)
         jumptables += rel_jt
     jumptables += find_jumptables(img, funcs)
     natives = read_natives(args.natives) if args.natives else set()

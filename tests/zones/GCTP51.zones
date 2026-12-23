@@ -1,0 +1,392 @@
+# Crazy Taxi. mode 80437EC0 (0 titre, 1 jeu, 3 menus), sous-etat 80437EC4 ; choix du menu 802809D4 puis 802809D8 ; doutes et limites : GCTP51.md
+# Preparation, carte vide : creer la sauvegarde, puis donner un nom dans Crazy Box (sans nom, le jeu ne permet pas de choisir un defi
+# et se fige si on y pose le curseur). Crazy Box : on valide le 1-1 en tenant 80438024 au numero voulu, ce qui ouvre aussi les defis caches.
+until32 80437EC0 0 600
+mash32 80437EC0 3 90 start 6/a 6
+until32 80437EC4 1 1200
+wait 200
+press a 6
+wait 500
+call 800286CC
+until32 80437EC0 0 600
+wait 120
+mash32 80437EC0 3 90 start 6/a 6
+until32 80437EC4 1 1200
+wait 120
+set32 802809D4 2
+wait 20
+press a 6
+wait 120
+set32 802809D8 0
+wait 20
+press a 6
+wait 450
+press a 6
+wait 300
+press a 6
+wait 300
+press b 6
+wait 120
+zone Ecran-titre
+call 800286CC
+until32 80437EC0 0 600
+wait 120
+zone Menu principal
+mash32 80437EC0 3 90 start 6/a 6
+until32 80437EC4 1 1200
+wait 120
+zone Arcade
+call 800286CC
+until32 80437EC0 0 600
+wait 120
+mash32 80437EC0 3 90 start 6/a 6
+until32 80437EC4 1 1200
+wait 200
+set32 802809D4 0
+wait 20
+press a 6
+wait 200
+set32 802809D8 0
+wait 20
+mash32 80437EC0 1 200 a 6
+until32 8043800C 0 600
+mash32 80437EC4 1 90 a 6
+wait 300
+zone Original
+call 800286CC
+until32 80437EC0 0 600
+wait 120
+mash32 80437EC0 3 90 start 6/a 6
+until32 80437EC4 1 1200
+wait 200
+set32 802809D4 1
+wait 20
+press a 6
+wait 200
+set32 802809D8 0
+wait 20
+mash32 80437EC0 1 200 a 6
+until32 8043800C 1 600
+mash32 80437EC4 1 90 a 6
+wait 300
+zone Crazy Box 0
+call 800286CC
+until32 80437EC0 0 600
+wait 120
+mash32 80437EC0 3 90 start 6/a 6
+until32 80437EC4 1 1200
+wait 200
+set32 802809D4 2
+wait 20
+press a 6
+wait 200
+set32 802809D8 2
+hold32 80438024 0
+wait 20
+mash32 80437EC0 1 200 a 6
+until32 80438024 0 600
+mash32 80437EC4 1 90 a 6
+wait 300
+zone Crazy Box 1
+call 800286CC
+until32 80437EC0 0 600
+wait 120
+mash32 80437EC0 3 90 start 6/a 6
+until32 80437EC4 1 1200
+wait 200
+set32 802809D4 2
+wait 20
+press a 6
+wait 200
+set32 802809D8 2
+hold32 80438024 1
+wait 20
+mash32 80437EC0 1 200 a 6
+until32 80438024 1 600
+mash32 80437EC4 1 90 a 6
+wait 300
+zone Crazy Box 2
+call 800286CC
+until32 80437EC0 0 600
+wait 120
+mash32 80437EC0 3 90 start 6/a 6
+until32 80437EC4 1 1200
+wait 200
+set32 802809D4 2
+wait 20
+press a 6
+wait 200
+set32 802809D8 2
+hold32 80438024 2
+wait 20
+mash32 80437EC0 1 200 a 6
+until32 80438024 2 600
+mash32 80437EC4 1 90 a 6
+wait 300
+zone Crazy Box 3
+call 800286CC
+until32 80437EC0 0 600
+wait 120
+mash32 80437EC0 3 90 start 6/a 6
+until32 80437EC4 1 1200
+wait 200
+set32 802809D4 2
+wait 20
+press a 6
+wait 200
+set32 802809D8 2
+hold32 80438024 3
+wait 20
+mash32 80437EC0 1 200 a 6
+until32 80438024 3 600
+mash32 80437EC4 1 90 a 6
+wait 300
+zone Crazy Box 4
+call 800286CC
+until32 80437EC0 0 600
+wait 120
+mash32 80437EC0 3 90 start 6/a 6
+until32 80437EC4 1 1200
+wait 200
+set32 802809D4 2
+wait 20
+press a 6
+wait 200
+set32 802809D8 2
+hold32 80438024 4
+wait 20
+mash32 80437EC0 1 200 a 6
+until32 80438024 4 600
+mash32 80437EC4 1 90 a 6
+wait 300
+zone Crazy Box 5
+call 800286CC
+until32 80437EC0 0 600
+wait 120
+mash32 80437EC0 3 90 start 6/a 6
+until32 80437EC4 1 1200
+wait 200
+set32 802809D4 2
+wait 20
+press a 6
+wait 200
+set32 802809D8 2
+hold32 80438024 5
+wait 20
+mash32 80437EC0 1 200 a 6
+until32 80438024 5 600
+mash32 80437EC4 1 90 a 6
+wait 300
+zone Crazy Box 6
+call 800286CC
+until32 80437EC0 0 600
+wait 120
+mash32 80437EC0 3 90 start 6/a 6
+until32 80437EC4 1 1200
+wait 200
+set32 802809D4 2
+wait 20
+press a 6
+wait 200
+set32 802809D8 2
+hold32 80438024 6
+wait 20
+mash32 80437EC0 1 200 a 6
+until32 80438024 6 600
+mash32 80437EC4 1 90 a 6
+wait 300
+zone Crazy Box 7
+call 800286CC
+until32 80437EC0 0 600
+wait 120
+mash32 80437EC0 3 90 start 6/a 6
+until32 80437EC4 1 1200
+wait 200
+set32 802809D4 2
+wait 20
+press a 6
+wait 200
+set32 802809D8 2
+hold32 80438024 7
+wait 20
+mash32 80437EC0 1 200 a 6
+until32 80438024 7 600
+mash32 80437EC4 1 90 a 6
+wait 300
+zone Crazy Box 8
+call 800286CC
+until32 80437EC0 0 600
+wait 120
+mash32 80437EC0 3 90 start 6/a 6
+until32 80437EC4 1 1200
+wait 200
+set32 802809D4 2
+wait 20
+press a 6
+wait 200
+set32 802809D8 2
+hold32 80438024 8
+wait 20
+mash32 80437EC0 1 200 a 6
+until32 80438024 8 600
+mash32 80437EC4 1 90 a 6
+wait 300
+zone Crazy Box 9
+call 800286CC
+until32 80437EC0 0 600
+wait 120
+mash32 80437EC0 3 90 start 6/a 6
+until32 80437EC4 1 1200
+wait 200
+set32 802809D4 2
+wait 20
+press a 6
+wait 200
+set32 802809D8 2
+hold32 80438024 9
+wait 20
+mash32 80437EC0 1 200 a 6
+until32 80438024 9 600
+mash32 80437EC4 1 90 a 6
+wait 300
+zone Crazy Box 10
+call 800286CC
+until32 80437EC0 0 600
+wait 120
+mash32 80437EC0 3 90 start 6/a 6
+until32 80437EC4 1 1200
+wait 200
+set32 802809D4 2
+wait 20
+press a 6
+wait 200
+set32 802809D8 2
+hold32 80438024 10
+wait 20
+mash32 80437EC0 1 200 a 6
+until32 80438024 10 600
+mash32 80437EC4 1 90 a 6
+wait 300
+zone Crazy Box 11
+call 800286CC
+until32 80437EC0 0 600
+wait 120
+mash32 80437EC0 3 90 start 6/a 6
+until32 80437EC4 1 1200
+wait 200
+set32 802809D4 2
+wait 20
+press a 6
+wait 200
+set32 802809D8 2
+hold32 80438024 11
+wait 20
+mash32 80437EC0 1 200 a 6
+until32 80438024 11 600
+mash32 80437EC4 1 90 a 6
+wait 300
+zone Crazy Box 12
+call 800286CC
+until32 80437EC0 0 600
+wait 120
+mash32 80437EC0 3 90 start 6/a 6
+until32 80437EC4 1 1200
+wait 200
+set32 802809D4 2
+wait 20
+press a 6
+wait 200
+set32 802809D8 2
+hold32 80438024 12
+wait 20
+mash32 80437EC0 1 200 a 6
+until32 80438024 12 600
+mash32 80437EC4 1 90 a 6
+wait 300
+zone Crazy Box 13
+call 800286CC
+until32 80437EC0 0 600
+wait 120
+mash32 80437EC0 3 90 start 6/a 6
+until32 80437EC4 1 1200
+wait 200
+set32 802809D4 2
+wait 20
+press a 6
+wait 200
+set32 802809D8 2
+hold32 80438024 13
+wait 20
+mash32 80437EC0 1 200 a 6
+until32 80438024 13 600
+mash32 80437EC4 1 90 a 6
+wait 300
+zone Crazy Box 14
+call 800286CC
+until32 80437EC0 0 600
+wait 120
+mash32 80437EC0 3 90 start 6/a 6
+until32 80437EC4 1 1200
+wait 200
+set32 802809D4 2
+wait 20
+press a 6
+wait 200
+set32 802809D8 2
+hold32 80438024 14
+wait 20
+mash32 80437EC0 1 200 a 6
+until32 80438024 14 600
+mash32 80437EC4 1 90 a 6
+wait 300
+zone Crazy Box 15
+call 800286CC
+until32 80437EC0 0 600
+wait 120
+mash32 80437EC0 3 90 start 6/a 6
+until32 80437EC4 1 1200
+wait 200
+set32 802809D4 2
+wait 20
+press a 6
+wait 200
+set32 802809D8 2
+hold32 80438024 15
+wait 20
+mash32 80437EC0 1 200 a 6
+until32 80438024 15 600
+mash32 80437EC4 1 90 a 6
+wait 300
+zone Options
+call 800286CC
+until32 80437EC0 0 600
+wait 120
+mash32 80437EC0 3 90 start 6/a 6
+until32 80437EC4 1 1200
+wait 200
+set32 802809D4 3
+wait 20
+press a 6
+wait 200
+zone Records
+call 800286CC
+until32 80437EC0 0 600
+wait 120
+mash32 80437EC0 3 90 start 6/a 6
+until32 80437EC4 1 1200
+wait 200
+set32 802809D4 4
+wait 20
+press a 6
+wait 200
+zone Carte memoire
+call 800286CC
+until32 80437EC0 0 600
+wait 120
+mash32 80437EC0 3 90 start 6/a 6
+until32 80437EC4 1 1200
+wait 200
+set32 802809D4 5
+wait 20
+press a 6
+wait 200

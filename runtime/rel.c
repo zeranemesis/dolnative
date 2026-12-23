@@ -2,7 +2,10 @@
    which stays translated (it only patches memory). Once it is linked, this records where each section
    landed, which the translated code reads through RB(module, section), and lets indirect calls into
    the REL find the translated function. */
+#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <windows.h>
 #include "runtime.h"
 
 uint32_t ppc_rel_bases[PPC_REL_MAX_MODULES * PPC_REL_MAX_SECTIONS];
@@ -29,17 +32,64 @@ extern void g_OSLinkFixed_orig(PPCContext* c);
 extern void g_OSUnlink_orig(PPCContext* c);
 
 static void linked(PPCContext* c, uint32_t m);
+static void unknown_module(uint32_t m);
 
 /* OSLink(module, bss) and OSLinkFixed(module, bss) (later SDKs, TP) */
 PPC_NATIVE(OSLink) {
     uint32_t m = c->r[3];
+    unknown_module(m);
     g_OSLink_orig(c);
     linked(c, m);
 }
 PPC_NATIVE(OSLinkFixed) {
     uint32_t m = c->r[3];
+    unknown_module(m);
     g_OSLinkFixed_orig(c);
     linked(c, m);
+}
+
+/* A module the game made itself before linking it, so not on the disc as a REL (F-Zero GX deciphers its main one out
+   of enemy_line/line__.bin): saved as it is before OSLink, as rels\<id>-<text size>.rel next to the executable, for
+   the launcher to translate it and start the game again (exit code DOLN_EXIT_NEW_MODULE). */
+#define DOLN_EXIT_NEW_MODULE 3
+static void unknown_module(uint32_t m) {
+    uint32_t id = ld32(m), nsec = ld32(m + 0x0C), info = ld32(m + 0x10), text = 0, end = 0;
+    /* no REL translated: a game whose modules are all packed (Mario Superstar Baseball), its header tells it from
+       a twin of OSLink (Luigi's Mansion's sound): the section table right after a version 1 to 3 header */
+    if (!ppc_rel_module_count && (ld32(m + 0x1C) - 1 > 2 || info < 0x40 || info > 0x4C)) return;
+    if (info >= 0x80000000u || nsec - 1 >= PPC_REL_MAX_SECTIONS) return; /* linked already, or no REL */
+    for (uint32_t s = 0; s < nsec; s++) {
+        uint32_t off = ld32(m + info + 8 * s), size = ld32(m + info + 8 * s + 4);
+        if ((off & 1) && !text) text = size;
+        if (off & ~1u && (off & ~1u) + size > end) end = (off & ~1u) + size;
+    }
+    for (unsigned i = 0; i < ppc_rel_module_count; i++)
+        if (ppc_rel_modules[i].id == id && ppc_rel_modules[i].text_size == text && ppc_rel_modules[i].bss_size == ld32(m + 0x20))
+            return;
+    /* the file's end: its sections, the import table and each import's relocations, up to R_DOLPHIN_END (203) */
+    uint32_t imp = ld32(m + 0x28), imp_size = ld32(m + 0x2C);
+    if (imp + imp_size > end) end = imp + imp_size;
+    for (uint32_t k = 0; k < imp_size / 8; k++) {
+        uint32_t r = ld32(m + imp + 8 * k + 4);
+        while (r < 0x01000000u && ld8(m + r + 2) != 203) r += 8;
+        if (r + 8 > end) end = r + 8;
+    }
+    char path[MAX_PATH], name[64];
+    DWORD n = GetModuleFileNameA(NULL, path, sizeof path);
+    char* slash = n ? strrchr(path, '\\') : NULL;
+    if (!slash || end > 0x01000000u) return;
+    strcpy(slash + 1, "rels");
+    CreateDirectoryA(path, NULL);
+    snprintf(name, sizeof name, "\\%u-%u.rel", id, text);
+    strncat(path, name, sizeof path - strlen(path) - 1);
+    if (GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES) return; /* saved before and still not translated: no loop */
+    FILE* f = fopen(path, "wb");
+    if (!f) return;
+    for (uint32_t i = 0; i < end; i++) fputc(ld8(m + i), f);
+    fclose(f);
+    fprintf(stderr, "dolnative: the game made module %u itself (%u bytes): saved in %s, to be translated\n", id, end, path);
+    fflush(stderr);
+    ExitProcess(DOLN_EXIT_NEW_MODULE);
 }
 
 static void linked(PPCContext* c, uint32_t m) {
@@ -110,13 +160,42 @@ void ppc_rel_stale_call(PPCContext* ctx, void (*fn)(PPCContext*), unsigned modul
     if (!loaded_header[module]) memcpy(&RB(module, 0), saved, sizeof saved); /* unless linked again meanwhile */
 }
 
+/* An ELF program at a fixed address (tools/cvm.py: each of Sonic CD's levels), `fixed` with its low bit set: the one
+   whose code is in memory, looked up again once the game has invalidated the instruction cache after loading one */
+static const PPCRelModule* program;
+static int program_known, programs;
+static const PPCRelModule* program_loaded(void) {
+    if (program_known) return program;
+    program_known = 1;
+    program = NULL;
+    for (unsigned k = 0; k < ppc_rel_module_count && !program; k++) {
+        const PPCRelModule* r = &ppc_rel_modules[k];
+        if (!(r->fixed & 1)) continue;
+        programs = 1;
+        uint32_t h = 0x811C9DC5u;
+        for (uint32_t i = r->text_size / 4 / 8; i < r->text_size / 4; i++) h = (h ^ ld32((r->fixed & ~1u) + 4 * i)) * 0x01000193u;
+        if (h == r->id) program = r;
+    }
+    if (program) fprintf(stderr, "dolnative: program %s\n", program->name);
+    return program;
+}
+
+PPC_NATIVE_LATE(ICInvalidateRange) {
+    extern void ppc_icache_invalidate(void);
+    (void)c;
+    program_known = 0;
+    if (programs) ppc_icache_invalidate();
+}
+
 /* Where the code at a guest address was translated, or 0 if it is in no linked REL. */
 int ppc_rel_overlay_hit; /* the last ppc_rel_virtual found an overlay: not to be cached */
 uint32_t ppc_rel_virtual(uint32_t addr) {
+    const PPCRelModule* p = program_loaded();
+    if (p && addr - (p->fixed & ~1u) < p->text_size) return p->bss_size + (addr - (p->fixed & ~1u));
     /* Camelot's overlays share one address (Tennis: four at 0x80400000): the one whose first 32 bytes are there now */
     for (unsigned k = 0; k < ppc_rel_module_count; k++) {
         const PPCRelModule* r = &ppc_rel_modules[k];
-        if (!r->fixed || addr - r->fixed >= r->text_size) continue;
+        if (!r->fixed || r->fixed & 1 || addr - r->fixed >= r->text_size) continue;
         uint32_t h = 0x811C9DC5u;
         for (uint32_t i = 0; i < 32; i++) h = (h ^ ld8(r->fixed + i)) * 0x01000193u;
         if (h == r->id) { ppc_rel_overlay_hit = 1; return r->bss_size + (addr - r->fixed); }

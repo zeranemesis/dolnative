@@ -182,6 +182,22 @@ void ppc_stack_jump(PPCContext* c, uint32_t target, int saves, uint32_t sp, uint
     if (stack_dead) { DeleteFiber(stack_dead); stack_dead = NULL; }
 }
 
+/* The same, coming back by blr: DBZ Sagas' two functions (tools/os_names.py), the first running on into the second */
+static struct { int on; uint32_t sp, lr; } stack_left;
+extern void g_StackTaskSwitch_orig(PPCContext* c);
+extern void g_StackTaskLeave_orig(PPCContext* c);
+PPC_NATIVE_LATE(StackTaskSwitch) {
+    stack_left.on = 1, stack_left.sp = c->r[1], stack_left.lr = c->lr;
+    g_StackTaskSwitch_orig(c);
+}
+PPC_NATIVE_LATE(StackTaskLeave) {
+    int saves = stack_left.on;
+    stack_left.on = 0;
+    g_StackTaskLeave_orig(c);
+    c->ctr = c->lr; /* a new task's first address */
+    ppc_stack_jump(c, c->lr, saves, stack_left.sp, stack_left.lr);
+}
+
 /* C++ exceptions: see ppc_catch_slot in ppc.h. A live frame's entry stack pointer is unique on its fiber, and a
    newer record for the same one is from a later call: the newest match wins. */
 typedef struct { uint32_t sp; void* fiber; jmp_buf hb; } CatchRec;

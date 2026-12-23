@@ -1,0 +1,3 @@
+# applied by git apply: its line ends must stay as they are
+patches/*.patch -text
+*.xz binary

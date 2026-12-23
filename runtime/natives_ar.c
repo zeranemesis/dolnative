@@ -7,7 +7,6 @@
 #define ARAM_SIZE 0x01000000u
 #define ARAM_USER_BASE 0x4000u /* the first 16 KiB are reserved by the SDK */
 
-uint8_t aram[ARAM_SIZE];
 static uint32_t stack_top = ARAM_USER_BASE, dma_cb;
 static int inited;
 
@@ -51,7 +50,7 @@ PPC_NATIVE(ARFree) {
 /* ARStartDMA(type, main_addr, aram_addr, length): type 0 = main memory to ARAM */
 PPC_NATIVE(ARStartDMA) {
     copy(c->r[3] == 0, c->r[4], c->r[5], c->r[6]);
-    if (dma_cb) { ppc_defer(dma_cb, 0, 0); if (c->msr & 0x8000) ppc_late = 1; } /* after the call, as ARQPostRequest */
+    if (dma_cb) { ppc_defer(dma_cb, 0, 0); ppc_soon(c); } /* after the call, as ARQPostRequest */
 }
 
 /* ARQ: queued DMA with a callback per request. ARQRequest: next, owner, type, priority, source, dest, length, callback */
@@ -71,7 +70,7 @@ PPC_NATIVE(ARQPostRequest) {
        games poll what it changes in a loop (MP4: while (HuARDMACheck());). */
     copy(type == 0, type == 0 ? src : dst, type == 0 ? dst : src, len);
     ppc_defer(cb, req, 0);
-    if (c->msr & 0x8000) ppc_late = 1;
+    ppc_soon(c);
 }
 PPC_NATIVE(ARQRemoveRequest) { (void)c; }
 PPC_NATIVE(ARQRemoveOwnerRequest) { c->r[3] = 0; }

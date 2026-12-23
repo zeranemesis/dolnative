@@ -1,0 +1,101 @@
+# Mario Power Tennis (PAL) : les menus par la manette, depuis le demarrage (carte memoire neuve)
+wait 420
+press a 4
+wait 200
+press a 4
+wait 700
+press start 4
+wait 200
+press start 4
+wait 300
+press start 4
+wait 300
+press a 4
+wait 300
+press a 4
+wait 300
+press a 4
+wait 300
+press a 4
+wait 300
+press a 4
+wait 400
+zone menu principal
+zone exposition, simple ou double
+press a 6
+wait 250
+zone personnages
+press a 6
+wait 250
+zone niveau du second joueur
+press a 6
+wait 150
+press a 6
+wait 200
+zone choix du mode ou du court
+press a 6
+wait 250
+zone suite
+press a 6
+wait 250
+zone retour au menu
+press b 6
+wait 200
+press b 6
+wait 200
+press b 6
+wait 200
+press b 6
+wait 200
+press b 6
+wait 200
+zone tournoi
+press sright 6
+wait 60
+press a 6
+wait 250
+zone tournoi suite
+press a 6
+wait 250
+zone tournoi personnage
+press a 6
+wait 250
+zone jeux speciaux
+press b 6
+wait 200
+press b 6
+wait 200
+press b 6
+wait 200
+press sright 6
+wait 60
+press a 6
+wait 250
+zone jeux speciaux suite
+press a 6
+wait 250
+zone ligne du bas 1
+press b 6
+wait 200
+press b 6
+wait 200
+press sdown 6
+wait 60
+press a 6
+wait 250
+zone ligne du bas 2
+press b 6
+wait 200
+press sright 6
+wait 60
+press a 6
+wait 250
+zone ligne du bas 3
+press b 6
+wait 200
+press sleft 6
+wait 60
+press sleft 6
+wait 60
+press a 6
+wait 250

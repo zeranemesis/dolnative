@@ -1,0 +1,396 @@
+# Pac-Man World 2 : fn_8011F1CC(niveau, 0, 0) choisit, fn_80078590(etat) demande : 7 charger le niveau, 19 labyrinthe, 4 carte, 22 musee, 20 arcade
+# 8050DE20 niveau charge ; 8050DD90*+8 etat (9 en jeu). Voir GP2EAF.md
+# essaye en jeu le 23 decembre. OSLockMutex du jeu efface l identifiant du disque (80000000) : remis, sinon la sauvegarde echoue
+hold32 80000000 0x47503245
+hold32 80000004 0x41460000
+# 8050DB40 : lecteur de films (+124 images decodees, +15A tours) ; sur un PC charge un film se bloque : on le termine
+unless32 8050DB40*+124 0 900
+wait 450
+set16 8050DB40*+15A 1
+wait 60
+# creer la sauvegarde ? OUI
+press up 6
+wait 60
+press a 6
+wait 100
+unless32 8050DB40*+124 0 900
+wait 450
+set16 8050DB40*+15A 1
+wait 60
+mash32 8050DD90*+8 2 100 a 6/start 6
+unless32 8050DB40*+124 0 900
+wait 450
+set16 8050DB40*+15A 1
+wait 60
+mash32 8050DD90*+8 9 100 a 6/start 6
+until32 8050DE20 26
+# les vies ne baissent pas
+hold32 80396EC0 5
+wait 60
+zone FOREST 1
+call 8011F1CC 26 0 0
+call 80078590 7
+until32 8050DE20 26 3600
+until32 8050DD90*+8 9 3600
+wait 60
+# un labyrinthe rend toujours le niveau d ou il est parti : la liste part du village (26) et y revient (etat 9)
+zone labyrinthe MAZE 1B
+call 80078590 9
+until32 8050DE20 26 3600
+until32 8050DD90*+8 9 3600
+wait 60
+call 8009D3DC 6
+call 80078590 19
+until32 8050DE20 6 3600
+wait 120
+zone labyrinthe MAZE 1C
+call 80078590 9
+until32 8050DE20 26 3600
+until32 8050DD90*+8 9 3600
+wait 60
+call 8009D3DC 7
+call 80078590 19
+until32 8050DE20 7 3600
+wait 120
+zone labyrinthe MAZE 2A
+call 80078590 9
+until32 8050DE20 26 3600
+until32 8050DD90*+8 9 3600
+wait 60
+call 8009D3DC 8
+call 80078590 19
+until32 8050DE20 8 3600
+wait 120
+zone labyrinthe MAZE 2B
+call 80078590 9
+until32 8050DE20 26 3600
+until32 8050DD90*+8 9 3600
+wait 60
+call 8009D3DC 9
+call 80078590 19
+until32 8050DE20 9 3600
+wait 120
+zone labyrinthe MAZE 2C
+call 80078590 9
+until32 8050DE20 26 3600
+until32 8050DD90*+8 9 3600
+wait 60
+call 8009D3DC 10
+call 80078590 19
+until32 8050DE20 10 3600
+wait 120
+zone labyrinthe MAZE 3A
+call 80078590 9
+until32 8050DE20 26 3600
+until32 8050DD90*+8 9 3600
+wait 60
+call 8009D3DC 11
+call 80078590 19
+until32 8050DE20 11 3600
+wait 120
+zone labyrinthe MAZE 3B
+call 80078590 9
+until32 8050DE20 26 3600
+until32 8050DD90*+8 9 3600
+wait 60
+call 8009D3DC 12
+call 80078590 19
+until32 8050DE20 12 3600
+wait 120
+zone labyrinthe MAZE 3C
+call 80078590 9
+until32 8050DE20 26 3600
+until32 8050DD90*+8 9 3600
+wait 60
+call 8009D3DC 13
+call 80078590 19
+until32 8050DE20 13 3600
+wait 120
+zone labyrinthe MAZE 4A
+call 80078590 9
+until32 8050DE20 26 3600
+until32 8050DD90*+8 9 3600
+wait 60
+call 8009D3DC 14
+call 80078590 19
+until32 8050DE20 14 3600
+wait 120
+zone labyrinthe MAZE 4B
+call 80078590 9
+until32 8050DE20 26 3600
+until32 8050DD90*+8 9 3600
+wait 60
+call 8009D3DC 15
+call 80078590 19
+until32 8050DE20 15 3600
+wait 120
+zone labyrinthe MAZE 4C
+call 80078590 9
+until32 8050DE20 26 3600
+until32 8050DD90*+8 9 3600
+wait 60
+call 8009D3DC 16
+call 80078590 19
+until32 8050DE20 16 3600
+wait 120
+zone labyrinthe MAZE 5A
+call 80078590 9
+until32 8050DE20 26 3600
+until32 8050DD90*+8 9 3600
+wait 60
+call 8009D3DC 17
+call 80078590 19
+until32 8050DE20 17 3600
+wait 120
+zone labyrinthe MAZE 5B
+call 80078590 9
+until32 8050DE20 26 3600
+until32 8050DD90*+8 9 3600
+wait 60
+call 8009D3DC 18
+call 80078590 19
+until32 8050DE20 18 3600
+wait 120
+zone labyrinthe MAZE 6A
+call 80078590 9
+until32 8050DE20 26 3600
+until32 8050DD90*+8 9 3600
+wait 60
+call 8009D3DC 19
+call 80078590 19
+until32 8050DE20 19 3600
+wait 120
+zone labyrinthe MAZE 6C
+call 80078590 9
+until32 8050DE20 26 3600
+until32 8050DD90*+8 9 3600
+wait 60
+call 8009D3DC 20
+call 80078590 19
+until32 8050DE20 20 3600
+wait 120
+zone FOREST 1A
+call 80078590 9
+until32 8050DE20 26 3600
+until32 8050DD90*+8 9 3600
+wait 60
+call 8011F1CC 21 0 0
+call 80078590 7
+until32 8050DE20 21 3600
+until32 8050DD90*+8 9 3600
+wait 60
+zone FOREST 2
+call 8011F1CC 27 0 0
+call 80078590 7
+until32 8050DE20 27 3600
+until32 8050DD90*+8 9 3600
+wait 60
+zone FOREST 3
+call 8011F1CC 28 0 0
+call 80078590 7
+until32 8050DE20 28 3600
+until32 8050DD90*+8 9 3600
+wait 60
+zone FOREST 4
+call 8011F1CC 29 0 0
+call 80078590 7
+until32 8050DE20 29 3600
+until32 8050DD90*+8 9 3600
+wait 60
+zone TREE TOPS 1
+call 8011F1CC 30 0 0
+call 80078590 7
+until32 8050DE20 30 3600
+until32 8050DD90*+8 9 3600
+wait 60
+zone TREE TOPS 2
+call 8011F1CC 31 0 0
+call 80078590 7
+until32 8050DE20 31 3600
+until32 8050DD90*+8 9 3600
+wait 60
+zone TREE TOPS 3
+call 8011F1CC 32 0 0
+call 80078590 7
+until32 8050DE20 32 3600
+until32 8050DD90*+8 9 3600
+wait 60
+zone TREE TOPS 4
+call 8011F1CC 33 0 0
+call 80078590 7
+until32 8050DE20 33 3600
+until32 8050DD90*+8 9 3600
+wait 60
+zone SNOW MOUNTAIN 1A
+call 8011F1CC 22 0 0
+call 80078590 7
+until32 8050DE20 22 3600
+until32 8050DD90*+8 9 3600
+wait 60
+zone SNOW MOUNTAIN 3A
+call 8011F1CC 23 0 0
+call 80078590 7
+until32 8050DE20 23 3600
+until32 8050DD90*+8 9 3600
+wait 60
+zone SNOW MOUNTAIN 1
+call 8011F1CC 34 0 0
+call 80078590 7
+until32 8050DE20 34 3600
+until32 8050DD90*+8 9 3600
+wait 60
+zone SNOW MOUNTAIN 2
+call 8011F1CC 35 0 0
+call 80078590 7
+until32 8050DE20 35 3600
+until32 8050DD90*+8 9 3600
+wait 60
+zone SNOW MOUNTAIN 3
+call 8011F1CC 36 0 0
+call 80078590 7
+until32 8050DE20 36 3600
+until32 8050DD90*+8 9 3600
+wait 60
+zone SNOW MOUNTAIN 4
+call 8011F1CC 37 0 0
+call 80078590 7
+until32 8050DE20 37 3600
+until32 8050DD90*+8 9 3600
+wait 60
+zone LAVA 1
+call 8011F1CC 38 0 0
+call 80078590 7
+until32 8050DE20 38 3600
+until32 8050DD90*+8 9 3600
+wait 60
+zone LAVA 2
+call 8011F1CC 39 0 0
+call 80078590 7
+until32 8050DE20 39 3600
+until32 8050DD90*+8 9 3600
+wait 60
+zone LAVA 3
+call 8011F1CC 40 0 0
+call 80078590 7
+until32 8050DE20 40 3600
+until32 8050DD90*+8 9 3600
+wait 60
+zone LAVA 4
+call 8011F1CC 41 0 0
+call 80078590 7
+until32 8050DE20 41 3600
+until32 8050DD90*+8 9 3600
+wait 60
+zone OCEAN 3A
+call 8011F1CC 24 0 0
+call 80078590 7
+until32 8050DE20 24 3600
+until32 8050DD90*+8 9 3600
+wait 60
+zone OCEAN 4A
+call 8011F1CC 25 0 0
+call 80078590 7
+until32 8050DE20 25 3600
+until32 8050DD90*+8 9 3600
+wait 60
+zone OCEAN 1
+call 8011F1CC 42 0 0
+call 80078590 7
+until32 8050DE20 42 3600
+until32 8050DD90*+8 9 3600
+wait 60
+zone OCEAN 2
+call 8011F1CC 43 0 0
+call 80078590 7
+until32 8050DE20 43 3600
+until32 8050DD90*+8 9 3600
+wait 60
+zone OCEAN 3
+call 8011F1CC 44 0 0
+call 80078590 7
+until32 8050DE20 44 3600
+until32 8050DD90*+8 9 3600
+wait 60
+zone OCEAN 4
+call 8011F1CC 45 0 0
+call 80078590 7
+until32 8050DE20 45 3600
+until32 8050DD90*+8 9 3600
+wait 60
+zone GHOST ISLAND 1
+call 8011F1CC 46 0 0
+call 80078590 7
+until32 8050DE20 46 3600
+until32 8050DD90*+8 9 3600
+wait 60
+zone GHOST ISLAND 2
+call 8011F1CC 47 0 0
+call 80078590 7
+until32 8050DE20 47 3600
+until32 8050DD90*+8 9 3600
+wait 60
+zone GHOST ISLAND 3
+call 8011F1CC 48 0 0
+call 80078590 7
+until32 8050DE20 48 3600
+until32 8050DD90*+8 9 3600
+wait 60
+zone GHOST ISLAND 4
+call 8011F1CC 49 0 0
+call 80078590 7
+until32 8050DE20 49 3600
+until32 8050DD90*+8 9 3600
+wait 60
+zone carte du monde
+call 80078590 4
+until32 8050DD90*+8 4 1800
+wait 120
+zone musee
+call 80078590 22
+until32 8050DD90*+8 22 1800
+wait 120
+zone menu arcade
+# le musee ne se quitte qu avec un bouton
+press a 6
+until32 8050DD90*+8 9 1800
+call 80078590 20
+until32 8050DE20 5 3600
+until32 8050DD90*+8 9 3600
+wait 60
+# les jeux d arcade ne partent que du menu arcade : DOLN_ZONES_FROM ne peut pas commencer entre ici et la fin
+zone arcade Pac-Man
+set32 8050DD9C 1
+call 80078730 0 0
+call 80078590 21
+until32 8050DD90*+8 21 1800
+unless32 8050DD84 0 1800
+wait 180
+zone arcade Ms. Pac-Man
+set32 8050DD9C 1
+call 80078730 1 0
+call 80078590 21
+until32 8050DD90*+8 21 1800
+unless32 8050DD84 0 1800
+wait 180
+zone arcade Pac-Mania
+set32 8050DD9C 1
+call 80078730 3 0
+call 80078590 21
+until32 8050DD90*+8 21 1800
+unless32 8050DD84 0 1800
+wait 180
+zone arcade Pac-Attack
+set32 8050DBA0 0x803D7E00
+set32 8050DD9C 1
+call 80078730 4 0
+call 80078590 21
+until32 8050DD90*+8 21 1800
+unless32 8050DD84 0 1800
+wait 180
+zone ecran titre
+call 80078590 13
+until32 8050DD90*+8 9 3600
+wait 60
+call 80078590 24
+until32 8050DD90*+8 0 3600
+wait 120

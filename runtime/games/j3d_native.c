@@ -1018,8 +1018,30 @@ PPC_NATIVE(loadPosMtxIndx__6J3DSysCFiUs) {
     J3D_SKIPPABLE(loadPosMtxIndx__6J3DSysCFiUs); GXLoadPosMtxIndx((uint16_t)c->r[5], c->r[4] * 3); }
 PPC_NATIVE(loadNrmMtxIndx__6J3DSysCFiUs) {
     J3D_SKIPPABLE(loadNrmMtxIndx__6J3DSysCFiUs); GXLoadNrmMtxIndx3x3((uint16_t)c->r[5], c->r[4] * 3); }
+/* Luigi's Mansion has the same function over an older J3DSys, which loads the matrices from memory (GXLoadPosMtxImm) and
+   never sets the arrays: is that the first thing the function's first call does? */
+static int mtx_from_memory(uint32_t a) {
+    uint32_t imm = ppc_func_addr("GXLoadPosMtxImm");
+    int callee = 0;
+    for (int n = 0; n < 32; n++, a += 4) {
+        uint32_t w = ld32(a), to = a + ((w & 0x03FFFFFC) ^ 0x02000000) - 0x02000000;
+        if (w == 0x4E800020) return 0;                /* blr */
+        if ((w & 0xFC000003) != 0x48000001) continue; /* bl */
+        if (to == imm) return 1;
+        if (callee++) return 0;
+        a = to - 4;
+    }
+    return 0;
+}
 PPC_NATIVE(loadMtxIndx_PNGP__11J3DShapeMtxCFiUs) {
     J3D_SKIPPABLE(loadMtxIndx_PNGP__11J3DShapeMtxCFiUs);
+    static int from_memory = -1;
+    if (from_memory < 0) from_memory = mtx_from_memory(ppc_func_addr("loadMtxIndx_PNGP__11J3DShapeMtxCFiUs"));
+    if (from_memory) {
+        extern void g_loadMtxIndx_PNGP__11J3DShapeMtxCFiUs_orig(PPCContext* c);
+        g_loadMtxIndx_PNGP__11J3DShapeMtxCFiUs_orig(c);
+        return;
+    }
     GXLoadPosMtxIndx((uint16_t)c->r[5], c->r[4] * 3);
     GXLoadNrmMtxIndx3x3((uint16_t)c->r[5], c->r[4] * 3);
 }

@@ -511,7 +511,7 @@ u32 hwGetPos(u32 v) {
 #if MUSY_VERSION >= MUSY_VERSION_CHECK(2, 0, 2)
   case 6:
 #endif
-    pos = dspVoice[v].currentAddr - ((u32)(uintptr_t)dspVoice[v].smp_info.addr / 2);
+    pos = dspVoice[v].currentAddr - (u32)((uintptr_t)dspVoice[v].smp_info.addr / 2);
     break;
   }
 

@@ -12,31 +12,48 @@ import hashlib
 import lzma
 import mmap
 import os
+import re
 import shutil
 import subprocess
 import sys
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ENGINE, VERSION = os.path.join(ROOT, "engine"), os.path.join(ROOT, "version.txt")
+PACKAGED = os.path.isdir(ENGINE)  # the package for players: the engine and the compiler come with it (tools/package.py)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import disc  # noqa: E402
 import port_symbols  # noqa: E402
 
 
-def find_config(decomp, dol_sha1):
-    """The decomp config whose build.sha1 lists this exact main.dol."""
-    for sha_file in glob.glob(os.path.join(decomp, "config", "*", "build.sha1")):
+def find_config(decomp, dol_sha1, iso):
+    """The decomp config whose build.sha1 lists this exact main.dol; of several (MP4's three European revisions differ by
+    a few modules only), the one with the most modules identical to the disc's."""
+    found = []
+    for sha_file in sorted(glob.glob(os.path.join(decomp, "config", "*", "build.sha1"))):
         for line in open(sha_file, encoding="utf-8"):
             parts = line.split()
             if len(parts) == 2 and parts[0].lower() == dol_sha1 and parts[1].endswith(".dol"):
-                return os.path.dirname(sha_file)
-    return None
+                found.append(os.path.dirname(sha_file))
+                break
+    if len(found) < 2:
+        return found[0] if found else None
+    files = disc.list_files(iso)
+    on_disc = {hashlib.sha1(disc.read_file(iso, f, files)).hexdigest() for f in files if f.lower().endswith(".rel")}
+
+    def same(config_dir):
+        with open(os.path.join(config_dir, "config.yml"), encoding="utf-8") as f:
+            return sum(h.lower() in on_disc for h in re.findall(r"^\s*hash: (\w+)", f.read(), re.M))
+    return max(found, key=same)
 
 
 def named_symbols(decomp, config_dir, game):
     """The config's symbols.txt, or, when its functions are mostly unnamed (a version not yet worked on), a copy
     named from the best-named other version of the same decomp whose DOL is in orig/<version>/sys."""
     symbols = os.path.join(config_dir, "symbols.txt")
+    if not os.path.exists(symbols):  # a revision with the program of another: its config.yml names that one's
+        with open(os.path.join(config_dir, "config.yml"), encoding="utf-8") as f:
+            symbols = os.path.join(decomp, re.search(r"^symbols: (\S+)", f.read(), re.M)[1])
     def unnamed(path):
         names = [l.split(" ", 1)[0] for l in open(path, encoding="utf-8") if "type:function" in l]
         return sum(1 for n in names if port_symbols.UNNAMED.match(n)) / max(len(names), 1)
@@ -65,13 +82,43 @@ def best_named_config(decomp):
     return min(refs)[1] if refs else None
 
 
+def visual_studio():
+    """The newest Visual Studio with the C++ x64 tools: any edition, Build Tools and previews included."""
+    vswhere = os.path.join(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"), "Microsoft Visual Studio",
+                           "Installer", "vswhere.exe")
+    vs = ""
+    if os.path.exists(vswhere):
+        vs = subprocess.run([vswhere, "-latest", "-prerelease", "-products", "*", "-requires",
+                             "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-property", "installationPath"],
+                            capture_output=True, text=True).stdout.strip()
+    if not vs:
+        sys.exit("Visual Studio not found: install Visual Studio or its Build Tools with the workload "
+                 "\"Desktop development with C++\" (MSVC x64 tools and the Windows SDK)")
+    return vs
+
+
+def llvm_bin(vs=None):
+    """The folder of clang-cl: on PATH, LLVM's installer folder, or the one Visual Studio ships (C++ Clang tools)."""
+    if PACKAGED:
+        return os.path.join(ROOT, "llvm", "bin")
+    found = shutil.which("clang-cl")
+    if found:
+        return os.path.dirname(found)
+    for d in [os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "LLVM", "bin")] + \
+             ([os.path.join(vs, "VC", "Tools", "Llvm", "x64", "bin")] if vs else []):
+        if os.path.exists(os.path.join(d, "clang-cl.exe")):
+            return d
+    return None
+
+
 def msvc_env():
     """The environment vcvars64.bat sets up (Windows SDK headers and libraries), plus LLVM on PATH."""
-    installer = os.path.join(os.environ["ProgramFiles(x86)"], "Microsoft Visual Studio", "Installer")
-    vs = subprocess.run([os.path.join(installer, "vswhere.exe"), "-latest", "-property", "installationPath"],
-                        capture_output=True, text=True, check=True).stdout.strip()
     env = dict(os.environ)
-    env["PATH"] = installer + os.pathsep + env["PATH"]
+    if env.get("VSCMD_ARG_TGT_ARCH") == "x64" and env.get("INCLUDE") and shutil.which("clang-cl"):
+        return env  # already in that environment (several games built from one process)
+    vs = visual_studio()
+    installer = os.path.join(os.environ.get("ProgramFiles(x86)", ""), "Microsoft Visual Studio", "Installer")
+    env["PATH"] = installer + os.pathsep + env["PATH"]  # vcvars64 calls vswhere itself
     vcvars = os.path.join(vs, "VC", "Auxiliary", "Build", "vcvars64.bat")
     out = subprocess.run(f'cmd /c ""{vcvars}" >nul && set"', capture_output=True, text=True, env=env,
                          check=True).stdout
@@ -79,11 +126,86 @@ def msvc_env():
         if "=" in line:
             k, v = line.split("=", 1)
             env[k] = v
-    env["PATH"] = r"C:\Program Files\LLVM\bin" + os.pathsep + env["PATH"]
+    llvm = llvm_bin(vs)
+    if not llvm:
+        sys.exit("clang-cl not found: install LLVM (https://github.com/llvm/llvm-project/releases) or the "
+                 "\"C++ Clang tools for Windows\" of Visual Studio")
+    env["PATH"] = llvm + os.pathsep + env["PATH"]
     return env
 
 
+def install(f, folder, name=None):
+    """Copies a built file into the game's folder, even while the game is running: Windows lets a file in use be renamed,
+    not overwritten."""
+    to = os.path.join(folder, name or os.path.basename(f))
+    for old in glob.glob(to + ".old*"):
+        try:
+            os.remove(old)
+        except OSError:
+            pass  # still running
+    try:
+        shutil.copy2(f, to + ".part")  # whole or nothing: a full disk left half a program, kept as built
+        os.replace(to + ".part", to)
+    except PermissionError:
+        os.replace(to, f"{to}.old{time.time_ns()}")
+        os.replace(to + ".part", to)
+
+
+def dependencies_stamp():
+    """What decides the libraries CMake downloads (FetchContent): while it does not change, the ones in the build
+    folder are the right ones, and checking them again took 13 s per game, and an Internet connection."""
+    h = hashlib.sha1()
+    files = [os.path.join(ROOT, "CMakeLists.txt"), os.path.join(ROOT, "patches", "aurora.patch")]
+    files += sorted(glob.glob(os.path.join(ROOT, "extern", "aurora", "**", "CMakeLists.txt"), recursive=True))
+    files += sorted(glob.glob(os.path.join(ROOT, "extern", "aurora", "**", "*.cmake"), recursive=True))
+    for f in files:
+        with open(f, "rb") as g:
+            h.update(g.read())
+    return h.hexdigest()
+
+
+def lock_builds(path):
+    """One build at a time in the shared engine folder: a second launch (menu, two windows) waits its turn
+    instead of breaking the first one's CMake files. Released by unlock_builds, or when the process ends."""
+    import msvcrt
+    f = open(path, "a+b")
+    said = False
+    # a whole collection being built (DOLN_BATCH=1) lets a game someone is waiting for go first
+    batch, asked = os.environ.get("DOLN_BATCH") == "1", path + ".first"
+    if not batch:
+        open(asked, "w").close()
+    while True:
+        try:
+            if batch and os.path.exists(asked) and time.time() - os.path.getmtime(asked) < 1800:
+                raise OSError
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            if not batch and os.path.exists(asked):
+                os.remove(asked)
+            return f
+        except OSError:
+            if not said:
+                print("another game is compiling: waiting for it", flush=True)
+                said = True
+            time.sleep(2)
+
+
+def unlock_builds(f):
+    import msvcrt
+    f.seek(0)
+    msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+    f.close()
+
+
 DISC_EXTS = (".iso", ".gcm", ".rvz", ".wia", ".gcz")
+
+
+def need(size):
+    """Stops before a disc is written that the disk has no room for."""
+    import mods
+    try:
+        mods.room(size)
+    except ValueError as e:
+        sys.exit(str(e))
 
 
 def unpack(path, cache):
@@ -98,6 +220,7 @@ def unpack(path, cache):
                 sys.exit(f"no disc image in {path}")
             dest = os.path.join(out, os.path.basename(names[0]))
             if not os.path.exists(dest):
+                need(z.getinfo(names[0]).file_size)
                 print(f"extracting {names[0]}...", flush=True)
                 with z.open(names[0]) as src, open(dest + ".part", "wb") as dst:
                     shutil.copyfileobj(src, dst, 1 << 22)
@@ -112,8 +235,19 @@ def unpack(path, cache):
         sys.exit(f"no disc image in {path}")
     dest = os.path.join(out, os.path.basename(names[0]))
     if not os.path.exists(dest):
-        step(f"extracting {names[0]}", [seven, "e", "-y", f"-o{out}", path, names[0]])
+        need(1459978240)
+        step(f"extracting {names[0]}", [seven, "e", "-y", f"-o{dest}.part", path, names[0]])
+        os.replace(os.path.join(dest + ".part", os.path.basename(names[0])), dest)  # not there half written if it is stopped
+        os.rmdir(dest + ".part")
     return dest
+
+
+def compile_jobs():
+    """How many files are compiled at once: about 1 GB of memory each, and never more than the processor's threads."""
+    import ctypes
+    memory = (ctypes.c_uint64 * 8)(64)  # MEMORYSTATUSEX: its size first, then the whole memory
+    ctypes.windll.kernel32.GlobalMemoryStatusEx(memory)
+    return max(1, min(os.cpu_count() or 1, memory[1] >> 30))
 
 
 def dolphin_tool():
@@ -122,7 +256,7 @@ def dolphin_tool():
 
 
 def plain_iso(path, cache):
-    """An ISO for a compressed disc (RVZ, WIA, GCZ), converted once by Dolphin's DolphinTool into the cache."""
+    """An ISO for a compressed disc, converted once into the cache: GCZ here (gcz.py), RVZ and WIA by DolphinTool."""
     if path.lower().endswith((".zip", ".7z")):
         path = unpack(path, cache)
     if os.path.splitext(path)[1].lower() not in (".rvz", ".wia", ".gcz"):
@@ -130,10 +264,17 @@ def plain_iso(path, cache):
     iso = os.path.join(cache, "discs", os.path.splitext(os.path.basename(path))[0] + ".iso")
     if os.path.exists(iso) and os.path.getmtime(iso) >= os.path.getmtime(path):
         return iso
+    if path.lower().endswith(".gcz"):  # simple enough to read here: no Dolphin needed
+        os.makedirs(os.path.dirname(iso), exist_ok=True)
+        need(1459978240)
+        step("disc conversion", [sys.executable, os.path.join(ROOT, "tools", "gcz.py"), path, iso + ".part"])
+        os.replace(iso + ".part", iso)
+        return iso
     tool = dolphin_tool()
     if not tool:
         sys.exit(f"{path} is compressed: install Dolphin or set DOLPHINTOOL to DolphinTool.exe to convert it")
     os.makedirs(os.path.dirname(iso), exist_ok=True)
+    need(1459978240)
     step("disc conversion", [tool, "convert", "-i", path, "-o", iso + ".part", "-f", "iso"])
     os.replace(iso + ".part", iso)
     return iso
@@ -145,13 +286,21 @@ def step(title, cmd, env=None, log=None):
     with open(log, "a", encoding="utf-8") if log else open(os.devnull, "w") as out:
         r = subprocess.run(cmd, env=env, stdout=out, stderr=subprocess.STDOUT)
     if r.returncode:
-        sys.exit(f"{title} failed (exit {r.returncode})" + (f": see {log}" if log else ""))
+        free = shutil.disk_usage(os.environ["LOCALAPPDATA"]).free >> 20
+        sys.exit(f"{title} failed (exit {r.returncode})" + (f": see {log}" if log else "")
+                 + (f"; only {free} MB free on the disk of {os.environ['LOCALAPPDATA']}: make room (3 GB)" if free < 3072 else ""))
     print(f"{title}: {time.time() - t:.0f} s", flush=True)
 
 
 def host_cpu_profile():
     # Use the same feature requirements as direct CMake builds. Older caches required AVX2 + FMA.
-    compiler = shutil.which("clang-cl", path=r"C:\Program Files\LLVM\bin" + os.pathsep + os.environ["PATH"])
+    llvm = llvm_bin()
+    if not llvm:  # msvc_env() then compiles with the one Visual Studio ships: the same one answers here
+        try:
+            llvm = llvm_bin(visual_studio())
+        except SystemExit:
+            pass  # no compiler left on this PC: a game already built for sse2 still starts
+    compiler = llvm and os.path.join(llvm, "clang-cl.exe")
     if not compiler:
         return "sse2"
     result = subprocess.run([compiler, "--driver-mode=gcc", "-march=native", "-E", "-P",
@@ -169,10 +318,16 @@ def game_creation_flags():
     return 0
 
 
+def shaders_mark(game):
+    # what is compiled for one graphics interface is of no use to another
+    backend = os.environ.get("DOLN_BACKEND", "d3d12")
+    return os.path.join(game, "shaders.done" if backend == "d3d12" else f"shaders-{backend}.done")
+
+
 def shaders_prepared(game, exe, seed):
     # A previous build's cache may require a long recompilation. Only wait
     # automatically when this executable has finished its preparation pass.
-    done = os.path.join(game, "shaders.done")
+    done = shaders_mark(game)
     try:
         return os.path.getmtime(done) >= max(os.path.getmtime(exe), os.path.getmtime(seed))
     except OSError:
@@ -183,6 +338,29 @@ def supports(exe, marker):
     # The generated executables can be hundreds of MB. Search their mapped contents in place.
     with open(exe, "rb") as binary, mmap.mmap(binary.fileno(), 0, access=mmap.ACCESS_READ) as image:
         return image.find(marker.encode("ascii")) >= 0 or image.find(marker.encode("utf-16-le")) >= 0
+
+
+def other_programs(iso, dol):
+    """{place on the disc: name} of the programs this one hands over to: the .dol and .tgc of the disc it names."""
+    files, text = disc.list_files(iso), dol.upper()
+    return {at: name for name, (at, size) in files.items()
+            if name.lower().endswith((".dol", ".tgc")) and os.path.basename(name).upper().encode() in text}
+
+
+def program_dol(iso, at):
+    """The code of the program at this place: a DOL, or the one of a TGC (a disc in a file)."""
+    with open(iso, "rb") as f:
+        f.seek(at)
+        head = f.read(0x38)
+        if head[:4] == b"\xae\x0f\x38\xa2":
+            at += int.from_bytes(head[0x1C:0x20], "big")
+            f.seek(at)
+        else:
+            f.seek(at)
+        head = f.read(0x100)
+        word = lambda i: int.from_bytes(head[i:i + 4], "big")  # noqa: E731
+        f.seek(at)
+        return f.read(max(word(4 * i) + word(0x90 + 4 * i) for i in range(18)))
 
 
 def main():
@@ -196,9 +374,13 @@ def main():
     ap.add_argument("--benchmark-seconds", type=int, help="request a clean exit after this many seconds in an isolated benchmark")
     ap.add_argument("--no-run", action="store_true")
     ap.add_argument("--shaders", action="store_true", help="prepare the game and compile its known shaders, without running it")
+    ap.add_argument("--program", metavar="NAME", help="another program of the disc (a .dol or .tgc file) instead of its own")
     build_options = ap.add_mutually_exclusive_group()
     build_options.add_argument("--relink", action="store_true", help="rebuild native code using the existing translation")
     build_options.add_argument("--rebuild", action="store_true", help="translate and compile again")
+    build_options.add_argument("--translate-only", action="store_true", help="translate again without compiling (then --relink): "
+                               "a translation needs one core and none of the shared build folder")
+    ap.add_argument("--names-only", metavar="FILE", help="name the game's functions into FILE and stop: nothing is built")
     ap.add_argument("--trace", help="debugging: regex of functions that print a line when called")
     args = ap.parse_args()
     if args.reuse_shaders and not args.benchmark_seconds:
@@ -216,27 +398,46 @@ def main():
         step("menu configuration", ["cmake", "-S", os.path.join(ROOT, "menu"), "-B", build, "-G", "Ninja",
                                     "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_CXX_COMPILER=clang-cl"], env=env)
         step("menu compilation", ["cmake", "--build", build], env=env)
-        subprocess.Popen([os.path.join(build, "dolnative_menu.exe")], cwd=build, close_fds=True)
+        subprocess.Popen([os.path.join(build, "dolnative_menu.exe")], cwd=build, close_fds=True,
+                         env=dict(os.environ, DOLN_PYTHON=sys.executable))  # the menu runs the tools with this Python
         return
     args.iso = plain_iso(os.path.abspath(args.iso), cache)
     print(f"disc: {args.iso}", flush=True)
     dol = disc.dol_bytes(args.iso)
+    programs = other_programs(args.iso, dol)
+    if args.program:
+        at = next((a for a, name in programs.items() if os.path.basename(name).lower() == args.program.lower()), None)
+        if at is None:
+            sys.exit(f"no program {args.program} on this disc: {', '.join(map(os.path.basename, programs.values())) or 'none'}")
+        dol = program_dol(args.iso, at)
+        if programs[at].lower().endswith(".tgc"):  # its files, for the tools below (disc.py)
+            os.environ["DOLN_TGC"] = f"{at:x}"
     sha1 = hashlib.sha1(dol).hexdigest()
     with open(args.iso, "rb") as f:
         game_id = f.read(6).decode("ascii", "replace")
-    config_dir = find_config(args.decomp, sha1) if args.decomp else None
+    config_dir = find_config(args.decomp, sha1, args.iso) if args.decomp else None
     if args.decomp and not config_dir:
         print(f"no config in {args.decomp}/config lists this main.dol (SHA-1 {sha1}): working without the decomp")
 
-    game =os.path.join(cache, "games", f"{game_id}-{sha1[:12]}")
+    import mods
+    made = mods.patched(args.iso)  # a disc made by a patch: its own folder even with the original's ID and code
+    game = os.path.join(cache, "games", f"{made['key']}~{sha1[:12]}" if made else f"{game_id}-{sha1[:12]}")
+    if args.program:  # not "ID-...": that one is the disc's own
+        game = os.path.join(cache, "games", f"{made['key'] if made else game_id}.program-{sha1[:12]}")
     exe = os.path.join(game, "dolnative.exe")
     cpu = host_cpu_profile()
+    if PACKAGED:
+        cpu = "avx2" if cpu == "avx512" else cpu
+        said = os.path.join(game, "version.txt")  # prepared by another version of dolnative: again, with this one
+        if os.path.exists(exe) and not (os.path.exists(said) and open(said).read() == open(VERSION).read()):
+            args.rebuild = True
     profile_file = os.path.join(game, "cpu-profile.txt")
     cached_cpu = "avx2"
     if os.path.isfile(profile_file):
         with open(profile_file, encoding="ascii") as f:
             cached_cpu = f.read().strip()
-    translate = args.rebuild or not os.path.exists(exe)
+    translate = (args.rebuild or args.translate_only or args.names_only
+                 or not os.path.exists(exe) and not (args.relink and os.path.isfile(os.path.join(game, "gen", "table.c"))))
     if not translate and (args.relink or cached_cpu != cpu):
         if cached_cpu != cpu:
             print(f"CPU profile changed from {cached_cpu} to {cpu}", flush=True)
@@ -254,7 +455,12 @@ def main():
         with open(os.path.join(game, "main.dol"), "wb") as f:
             f.write(dol)
         refs = os.path.join(cache, "refs.txt")  # "dol|symbols" of games translated with a decomp
-        if config_dir:
+        packed = os.path.join(ROOT, "tools", "names", f"{game_id}-{sha1[:12]}.config.tar.xz")
+        if not config_dir and not args.program and os.path.exists(packed) and os.environ.get("DOLN_KNOWN_NAMES") != "0":
+            import known_names
+            config, symbols = known_names.unpack_config(packed, os.path.join(game, "decomp"))
+            config_dir = os.path.dirname(config)
+        elif config_dir:
             symbols = named_symbols(args.decomp, config_dir, game)
             line = f"{os.path.join(game, 'main.dol')}|{symbols}"
             known = open(refs, encoding="utf-8").read().splitlines() if os.path.exists(refs) else []
@@ -262,12 +468,19 @@ def main():
                 with open(refs, "a", encoding="utf-8") as f:
                     f.write(line + "\n")
         else:
-            symbols = os.path.join(game, "symbols.txt")
+            symbols = args.names_only or os.path.join(game, "symbols.txt")
             # names aligned beforehand on another build of the game (tools/align_names.py: MKDD from the
             # MarioClub build) name nearly everything: kept, discovery would replace them with far fewer
             aligned = os.path.join(game, "symbols.aligned.txt")
+            # a disc already worked on: its function list comes with dolnative, the same on every PC (DOLN_KNOWN_NAMES=0
+            # finds it again from the references of this one)
+            lists = [os.path.join(ROOT, "tools", "names", f"{game_id}{kind}-{sha1[:12]}.txt.xz") for kind in ("", ".program")]
+            known = next(filter(os.path.exists, lists), None) if os.environ.get("DOLN_KNOWN_NAMES") != "0" else None
             if os.path.exists(aligned):
                 shutil.copyfile(aligned, symbols)
+            elif known:
+                import known_names
+                known_names.unpack_list(known, symbols)
             else:
                 step("function discovery", [sys.executable, os.path.join(ROOT, "tools", "discover.py"),
                                             os.path.join(game, "main.dol"), symbols], log=log)
@@ -279,14 +492,22 @@ def main():
                               os.path.join(game, "main.dol"), symbols, symbols], log=log)
 
                 # then the SDK and common libraries from Dolphin's signature database, if Dolphin is installed
+                # next to DolphinTool, or in any Dolphin install (older ones have no DolphinTool)
                 dsy = os.environ.get("DOLPHIN_SIGNATURES") or next(iter(glob.glob(os.path.join(
-                    os.path.dirname(dolphin_tool() or ""), "Sys", "totaldb.dsy"))), None)
+                    os.path.dirname(dolphin_tool() or ""), "Sys", "totaldb.dsy")) + glob.glob(os.path.join(
+                    os.environ.get("ProgramFiles", ""), "Dolphin*", "Sys", "totaldb.dsy"))), None)
                 if dsy and os.path.exists(dsy):
                     step("names from Dolphin's signatures", [sys.executable, os.path.join(ROOT, "tools", "dsy_names.py"),
                          dsy, os.path.join(game, "main.dol"), symbols, symbols], log=log)
                 # last, what the remaining ones call (SDK functions changed between versions keep their calls)
                 pairs = [p for ref in (open(refs, encoding="utf-8").read().splitlines() if os.path.exists(refs) else [])
-                         for p in ref.split("|") if os.path.exists(ref.split("|")[0]) and os.path.exists(ref.split("|")[1])]
+                         for p in ref.split("|") if os.path.exists(ref.split("|")[0]) and os.path.exists(ref.split("|")[1])
+                         # never its own earlier names: a wrong one would come back at each build
+                         and os.path.abspath(ref.split("|")[0]) != os.path.abspath(os.path.join(game, "main.dol"))]
+                gone = [ref for ref in (open(refs, encoding="utf-8").read().splitlines() if os.path.exists(refs) else [])
+                        if ref.strip() and not all(os.path.exists(p) for p in ref.split("|"))]
+                if gone:  # without them about 200 SDK functions stay unnamed and games stop at boot
+                    print(f"warning: naming references missing ({'; '.join(gone)}): names from calls skipped", flush=True)
                 if pairs:
                     step("names from calls", [sys.executable, os.path.join(ROOT, "tools", "call_names.py")]
                          + (["--dsy", dsy] if dsy and os.path.exists(dsy) else [])
@@ -302,37 +523,94 @@ def main():
                 if pairs:
                     step("names from likeness", [sys.executable, os.path.join(ROOT, "tools", "like_names.py"),
                          os.path.join(game, "main.dol"), symbols, symbols] + pairs, log=log)
+                    # built with SN's tools: compared again without the small data register, then what the new names tell
+                    if port_symbols.uses_r13_only(port_symbols.dol_reader(dol), open(symbols, encoding="utf-8").read().splitlines()):
+                        for ref_dol, ref_symbols in zip(pairs[::2], pairs[1::2]):
+                            step(f"names from {os.path.basename(os.path.dirname(ref_dol))}, small data on r13",
+                                 [sys.executable, os.path.join(ROOT, "tools", "port_symbols.py"), "--r13", ref_dol, ref_symbols,
+                                  os.path.join(game, "main.dol"), symbols, symbols], log=log)
+                        for tool in ("call_names.py", "order_names.py", "like_names.py"):
+                            step(f"names again ({tool})", [sys.executable, os.path.join(ROOT, "tools", tool),
+                                 os.path.join(game, "main.dol"), symbols, symbols] + pairs, log=log)
             step("OS names", [sys.executable, os.path.join(ROOT, "tools", "os_names.py"), os.path.join(game, "main.dol"),
                               symbols, symbols], log=log)
+        if args.names_only:
+            if os.path.abspath(symbols) != os.path.abspath(args.names_only):
+                shutil.copyfile(symbols, args.names_only)
+            return
         step("function list", [sys.executable, os.path.join(ROOT, "tools", "symbols_to_map.py"), symbols,
                                os.path.join(game, "main.map")], log=log)
         gen = os.path.join(game, "gen")  # kept: recomp.py rewrites only the files that change, the rest is not rebuilt
         step("translation", [sys.executable, os.path.join(ROOT, "tools", "recomp.py"), os.path.join(game, "main.dol"),
                              os.path.join(game, "main.map"), gen, "--symbols", symbols,
-                             "--natives", os.path.join(ROOT, "runtime"), "--iso", args.iso]
+                             "--natives", os.path.join(ROOT, "runtime"), "--iso", args.iso,
+                             "--saved-rels", os.path.join(game, "rels")]
              + (["--config", os.path.join(config_dir, "config.yml")] if config_dir else [])
              + (["--trace", args.trace] if args.trace else []), log=log)
         step("game display lists", [sys.executable, os.path.join(ROOT, "tools", "static_dl.py"), os.path.join(game, "main.dol"),
                                     symbols, os.path.join(gen, "static_dl.c"), "--iso", args.iso]
              + (["--config", os.path.join(config_dir, "config.yml")] if config_dir else []), log=log)
+        step("sound routines", [sys.executable, os.path.join(ROOT, "tools", "ea_sounds.py"), args.iso,
+                                os.path.join(gen, "ea_sounds.c")], log=log)
         step("model meshes", [sys.executable, os.path.join(ROOT, "tools", "j3d_meshes.py"), args.iso,
                               os.path.join(game, "meshes.bin")], log=log)
-    if translate or args.relink or cached_cpu != cpu:
+    if PACKAGED and (translate or args.relink or cached_cpu != cpu) and not args.translate_only:
+        import engine
+        lock = lock_builds(os.path.join(cache, "build.lock"))
+        t = time.time()
+        print("compilation...", flush=True)  # (a step of the launcher's list: menu.cpp, Run::line)
+        built = engine.compile_game(os.path.join(ENGINE, cpu), cpu, gen, game, llvm_bin(), log, compile_jobs())
+        print(f"compilation: {time.time() - t:.0f} s", flush=True)
+        install(built, game, "game.dll")
+        os.remove(built)
+        for f in glob.glob(os.path.join(ENGINE, cpu, "*.exe")) + glob.glob(os.path.join(ENGINE, cpu, "*.dll")):
+            install(f, game)
+        # Dawn's D3D11 finds Windows' own shader compiler next to the program only (CMakeLists.txt)
+        for f in [os.path.join(os.environ["SystemRoot"], "System32", "d3dcompiler_47.dll")] + glob.glob(os.path.join(ROOT, "runtime", "data", "*")):
+            if os.path.exists(f):
+                shutil.copy2(f, game)
+        shutil.copy2(os.path.join(ENGINE, cpu, "cpu-profile.txt"), game)
+        shutil.copy2(VERSION, game)
+        unlock_builds(lock)
+        print(f"ready: {exe}")
+    elif (translate or args.relink or cached_cpu != cpu) and not args.translate_only:
         env = msvc_env()
         build = os.path.join(cache, "build")  # shared: Aurora and MusyX are compiled once for every game
-        step("configuration", ["cmake", "-S", ROOT, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
+        os.makedirs(build, exist_ok=True)
+        lock = lock_builds(os.path.join(cache, "build.lock"))
+        stamp, stamp_file = dependencies_stamp(), os.path.join(build, "dependencies.stamp")
+        have_libs = os.path.exists(stamp_file) and open(stamp_file).read() == stamp
+        step("configuration", ["cmake", f"-DFETCHCONTENT_FULLY_DISCONNECTED={'ON' if have_libs else 'OFF'}", "-S", ROOT, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
                                "-DCMAKE_C_COMPILER=clang-cl", "-DCMAKE_CXX_COMPILER=clang-cl",
                                "-DDOLN_TRAIN=OFF", "-DDOLN_PROFILE=", "-DDOLN_FAST_FLUSH=OFF", f"-DGEN_DIR={gen}", f"-DDOLN_CPU={cpu}"],
              env=env, log=log)
+        if not have_libs:
+            with open(stamp_file, "w") as f:
+                f.write(stamp)
         step("compilation", ["cmake", "--build", build], env=env, log=log)
         for f in glob.glob(os.path.join(build, "*.exe")) + glob.glob(os.path.join(build, "*.dll")) + glob.glob(os.path.join(build, "*.pdb")):
-            shutil.copy2(f, game)
+            install(f, game)
         for f in glob.glob(os.path.join(ROOT, "runtime", "data", "*")):  # replacement IPL fonts and their license
             shutil.copy2(f, game)
         shutil.copy2(os.path.join(build, "cpu-profile.txt"), game)
+        unlock_builds(lock)
         print(f"ready: {exe}")
+    if translate or args.relink or cached_cpu != cpu:
+        if not args.program:  # the programs it hands over to, each once (two films of Zelda's share their code)
+            done = set()
+            for at, name in programs.items():
+                code = program_dol(args.iso, at)
+                if code not in done:
+                    done.add(code)
+                    step(f"program {os.path.basename(name)}", [sys.executable, os.path.abspath(__file__), args.iso, "--no-run", "--program",
+                         os.path.basename(name)] + (["--rebuild"] if args.rebuild else ["--translate-only"] if args.translate_only
+                                                    else ["--relink"] if args.relink else []))
+    if args.translate_only:
+        return
     # the shaders this game uses, recorded while testing it: Aurora compiles the ones it finds next to the game
     known, seed = os.path.join(ROOT, "runtime", "shaders", game_id + ".db.xz"), os.path.join(game, "initial_pipeline_cache.db")
+    if made and not os.path.exists(known):
+        known = os.path.join(ROOT, "runtime", "shaders", made["base"] + ".db.xz")
     if os.path.exists(known) and (not os.path.exists(seed) or os.path.getmtime(seed) < os.path.getmtime(known)):
         with lzma.open(known) as src, open(seed + ".part", "wb") as dst:
             shutil.copyfileobj(src, dst)
@@ -346,17 +624,21 @@ def main():
                 and game_id.isascii() and game_id.isalnum()):
             import sqlite3
             from shader_seeds import merge_seed
-            cache_db = os.path.join(os.environ["APPDATA"], "dolnative", "shaders", game_id, "pipeline_cache.db")
+            cache_db = os.path.join(mods.user_dir(made) if made else os.path.join(os.environ["APPDATA"], "dolnative", "shaders", game_id),
+                                    "pipeline_cache.db")
             try:
                 merge_seed(seed, [cache_db])
             except (OSError, sqlite3.Error, ValueError) as error:
                 print(f"keeping existing shader seed: {error}", file=sys.stderr)
-        code = subprocess.run([exe, os.path.abspath(args.iso)], cwd=game, env=dict(os.environ, DOLN_SHADERS="1")).returncode
+        shaders_env = dict(os.environ, DOLN_SHADERS="1")
+        if made and "DOLN_USER_DIR" not in shaders_env:
+            os.makedirs(mods.user_dir(made), exist_ok=True)
+            shaders_env["DOLN_USER_DIR"] = mods.user_dir(made)
+        code = subprocess.run([exe, os.path.abspath(args.iso)], cwd=game, env=shaders_env).returncode
         if code == 0:
-            open(os.path.join(game, "shaders.done"), "w").close()
+            open(shaders_mark(game), "w").close()
         sys.exit(code)
     if not args.no_run:
-        import mods
         env = mods.prepare(game_id, args.iso, game)
         if env and not supports(exe, "DOLN_TEXTURES"):
             sys.exit("this game was built before mods: --rebuild it, or disable its mods")
@@ -368,6 +650,11 @@ def main():
             launch_env["DOLN_WAIT_SHADERS"] = "1"
         elif not args.benchmark and "DOLN_USER_DIR" not in launch_env and shaders_prepared(game, exe, seed):
             launch_env.setdefault("DOLN_WAIT_SHADERS", "1")
+        if made:
+            launch_env["DOLN_RA_HARDCORE"] = "0"  # not the game RetroAchievements knows
+            if "DOLN_USER_DIR" not in launch_env:  # its own memory cards: its saves may break the original's
+                os.makedirs(mods.user_dir(made), exist_ok=True)
+                launch_env["DOLN_USER_DIR"] = mods.user_dir(made)
         if args.benchmark:
             import json
             from pathlib import Path
@@ -422,7 +709,35 @@ def main():
             (dest / "summary.json").write_text(report + "\n", encoding="utf-8")
             print(report)
             sys.exit(code or int("error" in result))
-        sys.exit(subprocess.run([exe, os.path.abspath(args.iso)], cwd=game, env=launch_env, creationflags=game_flags).returncode)
+        if args.program:
+            launch_env["DOLN_BOOT"] = f"{at:x}"
+        else:
+            at = 0
+        hurried = 0
+        while True:
+            started = time.monotonic()
+            code = subprocess.run([exe, os.path.abspath(args.iso)], cwd=os.path.dirname(exe), env=launch_env, creationflags=game_flags).returncode
+            if code != 4:
+                break
+            # it hands over to another program of the disc, or starts again (runtime/host.c, boot_next)
+            hurried = hurried + 1 if time.monotonic() - started < 3 else 0
+            if hurried > 3:
+                sys.exit("the game keeps starting again")
+            launch_env["DOLN_BOOT"] = os.path.join(os.path.dirname(exe), "boot.next")
+            with open(launch_env["DOLN_BOOT"], "rb") as f:
+                at = int.from_bytes(f.read(4), "little")
+            code = hashlib.sha1(program_dol(args.iso, at) if at else disc.dol_bytes(args.iso)).hexdigest()[:12]
+            owner = made["key"] if made else game_id
+            exe = os.path.join(cache, "games", f"{owner}.program-{code}" if at else f"{owner}{'~' if made else '-'}{code}", "dolnative.exe")
+            if not os.path.exists(exe):
+                sys.exit(f"the program at 0x{at:X} of the disc is not built: --rebuild the game")
+        if code == 3:  # the game made a module itself (runtime/rel.c saved it in rels): translate it, then play again
+            print("the game made a module of its own: translating it", flush=True)
+            argv = [a for a in sys.argv[1:] if a not in ("--rebuild", "--relink")]
+            if at and not args.program:
+                argv += ["--program", os.path.basename(programs[at])]
+            sys.exit(subprocess.run([sys.executable, os.path.abspath(__file__)] + argv + ["--rebuild"]).returncode)
+        sys.exit(code)
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@
   python disc.py extract-dol game.iso main.dol
 As a module: dol_bytes(iso), read_file(iso, "files/dll/bootDll.rel"), list_files(iso).
 """
+import os
 import struct
 import sys
 
@@ -21,16 +22,22 @@ def dol_bytes(iso):
 
 
 def _fst(f):
-    f.seek(0x424)
+    """The file table, and what to add to its places. DOLN_TGC (hexadecimal): the one of the TGC there, a disc in a file."""
+    at, shift = int(os.environ.get("DOLN_TGC") or "0", 16), 0
+    f.seek(at + 0x10 if at else 0x424)
     off, size = struct.unpack(">2I", f.read(8))
-    f.seek(off)
-    return f.read(size)
+    if at:
+        f.seek(at + 0x24)
+        files, was = struct.unpack(">I12xI", f.read(20))
+        shift = at + files - was
+    f.seek(at + off)
+    return f.read(size), shift
 
 
 def list_files(iso):
     """{"files/dir/name": (disc offset, size)} with paths as the decomp's config writes them."""
     with open(iso, "rb") as f:
-        fst = _fst(f)
+        fst, shift = _fst(f)
     count = struct.unpack_from(">I", fst, 8)[0]
     names = fst[12 * count:]
     out, stack = {}, [(count, "files")]
@@ -47,7 +54,7 @@ def list_files(iso):
         if flags_name >> 24:
             stack.append((b, path))
         else:
-            out[path] = (a, b)
+            out[path] = (a + shift, b)
     return out
 
 

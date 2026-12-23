@@ -1,0 +1,47 @@
+# 3 controllers through the menus to a versus race, then its pause
+#env DOLN_PADS=3
+wait 700
+press start 6
+wait 260
+press start 6
+wait 300
+press a 6
+wait 300
+press a 6
+wait 200
+press a 6
+wait 300
+press a 6
+wait 320
+zone joueurs
+press sdown 8
+wait 40
+press sdown 8
+wait 40
+press a 6
+wait 260
+zone mode
+press a 6
+wait 240
+press a 6
+wait 240
+press a 6
+wait 240
+press a 6
+wait 240
+press a 6
+wait 240
+press a 6
+wait 240
+press a 6
+wait 240
+press a 6
+wait 240
+zone course
+mash32 803D5628*+18*+C 3 90 a 6
+press a 700
+wait 500
+zone pause
+wait 300
+press start 6
+wait 100

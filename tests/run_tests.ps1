@@ -9,6 +9,20 @@ python "$root\tests\test_semantics.py" $out
 if ($LASTEXITCODE) { exit 1 }
 python -B "$root\tests\test_cpu_profile.py"
 if ($LASTEXITCODE) { exit 1 }
+python -B "$root\tests\test_xdelta.py"
+if ($LASTEXITCODE) { exit 1 }
+python -B "$root\tests\test_mods.py"
+if ($LASTEXITCODE) { exit 1 }
+python -B "$root\tests\test_langues.py"
+if ($LASTEXITCODE) { exit 1 }
+python -B "$root\tests\test_programs.py"
+if ($LASTEXITCODE) { exit 1 }
+python -B "$root\tests\test_cvm.py"
+if ($LASTEXITCODE) { exit 1 }
+python -B "$root\tests\test_zone_flaws.py"
+if ($LASTEXITCODE) { exit 1 }
+python -B "$root\tests\test_ea_sounds.py"
+if ($LASTEXITCODE) { exit 1 }
 python -B "$root\tests\test_benchmark.py"
 if ($LASTEXITCODE) { exit 1 }
 python -B "$root\tests\test_audit_native.py"
@@ -46,6 +60,10 @@ if ($LASTEXITCODE) { exit 1 }
 clang-cl /nologo /O2 "/I$root\runtime" "$root\tests\test_texture_flush.c" "/Fe$out\flush.exe" "/Fo$out\\"
 if ($LASTEXITCODE) { exit 1 }
 & "$out\flush.exe"
+if ($LASTEXITCODE) { exit 1 }
+clang-cl /nologo /std:c++20 /EHsc /O2 /utf-8 -D_CRT_SECURE_NO_WARNINGS "$root\tests\test_card.cpp" "/Fe$out\card.exe" "/Fo$out\\"
+if ($LASTEXITCODE) { exit 1 }
+& "$out\card.exe"
 if ($LASTEXITCODE) { exit 1 }
 & "$out\semantics.exe"
 exit $LASTEXITCODE

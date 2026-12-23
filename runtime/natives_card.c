@@ -35,6 +35,13 @@ static void file_out(uint32_t g, const CARDFileInfo* f) {
 }
 
 /* CARDStat: offsets in the console's layout (same as Aurora's struct, big-endian there) */
+static void stat_offsets_out(uint32_t g, const CARDStat* s) {
+    st32(g + 0x3C, s->offsetBanner);
+    st32(g + 0x40, s->offsetBannerTlut);
+    for (int i = 0; i < CARD_ICON_MAX; i++) st32(g + 0x44 + 4 * i, s->offsetIcon[i]);
+    st32(g + 0x64, s->offsetIconTlut);
+    st32(g + 0x68, s->offsetData);
+}
 static void stat_out(uint32_t g, const CARDStat* s) {
     memcpy(ppc_host(g), s->fileName, CARD_FILENAME_MAX);
     st32(g + 0x20, s->length);
@@ -46,11 +53,7 @@ static void stat_out(uint32_t g, const CARDStat* s) {
     st16(g + 0x34, s->iconFormat);
     st16(g + 0x36, s->iconSpeed);
     st32(g + 0x38, s->commentAddr);
-    st32(g + 0x3C, s->offsetBanner);
-    st32(g + 0x40, s->offsetBannerTlut);
-    for (int i = 0; i < CARD_ICON_MAX; i++) st32(g + 0x44 + 4 * i, s->offsetIcon[i]);
-    st32(g + 0x64, s->offsetIconTlut);
-    st32(g + 0x68, s->offsetData);
+    stat_offsets_out(g, s);
 }
 static void stat_in(uint32_t g, CARDStat* s) {
     memset(s, 0, sizeof *s);
@@ -72,6 +75,31 @@ static void stat_in(uint32_t g, CARDStat* s) {
 }
 
 static void done(uint32_t cb, uint32_t chan, s32 result) { ppc_defer(cb, chan, (uint32_t)result); }
+
+/* What CARDGetResultCode answers: the result of the last operation on the card, kept by every call below. Aurora's
+   always says ready: Bomberman Generation, which looks only there after CARDOpen, took an empty card for one holding a
+   corrupt save */
+static s32 last_result[2] = {CARD_RESULT_NOCARD, CARD_RESULT_NOCARD};
+static s32 keep(s32 chan, s32 r) { if (chan == 0 || chan == 1) last_result[chan] = r; return r; }
+#define CARDMount(ch, ...) keep(ch, CARDMount(ch, __VA_ARGS__))
+#define CARDCheck(ch) keep(ch, CARDCheck(ch))
+#define CARDCheckEx(ch, x) keep(ch, CARDCheckEx(ch, x))
+#define CARDFreeBlocks(ch, ...) keep(ch, CARDFreeBlocks(ch, __VA_ARGS__))
+#define CARDGetSectorSize(ch, s) keep(ch, CARDGetSectorSize(ch, s))
+#define CARDGetSerialNo(ch, n) keep(ch, CARDGetSerialNo(ch, n))
+#define CARDFormat(ch) keep(ch, CARDFormat(ch))
+#define CARDOpen(ch, ...) keep(ch, CARDOpen(ch, __VA_ARGS__))
+#define CARDFastOpen(ch, ...) keep(ch, CARDFastOpen(ch, __VA_ARGS__))
+#define CARDCreate(ch, ...) keep(ch, CARDCreate(ch, __VA_ARGS__))
+#define CARDDelete(ch, name) keep(ch, CARDDelete(ch, name))
+#define CARDFastDelete(ch, no) keep(ch, CARDFastDelete(ch, no))
+#define CARDGetStatus(ch, ...) keep(ch, CARDGetStatus(ch, __VA_ARGS__))
+#define CARDSetStatus(ch, ...) keep(ch, CARDSetStatus(ch, __VA_ARGS__))
+#define CARDSetAttributes(ch, ...) keep(ch, CARDSetAttributes(ch, __VA_ARGS__))
+#define CARDRename(ch, ...) keep(ch, CARDRename(ch, __VA_ARGS__))
+#define CARDClose(f) keep((f)->chan, CARDClose(f))
+#define CARDRead(f, ...) keep((f)->chan, CARDRead(f, __VA_ARGS__))
+#define CARDWrite(f, ...) keep((f)->chan, CARDWrite(f, __VA_ARGS__))
 
 static void card_init(void) {
     static int done;
@@ -107,7 +135,7 @@ PPC_NATIVE(CARDMountAsync) {
     c->r[3] = (uint32_t)r;
     TRACE_RESULT("CARDMountAsync");
 }
-PPC_NATIVE(CARDUnmount) { CARDUnmount((s32)c->r[3]); c->r[3] = 0; /* Aurora: "no card"; Paper Mario checks it */ TRACE_RESULT("CARDUnmount"); }
+PPC_NATIVE(CARDUnmount) { CARDUnmount((s32)c->r[3]); keep((s32)c->r[3], CARD_RESULT_NOCARD); c->r[3] = 0; /* Aurora: "no card"; Paper Mario checks it */ TRACE_RESULT("CARDUnmount"); }
 PPC_NATIVE(CARDCheck) { c->r[3] = (uint32_t)CARDCheck((s32)c->r[3]); TRACE_RESULT("CARDCheck"); }
 PPC_NATIVE(CARDCheckAsync) { s32 r = CARDCheck((s32)c->r[3]); done(c->r[4], c->r[3], r); c->r[3] = (uint32_t)r; TRACE_RESULT("CARDCheckAsync"); }
 PPC_NATIVE(CARDCheckEx) {
@@ -139,6 +167,19 @@ PPC_NATIVE(CARDGetSectorSize) {
     c->r[3] = (uint32_t)r;
     TRACE_RESULT("CARDGetSectorSize");
 }
+PPC_NATIVE(CARDGetMemSize) { /* megabits; SSX takes a card without it for no card */
+    s32 m = 0, s = 0, r = CARDProbeEx((s32)c->r[3], &m, &s);
+    if (c->r[4]) st16(c->r[4], (uint16_t)m);
+    c->r[3] = (uint32_t)r;
+    TRACE_RESULT("CARDGetMemSize");
+}
+PPC_NATIVE(CARDGetEncoding) {
+    u16 e = 0;
+    s32 r = CARDGetEncoding((s32)c->r[3], &e);
+    if (c->r[4]) st16(c->r[4], e);
+    c->r[3] = (uint32_t)r;
+    TRACE_RESULT("CARDGetEncoding");
+}
 PPC_NATIVE(CARDGetSerialNo) {
     u64 n = 0;
     s32 r = CARDGetSerialNo((s32)c->r[3], &n);
@@ -146,7 +187,7 @@ PPC_NATIVE(CARDGetSerialNo) {
     c->r[3] = (uint32_t)r;
     TRACE_RESULT("CARDGetSerialNo");
 }
-PPC_NATIVE(CARDGetResultCode) { c->r[3] = (uint32_t)CARDGetResultCode((s32)c->r[3]); TRACE_RESULT("CARDGetResultCode"); }
+PPC_NATIVE(CARDGetResultCode) { c->r[3] = (uint32_t)(c->r[3] < 2 ? last_result[c->r[3]] : CARD_RESULT_FATAL_ERROR); TRACE_RESULT("CARDGetResultCode"); }
 PPC_NATIVE(CARDFormat) { c->r[3] = (uint32_t)CARDFormat((s32)c->r[3]); TRACE_RESULT("CARDFormat"); }
 PPC_NATIVE(CARDFormatAsync) { s32 r = CARDFormat((s32)c->r[3]); done(c->r[4], c->r[3], r); c->r[3] = (uint32_t)r; TRACE_RESULT("CARDFormatAsync"); }
 
@@ -157,7 +198,7 @@ PPC_NATIVE(CARDOpen) {
     /* Aurora (GCI folder) answers NOCARD for a missing file on a present card; the SDK says NOFILE,
        which is what makes games create their save. */
     s32 m, s;
-    if (r == CARD_RESULT_NOCARD && CARDProbeEx((s32)c->r[3], &m, &s) == CARD_RESULT_READY) r = CARD_RESULT_NOFILE;
+    if (r == CARD_RESULT_NOCARD && CARDProbeEx((s32)c->r[3], &m, &s) == CARD_RESULT_READY) r = keep((s32)c->r[3], CARD_RESULT_NOFILE);
     file_out(c->r[5], f);
     c->r[3] = (uint32_t)r;
     TRACE_RESULT("CARDOpen");
@@ -204,6 +245,15 @@ PPC_NATIVE(CARDDeleteAsync) {
     c->r[3] = (uint32_t)r;
     TRACE_RESULT("CARDDeleteAsync");
 }
+/* CARDFastDelete(chan, fileNo): Bomberman Land 2 replaces its old save by number */
+PPC_NATIVE_LATE(CARDFastDelete) { c->r[3] = (uint32_t)CARDFastDelete((s32)c->r[3], (s32)c->r[4]); TRACE_RESULT("CARDFastDelete"); }
+/* CARDFastDeleteAsync(chan, fileNo, callback): Crazy Taxi replaces its old save by number */
+PPC_NATIVE(CARDFastDeleteAsync) {
+    s32 r = CARDFastDelete((s32)c->r[3], (s32)c->r[4]);
+    done(c->r[5], c->r[3], r);
+    c->r[3] = (uint32_t)r;
+    TRACE_RESULT("CARDFastDeleteAsync");
+}
 /* CARDGetStatus / CARDSetStatus(chan, fileNo, stat) [, callback] */
 PPC_NATIVE(CARDGetStatus) {
     CARDStat s;
@@ -213,11 +263,18 @@ PPC_NATIVE(CARDGetStatus) {
     c->r[3] = (uint32_t)r;
     TRACE_RESULT("CARDGetStatus");
 }
-PPC_NATIVE(CARDSetStatus) { CARDStat s; stat_in(c->r[5], &s); c->r[3] = (uint32_t)CARDSetStatus((s32)c->r[3], (s32)c->r[4], &s); TRACE_RESULT("CARDSetStatus"); }
-PPC_NATIVE(CARDSetStatusAsync) {
+/* The console then writes where the banner and icons lie in the game's own copy: Bomberman Jetters copies its icon by them */
+static s32 set_status(PPCContext* c) {
     CARDStat s;
     stat_in(c->r[5], &s);
     s32 r = CARDSetStatus((s32)c->r[3], (s32)c->r[4], &s);
+    memset(&s, 0, sizeof s);
+    if (r >= 0 && CARDGetStatus((s32)c->r[3], (s32)c->r[4], &s) >= 0) stat_offsets_out(c->r[5], &s);
+    return r;
+}
+PPC_NATIVE(CARDSetStatus) { c->r[3] = (uint32_t)set_status(c); TRACE_RESULT("CARDSetStatus"); }
+PPC_NATIVE(CARDSetStatusAsync) {
+    s32 r = set_status(c);
     done(c->r[6], c->r[3], r);
     c->r[3] = (uint32_t)r;
     TRACE_RESULT("CARDSetStatusAsync");
@@ -229,6 +286,15 @@ PPC_NATIVE(CARDSetAttributesAsync) {
     done(c->r[6], c->r[3], r);
     c->r[3] = (uint32_t)r;
     TRACE_RESULT("CARDSetAttributesAsync");
+}
+/* CARDGetAttributes(chan, fileNo, attr*): Pokemon Colosseum adds "no copy, no move" to those of its new save.
+   shortcut: always those CARDCreate gives (public); keep the ones set once Aurora stores them, if a game reads them back */
+PPC_NATIVE_LATE(CARDGetAttributes) {
+    CARDStat s;
+    s32 r = CARDGetStatus((s32)c->r[3], (s32)c->r[4], &s);
+    if (r >= 0) st8(c->r[5], CARD_ATTR_PUBLIC);
+    c->r[3] = (uint32_t)r;
+    TRACE_RESULT("CARDGetAttributes");
 }
 /* CARDRename(chan, oldName, newName) [, callback]: Metroid Prime saves to a temporary file and renames it */
 PPC_NATIVE(CARDRename) { c->r[3] = (uint32_t)CARDRename((s32)c->r[3], guest_name(c->r[4]), guest_name(c->r[5])); TRACE_RESULT("CARDRename"); }

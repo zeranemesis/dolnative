@@ -19,13 +19,20 @@ static uint32_t entry_length(uint32_t i) { return rd32(fst + 12 * i + 8); } /* f
 static void load_mods(void);
 static void load_fst(void) {
     uint8_t hdr[0x430];
-    if (fst || !disc_read(hdr, 0, sizeof hdr)) return;
-    uint32_t off = rd32(hdr + 0x424), size = rd32(hdr + 0x428);
+    if (fst || !disc_read(hdr, boot_tgc, sizeof hdr)) return;
+    uint32_t off = boot_tgc ? boot_tgc + rd32(hdr + 0x10) : rd32(hdr + 0x424), size = rd32(hdr + (boot_tgc ? 0x14 : 0x428));
     fst = malloc(size);
     fst_size = size;
     if (!disc_read(fst, off, size)) ppc_fatal(ppc_current, off, "cannot read the FST");
     fst_count = entry_length(0);
     fst_names = (const char*)fst + 12 * fst_count;
+    if (boot_tgc) /* its files' places are those of the disc it was made from */
+        for (uint32_t i = 1; i < fst_count; i++)
+            if (!is_dir(i)) {
+                uint32_t at = entry_offset(i) + boot_tgc + rd32(hdr + 0x24) - rd32(hdr + 0x34);
+                fst[12 * i + 4] = (uint8_t)(at >> 24), fst[12 * i + 5] = (uint8_t)(at >> 16);
+                fst[12 * i + 6] = (uint8_t)(at >> 8), fst[12 * i + 7] = (uint8_t)at;
+            }
     load_mods();
 }
 
@@ -135,6 +142,11 @@ static int32_t read_file(uint32_t info, uint32_t addr, int32_t length, int32_t o
     uint32_t start = ld32(info + 0x30), size = ld32(info + 0x34);
     if (tracing()) fprintf(stderr, "dvd: read disc %08X + %X, %X bytes -> %08X\n", start, (unsigned)offset, (unsigned)length, addr);
     if (offset < 0 || (uint32_t)offset > size) return -1;
+    /* the command block as the SDK fills it: callbacks read it back (Metroid Prime invalidates addr..addr+length: with
+       what the heap held there, 47 million cache lines a read, its movies at half speed) */
+    st32(info + 0x10, start + (uint32_t)offset);
+    st32(info + 0x14, (uint32_t)length);
+    st32(info + 0x18, addr);
     /* the SDK reads whole 32-byte blocks past the end of a file: allowed, it stays on the disc */
     if (length < 0 || !disc_read(ppc_host(addr), (uint64_t)start + (uint32_t)offset, (uint32_t)length)) return -1;
     extern void note_flush(uint32_t a, uint32_t n);
@@ -186,6 +198,25 @@ PPC_NATIVE(DVDChangeDir) {
     c->r[3] = e >= 0 && is_dir((uint32_t)e);
     if (c->r[3]) current_dir = (uint32_t)e;
 }
+/* DVDGetCurrentDir(path, maxlen): "/" or "/dir/sub/"; cut at maxlen it answers 0, as the SDK */
+PPC_NATIVE_LATE(DVDGetCurrentDir) {
+    load_fst();
+    char path[1024], *p = path + sizeof path - 1;
+    *p = 0;
+    *--p = '/';
+    for (uint32_t d = current_dir; d; d = entry_offset(d)) {
+        size_t n = strlen(entry_name(d));
+        if ((size_t)(p - path) < n + 1) ppc_fatal(c, d, "directory path too long");
+        p -= n;
+        memcpy(p, entry_name(d), n);
+        *--p = '/';
+    }
+    uint32_t len = (uint32_t)strlen(p), max = c->r[4], n = len < max ? len : max ? max - 1 : 0;
+    char* out = (char*)ppc_host(c->r[3]);
+    memcpy(out, p, n);
+    if (max) out[n] = 0;
+    c->r[3] = len < max;
+}
 
 /* DVDReadPrio(fileInfo, addr, length, offset, prio) */
 PPC_NATIVE(DVDReadPrio) {
@@ -203,7 +234,7 @@ PPC_NATIVE(DVDReadAsyncPrio) {
     int32_t n = read_file(info, c->r[4], (int32_t)c->r[5], (int32_t)c->r[6]);
     st32(info + 0x38, c->r[7]);
     finish_block(info, n);
-    ppc_defer(c->r[7], (uint32_t)n, info);
+    ppc_defer_disc(c->r[7], (uint32_t)n, info);
     c->r[3] = n >= 0;
 }
 
@@ -214,13 +245,26 @@ static void read_abs(PPCContext* c) {
     if (tracing()) fprintf(stderr, "dvd: read abs %08X, %X bytes -> %08X\n", off, len, addr);
     int32_t n = disc_read(ppc_host(addr), off, len) ? (int32_t)len : -1;
     if (n > 0) { extern void note_flush(uint32_t a, uint32_t n); note_flush(addr, len); }
+    st32(block + 0x10, off);
+    st32(block + 0x14, len);
+    st32(block + 0x18, addr);
     st32(block + 0x28, c->r[7]);
     finish_block(block, n);
-    ppc_defer(c->r[7], (uint32_t)n, block);
+    ppc_defer_disc(c->r[7], (uint32_t)n, block);
     c->r[3] = 1;
 }
 PPC_NATIVE_LATE(DVDReadAbsAsyncPrio) { read_abs(c); }
 PPC_NATIVE_LATE(DVDReadAbsAsyncForBS) { read_abs(c); }
+
+/* DVDSeekAbsAsyncPrio(block, offset, callback, prio): the head is there at once, the callback gets 0 as on the console.
+   Pac-Man World 3 seeks before each read and waits for it (translated, it stayed in the drive's queue for good) */
+PPC_NATIVE_LATE(DVDSeekAbsAsyncPrio) {
+    uint32_t block = c->r[3], cb = c->r[5];
+    st32(block + 0x0C, 0); /* DVD_STATE_END */
+    st32(block + 0x28, cb);
+    ppc_defer(cb, 0, block);
+    c->r[3] = 1;
+}
 
 /* DVDInquiryAsync(block, info, callback): the drive's 32-byte description (a retail drive's revision, device
    and date, as Dolphin answers); Super Monkey Ball asks for it at its title screen */
@@ -233,7 +277,15 @@ PPC_NATIVE_LATE(DVDInquiryAsync) { inquiry(c->r[3], c->r[4]); ppc_defer(c->r[5],
 PPC_NATIVE_LATE(DVDInquiry) { inquiry(c->r[3], c->r[4]); c->r[3] = 0x20; }
 
 PPC_NATIVE(DVDGetCommandBlockStatus) { ppc_run_deferred(c); c->r[3] = ld32(c->r[3] + 0x0C); }
-PPC_NATIVE(DVDGetDriveStatus) { ppc_run_deferred(c); c->r[3] = 0; }
+/* also polled, through the game's own functions, by loops that wait for an interrupt (Melee's main loop until a pad
+   sample comes: 100 ms each time, 20 img/s): after many calls with no wait between them, it waits for one */
+PPC_NATIVE(DVDGetDriveStatus) {
+    static long long seen[2];
+    extern int vi_in_retrace(void);
+    ppc_run_deferred(c);
+    if (!vi_in_retrace() && (c->msr & 0x8000)) ppc_poll_wait(c, seen);
+    c->r[3] = 0;
+}
 PPC_NATIVE(DVDCancel) { c->r[3] = 0; }
 PPC_NATIVE_LATE(DVDCancelAll) { c->r[3] = 0; } /* reads end at once: nothing is ever left to cancel */
 PPC_NATIVE(DVDCheckDisk) { c->r[3] = 1; }

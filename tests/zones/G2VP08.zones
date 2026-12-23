@@ -1,0 +1,1358 @@
+# Viewtiful Joe 2 (G2VP08).
+# 8045299C* : +1A86/+1A87 = etape.salle en cours ; +16E/+16F destination, prise quand +16C/+16D valent 8.255 ; +1A98 = 1 demande ;
+# +E8/+E9 ecrits en fin de chargement (preuve). L'ecran-titre (salle 0.0) ignore la demande : il faut d'abord entrer dans
+# la partie (START), le jeu va alors en 0.1. 804529A1 : bit 4 du demarrage garde, bit 2 = 36 salles.
+mash8 8045299C*+D1 1 60 a 6/start 6
+mash16 8045299C*+E8 1 90 start 6/a 6
+wait 60
+hold16 8045299C*+F8 500
+
+zone histoire 0.1
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 0
+set8 8045299C*+16F 1
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 1
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 0.2
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 0
+set8 8045299C*+16F 2
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 0.4
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 0
+set8 8045299C*+16F 4
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+mash16 8045299C*+E8 4 200 a 6/start 6
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 0.3
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 0
+set8 8045299C*+16F 3
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 3
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 1.0
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 1
+set8 8045299C*+16F 0
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+mash16 8045299C*+E8 256 200 a 6/start 6
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 1.1
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 1
+set8 8045299C*+16F 1
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 257
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 1.2
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 1
+set8 8045299C*+16F 2
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 258
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 1.3
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 1
+set8 8045299C*+16F 3
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 259
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 2.0
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 2
+set8 8045299C*+16F 0
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 512
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 2.1
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 2
+set8 8045299C*+16F 1
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 513
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 2.2
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 2
+set8 8045299C*+16F 2
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 514
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 2.3
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 2
+set8 8045299C*+16F 3
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 515
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 3.1
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 3
+set8 8045299C*+16F 1
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 769
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 3.2
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 3
+set8 8045299C*+16F 2
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 770
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 3.3
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 3
+set8 8045299C*+16F 3
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 771
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 4.0
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 4
+set8 8045299C*+16F 0
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 1024
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 4.1
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 4
+set8 8045299C*+16F 1
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 1025
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 4.2
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 4
+set8 8045299C*+16F 2
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 1026
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 5.0
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 5
+set8 8045299C*+16F 0
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 1280
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 5.1
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 5
+set8 8045299C*+16F 1
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 1281
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 5.2
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 5
+set8 8045299C*+16F 2
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 1282
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 5.3
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 5
+set8 8045299C*+16F 3
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 1283
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 6.0
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 6
+set8 8045299C*+16F 0
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 1536
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 6.1
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 6
+set8 8045299C*+16F 1
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 1537
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 6.2
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 6
+set8 8045299C*+16F 2
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 1538
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 6.3
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 6
+set8 8045299C*+16F 3
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 1539
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 6.4
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 6
+set8 8045299C*+16F 4
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 1540
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 6.5
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 6
+set8 8045299C*+16F 5
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 1541
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 6.6
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 6
+set8 8045299C*+16F 6
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 1542
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 7.0
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 7
+set8 8045299C*+16F 0
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 1792
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 7.1
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 7
+set8 8045299C*+16F 1
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 1793
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 7.2
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 7
+set8 8045299C*+16F 2
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 1794
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 7.3
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 7
+set8 8045299C*+16F 3
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 1795
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 7.4
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 7
+set8 8045299C*+16F 4
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 1796
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 7.5
+set8 804529A1 4
+set8 8045299C*+174 4
+set8 8045299C*+175 5
+set8 8045299C*+16E 7
+set8 8045299C*+16F 5
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 1797
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 7.6
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 7
+set8 8045299C*+16F 6
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 1798
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone histoire 7.7
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 7
+set8 8045299C*+16F 7
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 1799
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone 36 salles no 0 (A.0 type 0)
+set8 804529A1 6
+set8 80452181 0
+set8 80452180 0
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 10
+set8 8045299C*+16F 0
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2560
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone 36 salles no 1 (A.1 type 0)
+set8 804529A1 6
+set8 80452181 1
+set8 80452180 0
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 10
+set8 8045299C*+16F 1
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2561
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone 36 salles no 2 (A.2 type 0)
+set8 804529A1 6
+set8 80452181 2
+set8 80452180 0
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 10
+set8 8045299C*+16F 2
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2562
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone 36 salles no 3 (A.3 type 0)
+set8 804529A1 6
+set8 80452181 3
+set8 80452180 0
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 10
+set8 8045299C*+16F 3
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2563
+wait 230
+
+zone 36 salles no 4 (A.4 type 0)
+set8 804529A1 6
+set8 80452181 4
+set8 80452180 0
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 10
+set8 8045299C*+16F 4
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2564
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone 36 salles no 5 (A.5 type 0)
+set8 804529A1 6
+set8 80452181 5
+set8 80452180 0
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 10
+set8 8045299C*+16F 5
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2565
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone 36 salles no 6 (A.6 type 0)
+set8 804529A1 6
+set8 80452181 6
+set8 80452180 0
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 10
+set8 8045299C*+16F 6
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2566
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone 36 salles no 7 (A.7 type 0)
+set8 804529A1 6
+set8 80452181 7
+set8 80452180 0
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 10
+set8 8045299C*+16F 7
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2567
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone 36 salles no 8 (B.0 type 0)
+set8 804529A1 6
+set8 80452181 8
+set8 80452180 0
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 11
+set8 8045299C*+16F 0
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2816
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone 36 salles no 9 (A.0 type 1)
+set8 804529A1 6
+set8 80452181 9
+set8 80452180 1
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 10
+set8 8045299C*+16F 0
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2560
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone 36 salles no 10 (A.1 type 1)
+set8 804529A1 6
+set8 80452181 10
+set8 80452180 1
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 10
+set8 8045299C*+16F 1
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2561
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone 36 salles no 11 (A.2 type 1)
+set8 804529A1 6
+set8 80452181 11
+set8 80452180 1
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 10
+set8 8045299C*+16F 2
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2562
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone 36 salles no 12 (A.3 type 1)
+set8 804529A1 6
+set8 80452181 12
+set8 80452180 1
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 10
+set8 8045299C*+16F 3
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2563
+wait 230
+
+zone 36 salles no 13 (A.4 type 1)
+set8 804529A1 6
+set8 80452181 13
+set8 80452180 1
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 10
+set8 8045299C*+16F 4
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2564
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone 36 salles no 14 (A.5 type 1)
+set8 804529A1 6
+set8 80452181 14
+set8 80452180 1
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 10
+set8 8045299C*+16F 5
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2565
+wait 230
+
+zone 36 salles no 15 (A.6 type 1)
+set8 804529A1 6
+set8 80452181 15
+set8 80452180 1
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 10
+set8 8045299C*+16F 6
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2566
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone 36 salles no 16 (A.7 type 1)
+set8 804529A1 6
+set8 80452181 16
+set8 80452180 1
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 10
+set8 8045299C*+16F 7
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2567
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone 36 salles no 17 (B.0 type 1)
+set8 804529A1 6
+set8 80452181 17
+set8 80452180 1
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 11
+set8 8045299C*+16F 0
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2816
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone 36 salles no 18 (B.2 type 2)
+set8 804529A1 6
+set8 80452181 18
+set8 80452180 2
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 11
+set8 8045299C*+16F 2
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2818
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone 36 salles no 19 (A.1 type 2)
+set8 804529A1 6
+set8 80452181 19
+set8 80452180 2
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 10
+set8 8045299C*+16F 1
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2561
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone 36 salles no 20 (A.2 type 2)
+set8 804529A1 6
+set8 80452181 20
+set8 80452180 2
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 10
+set8 8045299C*+16F 2
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2562
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone 36 salles no 21 (B.3 type 2)
+set8 804529A1 6
+set8 80452181 21
+set8 80452180 2
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 11
+set8 8045299C*+16F 3
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2819
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone 36 salles no 22 (A.4 type 2)
+set8 804529A1 6
+set8 80452181 22
+set8 80452180 2
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 10
+set8 8045299C*+16F 4
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2564
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone 36 salles no 23 (A.5 type 2)
+set8 804529A1 6
+set8 80452181 23
+set8 80452180 2
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 10
+set8 8045299C*+16F 5
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2565
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone 36 salles no 24 (A.6 type 2)
+set8 804529A1 6
+set8 80452181 24
+set8 80452180 2
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 10
+set8 8045299C*+16F 6
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2566
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone 36 salles no 25 (A.7 type 2)
+set8 804529A1 6
+set8 80452181 25
+set8 80452180 2
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 10
+set8 8045299C*+16F 7
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2567
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone 36 salles no 26 (B.0 type 2)
+set8 804529A1 6
+set8 80452181 26
+set8 80452180 2
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 11
+set8 8045299C*+16F 0
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2816
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone 36 salles no 27 (A.0 type 3)
+set8 804529A1 6
+set8 80452181 27
+set8 80452180 3
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 10
+set8 8045299C*+16F 0
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2560
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone 36 salles no 28 (A.1 type 3)
+set8 804529A1 6
+set8 80452181 28
+set8 80452180 3
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 10
+set8 8045299C*+16F 1
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2561
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone 36 salles no 29 (A.2 type 3)
+set8 804529A1 6
+set8 80452181 29
+set8 80452180 3
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 10
+set8 8045299C*+16F 2
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2562
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone 36 salles no 30 (A.3 type 3)
+set8 804529A1 6
+set8 80452181 30
+set8 80452180 3
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 10
+set8 8045299C*+16F 3
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2563
+wait 230
+
+zone 36 salles no 31 (A.4 type 3)
+set8 804529A1 6
+set8 80452181 31
+set8 80452180 3
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 10
+set8 8045299C*+16F 4
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2564
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone 36 salles no 32 (A.5 type 3)
+set8 804529A1 6
+set8 80452181 32
+set8 80452180 3
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 10
+set8 8045299C*+16F 5
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2565
+wait 230
+
+zone 36 salles no 33 (A.6 type 3)
+set8 804529A1 6
+set8 80452181 33
+set8 80452180 3
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 10
+set8 8045299C*+16F 6
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2566
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone 36 salles no 34 (A.7 type 3)
+set8 804529A1 6
+set8 80452181 34
+set8 80452180 3
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 10
+set8 8045299C*+16F 7
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2567
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone 36 salles no 35 (B.0 type 3)
+set8 804529A1 6
+set8 80452181 35
+set8 80452180 3
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 11
+set8 8045299C*+16F 0
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2816
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone 36 salles no 36 (B.1 type 0)
+set8 804529A1 6
+set8 80452181 36
+set8 80452180 0
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 11
+set8 8045299C*+16F 1
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2817
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone menu 8.0
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 1
+set8 8045299C*+16F 0
+set8 8045299C*+16C 8
+set8 8045299C*+16D 0
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2048
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone menu 8.1
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 1
+set8 8045299C*+16F 0
+set8 8045299C*+16C 8
+set8 8045299C*+16D 1
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2049
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone menu 8.2
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 1
+set8 8045299C*+16F 0
+set8 8045299C*+16C 8
+set8 8045299C*+16D 2
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2050
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone menu 8.3
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 1
+set8 8045299C*+16F 0
+set8 8045299C*+16C 8
+set8 8045299C*+16D 3
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2051
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone menu 8.4
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 1
+set8 8045299C*+16F 0
+set8 8045299C*+16C 8
+set8 8045299C*+16D 4
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2052
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone menu 8.5
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 1
+set8 8045299C*+16F 0
+set8 8045299C*+16C 8
+set8 8045299C*+16D 5
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 2053
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100
+
+zone titre et film (0.0)
+set8 804529A1 4
+set8 8045299C*+174 0
+set8 8045299C*+175 1
+set8 8045299C*+16E 0
+set8 8045299C*+16F 0
+set8 8045299C*+16C 8
+set8 8045299C*+16D 255
+set8 8045299C*+1A98 1
+until16 8045299C*+E8 0
+wait 200
+press a 6
+wait 100
+press a 6
+wait 100

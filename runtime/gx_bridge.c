@@ -222,19 +222,20 @@ void gx_canon_tlut(GXTlutObj* obj, uint32_t lut, uint32_t fmt, uint32_t n) {
 
 /* Destinations of GXCopyTex: their pixels exist only on the GPU (Aurora finds the copy by its address), so the
    guest bytes there say nothing about the texture and must not pick a cached one. */
-static uint32_t copy_dst[64];
+#define COPIES 512 /* Paper Mario's arena keeps a copy of each spectator */
+static uint32_t copy_dst[COPIES];
 static void note_copy_dst(uint32_t a) {
     a &= 0x01FFFFFF;
-    for (int i = 0; i < 64; i++) {
+    for (int i = 0; i < COPIES; i++) {
         if (copy_dst[i] == a) return;
         if (!copy_dst[i]) { copy_dst[i] = a; return; }
     }
     memmove(copy_dst, copy_dst + 1, sizeof copy_dst - sizeof copy_dst[0]); /* forget the oldest */
-    copy_dst[63] = a;
+    copy_dst[COPIES - 1] = a;
 }
 static int is_copy_dst(uint32_t a) {
     a &= 0x01FFFFFF;
-    for (int i = 0; i < 64 && copy_dst[i]; i++)
+    for (int i = 0; i < COPIES && copy_dst[i]; i++)
         if (copy_dst[i] == a) return 1;
     return 0;
 }
@@ -282,10 +283,10 @@ static int copy_changed_by_game(uint32_t image, uint32_t w, uint32_t h) {
     GXDestroyCopyTex(ppc_host(image));
     aurora_forget_ram_copy(ppc_host(image));
     uint32_t a = image & 0x01FFFFFF;
-    for (int i = 0; i < 64; i++)
+    for (int i = 0; i < COPIES; i++)
         if (copy_dst[i] == a) {
-            memmove(copy_dst + i, copy_dst + i + 1, (63 - i) * sizeof copy_dst[0]);
-            copy_dst[63] = 0;
+            memmove(copy_dst + i, copy_dst + i + 1, (COPIES - 1 - i) * sizeof copy_dst[0]);
+            copy_dst[COPIES - 1] = 0;
             break;
         }
     return 1;
@@ -298,9 +299,9 @@ extern int GXHasCopyTex(const void* dest);
 void gx_forget_part_copies(void) {
     GXDestroyPartCopies();
     int n = 0;
-    for (int i = 0; i < 64 && copy_dst[i]; i++)
+    for (int i = 0; i < COPIES && copy_dst[i]; i++)
         if (GXHasCopyTex(ppc_host(copy_dst[i] | 0x80000000u))) copy_dst[n++] = copy_dst[i];
-    memset(copy_dst + n, 0, (64 - n) * sizeof copy_dst[0]);
+    memset(copy_dst + n, 0, (COPIES - n) * sizeof copy_dst[0]);
 }
 
 void gx_canon_tex(GXTexObj* obj, uint32_t image, uint32_t w, uint32_t h, uint32_t fmt, uint32_t mip) {
@@ -375,7 +376,10 @@ PPC_NATIVE(GXInitTexObjFilter) {
 PPC_NATIVE(GXInitTexObjWrapMode) {
     GXInitTexObjWrapMode(twin_get(&tex_pool, c->r[3]), (GXTexWrapMode)c->r[4], (GXTexWrapMode)c->r[5]);
 }
-PPC_NATIVE(GXInitTexObjTlut) { GXInitTexObjTlut(twin_get(&tex_pool, c->r[3]), c->r[4]); }
+PPC_NATIVE(GXInitTexObjTlut) {
+    GXInitTexObjTlut(twin_get(&tex_pool, c->r[3]), c->r[4]);
+    st32(c->r[3] + 0x18, c->r[4]);
+}
 PPC_NATIVE(GXInitTexObjData) {
     GXInitTexObjData(twin_get(&tex_pool, c->r[3]), host_or_null(c->r[4]));
     st32(c->r[3] + 12, (c->r[4] & 0x1FFFFFFF) >> 5);
@@ -402,11 +406,14 @@ void note_flush(uint32_t a, uint32_t n) { /* or a DMA into memory (natives_ar.c,
     f->p = ppc_host(a);
     f->n = n;
     f->gen = ++flush_gen;
+    extern void aurora_memory_written(const void* p, uint32_t n);
+    aurora_memory_written(f->p, n);
 }
 PPC_NATIVE(DCFlushRange) { note_flush(c->r[3], c->r[4]); }
 PPC_NATIVE(DCFlushRangeNoSync) { note_flush(c->r[3], c->r[4]); }
 PPC_NATIVE(DCStoreRange) { note_flush(c->r[3], c->r[4]); }
 PPC_NATIVE(DCStoreRangeNoSync) { note_flush(c->r[3], c->r[4]); }
+PPC_NATIVE_LATE(DCInvalidateRange) { (void)c; } /* no cache here; what a DMA wrote is noted by the DMA */
 
 /* A picture written without a flush this sees (Sonic Adventure's videos, dcbf in a loop of their own): 8 bytes
    in 32 of a large texture (one per tile of 8 bits), once per retrace */
@@ -455,6 +462,9 @@ static GXTexObj* tex_fresh(GXTexObj* t) {
 }
 static void load_tex(uint32_t obj, uint32_t map) {
     GXTexObj* t = twin_get(&tex_pool, obj);
+    /* the palette the game's own object names: GXInitTexObjTlut, one store, is easily taken for another function */
+    if (GXGetTexObjFmt(t) >= GX_TF_C4 && GXGetTexObjFmt(t) <= GX_TF_C14X2 && ld32(obj + 0x18) != GXGetTexObjTlut(t))
+        GXInitTexObjTlut(t, ld32(obj + 0x18));
     if (*field(t, TEXOBJ_ID)) GXLoadTexObj(tex_fresh(t), (GXTexMapID)map); /* no id: a blank one, nothing to load */
 }
 PPC_NATIVE(GXLoadTexObj) {
@@ -464,9 +474,14 @@ PPC_NATIVE(GXLoadTexObj) {
 /* ---- TMEM preloads (a game's own GXPreLoadEntireTexture: BP 0x60 address, 0x61 TMEM, 0x63 count and type): the
    console keeps what was copied while the game reuses the memory (Harvest Moon's font), so a copy is kept here,
    by TMEM address, and a texture loaded with a preloaded region (GXLoadTexObjPreLoaded) is made from it. */
-typedef struct { uint8_t* data; uint32_t tmem, size, gen, key; GXTexObj obj; } Preload;
+typedef struct { uint8_t* data; uint32_t tmem, size, gen, key; int copy; GXTexObj obj; } Preload;
 static Preload preloads[256]; /* TMEM is 1 MB: overlapping copies are dropped, so few stay */
 static uint32_t preload_gen, pl_addr, pl_even;
+void GXMoveCopyTex(void* dest, const void* src);
+static void preload_drop_copy(Preload* p) {
+    if (p->copy) GXDestroyCopyTex(p->data);
+    p->copy = 0;
+}
 static void tmem_load(uint32_t mode) {
     uint32_t count = mode & 0x7FFF, size = count * ((mode >> 15 & 3) == 3 ? 64 : 32);
     uint32_t phys = (pl_addr & 0x1FFFFF) << 5, tmem = (pl_even & 0x7FFF) << 5;
@@ -479,12 +494,17 @@ static void tmem_load(uint32_t mode) {
         if (!q->data) { if (!p) p = q; continue; }
         if (q->gen < old->gen) old = q;
         if (q->tmem == tmem) p = q;
-        else if (q->tmem < tmem + size && tmem < q->tmem + q->size) { free(q->data); q->data = NULL; if (q->key) GXDestroyTexObj(&q->obj); q->key = 0; }
+        else if (q->tmem < tmem + size && tmem < q->tmem + q->size) { preload_drop_copy(q); free(q->data); q->data = NULL; if (q->key) GXDestroyTexObj(&q->obj); q->key = 0; }
     }
     if (!p) p = old;
+    preload_drop_copy(p);
     p->data = realloc(p->data, size);
     memcpy(p->data, ppc_host(0x80000000u | phys), size);
     p->tmem = tmem, p->size = size, p->gen = ++preload_gen;
+    if (is_copy_dst(phys)) { /* a copy, whose pixels are only on the GPU (the crowd of Paper Mario's arena) */
+        GXMoveCopyTex(p->data, ppc_host(0x80000000u | phys));
+        p->copy = 1;
+    }
 }
 PPC_NATIVE(GXLoadTexObjPreLoaded) {
     uint32_t image1 = ld32(c->r[4]), tmem = (image1 & 0x7FFF) << 5;
@@ -780,6 +800,7 @@ PPC_NATIVE(GXSetIndTexMtx) {
     GXSetIndTexMtx((GXIndTexMtxID)c->r[3], (const f32(*)[3])m, (s8)c->r[5]);
 }
 PPC_NATIVE(GXGetProjectionv) { float p[7]; GXGetProjectionv(p); put_f32s(c->r[3], p, 7); }
+PPC_NATIVE_LATE(GXSetZScaleOffset) { GXSetZScaleOffset((f32)c->f[1].d, (f32)c->f[2].d); }
 PPC_NATIVE(GXGetViewportv) { float v[6]; GXGetViewportv(v); put_f32s(c->r[3], v, 6); }
 
 /* ---- geometry from guest memory, in the console's format */
@@ -841,7 +862,20 @@ uint32_t gx_xfb_lines(float yscale) {
     return lines > 1024 ? 1024 : lines;
 }
 extern void vi_copied_disp_clear(int clear);
-PPC_NATIVE(GXCopyDisp) { GXCopyDisp(ppc_host(c->r[3]), (GXBool)c->r[4]); vi_copied_disp_clear((int)c->r[4]); }
+extern void vi_copy_to(uint32_t fb);
+uint32_t gx_disp_dst_w = 640;
+extern void aurora_clear_efb(void);
+PPC_NATIVE(GXCopyDisp) {
+    if (getenv("DOLN_TRACE_VI")) {
+        extern int gx_color_update;
+        extern bool aurora_drawn_since_copy(void);
+        fprintf(stderr, "vi: GXCopyDisp to %08X, %u lines, clear %u, colours %d, drawn %d (lr %08X)\n", c->r[3], gx_disp_src_h, c->r[4], gx_color_update, aurora_drawn_since_copy(), c->lr);
+    }
+    if (!gx_disp_dst_w) {
+        if (c->r[4]) aurora_clear_efb();
+        return;
+    }
+    vi_copy_to(c->r[3]); GXCopyDisp(ppc_host(c->r[3]), (GXBool)c->r[4]); vi_copied_disp_clear((int)c->r[4]); }
 /* Copies issued through inline BP commands (Power Tennis) must have the same lifetime
    as SDK calls when the game later reuses the address for another texture. */
 static void copy_tex_to(uint32_t addr, GXBool clear) {
@@ -855,6 +889,46 @@ PPC_NATIVE(GXCopyTex) { copy_tex_to(c->r[3], (GXBool)c->r[4]); }
    bytes there are not the copy, so the target becomes the copy too, as the decomp's PC port points it there */
 void GXAliasCopyTex(void* dest, const void* src);
 extern void g_memcpy_orig(PPCContext* c);
+/* Paper Mario packs its texture memory: the copies in it (each character drawn once, then shown from its copy) go with
+   their bytes, and what stood where others arrive is gone */
+void GXMoveCopyTex(void* dest, const void* src);
+extern void g_memmove_orig(PPCContext* c);
+static void forget_copy(uint32_t a) {
+    GXDestroyCopyTex(ppc_host(a | 0x80000000u));
+    for (int i = 0; i < COPIES && copy_dst[i]; i++)
+        if (copy_dst[i] == a) {
+            memmove(copy_dst + i, copy_dst + i + 1, (COPIES - 1 - i) * sizeof copy_dst[0]);
+            copy_dst[COPIES - 1] = 0;
+            return;
+        }
+}
+static void move_copies(uint32_t d, uint32_t s, uint32_t n) {
+    uint32_t from[COPIES], gone[COPIES];
+    int nf = 0, ng = 0;
+    for (int i = 0; i < COPIES && copy_dst[i]; i++) {
+        uint32_t a = copy_dst[i];
+        if (a - s < n && GXHasCopyTex(ppc_host(a | 0x80000000u))) {
+            int k = nf++; /* in the order that overwrites none still to move */
+            for (; k > 0 && (d < s ? from[k - 1] > a : from[k - 1] < a); k--) from[k] = from[k - 1];
+            from[k] = a;
+        }
+        if (a - d < n) gone[ng++] = a;
+    }
+    for (int i = 0; i < nf; i++) {
+        uint32_t to = from[i] - s + d;
+        GXMoveCopyTex(ppc_host(to | 0x80000000u), ppc_host(from[i] | 0x80000000u));
+        note_copy_dst(to);
+    }
+    for (int i = 0; i < ng; i++) {
+        int kept = 0;
+        for (int k = 0; k < nf; k++) kept |= from[k] - s + d == gone[i];
+        if (!kept) forget_copy(gone[i]);
+    }
+}
+PPC_NATIVE_LATE(memmove) {
+    if (c->r[5] >= 1024 && copy_dst[0] && c->r[3] != c->r[4]) move_copies(c->r[3] & 0x01FFFFFF, c->r[4] & 0x01FFFFFF, c->r[5]);
+    g_memmove_orig(c);
+}
 PPC_NATIVE(memcpy) {
     if (c->r[5] >= 1024 && is_copy_dst(c->r[4])) {
         note_copy_dst(c->r[3]);
@@ -878,7 +952,13 @@ PPC_NATIVE(GXSetFogRangeAdj) {
 
 /* ---- FIFO objects: Aurora owns its command buffer; the game gets a placeholder it never looks into */
 static uint32_t fifo_obj;
+/* places in the FIFO given to GXInit: each token or draw done takes 32 bytes of it, so the addresses GXGetFifoPtrs gives
+   say which of them the GPU passes before it stops at a breakpoint (gpu_event_sync, bp_release) */
+static uint32_t ring_lo, ring_size;
+static int64_t ring_pos; /* written since the start, never brought back to 0 */
 PPC_NATIVE(GXInit) {
+    ring_lo = c->r[3];
+    ring_size = c->r[4] & ~31u;
     if (!fifo_obj) fifo_obj = native_alloc(0x80);
     GXInit(NULL, 0);
     /* A game whose GX library is not recognised (Mario Power Tennis, SN: GXLoadTexObj unnamed, so translated) keeps
@@ -950,11 +1030,37 @@ PPC_NATIVE(GXSetCPUFifo) {
     if (decoupled && c->r[3] != fifo_obj && c->r[3] != gp_fifo) rec_open(c->r[3]);
 }
 static void gpu_run_memory(uint32_t rd, uint32_t wr);
+/* draw done and draw sync written into a FIFO the GPU is not reading yet (decoupled, one FIFO per frame: Mario Power
+   Tennis) come when GXSetGPFifo hands that FIFO to the GPU, as on the console; at once, the game counted a frame
+   done before it had queued it, and its retrace callback found its queue empty (OSPanic "queue_top") */
+static void gpu_event(uint32_t fn, uint32_t a0);
+static struct { uint32_t fifo, fn, a0; } fifo_held[64];
+static int fifo_nheld;
+static int fifo_ahead(void) { return decoupled && cpu_fifo && cpu_fifo != gp_fifo; } /* the GPU reads another one */
+static void fifo_event(uint32_t fn, uint32_t a0) {
+    if (!fn) return;
+    if (fifo_ahead() && fifo_nheld < 64) {
+        fifo_held[fifo_nheld].fifo = cpu_fifo;
+        fifo_held[fifo_nheld].fn = fn;
+        fifo_held[fifo_nheld++].a0 = a0;
+        return;
+    }
+    gpu_event(fn, a0);
+}
+static void fifo_release(uint32_t f) {
+    int kept = 0;
+    for (int k = 0; k < fifo_nheld; k++) {
+        if (fifo_held[k].fifo == f) gpu_event(fifo_held[k].fn, fifo_held[k].a0);
+        else fifo_held[kept++] = fifo_held[k];
+    }
+    fifo_nheld = kept;
+}
 /* the GPU reads what the FIFO holds between its pointers: Pokemon XD writes its copy-to-XFB and draw done into
    memory itself and points the GPU at them, and its layers, recorded */
 PPC_NATIVE(GXSetGPFifo) {
     uint32_t f = c->r[3], rd = ld32(f + 20), wr = ld32(f + 24);
     gp_fifo = f;
+    fifo_release(f); /* attached too: F-Zero GX hands over the FIFO it still writes, and takes a missing draw done for a hang */
     if (f == fifo_obj || f == cpu_fifo) { /* attached: the GPU reads the CPU's FIFO as it is written */
         if (f == rec_fifo) {
             uint32_t tag = ld32(f + 24);
@@ -1001,43 +1107,107 @@ static uint32_t break_pt_cb;
 PPC_NATIVE(GXSetBreakPtCallback) { uint32_t old = break_pt_cb; break_pt_cb = c->r[3]; c->r[3] = old; }
 /* the GPU stops at an enabled breakpoint: interrupts of what the game wrote after it (draw done, tokens) wait
    until the game moves or disables it (Tennis counts done frames against the frames its breakpoint handed on) */
-static struct { uint32_t fn, a0; } bp_held[64];
+static struct { uint32_t fn, a0; int sync; int64_t pos; } bp_held[64];
 static int bp_holding, bp_nheld;
-static void bp_release(void) {
-    for (int k = 0; k < bp_nheld; k++) ppc_defer(bp_held[k].fn, bp_held[k].a0, 0);
-    bp_nheld = 0;
-}
-static void gpu_event(uint32_t fn, uint32_t a0) {
-    if (!fn) return;
-    if (bp_holding && bp_nheld < 64) { bp_held[bp_nheld].fn = fn; bp_held[bp_nheld++].a0 = a0; return; }
+static uint32_t bp_at; /* the breakpoint's address */
+static uint32_t draw_done_cb;
+static uint16_t draw_sync; /* the last token the GPU passed */
+static void gpu_passed(uint32_t fn, uint32_t a0, int sync) {
+    if (sync) draw_sync = (uint16_t)a0;
     ppc_defer(fn, a0, 0);
 }
+/* all: the breakpoint is gone, the GPU runs to the end. Otherwise it was moved to the next frame's end: the GPU stops
+   again there, before that frame's draw done (the second one waiting). With all of them let go, Tennis counted two
+   frames done with one in its queue as soon as two were waiting. A token no callback receives ends a frame the same
+   way: Star Fox Adventures' retrace callback shows a frame only when it reads the token after the last one shown.
+   An address from GXGetFifoPtrs says it exactly: Spider-Man 2 moves the breakpoint twice a frame, and the next frame's
+   token let go with this one's made it wait a second for a GPU it took for hung */
+static void bp_release(int all) {
+    int k = 0, dones = 0, known = ring_size && bp_at - ring_lo < ring_size;
+    int64_t stop = known ? ring_pos - (ring_pos - (int64_t)(bp_at - ring_lo)) % ring_size : 0;
+    for (; k < bp_nheld; k++) {
+        if (!all && known && bp_held[k].pos >= stop) break;
+        if (!all && !known && (!bp_held[k].fn || bp_held[k].fn == draw_done_cb) && dones++) break;
+        gpu_passed(bp_held[k].fn, bp_held[k].a0, bp_held[k].sync);
+    }
+    memmove(bp_held, bp_held + k, (size_t)(bp_nheld - k) * sizeof *bp_held);
+    bp_nheld -= k;
+}
+static void gpu_event_sync(uint32_t fn, uint32_t a0, int sync) {
+    if (!fn && !sync) return;
+    int64_t pos = ring_pos;
+    ring_pos += 32;
+    if (bp_holding && bp_nheld < 64) {
+        bp_held[bp_nheld].pos = pos;
+        bp_held[bp_nheld].fn = fn;
+        bp_held[bp_nheld].sync = sync;
+        bp_held[bp_nheld++].a0 = a0;
+        return;
+    }
+    gpu_passed(fn, a0, sync);
+}
+static void gpu_event(uint32_t fn, uint32_t a0) { gpu_event_sync(fn, a0, 0); }
+/* shortcut: in a FIFO the GPU is not reading yet the value is seen at once, only its callback waits; hold it too when a
+   game polls such a token */
+static void sync_event(uint16_t token) {
+    if (fifo_ahead()) { draw_sync = token; fifo_event(draw_sync_cb, token); }
+    else gpu_event_sync(draw_sync_cb, token, 1);
+}
+/* GXGetFifoPtrs(fifo, &read, &write): the GPU stands at the breakpoint, or has read everything. No fifo: the SDK's own
+   variable, from a GXGetCPUFifo that has another name (Sonic Heroes) */
+PPC_NATIVE_LATE(GXGetFifoPtrs) {
+    uint32_t f = c->r[3], rd = ld32(f + 20), wr = ld32(f + 24);
+    if (ring_size && !decoupled && (!f || f == (cpu_fifo ? cpu_fifo : fifo_obj))) {
+        wr = ring_lo + (uint32_t)(ring_pos % ring_size);
+        rd = bp_holding && bp_at - ring_lo < ring_size ? bp_at : wr;
+    }
+    st32(c->r[4], rd);
+    st32(c->r[5], wr);
+}
 PPC_NATIVE(GXEnableBreakPt) { /* one breakpoint at a time: a new one replaces the old */
-    (void)c;
+    bp_at = c->r[3];
     ppc_defer_cancel(break_pt_cb);
-    bp_release();
+    bp_release(0);
     ppc_defer(break_pt_cb, 0, 0);
     bp_holding = 1;
 }
-PPC_NATIVE(GXDisableBreakPt) { (void)c; ppc_defer_cancel(break_pt_cb); bp_release(); bp_holding = 0; }
-static uint16_t draw_sync;
-PPC_NATIVE(GXSetDrawSync) { ppc_defer(draw_sync_cb, draw_sync = (uint16_t)c->r[3], 0); }
-PPC_NATIVE(GXReadDrawSync) { c->r[3] = draw_sync; } /* the GPU is never behind */
-PPC_NATIVE(GXWaitDrawDone) { (void)c; GXDrawDone(); }
+PPC_NATIVE(GXDisableBreakPt) { (void)c; ppc_defer_cancel(break_pt_cb); bp_release(1); bp_holding = 0; }
+/* the game's own read the EFB's addresses (0xC8000000), where there is nothing to read here */
+PPC_NATIVE(GXPeekARGB) {
+    u32 v = 0;
+    GXPeekARGB((u16)c->r[3], (u16)c->r[4], &v);
+    st32(c->r[5], v);
+}
+PPC_NATIVE(GXPeekZ) {
+    u32 v = 0;
+    GXPeekZ((u16)c->r[3], (u16)c->r[4], &v);
+    st32(c->r[5], v);
+}
+PPC_NATIVE(GXSetDrawSync) { sync_event((uint16_t)c->r[3]); }
+/* the GPU is behind only at a FIFO breakpoint; read in a loop (Sonic Heroes, for the token held by one: two retraces of
+   three were lost there), it waits for the interrupt that lets the GPU go on */
+PPC_NATIVE(GXReadDrawSync) {
+    static long long seen[2];
+    extern int vi_in_retrace(void);
+    if (!vi_in_retrace() && (c->msr & 0x8000)) ppc_poll_wait(c, seen);
+    c->r[3] = draw_sync;
+}
+/* the console waits with interrupts on: the draw-sync token's callback runs before the wait ends (Mario Power Tennis
+   takes the finished frame from its queue right after) */
+PPC_NATIVE(GXWaitDrawDone) { GXDrawDone(); ppc_run_deferred(c); }
 PPC_NATIVE(GXAbortFrame) { (void)c; } /* resets the console's FIFO and GPU after a hang: nothing is pending here */
 /* draw done: the same interrupt, with the callback of GXSetDrawDoneCallback (TP's JUTVideo waits for it
    before it shows the next frame) */
-static uint32_t draw_done_cb;
 PPC_NATIVE(GXSetDrawDoneCallback) { uint32_t o = draw_done_cb; draw_done_cb = c->r[3]; c->r[3] = o; }
 PPC_NATIVE(GXSetDrawDone) {
     (void)c;
     GXSetDrawDone();
-    if (draw_done_cb) ppc_defer(draw_done_cb, 0, 0);
+    fifo_event(draw_done_cb, 0);
 }
 PPC_NATIVE(GXDrawDone) {
-    (void)c;
     GXDrawDone();
     if (draw_done_cb) ppc_defer(draw_done_cb, 0, 0);
+    ppc_run_deferred(c);
 }
 
 /* a buffer of BP writes only (Pokemon XD's copy to the XFB) goes through the pipe, which knows the copies and
@@ -1057,7 +1227,14 @@ static void gpu_run_memory(uint32_t rd, uint32_t wr) {
 
 /* ---- performance counters and copy-mode details with no meaning on the host */
 PPC_NATIVE(GXSetDispCopyFrame2Field) { (void)c; }
-PPC_NATIVE(GXClearBoundingBox) { (void)c; }
+extern void GXClearBoundingBox(void);
+extern void GXReadBoundingBox(uint16_t* left, uint16_t* top, uint16_t* right, uint16_t* bottom);
+PPC_NATIVE(GXClearBoundingBox) { (void)c; GXClearBoundingBox(); }
+PPC_NATIVE_LATE(GXReadBoundingBox) {
+    uint16_t b[4];
+    GXReadBoundingBox(&b[0], &b[1], &b[2], &b[3]);
+    for (int i = 0; i < 4; i++) st16(c->r[3 + i], b[i]);
+}
 PPC_NATIVE(GXSetGPMetric) { (void)c; }
 PPC_NATIVE(GXClearGPMetric) { (void)c; }
 PPC_NATIVE(GXSetVCacheMetric) { (void)c; }
@@ -1181,9 +1358,9 @@ void ppc_gx_pipe(uint32_t a, uint64_t v, int size) {
     }
     /* GXSetDrawSync inlined (Mario Power Tennis): BP 0x48, the token whose interrupt calls the draw sync callback */
     static int bp_next;
-    if (size == 4 && bp_next && (v >> 24) == 0x48) gpu_event(draw_sync_cb, draw_sync = (uint16_t)v);
+    if (size == 4 && bp_next && (v >> 24) == 0x48) sync_event((uint16_t)v);
     /* GXSetDrawDone inlined (the same game): BP 0x45 with bit 1, whose interrupt calls the draw done callback */
-    if (size == 4 && bp_next && (v >> 24) == 0x45 && (v & 2)) gpu_event(draw_done_cb, 0);
+    if (size == 4 && bp_next && (v >> 24) == 0x45 && (v & 2)) fifo_event(draw_done_cb, 0);
     /* GXCopyDisp inlined (Mario Power Tennis): the copy registers, then BP 0x52 with bit 14, to the picture shown */
     static uint32_t cp_src, cp_size, cp_dst, cp_stride, pix_fmt;
     int copy_tex = 0;
@@ -1203,6 +1380,7 @@ void ppc_gx_pipe(uint32_t a, uint64_t v, int size) {
             gx_disp_src_h = h;
             GXSetDispCopySrc((u16)(cp_src & 0x3FF), (u16)(cp_src >> 10 & 0x3FF), (u16)((cp_size & 0x3FF) + 1), h);
             GXSetDispCopyDst((u16)(cp_stride * 16), h);
+            vi_copy_to(cp_dst);
             GXCopyDisp(ppc_host(cp_dst | 0x80000000u), (GXBool)(val >> 11 & 1));
             vi_copied_disp_clear((int)(val >> 11 & 1)); /* the bytes still go to the pipe after: Aurora leaves register 0x52 alone */
         } else if (reg == 0x52 && !(val & 0x4000) && cp_dst) { /* GXCopyTex inlined, the same way */

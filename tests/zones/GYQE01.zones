@@ -1,0 +1,121 @@
+# Mario Superstar Baseball (GYQE01) : brouillon, jamais lance. Voir GYQE01.md.
+# ATTENTION : les menus et les matchs sont deux modules REL compresses dans aaaa.dat, absents du code traduit
+# (gen/ ne contient que main.dol). Tant qu'ils ne sont pas traduits, le jeu ne peut pas depasser l'amorcage.
+# 800E8702 = module en cours (0 amorcage, 1 menus, 2 match) ; 803CBBCC*+2 = ecran des menus ;
+# 800E8703 = mode ; 800E8705 = stade ; 800E8750 = decor charge par le match ; 80366174 = 1 -> quitter le match.
+wait 600
+mash8 800E8702 1 60 start 4/a 4
+mash16 803CBBCC*+2 5 60 start 4/a 4
+wait 120
+zone Menu principal
+until16 803CBBCC*+2 5
+zone Menu - choix des capitaines
+set8 80366174 1
+until8 800E8702 1 3600
+mash16 803CBBCC*+2 5 60 start 4/b 4
+wait 120
+hold8 800E8703 0
+press a 6
+until16 803CBBCC*+2 9
+zone Menu - mode Defi
+set8 80366174 1
+until8 800E8702 1 3600
+mash16 803CBBCC*+2 5 60 start 4/b 4
+wait 120
+hold8 800E8703 5
+press a 6
+until8 800E8703 5
+zone Match - stade 0
+set8 80366174 1
+until8 800E8702 1 3600
+mash16 803CBBCC*+2 5 60 start 4/b 4
+wait 120
+hold8 800E8703 0
+press a 6
+until16 803CBBCC*+2 9
+hold8 800E8705 0
+mash8 800E8702 2 40 a 4/start 4/a 4/right 4
+until8 800E8750 0 3600
+zone Match - stade 4
+set8 80366174 1
+until8 800E8702 1 3600
+mash16 803CBBCC*+2 5 60 start 4/b 4
+wait 120
+hold8 800E8703 0
+press a 6
+until16 803CBBCC*+2 9
+hold8 800E8705 4
+mash8 800E8702 2 40 a 4/start 4/a 4/right 4
+until8 800E8750 4 3600
+zone Match - stade 2
+set8 80366174 1
+until8 800E8702 1 3600
+mash16 803CBBCC*+2 5 60 start 4/b 4
+wait 120
+hold8 800E8703 0
+press a 6
+until16 803CBBCC*+2 9
+hold8 800E8705 2
+mash8 800E8702 2 40 a 4/start 4/a 4/right 4
+until8 800E8750 2 3600
+zone Match - stade 3
+set8 80366174 1
+until8 800E8702 1 3600
+mash16 803CBBCC*+2 5 60 start 4/b 4
+wait 120
+hold8 800E8703 0
+press a 6
+until16 803CBBCC*+2 9
+hold8 800E8705 3
+mash8 800E8702 2 40 a 4/start 4/a 4/right 4
+until8 800E8750 3 3600
+zone Match - stade 5
+set8 80366174 1
+until8 800E8702 1 3600
+mash16 803CBBCC*+2 5 60 start 4/b 4
+wait 120
+hold8 800E8703 0
+press a 6
+until16 803CBBCC*+2 9
+hold8 800E8705 5
+mash8 800E8702 2 40 a 4/start 4/a 4/right 4
+until8 800E8750 5 3600
+zone Match - stade 1
+set8 80366174 1
+until8 800E8702 1 3600
+mash16 803CBBCC*+2 5 60 start 4/b 4
+wait 120
+hold8 800E8703 0
+press a 6
+until16 803CBBCC*+2 9
+hold8 800E8705 1
+mash8 800E8702 2 40 a 4/start 4/a 4/right 4
+until8 800E8750 1 3600
+zone Toy Field
+set8 80366174 1
+until8 800E8702 1 3600
+mash16 803CBBCC*+2 5 60 start 4/b 4
+wait 120
+hold8 800E8703 6
+press a 6
+until8 800E8702 2 3600
+wait 600
+press a 6
+wait 120
+press a 6
+zone Mini-jeux, choix
+set8 80366174 1
+until8 800E8702 1 3600
+mash16 803CBBCC*+2 5 60 start 4/b 4
+wait 120
+hold8 800E8703 7
+press a 6
+until8 800E8702 2 3600
+zone Entrainement
+set8 80366174 1
+until8 800E8702 1 3600
+mash16 803CBBCC*+2 5 60 start 4/b 4
+wait 120
+hold8 800E8703 2
+press a 6
+until8 800E8702 2 3600

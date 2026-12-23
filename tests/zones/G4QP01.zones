@@ -1,0 +1,789 @@
+# Mario Smash Football (PAL). Noms et adresses : MarioSoccerZ.MAP, livre sur le disque avec le meme DOL que main.dol (voir G4QP01.md).
+# Joue le 22 decembre. Ce jeu lit la manette dans l'interruption de retour d'image : "call" n'y part jamais, d'ou "callirq" partout.
+# r13-4DA8* nlTaskManager : +8 etat courant (4 menus, 2 match, 1 pause) ; r13-5820* GameSceneManager : +4 nombre de scenes, +8 leur numero ;
+# r13-5268* GameInfoManager : +4954 mode (0 match amical, 10 demonstration) ; r13-5958* cGame : +24 etat du match (1 engagement, 4 en jeu)
+# 801D20D8 SetNextState, 8017B868 SetMode, 8017EEA0 SetTeam, 8017EE44 SetSidekick, 8017E15C SetStadium, 8017DBE4 ResetPlayingSides,
+# 8017DCBC SetPlayingSide(manette, cote), 800957C0 PopEntireStack, 800958A8 Push(scene, sens, depiler), 80095584 PushLoadingScene, 80095440 SetControllerState,
+# 8010A0FC SetLesson, 8010AAA0 SetTickerLesson
+# equipes : 0 Daisy 1 Donkey Kong 2 Luigi 3 Mario 4 Peach 5 Waluigi 6 Wario 7 Yoshi 8 equipe mystere ; coequipiers : 0 Toad 1 Koopa 2 Frere Marto 3 Birdo
+wait 300
+# avertissements, film, titre, menu principal (scene 3)
+mash32 r13-5820*+C 3 60 a 6/start 6
+wait 120
+zone menu titre
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 800957C0 r13-5820*
+callirq 800958A8 r13-5820* 2 1 0
+until32 r13-5820*+8 2 600
+wait 60
+zone menu principal
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 800957C0 r13-5820*
+callirq 800958A8 r13-5820* 3 1 0
+until32 r13-5820*+4 2 600
+until32 r13-5820*+C 3 600
+wait 60
+zone menu capitaines
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 8017B868 r13-5268* 0
+callirq 8017DBE4 r13-5268*
+callirq 800957C0 r13-5820*
+callirq 800958A8 r13-5820* 8 1 0
+until32 r13-5820*+8 8 600
+wait 60
+zone menu stades
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 8017B868 r13-5268* 0
+callirq 8017DBE4 r13-5268*
+callirq 800957C0 r13-5820*
+callirq 800958A8 r13-5820* 9 1 0
+until32 r13-5820*+8 9 600
+wait 60
+zone menu cotes et manettes
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 8017B868 r13-5268* 0
+callirq 8017DBE4 r13-5268*
+callirq 800957C0 r13-5820*
+callirq 800958A8 r13-5820* 4 1 0
+until32 r13-5820*+8 4 600
+wait 60
+zone menu choix de la coupe
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 800957C0 r13-5820*
+callirq 800958A8 r13-5820* 13 1 0
+until32 r13-5820*+8 13 600
+wait 60
+zone menu choix de la super coupe
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 800957C0 r13-5820*
+callirq 800958A8 r13-5820* 14 1 0
+until32 r13-5820*+8 14 600
+wait 60
+zone menu tournoi sur mesure
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 800957C0 r13-5820*
+callirq 800958A8 r13-5820* 36 1 0
+until32 r13-5820*+8 36 600
+wait 60
+zone menu trophees
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 800957C0 r13-5820*
+callirq 800958A8 r13-5820* 28 1 0
+until32 r13-5820*+8 28 600
+wait 60
+zone menu options
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 800957C0 r13-5820*
+callirq 800958A8 r13-5820* 38 1 0
+until32 r13-5820*+8 38 600
+wait 60
+zone menu generique
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 800957C0 r13-5820*
+callirq 800958A8 r13-5820* 54 1 0
+until32 r13-5820*+8 54 600
+# le film du logo passe d'abord
+wait 900
+zone stade Mario_Stadium
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 8017B868 r13-5268* 0
+callirq 8017EEA0 r13-5268* 0 3
+callirq 8017EEA0 r13-5268* 1 2
+callirq 8017EE44 r13-5268* 0 0
+callirq 8017EE44 r13-5268* 1 1
+callirq 8017E15C r13-5268* 0
+callirq 8017DBE4 r13-5268*
+callirq 8017DCBC r13-5268* 0 0
+callirq 80095440
+callirq 800957C0 r13-5820*
+callirq 80095584 r13-5820* 0
+until32 r13-4DA8*+8 2 3600
+untils 803290F0 "Environment/mario_stadium/mario_stadium"
+mash32 r13-5958*+24 4 60 a 6
+wait 60
+zone stade The_Palace
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 8017B868 r13-5268* 0
+callirq 8017EEA0 r13-5268* 0 4
+callirq 8017EEA0 r13-5268* 1 0
+callirq 8017EE44 r13-5268* 0 0
+callirq 8017EE44 r13-5268* 1 2
+callirq 8017E15C r13-5268* 1
+callirq 8017DBE4 r13-5268*
+callirq 8017DCBC r13-5268* 0 0
+callirq 80095440
+callirq 800957C0 r13-5820*
+callirq 80095584 r13-5820* 0
+until32 r13-4DA8*+8 2 3600
+untils 803290F0 "Environment/the_palace/the_palace"
+mash32 r13-5958*+24 4 60 a 6
+wait 60
+zone stade DK_Daisy
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 8017B868 r13-5268* 0
+callirq 8017EEA0 r13-5268* 0 1
+callirq 8017EEA0 r13-5268* 1 0
+callirq 8017EE44 r13-5268* 0 1
+callirq 8017EE44 r13-5268* 1 3
+callirq 8017E15C r13-5268* 2
+callirq 8017DBE4 r13-5268*
+callirq 8017DCBC r13-5268* 0 0
+callirq 80095440
+callirq 800957C0 r13-5820*
+callirq 80095584 r13-5820* 0
+until32 r13-4DA8*+8 2 3600
+untils 803290F0 "Environment/dk_daisy/dk_daisy"
+mash32 r13-5958*+24 4 60 a 6
+wait 60
+zone stade Wario_Stadium
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 8017B868 r13-5268* 0
+callirq 8017EEA0 r13-5268* 0 6
+callirq 8017EEA0 r13-5268* 1 5
+callirq 8017EE44 r13-5268* 0 2
+callirq 8017EE44 r13-5268* 1 3
+callirq 8017E15C r13-5268* 3
+callirq 8017DBE4 r13-5268*
+callirq 8017DCBC r13-5268* 0 0
+callirq 80095440
+callirq 800957C0 r13-5820*
+callirq 80095584 r13-5820* 0
+until32 r13-4DA8*+8 2 3600
+untils 803290F0 "Environment/wario_stadium/wario_stadium"
+mash32 r13-5958*+24 4 60 a 6
+wait 60
+zone stade Yoshi_Stadium
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 8017B868 r13-5268* 0
+callirq 8017EEA0 r13-5268* 0 7
+callirq 8017EEA0 r13-5268* 1 1
+callirq 8017EE44 r13-5268* 0 3
+callirq 8017EE44 r13-5268* 1 0
+callirq 8017E15C r13-5268* 4
+callirq 8017DBE4 r13-5268*
+callirq 8017DCBC r13-5268* 0 0
+callirq 80095440
+callirq 800957C0 r13-5820*
+callirq 80095584 r13-5820* 0
+until32 r13-4DA8*+8 2 3600
+untils 803290F0 "Environment/yoshi_stadium/yoshi_stadium"
+mash32 r13-5958*+24 4 60 a 6
+wait 60
+zone stade Super_Stadium
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 8017B868 r13-5268* 0
+callirq 8017EEA0 r13-5268* 0 8
+callirq 8017EEA0 r13-5268* 1 3
+callirq 8017EE44 r13-5268* 0 0
+callirq 8017EE44 r13-5268* 1 1
+callirq 8017E15C r13-5268* 5
+callirq 8017DBE4 r13-5268*
+callirq 8017DCBC r13-5268* 0 0
+callirq 80095440
+callirq 800957C0 r13-5820*
+callirq 80095584 r13-5820* 0
+until32 r13-4DA8*+8 2 3600
+untils 803290F0 "Environment/super_stadium/super_stadium"
+mash32 r13-5958*+24 4 60 a 6
+wait 60
+zone stade Forbidden_Dome
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 8017B868 r13-5268* 0
+callirq 8017EEA0 r13-5268* 0 2
+callirq 8017EEA0 r13-5268* 1 6
+callirq 8017EE44 r13-5268* 0 1
+callirq 8017EE44 r13-5268* 1 2
+callirq 8017E15C r13-5268* 6
+callirq 8017DBE4 r13-5268*
+callirq 8017DCBC r13-5268* 0 0
+callirq 80095440
+callirq 800957C0 r13-5820*
+callirq 80095584 r13-5820* 0
+until32 r13-4DA8*+8 2 3600
+untils 803290F0 "Environment/forbidden_dome/forbidden_dome"
+mash32 r13-5958*+24 4 60 a 6
+wait 60
+zone demonstration (ordinateur contre ordinateur)
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 8017B868 r13-5268* 10
+callirq 8017EEA0 r13-5268* 0 5
+callirq 8017EEA0 r13-5268* 1 7
+callirq 8017EE44 r13-5268* 0 2
+callirq 8017EE44 r13-5268* 1 0
+callirq 8017E15C r13-5268* 0
+callirq 8017DBE4 r13-5268*
+callirq 80095440
+callirq 800957C0 r13-5820*
+callirq 80095584 r13-5820* 0
+until32 r13-4DA8*+8 2 3600
+untils 803290F0 "Environment/mario_stadium/mario_stadium"
+# sans bouton : A quitte la demonstration
+until32 r13-5958*+24 4 5400
+wait 60
+zone Strikers 101
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 8017B868 r13-5268* 0
+callirq 8017EEA0 r13-5268* 0 3
+callirq 8017EEA0 r13-5268* 1 3
+callirq 8017EE44 r13-5268* 0 0
+callirq 8017EE44 r13-5268* 1 1
+callirq 8017E15C r13-5268* 0
+callirq 8017DBE4 r13-5268*
+callirq 8017DCBC r13-5268* 0 0
+set8 r13-5268*+4959 1
+callirq 80095440
+callirq 800957C0 r13-5820*
+callirq 80095584 r13-5820* 0
+until32 r13-4DA8*+8 2 3600
+untils 803290F0 "Environment/mario_stadium/mario_stadium"
+# la lecon s'ouvre d'elle-meme, en pause
+until32 r13-4DA8*+8 1 3600
+wait 120
+# un match, puis la pause et ses pages (r13-57A0* OverlayManager, 800C8518 son Push)
+zone pause Strikers 101
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 8017B868 r13-5268* 0
+callirq 8017EEA0 r13-5268* 0 3
+callirq 8017EEA0 r13-5268* 1 3
+callirq 8017EE44 r13-5268* 0 0
+callirq 8017EE44 r13-5268* 1 1
+callirq 8017E15C r13-5268* 0
+callirq 8017DBE4 r13-5268*
+callirq 8017DCBC r13-5268* 0 0
+set8 r13-5268*+4959 1
+callirq 80095440
+callirq 800957C0 r13-5820*
+callirq 80095584 r13-5820* 0
+until32 r13-4DA8*+8 2 3600
+untils 803290F0 "Environment/mario_stadium/mario_stadium"
+until32 r13-4DA8*+8 1 3600
+wait 120
+# START : essai libre, puis la pause
+press start 6
+until32 r13-4DA8*+8 2 600
+wait 180
+press start 6
+until32 r13-4DA8*+8 1 600
+wait 60
+zone pause, choix des lecons
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 8017B868 r13-5268* 0
+callirq 8017EEA0 r13-5268* 0 3
+callirq 8017EEA0 r13-5268* 1 3
+callirq 8017EE44 r13-5268* 0 0
+callirq 8017EE44 r13-5268* 1 1
+callirq 8017E15C r13-5268* 0
+callirq 8017DBE4 r13-5268*
+callirq 8017DCBC r13-5268* 0 0
+set8 r13-5268*+4959 1
+callirq 80095440
+callirq 800957C0 r13-5820*
+callirq 80095584 r13-5820* 0
+until32 r13-4DA8*+8 2 3600
+untils 803290F0 "Environment/mario_stadium/mario_stadium"
+# la lecon s'ouvre d'elle-meme, en pause
+until32 r13-4DA8*+8 1 3600
+wait 120
+callirq 800C8518 r13-57A0* 0x40 1 1
+wait 60
+zone pause
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 8017B868 r13-5268* 0
+callirq 8017EEA0 r13-5268* 0 4
+callirq 8017EEA0 r13-5268* 1 0
+callirq 8017EE44 r13-5268* 0 0
+callirq 8017EE44 r13-5268* 1 2
+callirq 8017E15C r13-5268* 1
+callirq 8017DBE4 r13-5268*
+callirq 8017DCBC r13-5268* 0 0
+callirq 80095440
+callirq 800957C0 r13-5820*
+callirq 80095584 r13-5820* 0
+until32 r13-4DA8*+8 2 3600
+untils 803290F0 "Environment/the_palace/the_palace"
+mash32 r13-5958*+24 4 60 a 6
+wait 60
+press start 6
+until32 r13-4DA8*+8 1 300
+wait 60
+zone pause, statistiques
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 8017B868 r13-5268* 0
+callirq 8017EEA0 r13-5268* 0 4
+callirq 8017EEA0 r13-5268* 1 0
+callirq 8017EE44 r13-5268* 0 0
+callirq 8017EE44 r13-5268* 1 2
+callirq 8017E15C r13-5268* 1
+callirq 8017DBE4 r13-5268*
+callirq 8017DCBC r13-5268* 0 0
+callirq 80095440
+callirq 800957C0 r13-5820*
+callirq 80095584 r13-5820* 0
+until32 r13-4DA8*+8 2 3600
+untils 803290F0 "Environment/the_palace/the_palace"
+mash32 r13-5958*+24 4 60 a 6
+wait 60
+press start 6
+until32 r13-4DA8*+8 1 300
+wait 60
+callirq 800C8518 r13-57A0* 0x47 1 1
+wait 60
+zone pause, options d image
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 8017B868 r13-5268* 0
+callirq 8017EEA0 r13-5268* 0 4
+callirq 8017EEA0 r13-5268* 1 0
+callirq 8017EE44 r13-5268* 0 0
+callirq 8017EE44 r13-5268* 1 2
+callirq 8017E15C r13-5268* 1
+callirq 8017DBE4 r13-5268*
+callirq 8017DCBC r13-5268* 0 0
+callirq 80095440
+callirq 800957C0 r13-5820*
+callirq 80095584 r13-5820* 0
+until32 r13-4DA8*+8 2 3600
+untils 803290F0 "Environment/the_palace/the_palace"
+mash32 r13-5958*+24 4 60 a 6
+wait 60
+press start 6
+until32 r13-4DA8*+8 1 300
+wait 60
+callirq 800C8518 r13-57A0* 0x3c 1 1
+wait 60
+zone pause, options de son
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 8017B868 r13-5268* 0
+callirq 8017EEA0 r13-5268* 0 4
+callirq 8017EEA0 r13-5268* 1 0
+callirq 8017EE44 r13-5268* 0 0
+callirq 8017EE44 r13-5268* 1 2
+callirq 8017E15C r13-5268* 1
+callirq 8017DBE4 r13-5268*
+callirq 8017DCBC r13-5268* 0 0
+callirq 80095440
+callirq 800957C0 r13-5820*
+callirq 80095584 r13-5820* 0
+until32 r13-4DA8*+8 2 3600
+untils 803290F0 "Environment/the_palace/the_palace"
+mash32 r13-5958*+24 4 60 a 6
+wait 60
+press start 6
+until32 r13-4DA8*+8 1 300
+wait 60
+callirq 800C8518 r13-57A0* 0x3b 1 1
+wait 60
+zone pause, cotes
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 8017B868 r13-5268* 0
+callirq 8017EEA0 r13-5268* 0 4
+callirq 8017EEA0 r13-5268* 1 0
+callirq 8017EE44 r13-5268* 0 0
+callirq 8017EE44 r13-5268* 1 2
+callirq 8017E15C r13-5268* 1
+callirq 8017DBE4 r13-5268*
+callirq 8017DCBC r13-5268* 0 0
+callirq 80095440
+callirq 800957C0 r13-5820*
+callirq 80095584 r13-5820* 0
+until32 r13-4DA8*+8 2 3600
+untils 803290F0 "Environment/the_palace/the_palace"
+mash32 r13-5958*+24 4 60 a 6
+wait 60
+press start 6
+until32 r13-4DA8*+8 1 300
+wait 60
+callirq 800C8518 r13-57A0* 0x3a 1 1
+wait 60
+zone lecon 1
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 8017B868 r13-5268* 0
+callirq 8017EEA0 r13-5268* 0 3
+callirq 8017EEA0 r13-5268* 1 3
+callirq 8017EE44 r13-5268* 0 0
+callirq 8017EE44 r13-5268* 1 1
+callirq 8017E15C r13-5268* 0
+callirq 8017DBE4 r13-5268*
+callirq 8017DCBC r13-5268* 0 0
+set8 r13-5268*+4959 1
+callirq 80095440
+callirq 800957C0 r13-5820*
+callirq 80095584 r13-5820* 0
+until32 r13-4DA8*+8 2 3600
+untils 803290F0 "Environment/mario_stadium/mario_stadium"
+# la lecon s'ouvre d'elle-meme, en pause
+until32 r13-4DA8*+8 1 3600
+wait 120
+callirq 8010A0FC 1
+callirq 8010AAA0 0
+callirq 800C8518 r13-57A0* 0x3f 1 1
+wait 60
+zone lecon 2
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 8017B868 r13-5268* 0
+callirq 8017EEA0 r13-5268* 0 3
+callirq 8017EEA0 r13-5268* 1 3
+callirq 8017EE44 r13-5268* 0 0
+callirq 8017EE44 r13-5268* 1 1
+callirq 8017E15C r13-5268* 0
+callirq 8017DBE4 r13-5268*
+callirq 8017DCBC r13-5268* 0 0
+set8 r13-5268*+4959 1
+callirq 80095440
+callirq 800957C0 r13-5820*
+callirq 80095584 r13-5820* 0
+until32 r13-4DA8*+8 2 3600
+untils 803290F0 "Environment/mario_stadium/mario_stadium"
+# la lecon s'ouvre d'elle-meme, en pause
+until32 r13-4DA8*+8 1 3600
+wait 120
+callirq 8010A0FC 2
+callirq 8010AAA0 1
+callirq 800C8518 r13-57A0* 0x3f 1 1
+wait 60
+zone lecon 3
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 8017B868 r13-5268* 0
+callirq 8017EEA0 r13-5268* 0 3
+callirq 8017EEA0 r13-5268* 1 3
+callirq 8017EE44 r13-5268* 0 0
+callirq 8017EE44 r13-5268* 1 1
+callirq 8017E15C r13-5268* 0
+callirq 8017DBE4 r13-5268*
+callirq 8017DCBC r13-5268* 0 0
+set8 r13-5268*+4959 1
+callirq 80095440
+callirq 800957C0 r13-5820*
+callirq 80095584 r13-5820* 0
+until32 r13-4DA8*+8 2 3600
+untils 803290F0 "Environment/mario_stadium/mario_stadium"
+# la lecon s'ouvre d'elle-meme, en pause
+until32 r13-4DA8*+8 1 3600
+wait 120
+callirq 8010A0FC 3
+callirq 8010AAA0 2
+callirq 800C8518 r13-57A0* 0x3f 1 1
+wait 60
+zone lecon 4
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 8017B868 r13-5268* 0
+callirq 8017EEA0 r13-5268* 0 3
+callirq 8017EEA0 r13-5268* 1 3
+callirq 8017EE44 r13-5268* 0 0
+callirq 8017EE44 r13-5268* 1 1
+callirq 8017E15C r13-5268* 0
+callirq 8017DBE4 r13-5268*
+callirq 8017DCBC r13-5268* 0 0
+set8 r13-5268*+4959 1
+callirq 80095440
+callirq 800957C0 r13-5820*
+callirq 80095584 r13-5820* 0
+until32 r13-4DA8*+8 2 3600
+untils 803290F0 "Environment/mario_stadium/mario_stadium"
+# la lecon s'ouvre d'elle-meme, en pause
+until32 r13-4DA8*+8 1 3600
+wait 120
+callirq 8010A0FC 4
+callirq 8010AAA0 3
+callirq 800C8518 r13-57A0* 0x3f 1 1
+wait 60
+zone lecon 5
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 8017B868 r13-5268* 0
+callirq 8017EEA0 r13-5268* 0 3
+callirq 8017EEA0 r13-5268* 1 3
+callirq 8017EE44 r13-5268* 0 0
+callirq 8017EE44 r13-5268* 1 1
+callirq 8017E15C r13-5268* 0
+callirq 8017DBE4 r13-5268*
+callirq 8017DCBC r13-5268* 0 0
+set8 r13-5268*+4959 1
+callirq 80095440
+callirq 800957C0 r13-5820*
+callirq 80095584 r13-5820* 0
+until32 r13-4DA8*+8 2 3600
+untils 803290F0 "Environment/mario_stadium/mario_stadium"
+# la lecon s'ouvre d'elle-meme, en pause
+until32 r13-4DA8*+8 1 3600
+wait 120
+callirq 8010A0FC 5
+callirq 8010AAA0 4
+callirq 800C8518 r13-57A0* 0x3f 1 1
+wait 60
+zone lecon 6
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 8017B868 r13-5268* 0
+callirq 8017EEA0 r13-5268* 0 3
+callirq 8017EEA0 r13-5268* 1 3
+callirq 8017EE44 r13-5268* 0 0
+callirq 8017EE44 r13-5268* 1 1
+callirq 8017E15C r13-5268* 0
+callirq 8017DBE4 r13-5268*
+callirq 8017DCBC r13-5268* 0 0
+set8 r13-5268*+4959 1
+callirq 80095440
+callirq 800957C0 r13-5820*
+callirq 80095584 r13-5820* 0
+until32 r13-4DA8*+8 2 3600
+untils 803290F0 "Environment/mario_stadium/mario_stadium"
+# la lecon s'ouvre d'elle-meme, en pause
+until32 r13-4DA8*+8 1 3600
+wait 120
+callirq 8010A0FC 6
+callirq 8010AAA0 5
+callirq 800C8518 r13-57A0* 0x3f 1 1
+wait 60
+zone lecon 7
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 8017B868 r13-5268* 0
+callirq 8017EEA0 r13-5268* 0 3
+callirq 8017EEA0 r13-5268* 1 3
+callirq 8017EE44 r13-5268* 0 0
+callirq 8017EE44 r13-5268* 1 1
+callirq 8017E15C r13-5268* 0
+callirq 8017DBE4 r13-5268*
+callirq 8017DCBC r13-5268* 0 0
+set8 r13-5268*+4959 1
+callirq 80095440
+callirq 800957C0 r13-5820*
+callirq 80095584 r13-5820* 0
+until32 r13-4DA8*+8 2 3600
+untils 803290F0 "Environment/mario_stadium/mario_stadium"
+# la lecon s'ouvre d'elle-meme, en pause
+until32 r13-4DA8*+8 1 3600
+wait 120
+callirq 8010A0FC 7
+callirq 8010AAA0 6
+callirq 800C8518 r13-57A0* 0x3f 1 1
+wait 60
+zone lecon 8
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 8017B868 r13-5268* 0
+callirq 8017EEA0 r13-5268* 0 3
+callirq 8017EEA0 r13-5268* 1 3
+callirq 8017EE44 r13-5268* 0 0
+callirq 8017EE44 r13-5268* 1 1
+callirq 8017E15C r13-5268* 0
+callirq 8017DBE4 r13-5268*
+callirq 8017DCBC r13-5268* 0 0
+set8 r13-5268*+4959 1
+callirq 80095440
+callirq 800957C0 r13-5820*
+callirq 80095584 r13-5820* 0
+until32 r13-4DA8*+8 2 3600
+untils 803290F0 "Environment/mario_stadium/mario_stadium"
+# la lecon s'ouvre d'elle-meme, en pause
+until32 r13-4DA8*+8 1 3600
+wait 120
+callirq 8010A0FC 8
+callirq 8010AAA0 7
+callirq 800C8518 r13-57A0* 0x3f 1 1
+wait 60
+zone lecon 9
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 8017B868 r13-5268* 0
+callirq 8017EEA0 r13-5268* 0 3
+callirq 8017EEA0 r13-5268* 1 3
+callirq 8017EE44 r13-5268* 0 0
+callirq 8017EE44 r13-5268* 1 1
+callirq 8017E15C r13-5268* 0
+callirq 8017DBE4 r13-5268*
+callirq 8017DCBC r13-5268* 0 0
+set8 r13-5268*+4959 1
+callirq 80095440
+callirq 800957C0 r13-5820*
+callirq 80095584 r13-5820* 0
+until32 r13-4DA8*+8 2 3600
+untils 803290F0 "Environment/mario_stadium/mario_stadium"
+# la lecon s'ouvre d'elle-meme, en pause
+until32 r13-4DA8*+8 1 3600
+wait 120
+callirq 8010A0FC 9
+callirq 8010AAA0 8
+callirq 800C8518 r13-57A0* 0x3f 1 1
+wait 60
+zone lecon 10
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 8017B868 r13-5268* 0
+callirq 8017EEA0 r13-5268* 0 3
+callirq 8017EEA0 r13-5268* 1 3
+callirq 8017EE44 r13-5268* 0 0
+callirq 8017EE44 r13-5268* 1 1
+callirq 8017E15C r13-5268* 0
+callirq 8017DBE4 r13-5268*
+callirq 8017DCBC r13-5268* 0 0
+set8 r13-5268*+4959 1
+callirq 80095440
+callirq 800957C0 r13-5820*
+callirq 80095584 r13-5820* 0
+until32 r13-4DA8*+8 2 3600
+untils 803290F0 "Environment/mario_stadium/mario_stadium"
+# la lecon s'ouvre d'elle-meme, en pause
+until32 r13-4DA8*+8 1 3600
+wait 120
+callirq 8010A0FC 10
+callirq 8010AAA0 9
+callirq 800C8518 r13-57A0* 0x3f 1 1
+wait 60
+zone lecon 11
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 8017B868 r13-5268* 0
+callirq 8017EEA0 r13-5268* 0 3
+callirq 8017EEA0 r13-5268* 1 3
+callirq 8017EE44 r13-5268* 0 0
+callirq 8017EE44 r13-5268* 1 1
+callirq 8017E15C r13-5268* 0
+callirq 8017DBE4 r13-5268*
+callirq 8017DCBC r13-5268* 0 0
+set8 r13-5268*+4959 1
+callirq 80095440
+callirq 800957C0 r13-5820*
+callirq 80095584 r13-5820* 0
+until32 r13-4DA8*+8 2 3600
+untils 803290F0 "Environment/mario_stadium/mario_stadium"
+# la lecon s'ouvre d'elle-meme, en pause
+until32 r13-4DA8*+8 1 3600
+wait 120
+callirq 8010A0FC 11
+callirq 8010AAA0 10
+callirq 800C8518 r13-57A0* 0x3f 1 1
+wait 60
+zone lecon 12
+callirq 801D20D8 4
+until32 r13-4DA8*+8 4 3600
+unless32 r13-5820 0
+wait 60
+callirq 8017B868 r13-5268* 0
+callirq 8017EEA0 r13-5268* 0 3
+callirq 8017EEA0 r13-5268* 1 3
+callirq 8017EE44 r13-5268* 0 0
+callirq 8017EE44 r13-5268* 1 1
+callirq 8017E15C r13-5268* 0
+callirq 8017DBE4 r13-5268*
+callirq 8017DCBC r13-5268* 0 0
+set8 r13-5268*+4959 1
+callirq 80095440
+callirq 800957C0 r13-5820*
+callirq 80095584 r13-5820* 0
+until32 r13-4DA8*+8 2 3600
+untils 803290F0 "Environment/mario_stadium/mario_stadium"
+# la lecon s'ouvre d'elle-meme, en pause
+until32 r13-4DA8*+8 1 3600
+wait 120
+callirq 8010A0FC 12
+callirq 8010AAA0 11
+callirq 800C8518 r13-57A0* 0x3f 1 1
+wait 60

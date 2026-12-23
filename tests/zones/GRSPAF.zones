@@ -1,0 +1,303 @@
+# BROUILLON tire de la lecture du code, jamais lance. Voir GRSPAF.md
+# fn_800B0DF0 = combat de demonstration du jeu (deux personnages au hasard, joues par la machine), travail 7 demande.
+# Il range le decor dans 80474B9C (s16, variante<<8|decor), relu a l'ouverture du travail 7 : on l'y remplace.
+# 803A35C0 = variante<<8|decor charge, 803A35D4 = 5 decor charge, 803A3628 = 8 combat en cours
+mash32 80360FC0 5 120 a 6/start 6
+wait 60
+zone decor 1 UNWAVERING RESOLVE
+call fn_800B0DF0
+set16 80474B9C 0x1
+until32 803A35C0 0x1 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 2 GUIDED BY WIND
+call fn_800B0DF0
+set16 80474B9C 0x2
+until32 803A35C0 0x2 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 3 EVIL REBORN
+call fn_800B0DF0
+set16 80474B9C 0x3
+until32 803A35C0 0x3 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 4 RAISE THY SWORD
+call fn_800B0DF0
+set16 80474B9C 0x4
+until32 803A35C0 0x4 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 5 BRAVE SWORD BRAVER SOUL
+call fn_800B0DF0
+set16 80474B9C 0x5
+until32 803A35C0 0x5 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 6 CHASING DEATH
+call fn_800B0DF0
+set16 80474B9C 0x6
+until32 803A35C0 0x6 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 7 DESTINY AWAITS NO ONE
+call fn_800B0DF0
+set16 80474B9C 0x7
+until32 803A35C0 0x7 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 8 NO TURNING BACK
+call fn_800B0DF0
+set16 80474B9C 0x8
+until32 803A35C0 0x8 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 9 ETERNAL STRUGGLE
+call fn_800B0DF0
+set16 80474B9C 0x9
+until32 803A35C0 0x9 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 10 HUBRIS
+call fn_800B0DF0
+set16 80474B9C 0xa
+until32 803A35C0 0xa 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 11 HELLFIRE
+call fn_800B0DF0
+set16 80474B9C 0xb
+until32 803A35C0 0xb 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 12 variante 0 SWORD OF THE PATRIOT
+call fn_800B0DF0
+set16 80474B9C 0xc
+until32 803A35C0 0xc 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 12 variante 1 SWORD OF THE PATRIOT
+call fn_800B0DF0
+set16 80474B9C 0x10c
+until32 803A35C0 0x10c 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 13 variante 0 CONFRONTATION
+call fn_800B0DF0
+set16 80474B9C 0xd
+until32 803A35C0 0xd 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 13 variante 1 CONFRONTATION
+call fn_800B0DF0
+set16 80474B9C 0x10d
+until32 803A35C0 0x10d 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 14 variante 0 ORDINARY PAIN
+call fn_800B0DF0
+set16 80474B9C 0xe
+until32 803A35C0 0xe 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 14 variante 1 ORDINARY PAIN
+call fn_800B0DF0
+set16 80474B9C 0x10e
+until32 803A35C0 0x10e 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 14 variante 2 ORDINARY PAIN
+call fn_800B0DF0
+set16 80474B9C 0x20e
+until32 803A35C0 0x20e 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 14 variante 3 ORDINARY PAIN
+call fn_800B0DF0
+set16 80474B9C 0x30e
+until32 803A35C0 0x30e 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 15 variante 0 MAZE OF THE BLADE
+call fn_800B0DF0
+set16 80474B9C 0xf
+until32 803A35C0 0xf 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 15 variante 1 MAZE OF THE BLADE
+call fn_800B0DF0
+set16 80474B9C 0x10f
+until32 803A35C0 0x10f 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 15 variante 2 MAZE OF THE BLADE
+call fn_800B0DF0
+set16 80474B9C 0x20f
+until32 803A35C0 0x20f 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 15 variante 3 MAZE OF THE BLADE
+call fn_800B0DF0
+set16 80474B9C 0x30f
+until32 803A35C0 0x30f 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 15 variante 4 MAZE OF THE BLADE
+call fn_800B0DF0
+set16 80474B9C 0x40f
+until32 803A35C0 0x40f 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 15 variante 5 MAZE OF THE BLADE
+call fn_800B0DF0
+set16 80474B9C 0x50f
+until32 803A35C0 0x50f 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 15 variante 6 MAZE OF THE BLADE
+call fn_800B0DF0
+set16 80474B9C 0x60f
+until32 803A35C0 0x60f 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 15 variante 7 MAZE OF THE BLADE
+call fn_800B0DF0
+set16 80474B9C 0x70f
+until32 803A35C0 0x70f 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 15 variante 8 MAZE OF THE BLADE
+call fn_800B0DF0
+set16 80474B9C 0x80f
+until32 803A35C0 0x80f 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 15 variante 9 MAZE OF THE BLADE
+call fn_800B0DF0
+set16 80474B9C 0x90f
+until32 803A35C0 0x90f 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 15 variante 10 MAZE OF THE BLADE
+call fn_800B0DF0
+set16 80474B9C 0xa0f
+until32 803A35C0 0xa0f 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 16 variante 0 LABYRINTH OF MOONLIGHT
+call fn_800B0DF0
+set16 80474B9C 0x10
+until32 803A35C0 0x10 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 16 variante 1 LABYRINTH OF MOONLIGHT
+call fn_800B0DF0
+set16 80474B9C 0x110
+until32 803A35C0 0x110 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 16 variante 2 LABYRINTH OF MOONLIGHT
+call fn_800B0DF0
+set16 80474B9C 0x210
+until32 803A35C0 0x210 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 16 variante 3 LABYRINTH OF MOONLIGHT
+call fn_800B0DF0
+set16 80474B9C 0x310
+until32 803A35C0 0x310 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 16 variante 4 LABYRINTH OF MOONLIGHT
+call fn_800B0DF0
+set16 80474B9C 0x410
+until32 803A35C0 0x410 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 16 variante 5 LABYRINTH OF MOONLIGHT
+call fn_800B0DF0
+set16 80474B9C 0x510
+until32 803A35C0 0x510 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 16 variante 6 LABYRINTH OF MOONLIGHT
+call fn_800B0DF0
+set16 80474B9C 0x610
+until32 803A35C0 0x610 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 16 variante 7 LABYRINTH OF MOONLIGHT
+call fn_800B0DF0
+set16 80474B9C 0x710
+until32 803A35C0 0x710 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 16 variante 8 LABYRINTH OF MOONLIGHT
+call fn_800B0DF0
+set16 80474B9C 0x810
+until32 803A35C0 0x810 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 16 variante 9 LABYRINTH OF MOONLIGHT
+call fn_800B0DF0
+set16 80474B9C 0x910
+until32 803A35C0 0x910 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone decor 16 variante 10 LABYRINTH OF MOONLIGHT
+call fn_800B0DF0
+set16 80474B9C 0xa10
+until32 803A35C0 0xa10 3600
+until16 803A35D4 5 3600
+until32 803A3628 8 3600
+wait 200
+zone titre
+call fn_800B16E0 5 30
+until32 80360FC0 5
+wait 60
+zone menu principal (travail 6)
+mash32 80360FC0 6 90 start 6
+wait 300
+zone choix du personnage (travail 10)
+mash32 80360FC0 10 90 a 6
+wait 300

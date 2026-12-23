@@ -1,19 +1,32 @@
 /* Melee: goes straight to any of its modes, to check them all. Inactive unless DOLN_MELEE_WARP names a file; when that
    file appears, holding "mode state [stage c0 c1 c2 c3]" (GameModeKind, GameModeState id, StKind, CharacterKinds, in
    the decomp's headers; -1 for no fighter, +100 for one that stands still), the game leaves its scene for it. Fights: "6 4 stage ...", the game's own
-   debug fight, its fighters played by the computer. */
+   debug fight, its fighters played by the computer.
+   From a zones list (runtime/zones.c), without the file: "call gm_801A4014 <mode> <state>", the mode starting afresh (its
+   fighters and its stage are the mode's own data, set by the list), "call gm_801A4014 100 0" as "win", "... 101 0" as "lose".
+   Classic, Adventure, All-Star clear their data as they start: <mode> <state> <data> <CharacterKind> <function> <arg> <arg>
+   fills it then, as the selection screen does, and calls what that screen calls (0: nothing). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "../runtime.h"
 
-#define MACHINE 0x80479D30u /* state_machine: pending_mode +1, curr_state_id +3, pending_mode_change +0xC */
-#define SCENE_END 0x80479D64u /* gm_80479D58.unk_C */
+static uint32_t machine; /* state_machine: pending_mode +1, curr_state_id +3, pending_mode_change +0xC */
+#define SCENE_END (machine + 0x34) /* gm_80479D58.unk_C */
+static uint32_t dbg; /* un_803FA258: the debug menu's choices */
 
-static int want_mode = -1, want_state;
+static int want_mode = -1, want_state, afresh;
+static uint32_t solo[5];
+
+static int known(void) { /* the disc's version, by where its scene loop is */
+    uint32_t a = ppc_func_addr("gm_801A4014");
+    if (a == 0x801A4014u) machine = 0x80479D30u, dbg = ppc_var("un_803FA258"); /* American, 1.02 */
+    if (a == 0x801A4B98u) machine = 0x8046AB38u, dbg = 0x803FB000u; /* European */
+    return machine != 0;
+}
 
 /* "win" or "lose": the other fighters, or the first player's, are thrown out of the stage */
-static uint32_t ko_until, ko_first;
+static uint32_t ko_until, ko_first, now;
 static void knock_out(void) {
     uint32_t links = ppc_var("HSD_GObjPLinkHead");
     if (!links || !(links = ld32(links))) return;
@@ -31,10 +44,11 @@ static void knock_out(void) {
 void melee_warp_tick(uint32_t retrace) {
     static const char* file;
     static int on = -1;
-    if (on < 0) on = (file = getenv("DOLN_MELEE_WARP")) != NULL && ppc_func_addr("gm_801A4014") == 0x801A4014u;
+    if (on < 0) on = ((file = getenv("DOLN_MELEE_WARP")) != NULL || getenv("DOLN_ZONES") != NULL) && known();
+    now = retrace;
     if (!on || retrace % 20) return;
     if (retrace < ko_until) knock_out();
-    FILE* f = fopen(file, "r");
+    FILE* f = file ? fopen(file, "r") : NULL;
     if (!f) return;
     int mode, state, stage, ch[4];
     char word[8] = {0};
@@ -48,7 +62,6 @@ void melee_warp_tick(uint32_t retrace) {
     fclose(f);
     remove(file);
     if (n < 2) return;
-    uint32_t dbg = ppc_var("un_803FA258"); /* the debug menu's choices */
     if (n == 7 && dbg) {
         int still = 0;
         st32(dbg + 0x08, (uint32_t)stage);
@@ -61,19 +74,49 @@ void melee_warp_tick(uint32_t retrace) {
         st32(dbg + 0xD8, still ? 0 : 5); /* items: none, many */
     }
     want_mode = state < 0 ? -1 : mode, want_state = state; /* state -1: the mode starts where it does in the game */
-    if (mode == 6 || mode != ld8(MACHINE)) { /* else another state of the solo mode being played */
-        st8(MACHINE + 1, (uint8_t)mode);
-        st8(MACHINE + 0x0C, 1);
+    if (mode == 6 || mode != ld8(machine)) { /* else another state of the solo mode being played */
+        st8(machine + 1, (uint8_t)mode);
+        st8(machine + 0x0C, 1);
     }
+    afresh = 0;
     st32(SCENE_END, 1);
     fprintf(stderr, "melee warp: mode %d state %d stage %d\n", mode, state, n == 7 ? stage : -1);
 }
 
 extern void g_gm_801A4014_orig(PPCContext* c); /* runs one scene of the current mode */
 PPC_NATIVE(gm_801A4014) {
-    if (want_mode == ld8(MACHINE)) {
-        st8(MACHINE + 3, (uint8_t)want_state);
+    if (c->r[3] < 0x80000000u) { /* a zones list's */
+        if (!machine) return;
+        if (c->r[3] >= 100) {
+            ko_first = c->r[3] == 101, ko_until = now + 400;
+            return;
+        }
+        want_mode = (int)c->r[3], want_state = (int)c->r[4], afresh = 1;
+        for (int i = 0; i < 5; i++) solo[i] = c->r[5 + i];
+        st8(machine + 1, (uint8_t)want_mode);
+        st8(machine + 0x0C, 1);
+        st32(SCENE_END, 1);
+        return;
+    }
+    if (machine && want_mode == ld8(c->r[3] + 1)) { /* not the memory card's mode, which may come first */
+        st8(machine + 3, (uint8_t)want_state);
         want_mode = -1;
+        if (afresh && solo[0] >= 0x80000000u) {
+            uint32_t mode = c->r[3];
+            st8(solo[0], (uint8_t)solo[1]);
+            st8(solo[0] + 2, 2); /* normal */
+            st8(solo[0] + 4, 120); /* no name tag */
+            st8(solo[0] + 5, 3); /* stocks */
+            if (solo[2]) {
+                c->r[3] = solo[3], c->r[4] = solo[4];
+                ppc_call_indirect(c, solo[2]);
+            }
+            c->r[3] = mode;
+        }
     }
     g_gm_801A4014_orig(c);
+    if (want_mode >= 0 && afresh) { /* the scene left may have asked for another mode as it ended */
+        st8(machine + 1, (uint8_t)want_mode);
+        st8(machine + 0x0C, 1);
+    }
 }

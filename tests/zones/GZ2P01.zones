@@ -1,0 +1,324 @@
+# start with a card that holds the game's file (tour.py --card): every menu then passes with START and A alone
+# every stage, by the game's own dComIfGp_setNextStage(stage, point, room, layer); play.mStartStage says which one is loaded
+wait 300
+mashs 80408160+4E00 "F_SP108" 70 a 8/start 8
+# Link's hearts (20) stay full: some arrivals drown or kill him, and "Game over" takes no teleport
+hold16 80408160 100
+hold16 80408160+2 80
+wait 200
+zone D_MN01 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "D_MN01" 0 0 -1
+untils 80408160+4E00 "D_MN01"
+wait 60
+zone D_MN01A 0 50
+callirq dComIfGp_setNextStage__FPCcsScSc "D_MN01A" 0 50 -1
+untils 80408160+4E00 "D_MN01A"
+wait 60
+zone D_MN01B 0 51
+callirq dComIfGp_setNextStage__FPCcsScSc "D_MN01B" 0 51 -1
+untils 80408160+4E00 "D_MN01B"
+wait 60
+zone D_MN04 0 1
+callirq dComIfGp_setNextStage__FPCcsScSc "D_MN04" 0 1 -1
+untils 80408160+4E00 "D_MN04"
+wait 60
+zone D_MN04A 0 50
+callirq dComIfGp_setNextStage__FPCcsScSc "D_MN04A" 0 50 -1
+untils 80408160+4E00 "D_MN04A"
+wait 60
+zone D_MN04B 0 51
+callirq dComIfGp_setNextStage__FPCcsScSc "D_MN04B" 0 51 -1
+untils 80408160+4E00 "D_MN04B"
+wait 60
+zone D_MN05 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "D_MN05" 0 0 -1
+untils 80408160+4E00 "D_MN05"
+wait 60
+zone D_MN05A 0 50
+callirq dComIfGp_setNextStage__FPCcsScSc "D_MN05A" 0 50 -1
+untils 80408160+4E00 "D_MN05A"
+wait 60
+zone D_MN05B 0 51
+callirq dComIfGp_setNextStage__FPCcsScSc "D_MN05B" 0 51 -1
+untils 80408160+4E00 "D_MN05B"
+wait 60
+zone D_MN06 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "D_MN06" 0 0 -1
+untils 80408160+4E00 "D_MN06"
+wait 60
+zone D_MN06A 0 50
+callirq dComIfGp_setNextStage__FPCcsScSc "D_MN06A" 0 50 -1
+untils 80408160+4E00 "D_MN06A"
+wait 60
+zone D_MN06B 0 51
+callirq dComIfGp_setNextStage__FPCcsScSc "D_MN06B" 0 51 -1
+untils 80408160+4E00 "D_MN06B"
+wait 60
+zone D_MN07 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "D_MN07" 0 0 -1
+untils 80408160+4E00 "D_MN07"
+wait 60
+zone D_MN07A 0 50
+callirq dComIfGp_setNextStage__FPCcsScSc "D_MN07A" 0 50 -1
+untils 80408160+4E00 "D_MN07A"
+wait 60
+zone D_MN07B 0 51
+callirq dComIfGp_setNextStage__FPCcsScSc "D_MN07B" 0 51 -1
+untils 80408160+4E00 "D_MN07B"
+wait 60
+zone D_MN08 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "D_MN08" 0 0 -1
+untils 80408160+4E00 "D_MN08"
+wait 60
+zone D_MN08A 0 10
+callirq dComIfGp_setNextStage__FPCcsScSc "D_MN08A" 0 10 -1
+untils 80408160+4E00 "D_MN08A"
+wait 60
+zone D_MN08B 0 51
+callirq dComIfGp_setNextStage__FPCcsScSc "D_MN08B" 0 51 -1
+untils 80408160+4E00 "D_MN08B"
+wait 60
+zone D_MN08C 0 52
+callirq dComIfGp_setNextStage__FPCcsScSc "D_MN08C" 0 52 -1
+untils 80408160+4E00 "D_MN08C"
+wait 60
+zone D_MN08D 0 50
+callirq dComIfGp_setNextStage__FPCcsScSc "D_MN08D" 0 50 -1
+untils 80408160+4E00 "D_MN08D"
+wait 60
+zone D_MN09 0 1
+callirq dComIfGp_setNextStage__FPCcsScSc "D_MN09" 0 1 -1
+untils 80408160+4E00 "D_MN09"
+wait 60
+zone D_MN09A 0 50
+callirq dComIfGp_setNextStage__FPCcsScSc "D_MN09A" 0 50 -1
+untils 80408160+4E00 "D_MN09A"
+wait 60
+zone D_MN09B 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "D_MN09B" 0 0 -1
+untils 80408160+4E00 "D_MN09B"
+wait 60
+zone D_MN09C 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "D_MN09C" 0 0 -1
+untils 80408160+4E00 "D_MN09C"
+wait 60
+zone D_MN10 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "D_MN10" 0 0 -1
+untils 80408160+4E00 "D_MN10"
+wait 60
+zone D_MN10A 0 50
+callirq dComIfGp_setNextStage__FPCcsScSc "D_MN10A" 0 50 -1
+untils 80408160+4E00 "D_MN10A"
+wait 60
+zone D_MN10B 0 51
+callirq dComIfGp_setNextStage__FPCcsScSc "D_MN10B" 0 51 -1
+untils 80408160+4E00 "D_MN10B"
+wait 60
+zone D_MN11 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "D_MN11" 0 0 -1
+untils 80408160+4E00 "D_MN11"
+wait 60
+zone D_MN11A 0 50
+callirq dComIfGp_setNextStage__FPCcsScSc "D_MN11A" 0 50 -1
+untils 80408160+4E00 "D_MN11A"
+wait 60
+zone D_MN11B 0 49
+callirq dComIfGp_setNextStage__FPCcsScSc "D_MN11B" 0 49 -1
+untils 80408160+4E00 "D_MN11B"
+wait 60
+zone D_SB00 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "D_SB00" 0 0 -1
+untils 80408160+4E00 "D_SB00"
+wait 60
+zone D_SB01 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "D_SB01" 0 0 -1
+untils 80408160+4E00 "D_SB01"
+wait 60
+zone D_SB02 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "D_SB02" 0 0 -1
+untils 80408160+4E00 "D_SB02"
+wait 60
+zone D_SB03 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "D_SB03" 0 0 -1
+untils 80408160+4E00 "D_SB03"
+wait 60
+zone D_SB04 0 10
+callirq dComIfGp_setNextStage__FPCcsScSc "D_SB04" 0 10 -1
+untils 80408160+4E00 "D_SB04"
+wait 60
+zone D_SB05 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "D_SB05" 0 0 -1
+untils 80408160+4E00 "D_SB05"
+wait 60
+zone D_SB06 0 1
+callirq dComIfGp_setNextStage__FPCcsScSc "D_SB06" 0 1 -1
+untils 80408160+4E00 "D_SB06"
+wait 60
+zone D_SB07 0 2
+callirq dComIfGp_setNextStage__FPCcsScSc "D_SB07" 0 2 -1
+untils 80408160+4E00 "D_SB07"
+wait 60
+zone D_SB08 0 3
+callirq dComIfGp_setNextStage__FPCcsScSc "D_SB08" 0 3 -1
+untils 80408160+4E00 "D_SB08"
+wait 60
+zone D_SB09 0 4
+callirq dComIfGp_setNextStage__FPCcsScSc "D_SB09" 0 4 -1
+untils 80408160+4E00 "D_SB09"
+wait 60
+zone D_SB10 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "D_SB10" 0 0 -1
+untils 80408160+4E00 "D_SB10"
+wait 60
+zone F_SP00 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "F_SP00" 0 0 -1
+untils 80408160+4E00 "F_SP00"
+wait 60
+zone F_SP102 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "F_SP102" 0 0 -1
+untils 80408160+4E00 "F_SP102"
+wait 60
+zone F_SP103 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "F_SP103" 0 0 -1
+untils 80408160+4E00 "F_SP103"
+wait 60
+zone F_SP104 0 1
+callirq dComIfGp_setNextStage__FPCcsScSc "F_SP104" 0 1 -1
+untils 80408160+4E00 "F_SP104"
+wait 60
+zone F_SP108 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "F_SP108" 0 0 -1
+untils 80408160+4E00 "F_SP108"
+wait 60
+zone F_SP109 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "F_SP109" 0 0 -1
+untils 80408160+4E00 "F_SP109"
+wait 60
+zone F_SP110 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "F_SP110" 0 0 -1
+untils 80408160+4E00 "F_SP110"
+wait 60
+zone F_SP111 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "F_SP111" 0 0 -1
+untils 80408160+4E00 "F_SP111"
+wait 60
+zone F_SP112 0 1
+callirq dComIfGp_setNextStage__FPCcsScSc "F_SP112" 0 1 -1
+untils 80408160+4E00 "F_SP112"
+wait 60
+zone F_SP113 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "F_SP113" 0 0 -1
+untils 80408160+4E00 "F_SP113"
+wait 60
+zone F_SP114 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "F_SP114" 0 0 -1
+untils 80408160+4E00 "F_SP114"
+wait 60
+zone F_SP115 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "F_SP115" 0 0 -1
+untils 80408160+4E00 "F_SP115"
+wait 60
+zone F_SP116 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "F_SP116" 0 0 -1
+untils 80408160+4E00 "F_SP116"
+wait 60
+zone F_SP117 1 1
+callirq dComIfGp_setNextStage__FPCcsScSc "F_SP117" 1 1 -1
+untils 80408160+4E00 "F_SP117"
+wait 60
+zone F_SP118 0 1
+callirq dComIfGp_setNextStage__FPCcsScSc "F_SP118" 0 1 -1
+untils 80408160+4E00 "F_SP118"
+wait 60
+zone F_SP121 1 0
+callirq dComIfGp_setNextStage__FPCcsScSc "F_SP121" 1 0 -1
+untils 80408160+4E00 "F_SP121"
+wait 60
+zone F_SP122 0 8
+callirq dComIfGp_setNextStage__FPCcsScSc "F_SP122" 0 8 -1
+untils 80408160+4E00 "F_SP122"
+wait 60
+zone F_SP123 0 13
+callirq dComIfGp_setNextStage__FPCcsScSc "F_SP123" 0 13 -1
+untils 80408160+4E00 "F_SP123"
+wait 60
+zone F_SP124 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "F_SP124" 0 0 -1
+untils 80408160+4E00 "F_SP124"
+wait 60
+zone F_SP125 0 4
+callirq dComIfGp_setNextStage__FPCcsScSc "F_SP125" 0 4 -1
+untils 80408160+4E00 "F_SP125"
+wait 60
+zone F_SP126 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "F_SP126" 0 0 -1
+untils 80408160+4E00 "F_SP126"
+wait 60
+zone F_SP127 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "F_SP127" 0 0 -1
+untils 80408160+4E00 "F_SP127"
+wait 60
+zone F_SP128 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "F_SP128" 0 0 -1
+untils 80408160+4E00 "F_SP128"
+wait 60
+zone F_SP200 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "F_SP200" 0 0 -1
+untils 80408160+4E00 "F_SP200"
+wait 60
+zone R_SP01 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "R_SP01" 0 0 -1
+untils 80408160+4E00 "R_SP01"
+wait 60
+zone R_SP107 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "R_SP107" 0 0 -1
+untils 80408160+4E00 "R_SP107"
+wait 60
+zone R_SP108 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "R_SP108" 0 0 -1
+untils 80408160+4E00 "R_SP108"
+wait 60
+zone R_SP109 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "R_SP109" 0 0 -1
+untils 80408160+4E00 "R_SP109"
+wait 60
+zone R_SP110 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "R_SP110" 0 0 -1
+untils 80408160+4E00 "R_SP110"
+wait 60
+zone R_SP116 0 5
+callirq dComIfGp_setNextStage__FPCcsScSc "R_SP116" 0 5 -1
+untils 80408160+4E00 "R_SP116"
+wait 60
+zone R_SP127 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "R_SP127" 0 0 -1
+untils 80408160+4E00 "R_SP127"
+wait 60
+zone R_SP128 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "R_SP128" 0 0 -1
+untils 80408160+4E00 "R_SP128"
+wait 60
+zone R_SP160 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "R_SP160" 0 0 -1
+untils 80408160+4E00 "R_SP160"
+wait 60
+zone R_SP161 0 7
+callirq dComIfGp_setNextStage__FPCcsScSc "R_SP161" 0 7 -1
+untils 80408160+4E00 "R_SP161"
+wait 60
+zone R_SP209 0 7
+callirq dComIfGp_setNextStage__FPCcsScSc "R_SP209" 0 7 -1
+untils 80408160+4E00 "R_SP209"
+wait 60
+zone R_SP300 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "R_SP300" 0 0 -1
+untils 80408160+4E00 "R_SP300"
+wait 60
+zone R_SP301 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "R_SP301" 0 0 -1
+untils 80408160+4E00 "R_SP301"
+wait 60
+zone S_MV000 0 0
+callirq dComIfGp_setNextStage__FPCcsScSc "S_MV000" 0 0 -1
+untils 80408160+4E00 "S_MV000"
+wait 60

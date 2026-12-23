@@ -1,0 +1,732 @@
+#env DOLN_PADS=4
+wait 300
+mash16 800030C8*+10*+30*+96A 14 60 start 6/a 6
+mash16 800030C8*+10*+30*+968 2 100 a 6
+mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
+wait 60
+zone Ruby Mute City Twist Road
+hold8 800030C8*+10*+30*+3CF6 1
+hold8 800030C8*+10*+30*+3CF7 0
+set16 800030C8*+10*+30*+970 2
+until16 800030C8*+10*+28*+1E9AC 0xFFFF 600
+until16 800030C8*+10*+28*+1E9AC 1 2400
+mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
+free
+press a 150
+wait 60
+zone Ruby Casino Palace Split Oval
+hold8 800030C8*+10*+30*+3CF6 1
+hold8 800030C8*+10*+30*+3CF7 1
+set16 800030C8*+10*+30*+970 2
+until16 800030C8*+10*+28*+1E9AC 0xFFFF 600
+until16 800030C8*+10*+28*+1E9AC 16 2400
+mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
+free
+press a 150
+wait 60
+zone Ruby Sand Ocean Surface Slide
+hold8 800030C8*+10*+30*+3CF6 1
+hold8 800030C8*+10*+30*+3CF7 2
+set16 800030C8*+10*+30*+970 2
+until16 800030C8*+10*+28*+1E9AC 0xFFFF 600
+until16 800030C8*+10*+28*+1E9AC 26 2400
+mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
+free
+press a 150
+wait 60
+zone Ruby Lightning Loop Cross
+hold8 800030C8*+10*+30*+3CF6 1
+hold8 800030C8*+10*+30*+3CF7 3
+set16 800030C8*+10*+30*+970 2
+until16 800030C8*+10*+28*+1E9AC 0xFFFF 600
+until16 800030C8*+10*+28*+1E9AC 8 2400
+mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
+free
+press a 150
+wait 60
+zone Ruby Aeropolis Multiplex
+hold8 800030C8*+10*+30*+3CF6 1
+hold8 800030C8*+10*+30*+3CF7 4
+set16 800030C8*+10*+30*+970 2
+until16 800030C8*+10*+28*+1E9AC 0xFFFF 600
+until16 800030C8*+10*+28*+1E9AC 5 2400
+mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
+free
+press a 150
+wait 60
+zone Sapphire Big Blue Drift Highway
+hold8 800030C8*+10*+30*+3CF6 2
+hold8 800030C8*+10*+30*+3CF7 0
+set16 800030C8*+10*+30*+970 2
+until16 800030C8*+10*+28*+1E9AC 0xFFFF 600
+until16 800030C8*+10*+28*+1E9AC 14 2400
+mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
+free
+press a 150
+wait 60
+zone Sapphire Port Town Aero Dive
+hold8 800030C8*+10*+30*+3CF6 2
+hold8 800030C8*+10*+30*+3CF7 1
+set16 800030C8*+10*+30*+970 2
+until16 800030C8*+10*+28*+1E9AC 0xFFFF 600
+until16 800030C8*+10*+28*+1E9AC 7 2400
+mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
+free
+press a 150
+wait 60
+zone Sapphire Green Plant Mobius Ring
+hold8 800030C8*+10*+30*+3CF6 2
+hold8 800030C8*+10*+30*+3CF7 2
+set16 800030C8*+10*+30*+970 2
+until16 800030C8*+10*+28*+1E9AC 0xFFFF 600
+until16 800030C8*+10*+28*+1E9AC 11 2400
+mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
+free
+press a 150
+wait 60
+zone Sapphire Port Town Long Pipe
+hold8 800030C8*+10*+30*+3CF6 2
+hold8 800030C8*+10*+30*+3CF7 3
+set16 800030C8*+10*+30*+970 2
+until16 800030C8*+10*+28*+1E9AC 0xFFFF 600
+until16 800030C8*+10*+28*+1E9AC 13 2400
+mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
+free
+press a 150
+wait 60
+zone Sapphire Mute City Serial Gaps
+hold8 800030C8*+10*+30*+3CF6 2
+hold8 800030C8*+10*+30*+3CF7 4
+set16 800030C8*+10*+30*+970 2
+until16 800030C8*+10*+28*+1E9AC 0xFFFF 600
+until16 800030C8*+10*+28*+1E9AC 3 2400
+mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
+free
+press a 150
+wait 60
+zone Emerald Fire Field Cylinder Knot
+hold8 800030C8*+10*+30*+3CF6 3
+hold8 800030C8*+10*+30*+3CF7 0
+set16 800030C8*+10*+30*+970 2
+until16 800030C8*+10*+28*+1E9AC 0xFFFF 600
+until16 800030C8*+10*+28*+1E9AC 15 2400
+mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
+free
+press a 150
+wait 60
+zone Emerald Green Plant Intersection
+hold8 800030C8*+10*+30*+3CF6 3
+hold8 800030C8*+10*+30*+3CF7 1
+set16 800030C8*+10*+30*+970 2
+until16 800030C8*+10*+28*+1E9AC 0xFFFF 600
+until16 800030C8*+10*+28*+1E9AC 10 2400
+mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
+free
+press a 150
+wait 60
+zone Emerald Casino Palace Double Branches
+hold8 800030C8*+10*+30*+3CF6 3
+hold8 800030C8*+10*+30*+3CF7 2
+set16 800030C8*+10*+30*+970 2
+until16 800030C8*+10*+28*+1E9AC 0xFFFF 600
+until16 800030C8*+10*+28*+1E9AC 29 2400
+mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
+free
+press a 150
+wait 60
+zone Emerald Lightning Half Pipe
+hold8 800030C8*+10*+30*+3CF6 3
+hold8 800030C8*+10*+30*+3CF7 3
+set16 800030C8*+10*+30*+970 2
+until16 800030C8*+10*+28*+1E9AC 0xFFFF 600
+until16 800030C8*+10*+28*+1E9AC 9 2400
+mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
+free
+press a 150
+wait 60
+zone Emerald Big Blue Ordeal
+hold8 800030C8*+10*+30*+3CF6 3
+hold8 800030C8*+10*+30*+3CF7 4
+set16 800030C8*+10*+30*+970 2
+until16 800030C8*+10*+28*+1E9AC 0xFFFF 600
+until16 800030C8*+10*+28*+1E9AC 27 2400
+mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
+free
+press a 150
+wait 60
+zone Diamond Cosmo Terminal Trident
+hold8 800030C8*+10*+30*+3CF6 4
+hold8 800030C8*+10*+30*+3CF7 0
+set16 800030C8*+10*+30*+970 2
+until16 800030C8*+10*+28*+1E9AC 0xFFFF 600
+until16 800030C8*+10*+28*+1E9AC 24 2400
+mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
+free
+press a 150
+wait 60
+zone Diamond Sand Ocean Lateral Shift
+hold8 800030C8*+10*+30*+3CF6 4
+hold8 800030C8*+10*+30*+3CF7 1
+set16 800030C8*+10*+30*+970 2
+until16 800030C8*+10*+28*+1E9AC 0xFFFF 600
+until16 800030C8*+10*+28*+1E9AC 25 2400
+mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
+free
+press a 150
+wait 60
+zone Diamond Fire Field Undulation
+hold8 800030C8*+10*+30*+3CF6 4
+hold8 800030C8*+10*+30*+3CF7 2
+set16 800030C8*+10*+30*+970 2
+until16 800030C8*+10*+28*+1E9AC 0xFFFF 600
+until16 800030C8*+10*+28*+1E9AC 17 2400
+mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
+free
+press a 150
+wait 60
+zone Diamond Aeropolis Dragon Slope
+hold8 800030C8*+10*+30*+3CF6 4
+hold8 800030C8*+10*+30*+3CF7 3
+set16 800030C8*+10*+30*+970 2
+until16 800030C8*+10*+28*+1E9AC 0xFFFF 600
+until16 800030C8*+10*+28*+1E9AC 21 2400
+mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
+free
+press a 150
+wait 60
+zone Diamond Phantom Road Slim-Line Slits
+hold8 800030C8*+10*+30*+3CF6 4
+hold8 800030C8*+10*+30*+3CF7 4
+set16 800030C8*+10*+30*+970 2
+until16 800030C8*+10*+28*+1E9AC 0xFFFF 600
+until16 800030C8*+10*+28*+1E9AC 28 2400
+mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
+free
+press a 150
+wait 60
+zone AX Aeropolis Screw Drive
+hold8 800030C8*+10*+30*+3CF6 5
+hold8 800030C8*+10*+30*+3CF7 0
+set16 800030C8*+10*+30*+970 2
+until16 800030C8*+10*+28*+1E9AC 0xFFFF 600
+until16 800030C8*+10*+28*+1E9AC 31 2400
+mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
+free
+press a 150
+wait 60
+zone AX Outer Space Meteor Stream
+hold8 800030C8*+10*+30*+3CF6 5
+hold8 800030C8*+10*+30*+3CF7 1
+set16 800030C8*+10*+30*+970 2
+until16 800030C8*+10*+28*+1E9AC 0xFFFF 600
+until16 800030C8*+10*+28*+1E9AC 32 2400
+mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
+free
+press a 150
+wait 60
+zone AX Port Town Cylinder Wave
+hold8 800030C8*+10*+30*+3CF6 5
+hold8 800030C8*+10*+30*+3CF7 2
+set16 800030C8*+10*+30*+970 2
+until16 800030C8*+10*+28*+1E9AC 0xFFFF 600
+until16 800030C8*+10*+28*+1E9AC 33 2400
+mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
+free
+press a 150
+wait 60
+zone AX Lightning Thunder Road
+hold8 800030C8*+10*+30*+3CF6 5
+hold8 800030C8*+10*+30*+3CF7 3
+set16 800030C8*+10*+30*+970 2
+until16 800030C8*+10*+28*+1E9AC 0xFFFF 600
+until16 800030C8*+10*+28*+1E9AC 34 2400
+mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
+free
+press a 150
+wait 60
+zone AX Green Plant Spiral
+hold8 800030C8*+10*+30*+3CF6 5
+hold8 800030C8*+10*+30*+3CF7 4
+set16 800030C8*+10*+30*+970 2
+until16 800030C8*+10*+28*+1E9AC 0xFFFF 600
+until16 800030C8*+10*+28*+1E9AC 35 2400
+mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
+free
+press a 150
+wait 60
+zone AX Mute City Sonic Oval
+hold8 800030C8*+10*+30*+3CF6 5
+hold8 800030C8*+10*+30*+3CF7 5
+set16 800030C8*+10*+30*+970 2
+until16 800030C8*+10*+28*+1E9AC 0xFFFF 600
+until16 800030C8*+10*+28*+1E9AC 36 2400
+mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
+free
+press a 150
+wait 60
+zone Ecran partage 2 joueurs Mute City Twist Road
+set16 800030C8*+10*+30*+970 3
+until16 800030C8*+10*+30*+968 3 1800
+wait 60
+set32 80001800 0x00000100
+set32 80001804 0x00004156
+set32 80001808 0x20202000
+set32 8000180C 0x00010200
+set32 80001810 0x00004156
+set32 80001814 0x20202000
+set32 80001818 0x00020400
+set32 8000181C 0x00004156
+set32 80001820 0x20202000
+set32 80001824 0x00030800
+set32 80001828 0x00004156
+set32 8000182C 0x20202000
+call 9051F27C 0
+call 9051F07C 0 3 1 1 1 4 0
+call 9051EF78 2 0x80001800
+wait 5
+set16 800030C8*+10*+30*+970 2
+until16 800030C8*+10*+28*+1E9AC 0xFFFF 600
+until16 800030C8*+10*+28*+1E9AC 1 2400
+mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
+free
+press a 150
+wait 60
+zone Ecran partage 3 joueurs Mute City Twist Road
+set16 800030C8*+10*+30*+970 3
+until16 800030C8*+10*+30*+968 3 1800
+wait 60
+set32 80001800 0x00000100
+set32 80001804 0x00004156
+set32 80001808 0x20202000
+set32 8000180C 0x00010200
+set32 80001810 0x00004156
+set32 80001814 0x20202000
+set32 80001818 0x00020400
+set32 8000181C 0x00004156
+set32 80001820 0x20202000
+set32 80001824 0x00030800
+set32 80001828 0x00004156
+set32 8000182C 0x20202000
+call 9051F27C 0
+call 9051F07C 0 3 1 1 1 4 0
+call 9051EF78 3 0x80001800
+wait 5
+set16 800030C8*+10*+30*+970 2
+until16 800030C8*+10*+28*+1E9AC 0xFFFF 600
+until16 800030C8*+10*+28*+1E9AC 1 2400
+mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
+free
+press a 150
+wait 60
+zone Ecran partage 4 joueurs Mute City Twist Road
+set16 800030C8*+10*+30*+970 3
+until16 800030C8*+10*+30*+968 3 1800
+wait 60
+set32 80001800 0x00000100
+set32 80001804 0x00004156
+set32 80001808 0x20202000
+set32 8000180C 0x00010200
+set32 80001810 0x00004156
+set32 80001814 0x20202000
+set32 80001818 0x00020400
+set32 8000181C 0x00004156
+set32 80001820 0x20202000
+set32 80001824 0x00030800
+set32 80001828 0x00004156
+set32 8000182C 0x20202000
+call 9051F27C 0
+call 9051F07C 0 3 1 1 1 4 0
+call 9051EF78 4 0x80001800
+wait 5
+set16 800030C8*+10*+30*+970 2
+until16 800030C8*+10*+28*+1E9AC 0xFFFF 600
+until16 800030C8*+10*+28*+1E9AC 1 2400
+mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
+free
+press a 150
+wait 60
+zone Ecran partage 2 joueurs Sand Ocean Surface Slide
+set16 800030C8*+10*+30*+970 3
+until16 800030C8*+10*+30*+968 3 1800
+wait 60
+set32 80001800 0x00000100
+set32 80001804 0x00004156
+set32 80001808 0x20202000
+set32 8000180C 0x00010200
+set32 80001810 0x00004156
+set32 80001814 0x20202000
+set32 80001818 0x00020400
+set32 8000181C 0x00004156
+set32 80001820 0x20202000
+set32 80001824 0x00030800
+set32 80001828 0x00004156
+set32 8000182C 0x20202000
+call 9051F27C 0
+call 9051F07C 0 3 1 26 1 4 0
+call 9051EF78 2 0x80001800
+wait 5
+set16 800030C8*+10*+30*+970 2
+until16 800030C8*+10*+28*+1E9AC 0xFFFF 600
+until16 800030C8*+10*+28*+1E9AC 26 2400
+mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
+free
+press a 150
+wait 60
+zone Ecran partage 4 joueurs Sand Ocean Surface Slide
+set16 800030C8*+10*+30*+970 3
+until16 800030C8*+10*+30*+968 3 1800
+wait 60
+set32 80001800 0x00000100
+set32 80001804 0x00004156
+set32 80001808 0x20202000
+set32 8000180C 0x00010200
+set32 80001810 0x00004156
+set32 80001814 0x20202000
+set32 80001818 0x00020400
+set32 8000181C 0x00004156
+set32 80001820 0x20202000
+set32 80001824 0x00030800
+set32 80001828 0x00004156
+set32 8000182C 0x20202000
+call 9051F27C 0
+call 9051F07C 0 3 1 26 1 4 0
+call 9051EF78 4 0x80001800
+wait 5
+set16 800030C8*+10*+30*+970 2
+until16 800030C8*+10*+28*+1E9AC 0xFFFF 600
+until16 800030C8*+10*+28*+1E9AC 26 2400
+mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
+free
+press a 150
+wait 60
+zone Histoire Prologue
+set16 800030C8*+10*+30*+970 9
+until16 800030C8*+10*+30*+968 9 1800
+wait 240
+set8 800030C8*+10*+30*+A4 0
+wait 60
+zone Histoire 1 Captain Falcon Trains
+set16 800030C8*+10*+30*+970 9
+until16 800030C8*+10*+30*+968 9 1800
+wait 240
+set8 800030C8*+10*+30*+A4 1
+set16 800030C8*+10*+30*+972 137
+mash16 800030C8*+10*+30*+96A 140 60 a 6
+press a 200
+wait 700
+zone Histoire 2 Goroh The Vengeful Samurai
+press start 6
+wait 40
+press up 6
+wait 40
+press a 6
+wait 60
+press left 6
+wait 40
+press a 6
+wait 300
+set16 800030C8*+10*+30*+970 3
+until16 800030C8*+10*+30*+968 3 1800
+wait 60
+set32 800030C8*+10*+30*+AC 135
+set16 800030C8*+10*+30*+970 9
+until16 800030C8*+10*+30*+968 9 1800
+wait 240
+set8 800030C8*+10*+30*+A4 2
+set16 800030C8*+10*+30*+972 137
+mash16 800030C8*+10*+30*+96A 140 60 a 6
+press a 200
+wait 700
+zone Histoire 3 High Stakes in Mute City
+press start 6
+wait 40
+press up 6
+wait 40
+press a 6
+wait 60
+press left 6
+wait 40
+press a 6
+wait 300
+set16 800030C8*+10*+30*+970 3
+until16 800030C8*+10*+30*+968 3 1800
+wait 60
+set32 800030C8*+10*+30*+AC 135
+set16 800030C8*+10*+30*+970 9
+until16 800030C8*+10*+30*+968 9 1800
+wait 240
+set8 800030C8*+10*+30*+A4 3
+set16 800030C8*+10*+30*+972 137
+mash16 800030C8*+10*+30*+96A 140 60 a 6
+press a 200
+wait 700
+zone Histoire 4 Challenge of the Bloody Chain
+press start 6
+wait 40
+press up 6
+wait 40
+press a 6
+wait 60
+press left 6
+wait 40
+press a 6
+wait 300
+set16 800030C8*+10*+30*+970 3
+until16 800030C8*+10*+30*+968 3 1800
+wait 60
+set32 800030C8*+10*+30*+AC 135
+set16 800030C8*+10*+30*+970 9
+until16 800030C8*+10*+30*+968 9 1800
+wait 240
+set8 800030C8*+10*+30*+A4 4
+set16 800030C8*+10*+30*+972 137
+mash16 800030C8*+10*+30*+96A 140 60 a 6
+press a 200
+wait 700
+zone Histoire 5 Save Jody
+press start 6
+wait 40
+press up 6
+wait 40
+press a 6
+wait 60
+press left 6
+wait 40
+press a 6
+wait 300
+set16 800030C8*+10*+30*+970 3
+until16 800030C8*+10*+30*+968 3 1800
+wait 60
+set32 800030C8*+10*+30*+AC 135
+set16 800030C8*+10*+30*+970 9
+until16 800030C8*+10*+30*+968 9 1800
+wait 240
+set8 800030C8*+10*+30*+A4 5
+set16 800030C8*+10*+30*+972 137
+mash16 800030C8*+10*+30*+96A 140 60 a 6
+press a 200
+wait 700
+zone Histoire 6 Black Shadow's Trap
+press start 6
+wait 40
+press up 6
+wait 40
+press a 6
+wait 60
+press left 6
+wait 40
+press a 6
+wait 300
+set16 800030C8*+10*+30*+970 3
+until16 800030C8*+10*+30*+968 3 1800
+wait 60
+set32 800030C8*+10*+30*+AC 135
+set16 800030C8*+10*+30*+970 9
+until16 800030C8*+10*+30*+968 9 1800
+wait 240
+set8 800030C8*+10*+30*+A4 6
+set16 800030C8*+10*+30*+972 137
+mash16 800030C8*+10*+30*+96A 140 60 a 6
+press a 200
+wait 700
+zone Histoire 7 The F-ZERO Grand Prix
+press start 6
+wait 40
+press up 6
+wait 40
+press a 6
+wait 60
+press left 6
+wait 40
+press a 6
+wait 300
+set16 800030C8*+10*+30*+970 3
+until16 800030C8*+10*+30*+968 3 1800
+wait 60
+set32 800030C8*+10*+30*+AC 135
+set16 800030C8*+10*+30*+970 9
+until16 800030C8*+10*+30*+968 9 1800
+wait 240
+set8 800030C8*+10*+30*+A4 7
+set16 800030C8*+10*+30*+972 137
+mash16 800030C8*+10*+30*+96A 140 60 a 6
+press a 200
+wait 700
+zone Histoire 8 Secrets of the Champion Belt
+press start 6
+wait 40
+press up 6
+wait 40
+press a 6
+wait 60
+press left 6
+wait 40
+press a 6
+wait 300
+set16 800030C8*+10*+30*+970 3
+until16 800030C8*+10*+30*+968 3 1800
+wait 60
+set32 800030C8*+10*+30*+AC 135
+set16 800030C8*+10*+30*+970 9
+until16 800030C8*+10*+30*+968 9 1800
+wait 240
+set8 800030C8*+10*+30*+A4 8
+set16 800030C8*+10*+30*+972 137
+mash16 800030C8*+10*+30*+96A 140 60 a 6
+press a 200
+wait 700
+zone Histoire 9 Finale Enter the Creators
+press start 6
+wait 40
+press up 6
+wait 40
+press a 6
+wait 60
+press left 6
+wait 40
+press a 6
+wait 300
+set16 800030C8*+10*+30*+970 3
+until16 800030C8*+10*+30*+968 3 1800
+wait 60
+set32 800030C8*+10*+30*+AC 135
+set16 800030C8*+10*+30*+970 9
+until16 800030C8*+10*+30*+968 9 1800
+wait 240
+set8 800030C8*+10*+30*+A4 9
+set16 800030C8*+10*+30*+972 137
+mash16 800030C8*+10*+30*+96A 140 60 a 6
+press a 200
+wait 700
+zone Menu principal
+press start 6
+wait 40
+press up 6
+wait 40
+press a 6
+wait 60
+press left 6
+wait 40
+press a 6
+wait 300
+set16 800030C8*+10*+30*+970 1
+until16 800030C8*+10*+30*+968 1 1800
+wait 240
+zone Menu choix du circuit
+set16 800030C8*+10*+30*+970 1
+until16 800030C8*+10*+30*+968 1 1800
+wait 240
+set16 800030C8*+10*+30*+972 15
+until16 800030C8*+10*+30*+96A 15 600
+wait 180
+zone Menu choix du vehicule
+set16 800030C8*+10*+30*+970 1
+until16 800030C8*+10*+30*+968 1 1800
+wait 240
+set16 800030C8*+10*+30*+972 16
+until16 800030C8*+10*+30*+96A 16 600
+wait 180
+zone Menu records
+set16 800030C8*+10*+30*+970 1
+until16 800030C8*+10*+30*+968 1 1800
+wait 240
+set16 800030C8*+10*+30*+972 33
+until16 800030C8*+10*+30*+96A 33 600
+wait 180
+zone Menu options
+set16 800030C8*+10*+30*+970 3
+until16 800030C8*+10*+30*+968 3 1800
+wait 240
+zone Menu options manettes
+set16 800030C8*+10*+30*+970 3
+until16 800030C8*+10*+30*+968 3 1800
+wait 240
+set16 800030C8*+10*+30*+972 77
+until16 800030C8*+10*+30*+96A 77 600
+wait 180
+zone Menu options carte memoire
+set16 800030C8*+10*+30*+970 3
+until16 800030C8*+10*+30*+968 3 1800
+wait 240
+set16 800030C8*+10*+30*+972 78
+until16 800030C8*+10*+30*+96A 78 600
+wait 180
+zone Menu options ecran
+set16 800030C8*+10*+30*+970 3
+until16 800030C8*+10*+30*+968 3 1800
+wait 240
+set16 800030C8*+10*+30*+972 79
+until16 800030C8*+10*+30*+96A 79 600
+wait 180
+zone Menu options langue
+set16 800030C8*+10*+30*+970 3
+until16 800030C8*+10*+30*+968 3 1800
+wait 240
+set16 800030C8*+10*+30*+972 80
+until16 800030C8*+10*+30*+96A 80 600
+wait 180
+zone Menu options calibrage
+set16 800030C8*+10*+30*+970 3
+until16 800030C8*+10*+30*+968 3 1800
+wait 240
+set16 800030C8*+10*+30*+972 81
+until16 800030C8*+10*+30*+96A 81 600
+wait 180
+zone Menu options vibration
+set16 800030C8*+10*+30*+970 3
+until16 800030C8*+10*+30*+968 3 1800
+wait 240
+set16 800030C8*+10*+30*+972 82
+until16 800030C8*+10*+30*+96A 82 600
+wait 180
+zone Menu garage
+set16 800030C8*+10*+30*+970 5
+until16 800030C8*+10*+30*+968 5 1800
+wait 240
+zone Menu garage boutique
+set16 800030C8*+10*+30*+970 5
+until16 800030C8*+10*+30*+968 5 1800
+wait 240
+set16 800030C8*+10*+30*+972 103
+until16 800030C8*+10*+30*+96A 103 600
+wait 180
+zone Menu garage voitures
+set16 800030C8*+10*+30*+970 5
+until16 800030C8*+10*+30*+968 5 1800
+wait 240
+set16 800030C8*+10*+30*+972 95
+until16 800030C8*+10*+30*+96A 95 600
+wait 180
+zone Menu garage atelier
+set16 800030C8*+10*+30*+970 5
+until16 800030C8*+10*+30*+968 5 1800
+wait 240
+set16 800030C8*+10*+30*+972 107
+until16 800030C8*+10*+30*+96A 107 600
+wait 180
+zone Menu profils
+set16 800030C8*+10*+30*+970 15
+until16 800030C8*+10*+30*+968 15 1800
+wait 240
+zone Menu replay
+set16 800030C8*+10*+30*+970 12
+until16 800030C8*+10*+30*+968 12 1800
+wait 240
+zone Menu histoire choix du chapitre
+set8 800030C8*+10*+30*+A4 1
+set32 800030C8*+10*+30*+AC 135
+set16 800030C8*+10*+30*+970 9
+until16 800030C8*+10*+30*+968 9 1800
+wait 240
+zone Menu points du grand prix
+set16 800030C8*+10*+30*+970 13
+until16 800030C8*+10*+30*+968 13 1800
+wait 240
+zone Menu podium
+set16 800030C8*+10*+30*+970 14
+until16 800030C8*+10*+30*+968 14 1800
+wait 900
+zone Menu interview
+set16 800030C8*+10*+30*+970 16
+until16 800030C8*+10*+30*+968 16 1800
+wait 900

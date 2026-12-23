@@ -46,6 +46,9 @@ CASES = [
     ("cmpwi sets the right CR field",
      [(11 << 26) | (6 << 23) | (3 << 16) | 10, x31(10, 0, 0, 19), BLR],
      "c.r[3] = 10;", "c.r[10] == 0x20"),
+    ("mtsrin/mfsrin pick the segment by rB's top bits, tlbsync does nothing",
+     [x31(3, 0, 4, 242), x31(5, 0, 4, 659), x31(0, 0, 0, 566), BLR],
+     "c.r[3] = 0x12345; c.r[4] = 0x70000000;", "c.sr[7] == 0x12345 && c.r[5] == 0x12345"),
     ("divw by zero does not trap",
      [x31(3, 4, 5, 491), BLR],
      "c.r[4] = (uint32_t)-5; c.r[5] = 0;", "c.r[3] == 0xFFFFFFFF"),
@@ -71,6 +74,14 @@ def main(out):
         funcs_c.append(body)
         tests_c.append(f'    {{ PPCContext c; memset(&c, 0, sizeof c); {setup} case{i}(&c); '
                        f'check({check}, "{name}"); }}')
+
+    # a wait that also stores a constant (Pokemon Colosseum's ARAM read) lets the interrupts in, a count in memory does not
+    for words, waits in (([0x80160024, 0x2C000001, 0x4182000C, 0x38000000, 0x901D0020, 0x801D0020, 0x2C000000, 0x4082FFE4, BLR], True),
+                         ([0x80640000, addi(3, 3, 1), 0x90640000, 0x2C03000A, 0x4082FFF0, BLR], False)):
+        img = recomp.Image()
+        img.add(0x80001000, b"".join(struct.pack(">I", w) for w in words))
+        fn = recomp.Func(0x80001000, len(words) * 4, "wait", "wait")
+        assert ("ppc_loop" in recomp.Recompiler(img, [fn], []).function(fn)) == waits
 
     # call case: caller at A, callee at A+0x10
     a = 0x80002000
@@ -104,11 +115,16 @@ const PPCRelModule ppc_rel_modules[1];
 const unsigned ppc_rel_module_count = 0;
 uint32_t ppc_rel_bases[256 * PPC_REL_MAX_SECTIONS];
 int ppc_rel_overlay_hit;
+volatile long long host_skipped;
+int ppc_made_call(PPCContext* c, uint32_t a) {{ (void)c; (void)a; return 0; }}
+int ea_sound_call(PPCContext* c, uint32_t a) {{ (void)c; (void)a; return 0; }}
 uint32_t ppc_rel_stale(uint32_t a, unsigned* module) {{ (void)a; (void)module; return 0; }}
 void ppc_rel_stale_call(PPCContext* ctx, void (*fn)(PPCContext*), unsigned module) {{ abort(); }}
 void ppc_rel_dump(uint32_t a) {{ (void)a; }}
 uint32_t ppc_rel_virtual(uint32_t a) {{ (void)a; return 0; }}
 void ppc_gx_pipe(uint32_t a, uint64_t v, int size) {{ (void)v; (void)size; ppc_hardware_access(a); }}
+/* natives_thread.c's yield at a loop's back-edge: one thread here, nothing to yield to */
+void ppc_loop(PPCContext* c, long long seen[2]) {{ (void)c; (void)seen; }}
 static int failed;
 static void check(int ok, const char* name) {{ printf("%s  %s\\n", ok ? "ok  " : "FAIL", name); failed += !ok; }}
 

@@ -1,0 +1,582 @@
+# Star Fox Adventures PAL. warpToMap(entry of WARPTAB.bin, fade) 800554CC; the loop (loadNextMap 80055314) takes it.
+# 803DE6B0 (16 bits) holds that entry for 8 frames once taken, 803DE6C0 the map around the camera (mapCoordsToId): the proof.
+# The save is the game's own chapter 5 (files/savegame/save5.bin): Fox, 7 hearts; 803A4A68 is the character (0 Krystal, 1 Fox).
+# menus: 803DE0F0 is the screen: 4 title, 5 file select, 1 game
+hold8 803A4A54 28
+until32 803DE0F0 4 7200
+wait 300
+zone Title
+wait 60
+zone File select
+mash32 803DE0F0 5 90 start 8/a 8
+wait 120
+zone Chapter 5 ThornTail Hollow
+# no memory card asked for (803DCC1C 0), then the chapter as if chosen in the list
+set8 803DCC1C 0
+call saveSelectSetSlot 1 5
+until32 803DE0F0 1 1800
+until32 803DE6C0 7 3000
+wait 200
+zone Ship Battle (map 0)
+set8 803A4A68 0
+setf 80389140 570.6
+setf 80389144 -82.0
+setf 80389148 15790.8
+set16 8038914C 0
+set16 8038914E 0
+set16 803DE6B2 1
+set8 803DE6B4 0
+set8 803DE6B5 1
+until16 803DE6B0 1 900
+until32 803DE6C0 0 3000
+wait 200
+zone Dragon Rock - Top (map 2, entry 121)
+set8 803A4A68 1
+call warpToMap 121 0
+until16 803DE6B0 121 900
+until32 803DE6C0 2 3000
+wait 200
+zone Volcano Force Point (map 4, entry 72)
+set8 803A4A68 1
+call warpToMap 72 0
+until16 803DE6B0 72 900
+until32 803DE6C0 4 3000
+wait 200
+zone Volcano Force Point (map 4, entry 81)
+set8 803A4A68 1
+call warpToMap 81 0
+until16 803DE6B0 81 900
+until32 803DE6C0 4 3000
+wait 200
+zone Volcano Force Point (map 4, entry 122)
+set8 803A4A68 1
+call warpToMap 122 0
+until16 803DE6B0 122 900
+until32 803DE6C0 4 3000
+wait 200
+zone Volcano Force Point (map 4, entry 123)
+set8 803A4A68 1
+call warpToMap 123 0
+until16 803DE6B0 123 900
+until32 803DE6C0 4 3000
+wait 200
+zone Volcano Force Point (map 4, entry 124)
+set8 803A4A68 1
+call warpToMap 124 0
+until16 803DE6B0 124 900
+until32 803DE6C0 4 3000
+wait 200
+zone ThornTail Hollow (map 7, entry 3)
+set8 803A4A68 1
+call warpToMap 3 0
+until16 803DE6B0 3 900
+until32 803DE6C0 7 3000
+wait 200
+zone ThornTail Hollow (map 7, entry 15)
+set8 803A4A68 1
+call warpToMap 15 0
+until16 803DE6B0 15 900
+until32 803DE6C0 7 3000
+wait 200
+zone ThornTail Hollow (map 7, entry 52)
+set8 803A4A68 1
+call warpToMap 52 0
+until16 803DE6B0 52 900
+until32 803DE6C0 7 3000
+wait 200
+zone ThornTail Hollow (map 7, entry 102)
+set8 803A4A68 1
+call warpToMap 102 0
+until16 803DE6B0 102 900
+until32 803DE6C0 7 3000
+wait 200
+zone ThornTail Hollow (map 7, entry 108)
+set8 803A4A68 1
+call warpToMap 108 0
+until16 803DE6B0 108 900
+until32 803DE6C0 7 3000
+wait 200
+zone ThornTail Hollow - Undergro (map 8, entry 95)
+set8 803A4A68 1
+call warpToMap 95 0
+until16 803DE6B0 95 900
+until32 803DE6C0 8 3000
+wait 200
+zone MazeTest (map 9, entry 51)
+set8 803A4A68 1
+call warpToMap 51 0
+until16 803DE6B0 51 900
+until32 803DE6C0 9 3000
+wait 200
+zone SnowHorn Wastes (map 10, entry 66)
+set8 803A4A68 1
+call warpToMap 66 0
+until16 803DE6B0 66 900
+until32 803DE6C0 10 3000
+wait 200
+zone SnowHorn Wastes (map 10, entry 103)
+set8 803A4A68 1
+call warpToMap 103 0
+until16 803DE6B0 103 900
+until32 803DE6C0 10 3000
+wait 200
+zone Krazoa Palace (map 11, entry 6)
+set8 803A4A68 1
+call warpToMap 6 0
+until16 803DE6B0 6 900
+until32 803DE6C0 11 3000
+wait 200
+zone Krazoa Palace (map 11, entry 32)
+set8 803A4A68 1
+call warpToMap 32 0
+until16 803DE6B0 32 900
+until32 803DE6C0 11 3000
+wait 200
+zone Krazoa Palace (map 11, entry 34)
+set8 803A4A68 1
+call warpToMap 34 0
+until16 803DE6B0 34 900
+until32 803DE6C0 11 3000
+wait 200
+zone Krazoa Palace (map 11, entry 40)
+set8 803A4A68 1
+call warpToMap 40 0
+until16 803DE6B0 40 900
+until32 803DE6C0 11 3000
+wait 200
+zone Krazoa Palace (map 11, entry 65)
+set8 803A4A68 1
+call warpToMap 65 0
+until16 803DE6B0 65 900
+until32 803DE6C0 11 3000
+wait 200
+zone Krazoa Palace (map 11, entry 78)
+set8 803A4A68 1
+call warpToMap 78 0
+until16 803DE6B0 78 900
+until32 803DE6C0 11 3000
+wait 200
+zone CloudRunner Fortress (map 12, entry 74)
+set8 803A4A68 1
+call warpToMap 74 0
+until16 803DE6B0 74 900
+until32 803DE6C0 12 3000
+wait 200
+zone CloudRunner Fortress (map 12, entry 99)
+set8 803A4A68 1
+call warpToMap 99 0
+until16 803DE6B0 99 900
+until32 803DE6C0 12 3000
+wait 200
+zone Walled City (map 13, entry 19)
+set8 803A4A68 1
+call warpToMap 19 0
+until16 803DE6B0 19 900
+until32 803DE6C0 13 3000
+wait 200
+zone Walled City (map 13, entry 21)
+set8 803A4A68 1
+call warpToMap 21 0
+until16 803DE6B0 21 900
+until32 803DE6C0 13 3000
+wait 200
+zone Walled City (map 13, entry 70)
+set8 803A4A68 1
+call warpToMap 70 0
+until16 803DE6B0 70 900
+until32 803DE6C0 13 3000
+wait 200
+zone Walled City (map 13, entry 91)
+set8 803A4A68 1
+call warpToMap 91 0
+until16 803DE6B0 91 900
+until32 803DE6C0 13 3000
+wait 200
+zone Walled City (map 13, entry 120)
+set8 803A4A68 1
+call warpToMap 120 0
+until16 803DE6B0 120 900
+until32 803DE6C0 13 3000
+wait 200
+zone LightFoot Village (map 14, entry 71)
+set8 803A4A68 1
+call warpToMap 71 0
+until16 803DE6B0 71 900
+until32 803DE6C0 14 3000
+wait 200
+zone LightFoot Village (map 14, entry 80)
+set8 803A4A68 1
+call warpToMap 80 0
+until16 803DE6B0 80 900
+until32 803DE6C0 14 3000
+wait 200
+zone LightFoot Village (map 14, entry 85)
+set8 803A4A68 1
+call warpToMap 85 0
+until16 803DE6B0 85 900
+until32 803DE6C0 14 3000
+wait 200
+zone CloudRunner - Dungeon (map 16, entry 0)
+set8 803A4A68 1
+call warpToMap 0 0
+until16 803DE6B0 0 900
+until32 803DE6C0 16 3000
+wait 200
+zone Moon Mountain Pass (map 18, entry 16)
+set8 803A4A68 1
+call warpToMap 16 0
+until16 803DE6B0 16 900
+until32 803DE6C0 18 3000
+wait 200
+zone Moon Mountain Pass (map 18, entry 64)
+set8 803A4A68 1
+call warpToMap 64 0
+until16 803DE6B0 64 900
+until32 803DE6C0 18 3000
+wait 200
+zone DarkIce Mines - Top (map 19, entry 119)
+set8 803A4A68 1
+call warpToMap 119 0
+until16 803DE6B0 119 900
+until32 803DE6C0 19 3000
+wait 200
+zone Ocean Force Point - Bottom (map 21, entry 75)
+set8 803A4A68 1
+call warpToMap 75 0
+until16 803DE6B0 75 900
+until32 803DE6C0 21 3000
+wait 200
+zone Ocean Force Point - Bottom (map 21, entry 76)
+set8 803A4A68 1
+call warpToMap 76 0
+until16 803DE6B0 76 900
+until32 803DE6C0 21 3000
+wait 200
+zone Ocean Force Point - Bottom (map 21, entry 105)
+set8 803A4A68 1
+call warpToMap 105 0
+until16 803DE6B0 105 900
+until32 803DE6C0 21 3000
+wait 200
+zone Ocean Force Point - Bottom (map 21, entry 113)
+set8 803A4A68 1
+call warpToMap 113 0
+until16 803DE6B0 113 900
+until32 803DE6C0 21 3000
+wait 200
+zone Ocean Force Point - Bottom (map 21, entry 114)
+set8 803A4A68 1
+call warpToMap 114 0
+until16 803DE6B0 114 900
+until32 803DE6C0 21 3000
+wait 200
+zone Ice Mountain (map 23, entry 2)
+set8 803A4A68 1
+call warpToMap 2 0
+until16 803DE6B0 2 900
+until32 803DE6C0 23 3000
+wait 200
+zone Ice Mountain (map 23, entry 26)
+set8 803A4A68 1
+call warpToMap 26 0
+until16 803DE6B0 26 900
+until32 803DE6C0 23 3000
+wait 200
+zone BOSS DarkIce (map 28, entry 29)
+set8 803A4A68 1
+call warpToMap 29 0
+until16 803DE6B0 29 900
+until32 803DE6C0 28 3000
+wait 200
+zone BOSS DarkIce (map 28, entry 30)
+set8 803A4A68 1
+call warpToMap 30 0
+until16 803DE6B0 30 900
+until32 803DE6C0 28 3000
+wait 200
+zone BOSS DarkIce (map 28, entry 54)
+set8 803A4A68 1
+call warpToMap 54 0
+until16 803DE6B0 54 900
+until32 803DE6C0 28 3000
+wait 200
+zone BOSS DarkIce (map 28, entry 92)
+set8 803A4A68 1
+call warpToMap 92 0
+until16 803DE6B0 92 900
+until32 803DE6C0 28 3000
+wait 200
+zone Cape Claw (map 29, entry 53)
+set8 803A4A68 1
+call warpToMap 53 0
+until16 803DE6B0 53 900
+until32 803DE6C0 29 3000
+wait 200
+zone Test Of Combat (map 31, entry 36)
+set8 803A4A68 1
+call warpToMap 36 0
+until16 803DE6B0 36 900
+until32 803DE6C0 31 3000
+wait 200
+zone Test Of Fear (map 32, entry 43)
+set8 803A4A68 1
+call warpToMap 43 0
+until16 803DE6B0 43 900
+until32 803DE6C0 32 3000
+wait 200
+zone Test Of Skill (map 33, entry 68)
+set8 803A4A68 1
+call warpToMap 68 0
+until16 803DE6B0 68 900
+until32 803DE6C0 33 3000
+wait 200
+zone Test Of Knowledge (map 34, entry 42)
+set8 803A4A68 1
+call warpToMap 42 0
+until16 803DE6B0 42 900
+until32 803DE6C0 34 3000
+wait 200
+zone ArWing Level - Andross (map 38, entry 50)
+set8 803A4A68 1
+call warpToMap 50 0
+until16 803DE6B0 50 900
+until32 803DE6C0 38 3000
+wait 200
+zone Test Of Strength (map 39, entry 38)
+set8 803A4A68 1
+call warpToMap 38 0
+until16 803DE6B0 38 900
+until32 803DE6C0 39 3000
+wait 200
+zone BOSS Scales (map 40, entry 37)
+set8 803A4A68 1
+call warpToMap 37 0
+until16 803DE6B0 37 900
+until32 803DE6C0 40 3000
+wait 200
+zone World Map (map 41, entry 96)
+set8 803A4A68 1
+call warpToMap 96 0
+until16 803DE6B0 96 900
+until32 803DE6C0 41 3000
+wait 200
+zone CloudRunner - Race (map 43, entry 73)
+set8 803A4A68 1
+call warpToMap 73 0
+until16 803DE6B0 73 900
+until32 803DE6C0 43 3000
+wait 200
+zone BOSS Drakor (map 44, entry 84)
+set8 803A4A68 1
+call warpToMap 84 0
+until16 803DE6B0 84 900
+until32 803DE6C0 44 3000
+wait 200
+zone BOSS TRex (map 48, entry 90)
+set8 803A4A68 1
+call warpToMap 90 0
+until16 803DE6B0 90 900
+until32 803DE6C0 48 3000
+wait 200
+zone BOSS TRex (map 48, entry 109)
+set8 803A4A68 1
+call warpToMap 109 0
+until16 803DE6B0 109 900
+until32 803DE6C0 48 3000
+wait 200
+zone Ocean Force Point - Top (map 50, entry 104)
+set8 803A4A68 1
+call warpToMap 104 0
+until16 803DE6B0 104 900
+until32 803DE6C0 50 3000
+wait 200
+zone Ocean Force Point - Top (map 50, entry 115)
+set8 803A4A68 1
+call warpToMap 115 0
+until16 803DE6B0 115 900
+until32 803DE6C0 50 3000
+wait 200
+zone Dragon Rock - Bottom (map 52, entry 83)
+set8 803A4A68 1
+call warpToMap 83 0
+until16 803DE6B0 83 900
+until32 803DE6C0 52 3000
+wait 200
+zone Magic Cave - Small\Big (map 54, entry 87)
+set8 803A4A68 1
+call warpToMap 87 0
+until16 803DE6B0 87 900
+until32 803DE6C0 54 3000
+wait 200
+zone Arwing to Planet (map 58, entry 111)
+set8 803A4A68 1
+call warpToMap 111 0
+until16 803DE6B0 111 900
+until32 803DE6C0 58 3000
+wait 200
+zone Arwing Darkice (map 59, entry 116)
+set8 803A4A68 1
+call warpToMap 116 0
+until16 803DE6B0 116 900
+until32 803DE6C0 59 3000
+wait 200
+zone Arwing Cloud (map 60, entry 110)
+set8 803A4A68 1
+call warpToMap 110 0
+until16 803DE6B0 110 900
+until32 803DE6C0 60 3000
+wait 200
+zone Arwing City (map 61, entry 118)
+set8 803A4A68 1
+call warpToMap 118 0
+until16 803DE6B0 118 900
+until32 803DE6C0 61 3000
+wait 200
+zone Arwing Dragon (map 62, entry 117)
+set8 803A4A68 1
+call warpToMap 117 0
+until16 803DE6B0 117 900
+until32 803DE6C0 62 3000
+wait 200
+zone Great Fox (map 65, entry 127)
+set8 803A4A68 1
+call warpToMap 127 0
+until16 803DE6B0 127 900
+until32 803DE6C0 65 3000
+wait 200
+zone LinkA - Warpstone to Others (map 66, entry 126)
+set8 803A4A68 1
+call warpToMap 126 0
+until16 803DE6B0 126 900
+until32 803DE6C0 66 3000
+wait 200
+zone DarkIce Mines - Bottom (map 27)
+set8 803A4A68 1
+setf 80389140 -8972.5
+setf 80389144 -1666.9
+setf 80389148 17681.8
+set16 8038914C -2
+set16 8038914E 0
+set16 803DE6B2 1
+set8 803DE6B4 0
+set8 803DE6B5 1
+until16 803DE6B0 1 900
+until32 803DE6C0 27 3000
+wait 200
+zone Shop (map 51)
+set8 803A4A68 1
+setf 80389140 -6107.2
+setf 80389144 -979.0
+setf 80389148 -2871.3
+set16 8038914C 1
+set16 8038914E 0
+set16 803DE6B2 1
+set8 803DE6B4 0
+set8 803DE6B5 1
+until16 803DE6B0 1 900
+until32 803DE6C0 51 3000
+wait 200
+zone LinkB - Ice2Wastes (map 56)
+set8 803A4A68 1
+setf 80389140 -346.9
+setf 80389144 -42.0
+setf 80389148 2669.7
+set16 8038914C 0
+set16 8038914E 0
+set16 803DE6B2 1
+set8 803DE6B4 0
+set8 803DE6B5 1
+until16 803DE6B0 1 900
+until32 803DE6C0 56 3000
+wait 200
+zone LinkC - Wastes to Hollow (map 67)
+set8 803A4A68 1
+setf 80389140 -6099.1
+setf 80389144 -975.0
+setf 80389148 296.4
+set16 8038914C 0
+set16 8038914E 0
+set16 803DE6B2 1
+set8 803DE6B4 0
+set8 803DE6B5 1
+until16 803DE6B0 1 900
+until32 803DE6C0 67 3000
+wait 200
+zone LinkD - Darkmines top 2 bot (map 68)
+set8 803A4A68 1
+setf 80389140 -7822.0
+setf 80389144 -1618.4
+setf 80389148 15719.1
+set16 8038914C -1
+set16 8038914E 0
+set16 803DE6B2 1
+set8 803DE6B4 0
+set8 803DE6B5 1
+until16 803DE6B0 1 900
+until32 803DE6C0 68 3000
+wait 200
+zone LinkE - hollow to moon pass (map 69)
+set8 803A4A68 1
+setf 80389140 -8152.7
+setf 80389144 -970.0
+setf 80389148 -970.6
+set16 8038914C 0
+set16 8038914E 0
+set16 803DE6B2 1
+set8 803DE6B4 0
+set8 803DE6B5 1
+until16 803DE6B0 1 900
+until32 803DE6C0 69 3000
+wait 200
+zone LinkF - moonpass to volcano (map 70)
+set8 803A4A68 1
+setf 80389140 -13468.8
+setf 80389144 -112.0
+setf 80389148 -341.0
+set16 8038914C 0
+set16 8038914E 0
+set16 803DE6B2 1
+set8 803DE6B4 0
+set8 803DE6B5 1
+until16 803DE6B0 1 900
+until32 803DE6C0 70 3000
+wait 200
+zone LinkG - hollow to lightfoot (map 71)
+set8 803A4A68 1
+setf 80389140 -2774.4
+setf 80389144 -1068.9
+setf 80389148 -3547.3
+set16 8038914C 0
+set16 8038914E 0
+set16 803DE6B2 1
+set8 803DE6B4 0
+set8 803DE6B5 1
+until16 803DE6B0 1 900
+until32 803DE6C0 71 3000
+wait 200
+zone LinkH - lightfoot to capecl (map 72)
+set8 803A4A68 1
+setf 80389140 978.4
+setf 80389144 -995.0
+setf 80389148 -2804.2
+set16 8038914C 0
+set16 8038914E 0
+set16 803DE6B2 1
+set8 803DE6B4 0
+set8 803DE6B5 1
+until16 803DE6B0 1 900
+until32 803DE6C0 72 3000
+wait 200
+zone LinkJ - capeclaw 2 ocean fo (map 73)
+set8 803A4A68 1
+setf 80389140 3591.5
+setf 80389144 -1504.0
+setf 80389148 -5169.9
+set16 8038914C 0
+set16 8038914E 0
+set16 803DE6B2 1
+set8 803DE6B4 0
+set8 803DE6B5 1
+until16 803DE6B0 1 900
+until32 803DE6C0 73 3000
+wait 200

@@ -1,0 +1,201 @@
+# Spider-Man : fn_80191F24(jeu, &niveau, &archive, -1), la fonction de script load_level, sur chaque ligne de la table 803A1DB0 {niveau, archive}
+# les deux textes sont lus a +4 : l adresse passee est donc celle de la ligne moins 4, puis celle de la ligne. Voir GSMF52.md
+# 805BD06C : le jeu ; +1B4 (texte) niveau charge, +A4*+8 etape de la partie (0 chargement, 1 en jeu)
+mash32 805BD06C*+A4*+8 1 60 start 6/a 6
+untils 805BD06C*+1B4* "M0menu\menu" 3600
+wait 300
+zone M1origin\origin_a
+call 80191F24 805BD06C* 0x803A1DAC 0x803A1DB0 -1
+untils 805BD06C*+1B4* "M1origin\origin_a" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone M1origin\origin_b
+call 80191F24 805BD06C* 0x803A1DB4 0x803A1DB8 -1
+untils 805BD06C*+1B4* "M1origin\origin_b" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone M1origin\origin_c
+call 80191F24 805BD06C* 0x803A1DBC 0x803A1DC0 -1
+untils 805BD06C*+1B4* "M1origin\origin_c" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone M2subway\subway_a
+call 80191F24 805BD06C* 0x803A1DC4 0x803A1DC8 -1
+untils 805BD06C*+1B4* "M2subway\subway_a" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone M2subway\subway_ax
+call 80191F24 805BD06C* 0x803A1DCC 0x803A1DD0 -1
+untils 805BD06C*+1B4* "M2subway\subway_ax" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone M2subway\subway_d
+call 80191F24 805BD06C* 0x803A1DD4 0x803A1DD8 -1
+untils 805BD06C*+1B4* "M2subway\subway_d" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone M3cathedral\cathedral_a
+call 80191F24 805BD06C* 0x803A1DDC 0x803A1DE0 -1
+untils 805BD06C*+1B4* "M3cathedral\cathedral_a" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone M3cathedral\cathedral_b
+call 80191F24 805BD06C* 0x803A1DE4 0x803A1DE8 -1
+untils 805BD06C*+1B4* "M3cathedral\cathedral_b" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone M3cathedral\cathedral_c
+call 80191F24 805BD06C* 0x803A1DEC 0x803A1DF0 -1
+untils 805BD06C*+1B4* "M3cathedral\cathedral_c" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone M4scorpion\scorpion_b
+call 80191F24 805BD06C* 0x803A1DF4 0x803A1DF8 -1
+untils 805BD06C*+1B4* "M4scorpion\scorpion_b" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone M2subway\scorpion_c
+call 80191F24 805BD06C* 0x803A1DFC 0x803A1E00 -1
+untils 805BD06C*+1B4* "M2subway\scorpion_c" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone M5quest\acme_e
+call 80191F24 805BD06C* 0x803A1E04 0x803A1E08 -1
+untils 805BD06C*+1B4* "M5quest\acme_e" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone M6oscorp\oscorp_b
+call 80191F24 805BD06C* 0x803A1E0C 0x803A1E10 -1
+untils 805BD06C*+1B4* "M6oscorp\oscorp_b" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone M6oscorp\oscorp_bx
+call 80191F24 805BD06C* 0x803A1E14 0x803A1E18 -1
+untils 805BD06C*+1B4* "M6oscorp\oscorp_bx" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone M6oscorp\oscorp_e
+call 80191F24 805BD06C* 0x803A1E1C 0x803A1E20 -1
+untils 805BD06C*+1B4* "M6oscorp\oscorp_e" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone M8bridge\bridge_a
+call 80191F24 805BD06C* 0x803A1E24 0x803A1E28 -1
+untils 805BD06C*+1B4* "M8bridge\bridge_a" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone M8bridge\bridge_c
+call 80191F24 805BD06C* 0x803A1E2C 0x803A1E30 -1
+untils 805BD06C*+1B4* "M8bridge\bridge_c" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone M8bridge\bridge_z
+call 80191F24 805BD06C* 0x803A1E34 0x803A1E38 -1
+untils 805BD06C*+1B4* "M8bridge\bridge_z" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone M9cityscapes\cityscapes_b
+call 80191F24 805BD06C* 0x803A1E3C 0x803A1E40 -1
+untils 805BD06C*+1B4* "M9cityscapes\cityscapes_b" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone M9cityscapes\cityscapes_d
+call 80191F24 805BD06C* 0x803A1E44 0x803A1E48 -1
+untils 805BD06C*+1B4* "M9cityscapes\cityscapes_d" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone M9cityscapes\cityscapes_e
+call 80191F24 805BD06C* 0x803A1E4C 0x803A1E50 -1
+untils 805BD06C*+1B4* "M9cityscapes\cityscapes_e" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone M9cityscapes\cityscapes_q
+call 80191F24 805BD06C* 0x803A1E54 0x803A1E58 -1
+untils 805BD06C*+1B4* "M9cityscapes\cityscapes_q" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone M9cityscapes\cityscapes_r
+call 80191F24 805BD06C* 0x803A1E5C 0x803A1E60 -1
+untils 805BD06C*+1B4* "M9cityscapes\cityscapes_r" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone M1origin\origin_z
+call 80191F24 805BD06C* 0x803A1E64 0x803A1E68 -1
+untils 805BD06C*+1B4* "M1origin\origin_z" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone M1origin\origin_x
+call 80191F24 805BD06C* 0x803A1E6C 0x803A1E70 -1
+untils 805BD06C*+1B4* "M1origin\origin_x" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone M9cityscapes\cityscapes_v
+call 80191F24 805BD06C* 0x803A1E74 0x803A1E78 -1
+untils 805BD06C*+1B4* "M9cityscapes\cityscapes_v" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone MXtraining\targetting
+call 80191F24 805BD06C* 0x803A1E7C 0x803A1E80 -1
+untils 805BD06C*+1B4* "MXtraining\targetting" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone MXtraining\basic_swing
+call 80191F24 805BD06C* 0x803A1E84 0x803A1E88 -1
+untils 805BD06C*+1B4* "MXtraining\basic_swing" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone MXtraining\intermediate_swing
+call 80191F24 805BD06C* 0x803A1E8C 0x803A1E90 -1
+untils 805BD06C*+1B4* "MXtraining\intermediate_swing" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone MXtraining\advanced_swing
+call 80191F24 805BD06C* 0x803A1E94 0x803A1E98 -1
+untils 805BD06C*+1B4* "MXtraining\advanced_swing" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone MXtraining\basic_zip
+call 80191F24 805BD06C* 0x803A1E9C 0x803A1EA0 -1
+untils 805BD06C*+1B4* "MXtraining\basic_zip" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone MXtraining\intermediate_zip
+call 80191F24 805BD06C* 0x803A1EA4 0x803A1EA8 -1
+untils 805BD06C*+1B4* "MXtraining\intermediate_zip" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone MXtraining\advanced_zip
+call 80191F24 805BD06C* 0x803A1EAC 0x803A1EB0 -1
+untils 805BD06C*+1B4* "MXtraining\advanced_zip" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone M9cityscapes\cityscapes_t
+call 80191F24 805BD06C* 0x803A1EB4 0x803A1EB8 -1
+untils 805BD06C*+1B4* "M9cityscapes\cityscapes_t" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone M9cityscapes\cityscapes_u
+call 80191F24 805BD06C* 0x803A1EBC 0x803A1EC0 -1
+untils 805BD06C*+1B4* "M9cityscapes\cityscapes_u" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone MXtraining\mxserious_a
+call 80191F24 805BD06C* 0x803A1EC4 0x803A1EC8 -1
+untils 805BD06C*+1B4* "MXtraining\mxserious_a" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone MXtraining\bowling
+call 80191F24 805BD06C* 0x803A1ECC 0x803A1ED0 -1
+untils 805BD06C*+1B4* "MXtraining\bowling" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone MXtraining\eric1
+call 80191F24 805BD06C* 0x803A1ED4 0x803A1ED8 -1
+untils 805BD06C*+1B4* "MXtraining\eric1" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60
+zone M0menu\menu
+call 80191F24 805BD06C* 0x8039DBAC 0x8039DBB0 -1
+untils 805BD06C*+1B4* "M0menu\menu" 3600
+mash32 805BD06C*+A4*+8 1 90 a 6
+wait 60

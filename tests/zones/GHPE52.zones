@@ -1,0 +1,236 @@
+# Street Hoops : terrain 801F0E5C (1 a 14), match de demonstration du jeu : 8005C214 ; terrain charge : 8026B5E8 ; match en
+# cours : 8028A630. L'ordinateur joue les deux equipes. Notes : agents/prep/glisse-rue/GHPE52.md, agents/luigi-potter
+# START passe les films d'ouverture. Un film laisse seul a l'ecran-titre empeche la teleportation : retour au menu entre deux terrains.
+wait 420
+press start 6
+wait 700
+zone Titre
+wait 10
+zone Menu principal
+press start 6
+wait 300
+zone West 4th
+hold32 801F0E5C 1
+call 8005C214
+until32 8028A630 1 3000
+until32 8026B5E8 1 3000
+wait 600
+zone Venice
+set32 802885C0 1
+until32 8028A630 0 3000
+wait 300
+press start 6
+wait 200
+hold32 801F0E5C 2
+call 8005C214
+until32 8028A630 1 3000
+until32 8026B5E8 2 3000
+wait 600
+zone Moss
+set32 802885C0 1
+until32 8028A630 0 3000
+wait 300
+press start 6
+wait 200
+hold32 801F0E5C 3
+call 8005C214
+until32 8028A630 1 3000
+until32 8026B5E8 3 3000
+wait 600
+zone Lombard
+set32 802885C0 1
+until32 8028A630 0 3000
+wait 300
+press start 6
+wait 200
+hold32 801F0E5C 4
+call 8005C214
+until32 8028A630 1 3000
+until32 8026B5E8 4 3000
+wait 600
+zone Jackson
+set32 802885C0 1
+until32 8028A630 0 3000
+wait 300
+press start 6
+wait 200
+hold32 801F0E5C 5
+call 8005C214
+until32 8028A630 1 3000
+until32 8026B5E8 5 3000
+wait 600
+zone Rucker
+set32 802885C0 1
+until32 8028A630 0 3000
+wait 300
+press start 6
+wait 200
+hold32 801F0E5C 6
+call 8005C214
+until32 8028A630 1 3000
+until32 8026B5E8 6 3000
+wait 600
+zone French Lick
+set32 802885C0 1
+until32 8028A630 0 3000
+wait 300
+press start 6
+wait 200
+hold32 801F0E5C 7
+call 8005C214
+until32 8028A630 1 3000
+until32 8026B5E8 7 3000
+wait 600
+zone Athens
+set32 802885C0 1
+until32 8028A630 0 3000
+wait 300
+press start 6
+wait 200
+hold32 801F0E5C 8
+call 8005C214
+until32 8028A630 1 3000
+until32 8026B5E8 8 3000
+wait 600
+zone San Juan
+set32 802885C0 1
+until32 8028A630 0 3000
+wait 300
+press start 6
+wait 200
+hold32 801F0E5C 9
+call 8005C214
+until32 8028A630 1 3000
+until32 8026B5E8 9 3000
+wait 600
+zone Shakespeare
+set32 802885C0 1
+until32 8028A630 0 3000
+wait 300
+press start 6
+wait 200
+hold32 801F0E5C 10
+call 8005C214
+until32 8028A630 1 3000
+until32 8026B5E8 10 3000
+wait 600
+zone Congo
+set32 802885C0 1
+until32 8028A630 0 3000
+wait 300
+press start 6
+wait 200
+hold32 801F0E5C 11
+call 8005C214
+until32 8028A630 1 3000
+until32 8026B5E8 11 3000
+wait 600
+zone London
+set32 802885C0 1
+until32 8028A630 0 3000
+wait 300
+press start 6
+wait 200
+hold32 801F0E5C 12
+call 8005C214
+until32 8028A630 1 3000
+until32 8026B5E8 12 3000
+wait 600
+zone Run and Shoot
+set32 802885C0 1
+until32 8028A630 0 3000
+wait 300
+press start 6
+wait 200
+hold32 801F0E5C 13
+call 8005C214
+until32 8028A630 1 3000
+until32 8026B5E8 13 3000
+wait 600
+zone Dome
+set32 802885C0 1
+until32 8028A630 0 3000
+wait 300
+press start 6
+wait 200
+hold32 801F0E5C 14
+call 8005C214
+until32 8028A630 1 3000
+until32 8026B5E8 14 3000
+wait 600
+zone Menu Game Modes
+set32 802885C0 1
+until32 8028A630 0 3000
+free
+wait 300
+press start 6
+wait 300
+press down 6
+wait 60
+press a 6
+wait 300
+zone Menu Create Baller
+press b 6
+wait 200
+press down 6
+wait 60
+press a 6
+wait 300
+zone Menu Game Settings
+press b 6
+wait 200
+press down 6
+wait 60
+press a 6
+wait 300
+zone Menu Movies
+press b 6
+wait 200
+press down 6
+wait 60
+press a 6
+wait 300
+zone Quick Start, choix du cote
+press b 6
+wait 200
+press down 6
+wait 60
+press a 6
+wait 300
+zone Match joue a la manette
+press left 6
+wait 60
+press a 6
+wait 500
+press a 6
+wait 900
+zone Pause du match
+press start 6
+wait 120
+# le film vient en dernier : il est noir tant que le defaut du moteur n'est pas corrige, et la visite repart alors de zero
+zone Film (menu Movies, credits)
+set32 802885C0 1
+until32 8028A630 0 1800
+wait 300
+press b 6
+wait 200
+press start 6
+wait 300
+press down 6
+wait 60
+press down 6
+wait 60
+press down 6
+wait 60
+press down 6
+wait 60
+press a 6
+wait 300
+press left 6
+wait 60
+press a 6
+wait 300
+press a 6
+wait 240
+press a 6
+wait 600

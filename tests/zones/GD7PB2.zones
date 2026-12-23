@@ -1,0 +1,1268 @@
+# BROUILLON tire de la lecture du code, jamais lance. Voir GD7PB2.md
+# 8044BC00 = scene en cours ; 8044BCBC/8044BCC0 = scene forcee ; fn_8014A474(scene, parametre) + fn_8014A3F0(-1, 0) = passage normal
+mash32 8044BC00 3 120 a 6/start 6
+wait 120
+zone combat decor 0 BOKUSOUTI
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC20 0
+set32 8044BC24 0
+set32 8044BC28 20
+set32 8044BC2C 0
+set32 8044BC30 0
+call fn_8014A474 14 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+until32 8044BC20 0 60
+zone combat decor 1 SUMMER SAN
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC20 1
+set32 8044BC24 1
+set32 8044BC28 19
+set32 8044BC2C 0
+set32 8044BC30 0
+call fn_8014A474 14 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+until32 8044BC20 1 60
+zone combat decor 2 IWAYAMA
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC20 2
+set32 8044BC24 2
+set32 8044BC28 18
+set32 8044BC2C 0
+set32 8044BC30 0
+call fn_8014A474 14 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+until32 8044BC20 2 60
+zone combat decor 3 NAMEC
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC20 3
+set32 8044BC24 3
+set32 8044BC28 17
+set32 8044BC2C 0
+set32 8044BC30 0
+call fn_8014A474 14 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+until32 8044BC20 3 60
+zone combat decor 4 RETTOU
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC20 4
+set32 8044BC24 0
+set32 8044BC28 16
+set32 8044BC2C 0
+set32 8044BC30 0
+call fn_8014A474 14 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+until32 8044BC20 4 60
+zone combat decor 5 CELL RING
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC20 5
+set32 8044BC24 1
+set32 8044BC28 15
+set32 8044BC2C 0
+set32 8044BC30 0
+call fn_8014A474 14 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+until32 8044BC20 5 60
+zone combat decor 6 SEISHIN
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC20 6
+set32 8044BC24 2
+set32 8044BC28 14
+set32 8044BC2C 0
+set32 8044BC30 0
+call fn_8014A474 14 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+until32 8044BC20 6 60
+zone combat decor 7 SHINDEN
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC20 7
+set32 8044BC24 3
+set32 8044BC28 13
+set32 8044BC2C 0
+set32 8044BC30 0
+call fn_8014A474 14 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+until32 8044BC20 7 60
+zone combat decor 8 TENKAITI
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC20 8
+set32 8044BC24 0
+set32 8044BC28 12
+set32 8044BC2C 0
+set32 8044BC30 0
+call fn_8014A474 14 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+until32 8044BC20 8 60
+zone combat decor 9 TIKYUU HAK
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC20 9
+set32 8044BC24 1
+set32 8044BC28 11
+set32 8044BC2C 0
+set32 8044BC30 0
+call fn_8014A474 14 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+until32 8044BC20 9 60
+zone combat decor 10 NAMEC HAK
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC20 10
+set32 8044BC24 2
+set32 8044BC28 10
+set32 8044BC2C 0
+set32 8044BC30 0
+call fn_8014A474 14 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+until32 8044BC20 10 60
+zone combat decor 11 CHG_SUMMER SAN
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC20 11
+set32 8044BC24 3
+set32 8044BC28 9
+set32 8044BC2C 0
+set32 8044BC30 0
+call fn_8014A474 14 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+until32 8044BC20 11 60
+zone combat decor 12 CHG_NAMEC
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC20 12
+set32 8044BC24 0
+set32 8044BC28 8
+set32 8044BC2C 0
+set32 8044BC30 0
+call fn_8014A474 14 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+until32 8044BC20 12 60
+zone combat decor 13 CHG_RETTOU
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC20 13
+set32 8044BC24 1
+set32 8044BC28 7
+set32 8044BC2C 0
+set32 8044BC30 0
+call fn_8014A474 14 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+until32 8044BC20 13 60
+zone combat decor 14 CHG_CELL RING
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC20 14
+set32 8044BC24 2
+set32 8044BC28 6
+set32 8044BC2C 0
+set32 8044BC30 0
+call fn_8014A474 14 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+until32 8044BC20 14 60
+zone combat decor 15 SANKAN
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC20 15
+set32 8044BC24 3
+set32 8044BC28 5
+set32 8044BC2C 0
+set32 8044BC30 0
+call fn_8014A474 14 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+until32 8044BC20 15 60
+zone combat decor 16 CELL RING HAK
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC20 16
+set32 8044BC24 0
+set32 8044BC28 4
+set32 8044BC2C 0
+set32 8044BC30 0
+call fn_8014A474 14 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+until32 8044BC20 16 60
+zone combat decor 17 CHG_SANKAN
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC20 17
+set32 8044BC24 1
+set32 8044BC28 3
+set32 8044BC2C 0
+set32 8044BC30 0
+call fn_8014A474 14 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+until32 8044BC20 17 60
+zone combat decor 18 CHG_CELL RING HAK
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC20 18
+set32 8044BC24 2
+set32 8044BC28 2
+set32 8044BC2C 0
+set32 8044BC30 0
+call fn_8014A474 14 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+until32 8044BC20 18 60
+zone titre
+set32 8044BCC0 3
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 3
+wait 240
+zone menu principal
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+zone index histoire
+set32 8044BCC0 6
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 6
+wait 240
+zone mode Satan
+set32 8044BCC0 25
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 25
+wait 240
+zone choix duel
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+zone choix tournoi
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 15 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 15
+wait 300
+zone choix entrainement
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 19 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 19
+wait 300
+zone boutique de capsules
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 21 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 21
+wait 300
+zone options
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 32 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 32
+wait 300
+zone combat histoire no 0 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 1 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 1
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 2 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 2
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 3 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 3
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 4 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 4
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 5 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 5
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 6 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 6
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 7 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 7
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 8 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 8
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 9 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 9
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 10 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 10
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 11 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 11
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 12 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 12
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 13 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 13
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 14 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 14
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 15 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 15
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 16 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 16
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 17 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 17
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 18 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 18
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 19 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 19
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 20 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 20
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 21 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 21
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 22 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 22
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 23 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 23
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 24 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 24
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 25 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 25
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 26 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 26
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 27 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 27
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 28 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 28
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 29 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 29
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 30 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 30
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 31 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 31
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 32 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 32
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 33 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 33
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 34 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 34
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 35 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 35
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 36 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 36
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 37 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 37
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 38 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 38
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 39 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 39
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 40 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 40
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 41 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 41
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat histoire no 42 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 1
+call fn_8014A474 14 42
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat mode Satan no 0 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 5
+call fn_8014A474 14 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat mode Satan no 1 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 5
+call fn_8014A474 14 1
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat mode Satan no 2 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 5
+call fn_8014A474 14 2
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat mode Satan no 3 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 5
+call fn_8014A474 14 3
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat mode Satan no 4 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 5
+call fn_8014A474 14 4
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat mode Satan no 5 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 5
+call fn_8014A474 14 5
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat mode Satan no 6 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 5
+call fn_8014A474 14 6
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat mode Satan no 7 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 5
+call fn_8014A474 14 7
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat mode Satan no 8 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 5
+call fn_8014A474 14 8
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat mode Satan no 9 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 5
+call fn_8014A474 14 9
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900
+zone combat mode Satan no 10 (probable)
+set32 8044BCC0 5
+set32 8044BCBC 1
+until32 8044BCBC 0
+until32 8044BC00 5
+wait 240
+call fn_8014A474 13 0
+call fn_8014A3F0 -1 0
+until32 8044BC00 13
+wait 300
+set32 8044BC04 5
+call fn_8014A474 14 10
+call fn_8014A3F0 -1 0
+until32 8044BC00 14
+wait 900

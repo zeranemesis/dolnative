@@ -1,0 +1,317 @@
+# BROUILLON jamais joué : tout vient de la lecture du code et du disque. Preuves, doutes et limites : GXBP69.md
+# epreuve 80302AD0 (table 802CE4CC), type 8005D388, mode 8005D200, puis 80105D24(jeu, 1) = epreuve suivante.
+# etat courant 803DA018*+4 : table 802E5308 = en jeu. A TROUVER EN JEU : passer l'ecran « carte memoire absente » et entrer une premiere fois en piste.
+mash32 803DA018*+4* 0x802E5308 90 start 6/a 6/sup 6/a 6
+wait 600
+zone Snow Jam
+call 8005D388 0 0
+call 8005D200 0 0
+set32 80302AD0 0
+set8 803D7AE0 1
+call 80105D24 803DA018*+74* 1
+unless32 803DA018*+4* 0x802E5308 1200
+until32 80302AD0 0 60
+until32 803DA018*+4* 0x802E5308 3600
+wait 400
+press a 6
+wait 120
+press a 6
+wait 700
+zone Metro-City
+call 8005D388 0 0
+call 8005D200 0 0
+set32 80302AD0 1
+set8 803D7AE0 1
+call 80105D24 803DA018*+74* 1
+unless32 803DA018*+4* 0x802E5308 1200
+until32 80302AD0 1 60
+until32 803DA018*+4* 0x802E5308 3600
+wait 400
+press a 6
+wait 120
+press a 6
+wait 700
+zone Ruthless Ridge
+call 8005D388 0 0
+call 8005D200 0 0
+set32 80302AD0 2
+set8 803D7AE0 1
+call 80105D24 803DA018*+74* 1
+unless32 803DA018*+4* 0x802E5308 1200
+until32 80302AD0 2 60
+until32 803DA018*+4* 0x802E5308 3600
+wait 400
+press a 6
+wait 120
+press a 6
+wait 700
+zone Intimidator
+call 8005D388 0 0
+call 8005D200 0 0
+set32 80302AD0 3
+set8 803D7AE0 1
+call 80105D24 803DA018*+74* 1
+unless32 803DA018*+4* 0x802E5308 1200
+until32 80302AD0 3 60
+until32 803DA018*+4* 0x802E5308 3600
+wait 400
+press a 6
+wait 120
+press a 6
+wait 700
+zone Gravitude
+call 8005D388 0 0
+call 8005D200 0 0
+set32 80302AD0 4
+set8 803D7AE0 1
+call 80105D24 803DA018*+74* 1
+unless32 803DA018*+4* 0x802E5308 1200
+until32 80302AD0 4 60
+until32 803DA018*+4* 0x802E5308 3600
+wait 400
+press a 6
+wait 120
+press a 6
+wait 700
+zone R&B
+call 8005D388 0 1
+call 8005D200 0 1
+set32 80302AD0 5
+set8 803D7AE0 1
+call 80105D24 803DA018*+74* 1
+unless32 803DA018*+4* 0x802E5308 1200
+until32 80302AD0 5 60
+until32 803DA018*+4* 0x802E5308 3600
+wait 400
+press a 6
+wait 120
+press a 6
+wait 700
+zone Style Mile
+call 8005D388 0 1
+call 8005D200 0 1
+set32 80302AD0 6
+set8 803D7AE0 1
+call 80105D24 803DA018*+74* 1
+unless32 803DA018*+4* 0x802E5308 1200
+until32 80302AD0 6 60
+until32 803DA018*+4* 0x802E5308 3600
+wait 400
+press a 6
+wait 120
+press a 6
+wait 700
+zone Kick Doubt
+call 8005D388 0 1
+call 8005D200 0 1
+set32 80302AD0 7
+set8 803D7AE0 1
+call 80105D24 803DA018*+74* 1
+unless32 803DA018*+4* 0x802E5308 1200
+until32 80302AD0 7 60
+until32 803DA018*+4* 0x802E5308 3600
+wait 400
+press a 6
+wait 120
+press a 6
+wait 700
+zone Crow's Nest
+call 8005D388 0 2
+call 8005D200 0 3
+set32 80302AD0 8
+set8 803D7AE0 1
+call 80105D24 803DA018*+74* 1
+unless32 803DA018*+4* 0x802E5308 1200
+until32 80302AD0 8 60
+until32 803DA018*+4* 0x802E5308 3600
+wait 400
+press a 6
+wait 120
+press a 6
+wait 700
+zone Launch Time
+call 8005D388 0 2
+call 8005D200 0 3
+set32 80302AD0 9
+set8 803D7AE0 1
+call 80105D24 803DA018*+74* 1
+unless32 803DA018*+4* 0x802E5308 1200
+until32 80302AD0 9 60
+until32 803DA018*+4* 0x802E5308 3600
+wait 400
+press a 6
+wait 120
+press a 6
+wait 700
+zone Much-2-Much
+call 8005D388 0 2
+call 8005D200 0 3
+set32 80302AD0 10
+set8 803D7AE0 1
+call 80105D24 803DA018*+74* 1
+unless32 803DA018*+4* 0x802E5308 1200
+until32 80302AD0 10 60
+until32 803DA018*+4* 0x802E5308 3600
+wait 400
+press a 6
+wait 120
+press a 6
+wait 700
+zone The Junction
+call 8005D388 0 3
+call 8005D200 0 2
+set32 80302AD0 11
+set8 803D7AE0 1
+call 80105D24 803DA018*+74* 1
+unless32 803DA018*+4* 0x802E5308 1200
+until32 80302AD0 11 60
+until32 803DA018*+4* 0x802E5308 3600
+wait 400
+press a 6
+wait 120
+press a 6
+wait 700
+zone Schizophrenia
+call 8005D388 0 3
+call 8005D200 0 2
+set32 80302AD0 12
+set8 803D7AE0 1
+call 80105D24 803DA018*+74* 1
+unless32 803DA018*+4* 0x802E5308 1200
+until32 80302AD0 12 60
+until32 803DA018*+4* 0x802E5308 3600
+wait 400
+press a 6
+wait 120
+press a 6
+wait 700
+zone Perpendiculous
+call 8005D388 0 3
+call 8005D200 0 2
+set32 80302AD0 13
+set8 803D7AE0 1
+call 80105D24 803DA018*+74* 1
+unless32 803DA018*+4* 0x802E5308 1200
+until32 80302AD0 13 60
+until32 803DA018*+4* 0x802E5308 3600
+wait 400
+press a 6
+wait 120
+press a 6
+wait 700
+zone Happiness
+call 8005D388 0 4
+call 8005D200 0 12
+set32 80302AD0 14
+set8 803D7AE0 1
+call 80105D24 803DA018*+74* 1
+unless32 803DA018*+4* 0x802E5308 1200
+until32 80302AD0 14 60
+until32 803DA018*+4* 0x802E5308 3600
+wait 400
+press a 6
+wait 120
+press a 6
+wait 700
+zone Ruthless
+call 8005D388 0 4
+call 8005D200 0 12
+set32 80302AD0 15
+set8 803D7AE0 1
+call 80105D24 803DA018*+74* 1
+unless32 803DA018*+4* 0x802E5308 1200
+until32 80302AD0 15 60
+until32 803DA018*+4* 0x802E5308 3600
+wait 400
+press a 6
+wait 120
+press a 6
+wait 700
+zone The Throne
+call 8005D388 0 4
+call 8005D200 0 12
+set32 80302AD0 16
+set8 803D7AE0 1
+call 80105D24 803DA018*+74* 1
+unless32 803DA018*+4* 0x802E5308 1200
+until32 80302AD0 16 60
+until32 803DA018*+4* 0x802E5308 3600
+wait 400
+press a 6
+wait 120
+press a 6
+wait 700
+zone Green Base Station
+call 8005D388 0 4
+call 8005D200 0 12
+set32 80302AD0 17
+set8 803D7AE0 1
+call 80105D24 803DA018*+74* 1
+unless32 803DA018*+4* 0x802E5308 1200
+until32 80302AD0 17 60
+until32 803DA018*+4* 0x802E5308 3600
+wait 400
+press a 6
+wait 120
+press a 6
+wait 700
+zone Blue Base Station
+call 8005D388 0 4
+call 8005D200 0 12
+set32 80302AD0 18
+set8 803D7AE0 1
+call 80105D24 803DA018*+74* 1
+unless32 803DA018*+4* 0x802E5308 1200
+until32 80302AD0 18 60
+until32 803DA018*+4* 0x802E5308 3600
+wait 400
+press a 6
+wait 120
+press a 6
+wait 700
+zone Yellow Mid Station
+call 8005D388 0 4
+call 8005D200 0 12
+set32 80302AD0 19
+set8 803D7AE0 1
+call 80105D24 803DA018*+74* 1
+unless32 803DA018*+4* 0x802E5308 1200
+until32 80302AD0 19 60
+until32 803DA018*+4* 0x802E5308 3600
+wait 400
+press a 6
+wait 120
+press a 6
+wait 700
+zone Red Mid Station
+call 8005D388 0 4
+call 8005D200 0 12
+set32 80302AD0 20
+set8 803D7AE0 1
+call 80105D24 803DA018*+74* 1
+unless32 803DA018*+4* 0x802E5308 1200
+until32 80302AD0 20 60
+until32 803DA018*+4* 0x802E5308 3600
+wait 400
+press a 6
+wait 120
+press a 6
+wait 700
+zone Black Top Station
+call 8005D388 0 4
+call 8005D200 0 12
+set32 80302AD0 21
+set8 803D7AE0 1
+call 80105D24 803DA018*+74* 1
+unless32 803DA018*+4* 0x802E5308 1200
+until32 80302AD0 21 60
+until32 803DA018*+4* 0x802E5308 3600
+wait 400
+press a 6
+wait 120
+press a 6
+wait 700
+zone Menus
+call 80105D24 803DA018*+74* 0
+unless32 803DA018*+4* 0x802E5308 1200
+wait 900

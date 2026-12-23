@@ -1,0 +1,564 @@
+# Mario Power Tennis (PAL). Adresses et preuves : GOMP01.md
+# 80269950 = reglages du match (persos +0, joueurs +20, court +2C, regle +34, double +38, nb joueurs +40, scene suivante +4E = 8026999E)
+# 80363C24 = match de demonstration (1) ; 8052D9F0 = match charge : +58 (8052DA48) court charge ; 8053BD58 non nul = court et joueurs construits ; 8053BD94 = 1 : quitter le match
+# Principe : l'ecran-titre lance seul une demonstration ; le match quitte alors sa boucle et recommence avec les reglages ecrits ici (scene 5 = rejouer).
+# Regle : 0 match simple, 1 match avec pieges du court, 4 jeu special du court, 6 match a objets ; 5 non identifiee
+# Hors demonstration, survol du court et presentation attendent A : tant que le match n'a pas commence, 8053BD94 n'est pas lu.
+# court, regle et scene sont tenus (hold) : une demonstration qui finit au meme instant remettait les siens.
+# Les menus sont dans GOMP01-menus.zones (par la manette).
+wait 900
+# film et langue, puis retour au titre ; la demonstration part apres 960 images sans rien toucher
+mash8 8026999E 4 1500 a/b/b/b
+until8 8026999E 4 6000
+wait 120
+unless32 8053BD58 0 3600
+wait 300
+zone demonstration (court au hasard)
+zone court Peach Dome (dur)
+set32 80363C24 0
+hold8 8026997C 0
+hold32 80269984 0
+set8 8026997E 0
+hold8 8026999E 5
+set32 8053BD94 1
+until32 8053BD94 0 3600
+until8 8052DA48 0 3600
+unless32 8053BD58 0 3600
+wait 120
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+zone court jungle DK
+set32 80363C24 0
+hold8 8026997C 1
+hold32 80269984 1
+set8 8026997E 0
+hold8 8026999E 5
+set32 8053BD94 1
+until32 8053BD94 0 3600
+until8 8052DA48 1 3600
+unless32 8053BD58 0 3600
+wait 120
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+zone court chateau de Bowser
+set32 80363C24 0
+hold8 8026997C 2
+hold32 80269984 1
+set8 8026997E 0
+hold8 8026999E 5
+set32 8053BD94 1
+until32 8053BD94 0 3600
+until8 8052DA48 2 3600
+unless32 8053BD58 0 3600
+wait 120
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+zone court manoir de Luigi
+set32 80363C24 0
+hold8 8026997C 3
+hold32 80269984 1
+set8 8026997E 0
+hold8 8026999E 5
+set32 8053BD94 1
+until32 8053BD94 0 3600
+until8 8052DA48 3 3600
+unless32 8053BD58 0 3600
+wait 120
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+zone court Bloups
+set32 80363C24 0
+hold8 8026997C 4
+hold32 80269984 1
+set8 8026997E 0
+hold8 8026999E 5
+set32 8053BD94 1
+until32 8053BD94 0 3600
+until8 8052DA48 4 3600
+unless32 8053BD58 0 3600
+wait 120
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+zone court usine de Wario
+set32 80363C24 0
+hold8 8026997C 5
+hold32 80269984 1
+set8 8026997E 0
+hold8 8026999E 5
+set32 8053BD94 1
+until32 8053BD94 0 3600
+until8 8052DA48 5 3600
+unless32 8053BD58 0 3600
+wait 120
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+zone court Mario Classic
+set32 80363C24 0
+hold8 8026997C 6
+hold32 80269984 1
+set8 8026997E 0
+hold8 8026999E 5
+set32 8053BD94 1
+until32 8053BD94 0 3600
+until8 8052DA48 6 3600
+unless32 8053BD58 0 3600
+wait 120
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+zone court Place Delfino
+set32 80363C24 0
+hold8 8026997C 7
+hold32 80269984 1
+set8 8026997E 0
+hold8 8026999E 5
+set32 8053BD94 1
+until32 8053BD94 0 3600
+until8 8052DA48 7 3600
+unless32 8053BD58 0 3600
+wait 120
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+zone court Peach Dome (8, terre battue)
+set32 80363C24 0
+hold8 8026997C 8
+hold32 80269984 0
+set8 8026997E 0
+hold8 8026999E 5
+set32 8053BD94 1
+until32 8053BD94 0 3600
+until8 8052DA48 8 3600
+unless32 8053BD58 0 3600
+wait 120
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+zone court Peach Dome (9, gazon)
+set32 80363C24 0
+hold8 8026997C 9
+hold32 80269984 0
+set8 8026997E 0
+hold8 8026999E 5
+set32 8053BD94 1
+until32 8053BD94 0 3600
+until8 8052DA48 9 3600
+unless32 8053BD58 0 3600
+wait 120
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+zone court Peach Dome (dur), variante 1
+set32 80363C24 0
+hold8 8026997C 0
+hold32 80269984 0
+set8 8026997E 1
+hold8 8026999E 5
+set32 8053BD94 1
+until32 8053BD94 0 3600
+until8 8052DA48 0 3600
+unless32 8053BD58 0 3600
+wait 120
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+zone court Peach Dome (dur), variante 2
+set32 80363C24 0
+hold8 8026997C 0
+hold32 80269984 0
+set8 8026997E 2
+hold8 8026999E 5
+set32 8053BD94 1
+until32 8053BD94 0 3600
+until8 8052DA48 0 3600
+unless32 8053BD58 0 3600
+wait 120
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+zone match a objets, Mario Classic
+set32 80363C24 0
+hold8 8026997C 6
+hold32 80269984 6
+hold8 8026999E 5
+set32 8053BD94 1
+until32 8053BD94 0 3600
+until8 8052DA48 6 3600
+unless32 8053BD58 0 3600
+wait 120
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+zone regle 5 (non identifiee), Mario Classic
+set32 80363C24 0
+hold8 8026997C 6
+hold32 80269984 5
+hold8 8026999E 5
+set32 8053BD94 1
+until32 8053BD94 0 3600
+until8 8052DA48 6 3600
+unless32 8053BD58 0 3600
+wait 120
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+zone jeu special du court 0 (Peach Dome (dur))
+set32 80363C24 0
+hold8 8026997C 0
+hold32 80269984 4
+set8 80269970 0
+hold8 8026999E 5
+set32 8053BD94 1
+until32 8053BD94 0 3600
+until8 8052DA48 0 3600
+unless32 8053BD58 0 3600
+wait 120
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+zone jeu special du court 1 (jungle DK)
+set32 80363C24 0
+hold8 8026997C 1
+hold32 80269984 4
+set8 80269970 0
+hold8 8026999E 5
+set32 8053BD94 1
+until32 8053BD94 0 3600
+until8 8052DA48 1 3600
+unless32 8053BD58 0 3600
+wait 120
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+zone jeu special du court 2 (chateau de Bowser)
+set32 80363C24 0
+hold8 8026997C 2
+hold32 80269984 4
+set8 80269970 0
+hold8 8026999E 5
+set32 8053BD94 1
+until32 8053BD94 0 3600
+until8 8052DA48 2 3600
+unless32 8053BD58 0 3600
+wait 120
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+zone jeu special du court 3 (manoir de Luigi)
+set32 80363C24 0
+hold8 8026997C 3
+hold32 80269984 4
+set8 80269970 0
+hold8 8026999E 5
+set32 8053BD94 1
+until32 8053BD94 0 3600
+until8 8052DA48 3 3600
+unless32 8053BD58 0 3600
+wait 120
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+zone jeu special du court 4 (Bloups)
+set32 80363C24 0
+hold8 8026997C 4
+hold32 80269984 4
+set8 80269970 0
+hold8 8026999E 5
+set32 8053BD94 1
+until32 8053BD94 0 3600
+until8 8052DA48 4 3600
+unless32 8053BD58 0 3600
+wait 120
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+zone jeu special du court 5 (usine de Wario)
+set32 80363C24 0
+hold8 8026997C 5
+hold32 80269984 4
+set8 80269970 0
+hold8 8026999E 5
+set32 8053BD94 1
+until32 8053BD94 0 3600
+until8 8052DA48 5 3600
+unless32 8053BD58 0 3600
+wait 120
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+zone jeu special du court 6 (Mario Classic)
+set32 80363C24 0
+hold8 8026997C 6
+hold32 80269984 4
+set8 80269970 0
+hold8 8026999E 5
+set32 8053BD94 1
+until32 8053BD94 0 3600
+until8 8052DA48 6 3600
+unless32 8053BD58 0 3600
+wait 120
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+zone jeu special du court 7 (Place Delfino)
+set32 80363C24 0
+hold8 8026997C 7
+hold32 80269984 4
+set8 80269970 0
+hold8 8026999E 5
+set32 8053BD94 1
+until32 8053BD94 0 3600
+until8 8052DA48 7 3600
+unless32 8053BD58 0 3600
+wait 120
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150
+press a 4
+wait 150

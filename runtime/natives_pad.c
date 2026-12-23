@@ -4,7 +4,8 @@
    a test can walk through menus with no one at the keyboard.
    DOLN_INPUT=<file> drives port 1 live: lines appended to the file are played in order, one per line,
    "a", "start", "a+b 30", "sleft 20" (stick: sleft/sright/sup/sdown), "wait 60" (retraces; default 8),
-   each followed by 8 retraces released. */
+   each followed by 8 retraces released.
+   DOLN_PADS=<n> (tests): controllers in ports 1 to n, which all do what the script does on port 1. */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <SDL3/SDL_scancode.h>
@@ -51,6 +52,12 @@ static int q_head, q_tail;
 static uint32_t step_left, gap_left;
 static long input_pos;
 
+static void add_step(char* line);
+void pad_script(const char* step) { /* zones.c */
+    char line[128];
+    snprintf(line, sizeof line, "%s", step);
+    if ((q_tail + 1) % 256 != q_head) add_step(line);
+}
 static void read_input_file(void) {
     static const char* path;
     static int checked;
@@ -69,11 +76,16 @@ static void read_input_file(void) {
     while ((q_tail + 1) % 256 != q_head && fgets(line, sizeof line, f)) {
         if (!strchr(line, '\n')) break; /* the line is still being written */
         input_pos = ftell(f);
+        add_step(line);
+    }
+    fclose(f);
+}
+static void add_step(char* line) {
         Step st = {0, 0, 0, 8};
         char what[64] = {0};
         unsigned n = 0;
         int got = sscanf(line, "%63s %u", what, &n);
-        if (got < 1 || (got == 2 && !n)) continue;
+        if (got < 1 || (got == 2 && !n)) return;
         if (got == 2) st.frames = n;
         for (char* tok = strtok(what, "+"); tok; tok = strtok(NULL, "+")) {
             static const struct { const char* name; uint16_t bit; } names[] = {
@@ -89,8 +101,6 @@ static void read_input_file(void) {
         }
         queue[q_tail] = st;
         q_tail = (q_tail + 1) % 256;
-    }
-    fclose(f);
 }
 
 /* The live input for this read: the current step, then a release gap, then the next step. */
@@ -146,14 +156,24 @@ PPC_NATIVE(PADInit) {
     c->r[3] = 1;
 }
 
+static uint8_t plugged[PAD_MAX_CONTROLLERS]; /* at the last read */
+static int test_pads(void) {
+    static int n = -1;
+    if (n < 0) n = getenv("DOLN_PADS") ? atoi(getenv("DOLN_PADS")) : 0;
+    return n;
+}
+
 /* PADStatus on the console: u16 button; s8 stickX, stickY, substickX, substickY;
    u8 triggerL, triggerR, analogA, analogB; s8 err (12 bytes) */
 PPC_NATIVE(PADRead) {
+    extern void zones_pad_tick(PPCContext* c); /* zones.c: a tour's calls, from the thread that reads the pad */
+    extern int vi_in_retrace(void);
+    if (!vi_in_retrace()) zones_pad_tick(c);
     static PADStatus cached_st[PAD_MAX_CONTROLLERS];
     static long long cached_at;
     static long long qpc_1ms;
     static int has_input_env = -1;
-    if (has_input_env < 0) has_input_env = getenv("DOLN_INPUT") != NULL;
+    if (has_input_env < 0) has_input_env = getenv("DOLN_INPUT") != NULL || getenv("DOLN_ZONES") != NULL;
     extern long long vi_perf_pad, vi_last_pad, qpc(void); /* DOLN_PERF (natives_vi.c) */
     if (!qpc_1ms) {
         LARGE_INTEGER f;
@@ -168,6 +188,7 @@ PPC_NATIVE(PADRead) {
         vi_last_pad = qpc();
         vi_perf_pad += vi_last_pad - t0;
         cached_at = vi_last_pad;
+        for (int i = 0; i < PAD_MAX_CONTROLLERS; i++) plugged[i] = cached_st[i].err != PAD_ERR_NO_CONTROLLER;
     }
     PADStatus st[PAD_MAX_CONTROLLERS];
     memcpy(st, cached_st, sizeof st);
@@ -177,8 +198,13 @@ PPC_NATIVE(PADRead) {
     if (live.sx) st[0].stickX = live.sx;
     if (live.sy) st[0].stickY = live.sy;
     if (st[0].err != PAD_ERR_NONE && (has_input_env || st[0].button)) st[0].err = PAD_ERR_NONE; /* script without a pad */
+    for (int i = 1; i < test_pads() && i < PAD_MAX_CONTROLLERS; i++) st[i] = st[0];
     uint32_t s = c->r[3];
     for (int i = 0; i < 4; i++, s += 12) {
+        /* the console's trigger clicks at the end of its travel: a key or a script gives the click alone, and Super Mario
+           Sunshine's water reads the travel */
+        if (st[i].button & PAD_TRIGGER_L && st[i].triggerLeft < 220) st[i].triggerLeft = 220;
+        if (st[i].button & PAD_TRIGGER_R && st[i].triggerRight < 220) st[i].triggerRight = 220;
         st16(s, st[i].button);
         st8(s + 2, (uint8_t)st[i].stickX);
         st8(s + 3, (uint8_t)st[i].stickY);
@@ -206,9 +232,11 @@ PPC_NATIVE(SIRegisterPollingHandler) { c->r[3] = 1; }
 PPC_NATIVE(SIUnregisterPollingHandler) { c->r[3] = 1; }
 
 /* What is plugged into a port (games that also take a wheel, like MKDD's JUTGamePad, read only ports whose
-   type is a controller). shortcut: port 1 is a standard controller and the others are empty, until the
-   SDL pads on ports 2-4 should play. */
-static uint32_t si_type(uint32_t chan) { return chan == 0 ? 0x09000000u /* SI_GC_CONTROLLER */ : 0x08u /* SI_ERROR_NO_RESPONSE */; }
+   type is a controller). Port 1 always has one: the keyboard plays there. */
+static uint32_t si_type(uint32_t chan) {
+    int there = chan < PAD_MAX_CONTROLLERS && (chan == 0 || plugged[chan] || (int)chan < test_pads());
+    return there ? 0x09000000u /* SI_GC_CONTROLLER */ : 0x08u /* SI_ERROR_NO_RESPONSE */;
+}
 PPC_NATIVE(SIGetType) { c->r[3] = si_type(c->r[3]); }
 PPC_NATIVE(SIProbe) { c->r[3] = si_type(c->r[3]); }
 /* SIGetTypeAsync(chan, callback(chan, type)): the answer is there at once */

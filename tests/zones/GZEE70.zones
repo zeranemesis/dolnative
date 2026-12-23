@@ -1,0 +1,370 @@
+# 803DC3C0*+238*+4 = niveau en cours (preuve) ; fn_8001E704(jeu, niveau, 0) = changement de niveau du jeu.
+# Appele depuis un niveau (pas depuis le menu, niveau 0), il choisit lui-meme les personnages : la partie commence par les menus.
+mash32 803DC3C0*+238*+4 2 100 a 6/a 6/start 6
+wait 900
+press a 6
+wait 120
+zone niveau 1 Kami's Lookout
+call fn_80127F28 0 0
+call fn_8001E704 803DC3C0* 1 0
+until32 803DC3C0*+238*+4 1 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone niveau 2 The Arrival
+call fn_80127F28 0 0
+call fn_8001E704 803DC3C0* 2 0
+until32 803DC3C0*+238*+4 2 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone niveau 3 The Mighty Nappa
+call fn_80127F28 0 0
+call fn_8001E704 803DC3C0* 3 0
+until32 803DC3C0*+238*+4 3 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone niveau 4 Saiyans Duel
+call fn_80127F28 0 0
+call fn_8001E704 803DC3C0* 4 0
+until32 803DC3C0*+238*+4 4 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone niveau 5 Journey to Namek
+call fn_80127F28 0 0
+call fn_8001E704 803DC3C0* 5 0
+until32 803DC3C0*+238*+4 5 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone niveau 6 Captain Ginyu
+call fn_80127F28 0 0
+call fn_8001E704 803DC3C0* 6 0
+until32 803DC3C0*+238*+4 6 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone niveau 7 Goku isn't Goku?
+call fn_80127F28 0 0
+call fn_8001E704 803DC3C0* 7 0
+until32 803DC3C0*+238*+4 7 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone niveau 8 Tyranny of Frieza
+call fn_80127F28 0 0
+call fn_8001E704 803DC3C0* 8 0
+until32 803DC3C0*+238*+4 8 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone niveau 10 Super Saiyan Goku
+call fn_80127F28 0 0
+call fn_8001E704 803DC3C0* 10 0
+until32 803DC3C0*+238*+4 10 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone niveau 11 Goku on Yardrat
+call fn_80127F28 0 0
+call fn_8001E704 803DC3C0* 11 0
+until32 803DC3C0*+238*+4 11 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone niveau 12 Future of Trunks
+call fn_80127F28 0 0
+call fn_8001E704 803DC3C0* 12 0
+until32 803DC3C0*+238*+4 12 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone niveau 13 Last Hope
+call fn_80127F28 0 0
+call fn_8001E704 803DC3C0* 13 0
+until32 803DC3C0*+238*+4 13 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone niveau 14 The Androids
+call fn_80127F28 0 0
+call fn_8001E704 803DC3C0* 14 0
+until32 803DC3C0*+238*+4 14 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone niveau 15 Super Saiyan Vegeta
+call fn_80127F28 0 0
+call fn_8001E704 803DC3C0* 15 0
+until32 803DC3C0*+238*+4 15 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone niveau 16 Piccolo's Fusion
+call fn_80127F28 0 0
+call fn_8001E704 803DC3C0* 16 0
+until32 803DC3C0*+238*+4 16 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone niveau 17 The Time Chamber
+call fn_80127F28 0 0
+call fn_8001E704 803DC3C0* 17 0
+until32 803DC3C0*+238*+4 17 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone niveau 18 Imperfect Cell
+call fn_80127F28 0 0
+call fn_8001E704 803DC3C0* 18 0
+until32 803DC3C0*+238*+4 18 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone niveau 19 Super Saiyan Gohan
+call fn_80127F28 0 0
+call fn_8001E704 803DC3C0* 19 0
+until32 803DC3C0*+238*+4 19 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone niveau 20 The Cell Games
+call fn_80127F28 0 0
+call fn_8001E704 803DC3C0* 20 0
+until32 803DC3C0*+238*+4 20 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone niveau 21 The Final Showdown
+call fn_80127F28 0 0
+call fn_8001E704 803DC3C0* 21 0
+until32 803DC3C0*+238*+4 21 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone Pendulum 1 Kami's Lookout
+call fn_80127F28 0 1
+call fn_8001E704 803DC3C0* 1 0
+until32 803DC3C0*+238*+4 1 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone Pendulum 2 The Arrival
+call fn_80127F28 0 1
+call fn_8001E704 803DC3C0* 2 0
+until32 803DC3C0*+238*+4 2 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone Pendulum 3 The Mighty Nappa
+call fn_80127F28 0 1
+call fn_8001E704 803DC3C0* 3 0
+until32 803DC3C0*+238*+4 3 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone Pendulum 4 Saiyans Duel
+call fn_80127F28 0 1
+call fn_8001E704 803DC3C0* 4 0
+until32 803DC3C0*+238*+4 4 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone Pendulum 5 Journey to Namek
+call fn_80127F28 0 1
+call fn_8001E704 803DC3C0* 5 0
+until32 803DC3C0*+238*+4 5 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone Pendulum 6 Captain Ginyu
+call fn_80127F28 0 1
+call fn_8001E704 803DC3C0* 6 0
+until32 803DC3C0*+238*+4 6 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone Pendulum 7 Goku isn't Goku?
+call fn_80127F28 0 1
+call fn_8001E704 803DC3C0* 7 0
+until32 803DC3C0*+238*+4 7 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone Pendulum 8 Tyranny of Frieza
+call fn_80127F28 0 1
+call fn_8001E704 803DC3C0* 8 0
+until32 803DC3C0*+238*+4 8 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone Pendulum 10 Super Saiyan Goku
+call fn_80127F28 0 1
+call fn_8001E704 803DC3C0* 10 0
+until32 803DC3C0*+238*+4 10 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone Pendulum 11 Goku on Yardrat
+call fn_80127F28 0 1
+call fn_8001E704 803DC3C0* 11 0
+until32 803DC3C0*+238*+4 11 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone Pendulum 12 Future of Trunks
+call fn_80127F28 0 1
+call fn_8001E704 803DC3C0* 12 0
+until32 803DC3C0*+238*+4 12 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone Pendulum 13 Last Hope
+call fn_80127F28 0 1
+call fn_8001E704 803DC3C0* 13 0
+until32 803DC3C0*+238*+4 13 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone Pendulum 14 The Androids
+call fn_80127F28 0 1
+call fn_8001E704 803DC3C0* 14 0
+until32 803DC3C0*+238*+4 14 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone Pendulum 15 Super Saiyan Vegeta
+call fn_80127F28 0 1
+call fn_8001E704 803DC3C0* 15 0
+until32 803DC3C0*+238*+4 15 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone Pendulum 16 Piccolo's Fusion
+call fn_80127F28 0 1
+call fn_8001E704 803DC3C0* 16 0
+until32 803DC3C0*+238*+4 16 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone Pendulum 17 The Time Chamber
+call fn_80127F28 0 1
+call fn_8001E704 803DC3C0* 17 0
+until32 803DC3C0*+238*+4 17 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone Pendulum 18 Imperfect Cell
+call fn_80127F28 0 1
+call fn_8001E704 803DC3C0* 18 0
+until32 803DC3C0*+238*+4 18 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone Pendulum 19 Super Saiyan Gohan
+call fn_80127F28 0 1
+call fn_8001E704 803DC3C0* 19 0
+until32 803DC3C0*+238*+4 19 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone Pendulum 20 The Cell Games
+call fn_80127F28 0 1
+call fn_8001E704 803DC3C0* 20 0
+until32 803DC3C0*+238*+4 20 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone Pendulum 21 The Final Showdown
+call fn_80127F28 0 1
+call fn_8001E704 803DC3C0* 21 0
+until32 803DC3C0*+238*+4 21 3600
+wait 600
+press a 6
+wait 200
+press a 6
+wait 200
+zone menus (retour au menu principal)
+call fn_8002320C 803DC3C0*
+until32 803DC3C0*+238*+4 0 3600
+wait 600

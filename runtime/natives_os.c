@@ -101,7 +101,8 @@ PPC_NATIVE(OSInit) {
             if (ld32(f) == 0xFFFFFFFFu) { stack_top = f + 8; break; }
     ppc_call1(c, "OSSetArenaLo", ((stack_top > dol_end && stack_top - dol_end < 0x100000u ? stack_top : dol_end) + 31) & ~31u);
     /* shortcut: the size of a stack at the top is not known, 64 KB assumed below its top; read __ArenaHi if one overflows */
-    ppc_call1(c, "OSSetArenaHi", stack_top > dol_end && stack_top - dol_end >= 0x100000u && stack_top < NATIVE_AREA_LO ? (stack_top - 0x10000u) & ~31u : NATIVE_AREA_LO);
+    uint32_t hi = ld32(0x80000034); /* OSBootInfo arenaHi */
+    ppc_call1(c, "OSSetArenaHi", stack_top > dol_end && stack_top - dol_end >= 0x100000u && stack_top < hi ? (stack_top - 0x10000u) & ~31u : hi);
     ppc_call_name(c, "OSInitAlarm");
     if (ppc_func_addr("__OSModuleInit")) ppc_call_name(c, "__OSModuleInit");
     else st32(0x800030C8, 0), st32(0x800030CC, 0), st32(0x800030D0, 0); /* what it does: no module, no string table */
@@ -109,6 +110,17 @@ PPC_NATIVE(OSInit) {
     extern void threads_init(PPCContext* main_ctx);
     threads_init(c);
     ppc_call_name(c, "OSEnableInterrupts");
+    /* the SDK prints its version here, through the game's C library: newlib (os_names.py, sbrk) takes stdout's buffer from
+       the arena then, before the game makes a heap of the rest. Taken at the first message of the game instead, it lay
+       over the heap's own start (Pac-Man World 2: no memory left at the title, its 3D gone). vprintf(""): OSReport's call */
+    uint32_t report = ppc_func_addr("sbrk") ? ppc_func_addr("OSReport") : 0;
+    for (uint32_t a = report; a && a < report + 0x80; a += 4) {
+        uint32_t w = ld32(a);
+        if ((w & 0xFC000003u) != 0x48000001u) continue;
+        c->r[3] = native_alloc(4), c->r[4] = native_alloc(16);
+        ppc_call_indirect(c, a + ((w & 0x03FFFFFCu) ^ 0x02000000u) - 0x02000000u);
+        break;
+    }
     ppc_call_name(c, "OSGetArenaLo");
     uint32_t lo = c->r[3];
     ppc_call_name(c, "OSGetArenaHi");
@@ -160,8 +172,28 @@ static uint32_t progressive_mode, sound_mode = 1; /* stereo */
 PPC_NATIVE(OSGetResetButtonState) { c->r[3] = 0; }
 PPC_NATIVE(OSSetResetCallback) { c->r[3] = 0; }
 PPC_NATIVE(OSGetResetSwitchState) { c->r[3] = 0; }
-PPC_NATIVE(OSGetResetCode) { c->r[3] = 0; }
-PPC_NATIVE(OSResetSystem) { (void)c; fprintf(stderr, "dolnative: OSResetSystem\n"); exit(0); }
+PPC_NATIVE(OSGetResetCode) { c->r[3] = boot_params.reset_code; }
+/* (reset, code, menu): the game again from its start, unless it asks for the console's menu or turns it off */
+PPC_NATIVE(OSResetSystem) {
+    fprintf(stderr, "dolnative: OSResetSystem(%u, 0x%X, %u)\n", c->r[3], c->r[4], c->r[5]);
+    if (c->r[3] == 2 || c->r[5]) exit(0);
+    boot_next(c, 0, c->r[3] ? c->r[4] : 0x80000000u | c->r[4], 0, 0, 0, 0);
+}
+/* OSExec: another program of the disc, with arguments and the memory it asked to keep */
+static uint32_t save_lo, save_hi;
+PPC_NATIVE_LATE(OSSetSaveRegion) { save_lo = c->r[3], save_hi = c->r[4]; }
+PPC_NATIVE_LATE(OSGetSaveRegion) { st32(c->r[3], boot_params.save_lo); st32(c->r[4], boot_params.save_hi); }
+PPC_NATIVE_LATE(__OSShutdownDevices) { (void)c; } /* sound, pads and drive stopped before: the program ends right after */
+static uint32_t arg_count(uint32_t argv) {
+    uint32_t n = 0;
+    while (argv && ld32(argv + 4 * n)) n++;
+    return n;
+}
+PPC_NATIVE_LATE(__OSBootDol) { /* (place on the disc, reset code, argv) */
+    boot_next(c, c->r[3], 0x80000000u | c->r[4], arg_count(c->r[5]) + 1, c->r[5], save_lo, save_hi);
+}
+/* Nintendo's compilations: a TGC, a whole disc in a file (DVDFileInfo, argv) (our name) */
+PPC_NATIVE_LATE(TGCBoot) { boot_next(c, ld32(c->r[3] + 0x30), 0x80000000u, arg_count(c->r[4]) + 1, c->r[4], 0, 0); }
 PPC_NATIVE(OSGetProgressiveMode) { c->r[3] = progressive_mode; }
 PPC_NATIVE(OSSetProgressiveMode) { progressive_mode = c->r[3]; }
 /* EuRGB60: the SRAM flag of a PAL console whose television takes 60 Hz. DOLN_PAL60=1 sets it: PAL games with a

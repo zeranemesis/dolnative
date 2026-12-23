@@ -1,0 +1,1464 @@
+# Pokemon Colosseum (GC6E01), joue le 23 decembre. "callirq" partout : ce jeu lit la manette dans l'interruption de retour
+# d'image, "call" n'y part jamais. 129-131 et 137 ne servent qu'aux scenes : la camera de depart y est sous le sol.
+# Le jeu change de lieu avec fn_80113828(numero de lieu, point d'entree) : c'est ce que fait son menu de debogage
+# (fn_8000BE74, table de 153 lieux en 802E28F0). Lieu en cours = 8047ACC8**+C ; 8047ACD8 = 2 quand le lieu tourne.
+# amorcage : logos, demandes de la carte memoire, jusqu'a l'ecran-titre (lieu 900)
+mash32 8047ACC8**+C 900 90 start/a
+until32 8047ACD8 2
+wait 120
+
+zone Snagem_S2_hallway_1_129
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 129 0
+until32 8047ACC8**+C 129
+until32 8047ACD8 2
+
+zone Snagem_S2_snatchroom_1_130
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 130 0
+until32 8047ACC8**+C 130
+until32 8047ACD8 2
+
+zone Snagem_S2_bossroom_1_131
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 131 0
+until32 8047ACC8**+C 131
+until32 8047ACD8 2
+
+zone Snagem_S2_building_1F_2_132
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 132 0
+until32 8047ACC8**+C 132
+until32 8047ACD8 2
+
+zone Snagem_S2_building_2F_2_133
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 133 0
+until32 8047ACC8**+C 133
+until32 8047ACD8 2
+
+zone Snagem_S2_building_3F_2_134
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 134 0
+until32 8047ACC8**+C 134
+until32 8047ACD8 2
+
+zone Snagem_S2_out_2_136
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 136 0
+until32 8047ACC8**+C 136
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone Snagem_S2_out_3_137
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 137 0
+until32 8047ACC8**+C 137
+until32 8047ACD8 2
+
+zone Outskirt_S1_out_1
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 1 0
+until32 8047ACC8**+C 1
+until32 8047ACD8 2
+
+zone Outskirt_S1_shop_1F_2
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 2 0
+until32 8047ACC8**+C 2
+until32 8047ACD8 2
+
+zone Phenac_M1_out_3
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 3 0
+until32 8047ACC8**+C 3
+until32 8047ACD8 2
+
+zone Phenac_M1_pc_1F_4
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 4 0
+until32 8047ACC8**+C 4
+until32 8047ACD8 2
+
+zone Phenac_M1_houseA_1F_5
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 5 0
+until32 8047ACC8**+C 5
+until32 8047ACD8 2
+
+zone Phenac_M1_houseA_2F_6
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 6 0
+until32 8047ACC8**+C 6
+until32 8047ACD8 2
+
+zone Phenac_M1_houseB_1F_7
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 7 0
+until32 8047ACC8**+C 7
+until32 8047ACD8 2
+
+zone Phenac_M1_houseC_1F_8
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 8 0
+until32 8047ACC8**+C 8
+until32 8047ACD8 2
+
+zone Phenac_M1_shop_1F_9
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 9 0
+until32 8047ACC8**+C 9
+until32 8047ACD8 2
+
+zone Phenac_M1_shop_2F_10
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 10 0
+until32 8047ACC8**+C 10
+until32 8047ACD8 2
+
+zone Phenac_M1_gym_1F_11
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 11 0
+until32 8047ACC8**+C 11
+until32 8047ACD8 2
+
+zone Phenac_M1_gym_B1_12
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 12 0
+until32 8047ACC8**+C 12
+until32 8047ACD8 2
+
+zone Phenac_M1_stadium_1F_13
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 13 0
+until32 8047ACC8**+C 13
+until32 8047ACD8 2
+
+zone Phenac_M1_water_colo_14
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 14 0
+until32 8047ACC8**+C 14
+until32 8047ACD8 2
+
+zone Phenac_M1_pc_B1_119
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 119 0
+until32 8047ACC8**+C 119
+until32 8047ACD8 2
+
+zone Phenac_M1_carde_1_128
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 128 0
+until32 8047ACC8**+C 128
+until32 8047ACD8 2
+
+zone Pyrite_M2_out_15
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 15 0
+until32 8047ACC8**+C 15
+until32 8047ACD8 2
+
+zone Pyrite_M2_police_1F_16
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 16 0
+until32 8047ACC8**+C 16
+until32 8047ACD8 2
+
+zone Pyrite_M2_hotel_1F_17
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 17 0
+until32 8047ACC8**+C 17
+until32 8047ACD8 2
+
+zone Pyrite_M2_uranai_1F_18
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 18 0
+until32 8047ACC8**+C 18
+until32 8047ACD8 2
+
+zone Pyrite_M2_houseA_1F_19
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 19 0
+until32 8047ACC8**+C 19
+until32 8047ACD8 2
+
+zone Pyrite_M2_guild_1F_1_20
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 20 0
+until32 8047ACC8**+C 20
+until32 8047ACD8 2
+
+zone Pyrite_M2_guild_1F_2_21
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 21 0
+until32 8047ACC8**+C 21
+until32 8047ACD8 2
+
+zone Pyrite_M2_shop_1F_22
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 22 0
+until32 8047ACC8**+C 22
+until32 8047ACD8 2
+
+zone Pyrite_M2_windmill_1F_23
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 23 0
+until32 8047ACC8**+C 23
+until32 8047ACD8 2
+
+zone Pyrite_M2_windmill_2F_24
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 24 0
+until32 8047ACC8**+C 24
+until32 8047ACD8 2
+
+zone Pyrite_M2_building_1F_25
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 25 0
+until32 8047ACC8**+C 25
+until32 8047ACD8 2
+
+zone Pyrite_M2_building_2F_26
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 26 0
+until32 8047ACC8**+C 26
+until32 8047ACD8 2
+
+zone Pyrite_M2_building_3F_27
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 27 0
+until32 8047ACC8**+C 27
+until32 8047ACD8 2
+
+zone Pyrite_M2_building_4F_28
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 28 0
+until32 8047ACC8**+C 28
+until32 8047ACD8 2
+
+zone Pyrite_M2_cave_1F_1_29
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 29 0
+until32 8047ACC8**+C 29
+until32 8047ACD8 2
+
+zone Pyrite_M2_cave_1F_2_30
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 30 0
+until32 8047ACC8**+C 30
+until32 8047ACD8 2
+
+zone Pyrite_M2_cave_2F_1_31
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 31 0
+until32 8047ACC8**+C 31
+until32 8047ACD8 2
+
+zone Pyrite_M2_cave_2F_2_32
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 32 0
+until32 8047ACC8**+C 32
+until32 8047ACD8 2
+
+zone Pyrite_M2_cave_3F_1_33
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 33 0
+until32 8047ACC8**+C 33
+until32 8047ACD8 2
+
+zone Pyrite_M2_cave_3F_2_34
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 34 0
+until32 8047ACC8**+C 34
+until32 8047ACD8 2
+
+zone Pyrite_M2_earth_colo_35
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 35 0
+until32 8047ACC8**+C 35
+until32 8047ACD8 2
+
+zone Pyrite_M2_enter_1F_120
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 120 0
+until32 8047ACC8**+C 120
+until32 8047ACD8 2
+
+zone Pyrite_M2_enter_1F_2_142
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 142 0
+until32 8047ACC8**+C 142
+until32 8047ACD8 2
+
+zone Agate_M3_out_36
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 36 0
+until32 8047ACC8**+C 36
+until32 8047ACD8 2
+
+zone Agate_M3_cave_1F_1_37
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 37 0
+until32 8047ACC8**+C 37
+until32 8047ACD8 2
+
+zone Agate_M3_cave_1F_2_38
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 38 0
+until32 8047ACC8**+C 38
+until32 8047ACD8 2
+
+zone Agate_M3_shrine_1F_39
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 39 0
+until32 8047ACC8**+C 39
+until32 8047ACD8 2
+
+zone Agate_M3_houseA_1F_40
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 40 0
+until32 8047ACC8**+C 40
+until32 8047ACD8 2
+
+zone Agate_M3_houseB_1F_41
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 41 0
+until32 8047ACC8**+C 41
+until32 8047ACD8 2
+
+zone Agate_M3_pc_1F_42
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 42 0
+until32 8047ACC8**+C 42
+until32 8047ACD8 2
+
+zone Agate_M3_shop_1F_43
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 43 0
+until32 8047ACC8**+C 43
+until32 8047ACD8 2
+
+zone Agate_M3_houseC_1F_44
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 44 0
+until32 8047ACC8**+C 44
+until32 8047ACD8 2
+
+zone Agate_M3_houseC_2F_45
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 45 0
+until32 8047ACC8**+C 45
+until32 8047ACD8 2
+
+zone Agate_M3_houseD_1F_46
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 46 0
+until32 8047ACC8**+C 46
+until32 8047ACD8 2
+
+zone Under_M4_out_47
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 47 0
+until32 8047ACC8**+C 47
+until32 8047ACD8 2
+
+zone Under_M4_out_47_entree_11
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 47 11
+until32 8047ACC8**+C 47
+until32 8047ACD8 2
+
+zone Under_M4_out_47_entree_10
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 47 10
+until32 8047ACC8**+C 47
+until32 8047ACD8 2
+
+zone Under_M4_out_47_entree_8
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 47 8
+until32 8047ACC8**+C 47
+until32 8047ACD8 2
+
+zone Under_M4_out_47_entree_13
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 47 13
+until32 8047ACC8**+C 47
+until32 8047ACD8 2
+
+zone Under_M4_junk_1F_48
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 48 0
+until32 8047ACC8**+C 48
+until32 8047ACD8 2
+
+zone Under_M4_junk_B1_49
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 49 0
+until32 8047ACC8**+C 49
+until32 8047ACD8 2
+
+zone Under_M4_hotel_1F_50
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 50 0
+until32 8047ACC8**+C 50
+until32 8047ACD8 2
+
+zone Under_M4_hotel_B1_51
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 51 0
+until32 8047ACC8**+C 51
+until32 8047ACD8 2
+
+zone Under_M4_shop_1F_52
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 52 0
+until32 8047ACC8**+C 52
+until32 8047ACD8 2
+
+zone Under_M4_labo_1F_53
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 53 0
+until32 8047ACC8**+C 53
+until32 8047ACD8 2
+
+zone Under_M4_labo_B1_54
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 54 0
+until32 8047ACC8**+C 54
+until32 8047ACD8 2
+
+zone Under_M4_houseA_1F_55
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 55 0
+until32 8047ACC8**+C 55
+until32 8047ACD8 2
+
+zone Under_M4_subway_B1_57
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 57 0
+until32 8047ACC8**+C 57
+until32 8047ACD8 2
+
+zone Under_M4_subway_B2_1_58
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 58 0
+until32 8047ACC8**+C 58
+until32 8047ACD8 2
+
+zone Under_M4_subway_B2_2_59
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 59 0
+until32 8047ACC8**+C 59
+until32 8047ACD8 2
+
+zone Under_M4_subway_B3_60
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 60 0
+until32 8047ACC8**+C 60
+until32 8047ACD8 2
+
+zone Under_M4_train_1F_61
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 61 0
+until32 8047ACC8**+C 61
+until32 8047ACD8 2
+
+zone Under_M4_bottom_1F_62
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 62 0
+until32 8047ACC8**+C 62
+until32 8047ACD8 2
+
+zone Under_M4_cylinder_colo_63
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 63 0
+until32 8047ACC8**+C 63
+until32 8047ACD8 2
+
+zone Under_M4_bottom_colo_64
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 64 0
+until32 8047ACC8**+C 64
+until32 8047ACD8 2
+
+zone Under_M4_enter_1F_121
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 121 0
+until32 8047ACC8**+C 121
+until32 8047ACD8 2
+
+zone Under_M4_out_2_122
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 122 0
+until32 8047ACC8**+C 122
+until32 8047ACD8 2
+
+zone Under_M4_enter_B1_125
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 125 0
+until32 8047ACC8**+C 125
+until32 8047ACD8 2
+
+zone Under_M4_kanpo_1F_127
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 127 0
+until32 8047ACC8**+C 127
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone Under_M4_subway_B3_ev_1_138
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 138 0
+until32 8047ACC8**+C 138
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone Under_M4_subway_B3_ev_2_139
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 139 0
+until32 8047ACC8**+C 139
+until32 8047ACD8 2
+
+zone Labo_D1_out_65
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 65 0
+until32 8047ACC8**+C 65
+until32 8047ACD8 2
+
+zone Labo_D1_labo_1F_66
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 66 0
+until32 8047ACC8**+C 66
+until32 8047ACD8 2
+
+zone Labo_D1_labo_B1_67
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 67 0
+until32 8047ACC8**+C 67
+until32 8047ACD8 2
+
+zone Labo_D1_labo_B2_68
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 68 0
+until32 8047ACC8**+C 68
+until32 8047ACD8 2
+
+zone Labo_D1_labo_B3_69
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 69 0
+until32 8047ACC8**+C 69
+until32 8047ACD8 2
+
+zone Labo_D1_garage_1F_70
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 70 0
+until32 8047ACC8**+C 70
+until32 8047ACD8 2
+
+zone Labo_D1_garage_B1_71
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 71 0
+until32 8047ACC8**+C 71
+until32 8047ACD8 2
+
+zone Labo_D1_garage_B2_1_72
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 72 0
+until32 8047ACC8**+C 72
+until32 8047ACD8 2
+
+zone Labo_D1_garage_B2_2_73
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 73 0
+until32 8047ACC8**+C 73
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone Labo_D1_garage_B2_2_ev_1_140
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 140 0
+until32 8047ACC8**+C 140
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone Labo_D1_garage_B2_2_ev_2_141
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 141 0
+until32 8047ACC8**+C 141
+until32 8047ACD8 2
+
+zone MtBattle_D2_out_74
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 74 0
+until32 8047ACC8**+C 74
+until32 8047ACD8 2
+
+zone MtBattle_D2_pc_1F_75
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 75 0
+until32 8047ACC8**+C 75
+until32 8047ACD8 2
+
+zone MtBattle_D2_valley_1_76
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 76 0
+until32 8047ACC8**+C 76
+until32 8047ACD8 2
+
+zone MtBattle_D2_rest_1_77
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 77 0
+until32 8047ACC8**+C 77
+until32 8047ACD8 2
+
+zone MtBattle_D2_valley_2_78
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 78 0
+until32 8047ACC8**+C 78
+until32 8047ACD8 2
+
+zone MtBattle_D2_rest_2_79
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 79 0
+until32 8047ACC8**+C 79
+until32 8047ACD8 2
+
+zone MtBattle_D2_valley_3_80
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 80 0
+until32 8047ACC8**+C 80
+until32 8047ACD8 2
+
+zone MtBattle_D2_rest_3_81
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 81 0
+until32 8047ACC8**+C 81
+until32 8047ACD8 2
+
+zone MtBattle_D2_magma_1_82
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 82 0
+until32 8047ACC8**+C 82
+until32 8047ACD8 2
+
+zone MtBattle_D2_rest_4_83
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 83 0
+until32 8047ACC8**+C 83
+until32 8047ACD8 2
+
+zone MtBattle_D2_magma_2_84
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 84 0
+until32 8047ACC8**+C 84
+until32 8047ACD8 2
+
+zone MtBattle_D2_rest_5_85
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 85 0
+until32 8047ACC8**+C 85
+until32 8047ACD8 2
+
+zone MtBattle_D2_magma_3_86
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 86 0
+until32 8047ACC8**+C 86
+until32 8047ACD8 2
+
+zone MtBattle_D2_rest_6_87
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 87 0
+until32 8047ACC8**+C 87
+until32 8047ACD8 2
+
+zone MtBattle_D2_cloud_1_88
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 88 0
+until32 8047ACC8**+C 88
+until32 8047ACD8 2
+
+zone MtBattle_D2_rest_7_89
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 89 0
+until32 8047ACC8**+C 89
+until32 8047ACD8 2
+
+zone MtBattle_D2_cloud_2_90
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 90 0
+until32 8047ACC8**+C 90
+until32 8047ACD8 2
+
+zone MtBattle_D2_rest_8_91
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 91 0
+until32 8047ACC8**+C 91
+until32 8047ACD8 2
+
+zone MtBattle_D2_cloud_3_92
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 92 0
+until32 8047ACC8**+C 92
+until32 8047ACD8 2
+
+zone MtBattle_D2_rest_9_93
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 93 0
+until32 8047ACC8**+C 93
+until32 8047ACD8 2
+
+zone MtBattle_D2_cloud_4_94
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 94 0
+until32 8047ACC8**+C 94
+until32 8047ACD8 2
+
+zone MtBattle_D2_crater_colo_95
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 95 0
+until32 8047ACC8**+C 95
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone Realgam_D4_out_102
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 102 0
+until32 8047ACC8**+C 102
+until32 8047ACD8 2
+
+zone Realgam_D4_dome_1_103
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 103 0
+until32 8047ACC8**+C 103
+until32 8047ACD8 2
+
+zone Realgam_D4_dome_2_104
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 104 0
+until32 8047ACC8**+C 104
+until32 8047ACD8 2
+
+zone Realgam_D4_dome_3_105
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 105 0
+until32 8047ACC8**+C 105
+until32 8047ACD8 2
+
+zone Realgam_D4_dome_4_106
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 106 0
+until32 8047ACC8**+C 106
+until32 8047ACD8 2
+
+zone Realgam_D4_dome_5_107
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 107 0
+until32 8047ACC8**+C 107
+until32 8047ACD8 2
+
+zone Realgam_D4_dome_6_108
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 108 0
+until32 8047ACC8**+C 108
+until32 8047ACD8 2
+
+zone Realgam_D4_dome_7_109
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 109 0
+until32 8047ACC8**+C 109
+until32 8047ACD8 2
+
+zone Realgam_D4_dome_8_110
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 110 0
+until32 8047ACC8**+C 110
+until32 8047ACD8 2
+
+zone Realgam_D4_dome_9_111
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 111 0
+until32 8047ACC8**+C 111
+until32 8047ACD8 2
+
+zone Realgam_D4_dome_10_112
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 112 0
+until32 8047ACC8**+C 112
+until32 8047ACD8 2
+
+zone Realgam_D4_dome_11_113
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 113 0
+until32 8047ACC8**+C 113
+until32 8047ACD8 2
+
+zone Realgam_D4_tower_1F_1_114
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 114 0
+until32 8047ACC8**+C 114
+until32 8047ACD8 2
+
+zone Realgam_D4_tower_1F_2_115
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 115 0
+until32 8047ACC8**+C 115
+until32 8047ACD8 2
+
+zone Realgam_D4_tower_1F_3_116
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 116 0
+until32 8047ACC8**+C 116
+until32 8047ACD8 2
+
+zone Realgam_D4_tower_2F_117
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 117 0
+until32 8047ACC8**+C 117
+until32 8047ACD8 2
+
+zone Realgam_D4_casino_colo_118
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 118 0
+until32 8047ACC8**+C 118
+until32 8047ACD8 2
+
+zone Realgam_D4_out_2_123
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 123 0
+until32 8047ACC8**+C 123
+until32 8047ACD8 2
+
+zone Realgam_D4_tower_2F_2_124
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 124 0
+until32 8047ACC8**+C 124
+until32 8047ACD8 2
+
+zone Orre_T1_ancient_colo_126
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 126 0
+until32 8047ACC8**+C 126
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone Snagem_S2_building_1F_2_combat_201
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 201 0
+until32 8047ACC8**+C 201
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone Outskirt_S1_out_combat_200
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 200 0
+until32 8047ACC8**+C 200
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone Phenac_M1_out_combat_202
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 202 0
+until32 8047ACC8**+C 202
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone Phenac_M1_gym_1F_combat_203
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 203 0
+until32 8047ACC8**+C 203
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone Phenac_M1_houseA_1F_combat_204
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 204 0
+until32 8047ACC8**+C 204
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone Pyrite_M2_out_combat_205
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 205 0
+until32 8047ACC8**+C 205
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone Pyrite_M2_cave_3F_1_combat_206
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 206 0
+until32 8047ACC8**+C 206
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone Pyrite_M2_building_1F_combat_207
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 207 0
+until32 8047ACC8**+C 207
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone Agate_M3_out_combat_208
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 208 0
+until32 8047ACC8**+C 208
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone Agate_M3_shrine_1F_combat_209
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 209 0
+until32 8047ACC8**+C 209
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone Agate_M3_cave_1F_1_combat_210
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 210 0
+until32 8047ACC8**+C 210
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone Under_M4_out_combat_211
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 211 0
+until32 8047ACC8**+C 211
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone Under_M4_houseA_1F_combat_212
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 212 0
+until32 8047ACC8**+C 212
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone Under_M4_subway_B2_1_combat_213
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 213 0
+until32 8047ACC8**+C 213
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone Labo_D1_out_combat_214
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 214 0
+until32 8047ACC8**+C 214
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone Labo_D1_labo_B1_combat_215
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 215 0
+until32 8047ACC8**+C 215
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone MtBattle_D2_out_combat_216
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 216 0
+until32 8047ACC8**+C 216
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone MtBattle_D2_valley_1_combat_217
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 217 0
+until32 8047ACC8**+C 217
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone MtBattle_D2_cloud_1_combat_218
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 218 0
+until32 8047ACC8**+C 218
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone MtBattle_D2_pc_1F_combat_219
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 219 0
+until32 8047ACC8**+C 219
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone MtBattle_D2_magma_1_combat_220
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 220 0
+until32 8047ACC8**+C 220
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone MtBattle_D2_crater_colo_combat_228
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 228 0
+until32 8047ACC8**+C 228
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone Realgam_D4_dome_2_combat_221
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 221 0
+until32 8047ACC8**+C 221
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone Realgam_D4_tower_1F_1_combat_222
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 222 0
+until32 8047ACC8**+C 222
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone Realgam_D4_tower_1F_2_combat_223
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 223 0
+until32 8047ACC8**+C 223
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone Realgam_D4_tower_1F_3_combat_224
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 224 0
+until32 8047ACC8**+C 224
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone Realgam_D4_tower_2F_combat_225
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 225 0
+until32 8047ACC8**+C 225
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone Realgam_D4_tower_2F_2_combat_226
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 226 0
+until32 8047ACC8**+C 226
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone Realgam_D4_casino_colo_combat_227
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 227 0
+until32 8047ACC8**+C 227
+until32 8047ACD8 2
+
+zone ex_title_800
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 800 0
+until32 8047ACC8**+C 800
+until32 8047ACD8 2
+
+zone ex_top_801
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 801 0
+until32 8047ACC8**+C 801
+until32 8047ACD8 2
+
+zone ex_coupon_802
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 802 0
+until32 8047ACC8**+C 802
+until32 8047ACD8 2
+
+zone ex_shrine_803
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 803 0
+until32 8047ACC8**+C 803
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone M3_shrine_1F_rl_901
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 901 0
+until32 8047ACC8**+C 901
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone evolution_902
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 902 0
+until32 8047ACC8**+C 902
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone DNA_key_903
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 903 0
+until32 8047ACC8**+C 903
+until32 8047ACD8 2
+
+zone world_map_910
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 910 0
+until32 8047ACC8**+C 910
+until32 8047ACD8 2
+
+zone pcbox_menu_913
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 913 0
+until32 8047ACC8**+C 913
+until32 8047ACD8 2
+
+zone carde_menu_915
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 915 0
+until32 8047ACC8**+C 915
+until32 8047ACD8 2
+
+zone pokemonchange_menu_916
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 916 0
+until32 8047ACC8**+C 916
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone colosseumbattle_menu_917
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 917 0
+until32 8047ACC8**+C 917
+until32 8047ACD8 2
+
+zone colosseumbattleconnection_menu_918
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 918 0
+until32 8047ACC8**+C 918
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone toolbattle_menu_919
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 919 0
+until32 8047ACC8**+C 919
+until32 8047ACD8 2
+
+zone nintendo_logo_920
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 920 0
+until32 8047ACC8**+C 920
+
+zone pokemon_logo_921
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 921 0
+until32 8047ACC8**+C 921
+
+zone genius_logo_922
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 922 0
+until32 8047ACC8**+C 922
+
+zone fight_demo_923
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 923 0
+until32 8047ACC8**+C 923
+
+zone auto_demo_924
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 924 0
+until32 8047ACC8**+C 924
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone waza_menu_925
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 925 0
+until32 8047ACC8**+C 925
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone pokecoupon_menu_926
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 926 0
+until32 8047ACC8**+C 926
+until32 8047ACD8 2
+
+zone staffroll_927
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 927 0
+until32 8047ACC8**+C 927
+until32 8047ACD8 2
+
+zone opening_demo_928
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 928 0
+until32 8047ACC8**+C 928
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone topmenu_929
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 929 0
+until32 8047ACC8**+C 929
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone keydisc_996
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 996 0
+until32 8047ACC8**+C 996
+until32 8047ACD8 2
+
+# absent de la table du menu de debogage : a confirmer en jeu
+zone waza_viewer_999
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 999 0
+until32 8047ACC8**+C 999
+until32 8047ACD8 2
+
+
+# menu pose par-dessus un lieu (fn_800FF730), puis referme (fn_800FF660) ; a confirmer en jeu
+zone pocket_menu_911
+until32 8047ACD8 2
+callirq 80113828 4 0
+until32 8047ACC8**+C 4
+until32 8047ACD8 2
+wait 60
+callirq 800FF730 911
+until32 8047ACC8**+C 911
+until32 8047ACD8 2
+
+# menu pose par-dessus un lieu (fn_800FF730), puis referme (fn_800FF660) ; a confirmer en jeu
+zone name_entry_menu_912
+callirq 800FF660 0
+wait 60
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 4 0
+until32 8047ACC8**+C 4
+until32 8047ACD8 2
+wait 240
+callirq 800FF730 912
+until32 8047ACC8**+C 912
+until32 8047ACD8 2
+
+# menu pose par-dessus un lieu (fn_800FF730), puis referme (fn_800FF660) ; a confirmer en jeu
+zone pda_menu_914
+callirq 800FF660 0
+wait 60
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 4 0
+until32 8047ACC8**+C 4
+until32 8047ACD8 2
+wait 240
+callirq 800FF730 914
+until32 8047ACC8**+C 914
+until32 8047ACD8 2
+
+zone title_900
+callirq 800FF660 0
+wait 60
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 900 0
+until32 8047ACC8**+C 900
+until32 8047ACD8 2
+
+# apres les autres : interrompre cette scene (don de Ho-Oh) laisse Ho-Oh devant la camera dans les lieux suivants
+zone MtBattle_D2_present_room_143
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 143 0
+until32 8047ACC8**+C 143
+until32 8047ACD8 2
+
+# en dernier : ce lieu lance une scene de l'histoire qui change de lieu toute seule (131, 137, 130, 129...)
+zone Snagem_S2_out_1_135
+until32 8047ACC4 0
+until32 8047ACD8 2
+callirq 80113828 135 0
+until32 8047ACC8**+C 135
+until32 8047ACD8 2
+

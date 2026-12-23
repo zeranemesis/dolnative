@@ -6,6 +6,19 @@
 #include <stdint.h>
 #include <string.h>
 
+/* A game is one program with the engine (CMakeLists.txt), or, in the package for players, a game.dll next to an engine
+   compiled beforehand (tools/engine.py). DOLN_GAME: this file is part of that game.dll; DOLN_ENGINE: of that engine */
+#ifdef DOLN_GAME
+#define PPC_ENGINE_DATA extern __declspec(dllimport)
+#else
+#define PPC_ENGINE_DATA extern
+#endif
+#ifdef DOLN_ENGINE
+#define PPC_GAME_TABLE(type, table, count) extern const type* table; extern unsigned count /* set by engine_game.c */
+#else
+#define PPC_GAME_TABLE(type, table, count) extern const type table[]; extern const unsigned count
+#endif
+
 typedef union { double d; uint64_t u; } PPCFReg;
 
 typedef struct PPCContext {
@@ -20,33 +33,29 @@ typedef struct PPCContext {
 
 /* SPRs of the CPU itself (HID0/2, WPAR, DMA, L2CR...): shared by every thread, as on the console.
    Stored, never acted on natively. */
-extern uint32_t ppc_sprs[1024];
+PPC_ENGINE_DATA uint32_t ppc_sprs[1024];
 
 typedef void (*PPCFunc)(PPCContext* ctx);
 typedef struct { uint32_t addr; PPCFunc fn; const char* name; } PPCFuncEntry;
-extern const PPCFuncEntry ppc_funcs[]; /* sorted by address, generated table.c */
-extern const unsigned ppc_func_count;
+PPC_GAME_TABLE(PPCFuncEntry, ppc_funcs, ppc_func_count); /* sorted by address, generated table.c */
 /* Global variables of the game named by its symbols, for natives (generated table.c; 0 when unnamed) */
 typedef struct { const char* name; uint32_t addr; } PPCVar;
-extern const PPCVar ppc_vars[];
-extern const unsigned ppc_var_count;
+PPC_GAME_TABLE(PPCVar, ppc_vars, ppc_var_count);
 uint32_t ppc_var(const char* name);
 
 /* RELs: code is translated at a virtual address per module; relocated constants use RB(module, section),
    the address where the game loaded that section (filled when the game links it, runtime/rel.c). */
 typedef struct { uint32_t module, section, vbase, size; } PPCRelSection;
 typedef struct { uint32_t index, id, text_size, bss_size; const char* name; uint32_t fixed; } PPCRelModule; /* fixed: a Camelot overlay's address */
-extern const PPCRelSection ppc_rel_sections[];
-extern const unsigned ppc_rel_section_count;
-extern const PPCRelModule ppc_rel_modules[];
-extern const unsigned ppc_rel_module_count;
+PPC_GAME_TABLE(PPCRelSection, ppc_rel_sections, ppc_rel_section_count);
+PPC_GAME_TABLE(PPCRelModule, ppc_rel_modules, ppc_rel_module_count);
 #define PPC_REL_MAX_SECTIONS 32
 #define PPC_REL_MAX_MODULES 1024 /* translation indexes: TP has 623 RELs */
-extern uint32_t ppc_rel_bases[];
+PPC_ENGINE_DATA uint32_t ppc_rel_bases[];
 #define RB(m, s) ppc_rel_bases[(m) * PPC_REL_MAX_SECTIONS + (s)]
 
 /* Provided by the runtime. */
-extern uint8_t* ppc_mem;
+extern uint8_t* ppc_mem; /* (a game.dll has its own copy) */
 void ppc_call_indirect(PPCContext* ctx, uint32_t addr);
 #define PPC_NOP_FUNC 0x00000004u /* a guest function pointer the runtime hands out that does nothing */
 void ppc_fatal(PPCContext* ctx, uint32_t addr, const char* what);
@@ -54,13 +63,15 @@ void ppc_hardware_access(uint32_t addr);
 uint64_t ppc_timebase(PPCContext* ctx);
 uint64_t ppc_clock(void);
 /* a loop's branch back: the interrupts the game has not let in for a while (natives_thread.c) */
-extern volatile int ppc_late;
+PPC_ENGINE_DATA volatile int ppc_late;
 void ppc_interrupt(PPCContext* ctx);
 #define PPC_POLL(c) do { if (ppc_late) ppc_interrupt(c); } while (0)
 void ppc_stack_jump(PPCContext* ctx, uint32_t target, int saves, uint32_t sp, uint32_t lr); /* longjmp.c */
 void ppc_lc_dma(void); /* natives_lc.c */
 void ppc_spin(PPCContext* ctx); /* one pass of a loop that waits for an interrupt (natives_thread.c) */
 void ppc_idle(PPCContext* ctx, long long seen[2]);
+void ppc_ask(PPCContext* ctx, long long seen[5]); /* the retrace count read, perhaps in a loop (natives_thread.c) */
+void ppc_poll_wait(PPCContext* ctx, long long seen[2]); /* an SDK status read that may be polled (natives_thread.c) */
 void ppc_loop(PPCContext* ctx, long long seen[2]); /* the back-edge of a loop that never returns (natives_thread.c) */
 
 /* setjmp-like guest functions (runtime/longjmp.c): the generated call site takes a host setjmp. */
@@ -69,7 +80,7 @@ jmp_buf* ppc_setjmp_slot(PPCContext* ctx, uint32_t guest_buf);
    its frame's back chain); the game's ExPPC_LongJump, once the registers are back, jumps there with the handler in
    ppc_catch_pc */
 jmp_buf* ppc_catch_slot(uint32_t entry_sp);
-extern uint32_t ppc_catch_pc;
+PPC_ENGINE_DATA uint32_t ppc_catch_pc;
 void ppc_catch_jump(PPCContext* ctx);
 void ppc_setjmp_resumed(PPCContext* ctx);
 /* Windows' longjmp unwinds the stack when the buffer names a frame; a coroutine jump only needs the
@@ -81,18 +92,20 @@ void ppc_setjmp_resumed(PPCContext* ctx);
 #endif
 
 /* A native replacement for the game function of the same name (picked up by tools/recomp.py --natives). */
-extern const char* ppc_last_native; /* for crash reports: the native that ran last */
+PPC_ENGINE_DATA const char* ppc_last_native; /* for crash reports: the native that ran last */
 #define PPC_NATIVE(name)                                                         \
     static void name##_native(PPCContext* __restrict c);                         \
     void g_##name(PPCContext* __restrict c) { ppc_last_native = #name; name##_native(c); } \
     static void name##_native(PPCContext* __restrict c)
 
 /* A native added after games were translated: an older translation keeps its own g_name (no duplicate symbol),
-   a newer one, which leaves g_name out, gets this one through the linker's alternate name */
+   a newer one, which leaves g_name out, gets this one through the linker's alternate name. g_name_orig only has to link
+   where g_name is not this one: it is never called there */
 #define PPC_NATIVE_LATE(name)                                                    \
     static void name##_native(PPCContext* __restrict c);                         \
     void dn_##name(PPCContext* __restrict c) { ppc_last_native = #name; name##_native(c); } \
     __pragma(comment(linker, "/alternatename:g_" #name "=dn_" #name))            \
+    __pragma(comment(linker, "/alternatename:g_" #name "_orig=dn_" #name))       \
     static void name##_native(PPCContext* __restrict c)
 
 #if defined(_MSC_VER) && !defined(__clang__)
@@ -100,17 +113,20 @@ extern const char* ppc_last_native; /* for crash reports: the native that ran la
 #endif
 
 /* MEM1 (24 MiB) at 0x8/0xC, locked cache (16 KiB) at 0xE0000000 placed after it, then the VM library's
-   virtual range (0x7E000000-0x7FFFFFFF, paged from ARAM on the console) as plain memory.
+   virtual range (0x7E000000-0x7FFFFFFF, paged from ARAM on the console) as plain memory, then ARAM itself, which
+   Spider-Man 2 maps at 0xF0000000 (its page faults bring in the ARAM page of the same offset).
    Hardware registers (0xCC00xxxx) are never emulated: touching them names the guilty function. */
-#define PPC_MEM_SIZE 0x03804000u
+#define PPC_ARAM_OFF 0x03804000u
+#define PPC_PAGED_OFF 0x04004000u /* 0x23800000: a page F-Zero GX maps (games/av_native.c), past the ARAM */
+#define PPC_MEM_SIZE 0x06004000u
 static const uint32_t ppc_region_off[16] = {
-    0, 0, 0, 0, 0, 0, 0, 0x01804000u, /* 0x7: VM */
-    0, 0, 0, 0, 0, 0, 0x01800000u, 0  /* 0xE: locked cache */
+    0, 0, PPC_PAGED_OFF, 0, 0, 0, 0, 0x01804000u, /* 0x7: VM */
+    0, 0, 0, 0, 0, 0, 0x01800000u, PPC_ARAM_OFF /* 0xE: locked cache, 0xF: ARAM */
 };
 uint8_t* ppc_hardware_host(uint32_t addr); /* a scratch page while ppc_hw_ignore, else ppc_hardware_access */
-extern uint8_t ppc_efb[0x400000];          /* the EFB as the CPU sees it at 0xC8000000 (GXPokeARGB): x << 2 | y << 12 */
-extern int ppc_efb_poked;
-extern int ppc_hw_ignore;
+PPC_ENGINE_DATA uint8_t ppc_efb[0x400000];          /* the EFB as the CPU sees it at 0xC8000000 (GXPokeARGB): x << 2 | y << 12 */
+PPC_ENGINE_DATA int ppc_efb_poked;
+PPC_ENGINE_DATA int ppc_hw_ignore;
 static inline uint8_t* ppc_host(uint32_t a) {
     if (__builtin_expect(((a >> 24) | 4) == 0xCC, 0)) return ppc_hardware_host(a); /* registers, and the EFB (0xC8) */
     return ppc_mem + (a & 0x01FFFFFFu) + ppc_region_off[a >> 28];
@@ -132,7 +148,7 @@ void ppc_gx_pipe(uint32_t a, uint64_t v, int size);
 /* Whole CP / XF register writes the recompiler found among those stores (tools/recomp.py pipe_commands) */
 void gx_pipe_cp(uint32_t reg, uint32_t v);
 void gx_pipe_xf(uint32_t addr, uint32_t v);
-extern uint32_t gx_pipe_dl_addr; /* CALL_DL: its address, kept until its size is written */
+PPC_ENGINE_DATA uint32_t gx_pipe_dl_addr; /* CALL_DL: its address, kept until its size is written */
 void gx_pipe_call_dl(uint32_t addr, uint32_t size);
 #define PPC_PIPE(a) __builtin_expect((a >> 24) == 0xCC, 0)
 static inline void st8(uint32_t a, uint8_t v)   { if (PPC_PIPE(a)) { ppc_gx_pipe(a, v, 1); return; } *ppc_host(a) = v; }
@@ -170,6 +186,14 @@ static inline uint32_t rotl32(uint32_t v, uint32_t n) { n &= 31; return n ? (v <
 /* Floating point. Gekko computes single ops in double and rounds once to single.
    shortcut: fres/frsqrte return exact values, not Gekko's table estimates; compare against the decomp if a game diverges. */
 static inline double rs(double x) { return (double)(float)x; }
+#if !defined(__FMA__) && !defined(__cplusplus)
+/* sse2 profile: fma() is a call into the C library, 100 times the cost of the instruction. The product of two singles
+   fits a double whole, so a * c + b is rounded once too: the same bits */
+static inline double ppc_fma(double a, double c, double b) {
+    return (double)(float)a == a && (double)(float)c == c ? a * c + b : fma(a, c, b);
+}
+#define fma ppc_fma
+#endif
 static inline uint64_t fctiw(double x, int trunc) {
     int32_t v;
     if (x != x) v = INT32_MIN;

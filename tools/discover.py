@@ -67,16 +67,22 @@ def discover(dol):
                     break
                 if (n >> 21) & 31 == rx and n >> 26 not in (36, 37, 44, 45, 52, 53, 54, 55):
                     break  # rx overwritten (stores only read it)
+    # labels: a conditional branch goes there. A number in the data that looks like the address of one (Star Fox Assault's
+    # 0x8000FFFC) cut its function in two, and the first half's switch lost its cases
+    labels = set()
+    for a, w in word.items():
+        if w >> 26 == 16 and not w & 3:
+            labels.add(a + ((w & 0xFFFC) - 0x10000 if w & 0x8000 else w & 0xFFFC))
     for base, blob in data:  # function pointers: vtables, callbacks, ctors
         for a, w in words(base, blob):
             if w & 3 or not in_text(w):
                 continue
             prev = word.get(w - 4, 0)
-            if PROLOGUE(word[w]) or ENDS(prev):  # switch cases are taken out below
+            if PROLOGUE(word[w]) or (ENDS(prev) and w not in labels):  # switch cases are taken out below
                 starts.add(w)
     for a, w in word.items():  # tables in a text section (MPT's .ctors): two code pointers in a row or more
         if not w & 3 and in_text(w) and (in_text(word.get(a + 4, 1)) or in_text(word.get(a - 4, 1))):
-            if PROLOGUE(word[w]) or ENDS(word.get(w - 4, 0)):
+            if PROLOGUE(word[w]) or (ENDS(word.get(w - 4, 0)) and w not in labels):
                 starts.add(w)
     for a, w in word.items():  # code after padding
         if w == 0 and in_text(a + 4) and word[a + 4] != 0:
@@ -95,7 +101,8 @@ def discover(dol):
         if w >> 26 == 18 and w & 1:
             li = w & 0x03FFFFFC
             called.add(((li - (1 << 26) if li & 0x02000000 else li) + (0 if w & 2 else a)) & 0xFFFFFFFF)
-    for table in recomp.find_jumptables(img, [Section(b, b + len(blob)) for b, blob in text]):
+    tables = recomp.find_jumptables(img, [Section(b, b + len(blob)) for b, blob in text])
+    for table in tables:
         for case in table:
             if case not in called and case != entry:
                 starts.discard(case)
@@ -109,18 +116,46 @@ def discover(dol):
         e = min(ordered[i + 1] if i + 1 < len(ordered) else sec_end, sec_end)
         while e - 4 > s and word.get(e - 4) == 0:
             e -= 4
-        for p in split(word, s, e):
+        for p in split(word, s, e, tables):
             out.append((s, p - s))
             s = p
+    return sorted(out + data_functions(data, called))
+
+
+def data_functions(data, called):
+    """Code the linker put in a data section and the text calls (Spider-Man 2: a small one, constructors then a routine;
+    its caller could not be translated): up to the first return that no branch before it jumps over."""
+    word, out = {}, []
+    for base, blob in data:
+        word.update(words(base, blob))
+    for s in sorted(t for t in called if t in word):
+        reach = s
+        for a in range(s, s + 0x1000, 4):
+            w = word.get(a, 0)
+            if not w:
+                break  # not code: filled while the game runs (Mario Power Tennis)
+            if w >> 26 == 16 and not w & 3:
+                reach = max(reach, a + ((w & 0xFFFC) - 0x10000 if w & 0x8000 else w & 0xFFFC))
+            elif w >> 26 == 18 and not w & 3 and w & 0x03FFFFFC < 0x1000:
+                reach = max(reach, a + (w & 0x03FFFFFC))
+            elif w == 0x4E800020 and reach <= a:
+                out.append((s, a + 4 - s))
+                break
     return out
 
 
-def split(word, s, e):
+def split(word, s, e, tables=()):
     """Ends of the functions in [s, e): what follows a return that no branch crosses is another one, that nothing calls
-    by name (linked but unused, or only inlined). Left whole with a switch, whose cases look the same."""
-    if any(word.get(a) == 0x4E800420 for a in range(s, e, 4)):
-        return [e]
+    by name (linked but unused, or only inlined). Not between a switch and its last case, which looks the same; left whole
+    with one whose table is unknown. (SX Superstar: GXClearVtxDesc, then GXSetVtxAttrFmt that nothing calls, were one
+    function and took the second's name.)"""
     jumps = []
+    switches = [a for a in range(s, e, 4) if word.get(a) == 0x4E800420]
+    if switches:
+        inside = [t for t in tables if s <= t[0] < e]
+        if len(inside) < len(switches):
+            return [e]
+        jumps.append((min(switches[0], *map(min, inside)), max(switches[-1], *map(max, inside))))
     for a in range(s, e, 4):
         w = word.get(a, 0)
         if w >> 26 in (16, 18) and not w & 3:
@@ -157,8 +192,13 @@ def _selftest():
     struct.pack_into(">I", hdr, 0xE0, 0x80003000)
     got = discover(bytes(hdr) + code)
     assert got == [(0x80003000, 8), (0x80003008, 8), (0x80003010, 8)], got
+    code = struct.pack(">5I", 0x80000000, 0x41820008, 0x4E800020, 0x4E800020, 7)  # a word; beq over a blr; blr; a word
+    assert data_functions([(0x80005000, code)], {0x80005004, 0x80003000}) == [(0x80005004, 12)]
     code = [0x41820008, 0x4E800020, 0x4E800020, 0x38600001, 0x4E800020]  # beq over a blr; then an unused function
     assert split(dict(zip(range(0, 20, 4), code)), 0, 20) == [12, 20]
+    code = [0x4E800020, 0x7C0903A6, 0x4E800420, 0x4E800020, 0x4E800020, 0x60000000]  # a blr; a switch of two cases; more
+    assert split(dict(zip(range(0, 24, 4), code)), 0, 24, [[12, 16]]) == [4, 20, 24]
+    assert split(dict(zip(range(0, 24, 4), code)), 0, 24) == [24]
     code = [0x3863FFF8, 0x48001000, 0x38000001, 0x4E800020]  # subi; b elsewhere (tail call); then another function
     assert split(dict(zip(range(0, 16, 4), code)), 0, 16) == [8, 16]
     code = [0x38000001, 0x4182000C, 0x4BFFFFF8, 0x60000000, 0x4E800020]  # a loop's b back, its exit jumps past it

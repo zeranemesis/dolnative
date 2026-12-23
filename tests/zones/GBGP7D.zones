@@ -1,0 +1,353 @@
+# Bomberman Generation (GBGP7D) - BROUILLON NON ESSAYE EN JEU, voir GBGP7D.md
+# 8035B0D4 = programme suivant (numeros ecrits dans /sys/system.ini : 1 titre, 12 combat demo, 22 jeu normal...)
+# 800FF3C4(carte, point) = MAP JUMP du menu de debogage ; 8035BF78 = carte chargee
+mash32 8035B0D4 1 60 start 6/a 6
+wait 600
+call 80116180
+wait 5
+set32 8035AEE4 0x1110
+set32 8035AEE8 0
+hold32 8035B0D4 22
+mash32 8035BF78 0x1110 90 start 6
+free
+wait 120
+zone Carte 1110 (monde 1)
+call 800FF3C4 0x1110 0
+until32 8035BF78 0x1110
+zone Carte 1120 (monde 1)
+call 800FF3C4 0x1120 0
+until32 8035BF78 0x1120
+zone Carte 1210 (monde 1)
+call 800FF3C4 0x1210 0
+until32 8035BF78 0x1210
+zone Carte 1310 (monde 1)
+call 800FF3C4 0x1310 0
+until32 8035BF78 0x1310
+zone Carte 1320 (monde 1)
+call 800FF3C4 0x1320 0
+until32 8035BF78 0x1320
+zone Carte 1410 (monde 1)
+call 800FF3C4 0x1410 0
+until32 8035BF78 0x1410
+zone Carte 1510 (monde 1)
+call 800FF3C4 0x1510 0
+until32 8035BF78 0x1510
+zone Carte 1610 (monde 1)
+call 800FF3C4 0x1610 0
+until32 8035BF78 0x1610
+zone Carte 2110 (monde 2)
+call 800FF3C4 0x2110 0
+until32 8035BF78 0x2110
+zone Carte 2120 (monde 2)
+call 800FF3C4 0x2120 0
+until32 8035BF78 0x2120
+zone Carte 2210 (monde 2)
+call 800FF3C4 0x2210 0
+until32 8035BF78 0x2210
+zone Carte 2310 (monde 2)
+call 800FF3C4 0x2310 0
+until32 8035BF78 0x2310
+zone Carte 2320 (monde 2)
+call 800FF3C4 0x2320 0
+until32 8035BF78 0x2320
+zone Carte 2410 (monde 2)
+call 800FF3C4 0x2410 0
+until32 8035BF78 0x2410
+zone Carte 2510 (monde 2)
+call 800FF3C4 0x2510 0
+until32 8035BF78 0x2510
+zone Carte 2610 (monde 2)
+call 800FF3C4 0x2610 0
+until32 8035BF78 0x2610
+zone Carte 3110 (monde 3)
+call 800FF3C4 0x3110 0
+until32 8035BF78 0x3110
+zone Carte 3120 (monde 3)
+call 800FF3C4 0x3120 0
+until32 8035BF78 0x3120
+zone Carte 3210 (monde 3)
+call 800FF3C4 0x3210 0
+until32 8035BF78 0x3210
+zone Carte 3310 (monde 3)
+call 800FF3C4 0x3310 0
+until32 8035BF78 0x3310
+zone Carte 3320 (monde 3)
+call 800FF3C4 0x3320 0
+until32 8035BF78 0x3320
+zone Carte 3410 (monde 3)
+call 800FF3C4 0x3410 0
+until32 8035BF78 0x3410
+zone Carte 3510 (monde 3)
+call 800FF3C4 0x3510 0
+until32 8035BF78 0x3510
+zone Carte 3610 (monde 3)
+call 800FF3C4 0x3610 0
+until32 8035BF78 0x3610
+zone Carte 4110 (monde 4)
+call 800FF3C4 0x4110 0
+until32 8035BF78 0x4110
+zone Carte 4210 (monde 4)
+call 800FF3C4 0x4210 0
+until32 8035BF78 0x4210
+zone Carte 4310 (monde 4)
+call 800FF3C4 0x4310 0
+until32 8035BF78 0x4310
+zone Carte 4410 (monde 4)
+call 800FF3C4 0x4410 0
+until32 8035BF78 0x4410
+zone Carte 4510 (monde 4)
+call 800FF3C4 0x4510 0
+until32 8035BF78 0x4510
+zone Carte 5110 (monde 5)
+call 800FF3C4 0x5110 0
+until32 8035BF78 0x5110
+zone Carte 5210 (monde 5)
+call 800FF3C4 0x5210 0
+until32 8035BF78 0x5210
+zone Carte 5310 (monde 5)
+call 800FF3C4 0x5310 0
+until32 8035BF78 0x5310
+zone Carte 5410 (monde 5)
+call 800FF3C4 0x5410 0
+until32 8035BF78 0x5410
+zone Carte 5510 (monde 5)
+call 800FF3C4 0x5510 0
+until32 8035BF78 0x5510
+zone Carte 6110 (monde 6)
+call 800FF3C4 0x6110 0
+until32 8035BF78 0x6110
+zone Carte 6410 (monde 6)
+call 800FF3C4 0x6410 0
+until32 8035BF78 0x6410
+zone Carte 6510 (monde 6)
+call 800FF3C4 0x6510 0
+until32 8035BF78 0x6510
+zone Carte 6610 (monde 6)
+call 800FF3C4 0x6610 0
+until32 8035BF78 0x6610
+zone Carte 7110 (ouverture)
+call 800FF3C4 0x7110 0
+until32 8035BF78 0x7110
+zone Carte 8110 (debut d'une nouvelle partie)
+call 800FF3C4 0x8110 0
+until32 8035BF78 0x8110
+zone Combat demo 1 (carte b110)
+set32 8035B0D4 1
+set32 8035BF14 7
+wait 600
+set32 8035BE24 0
+hold32 8035B0D4 12
+mash32 80304370 6 90 start 6
+free
+until32 8030BD50 0
+until32 8030BD54 0
+zone Combat demo 2 (carte b120)
+mash32 8035B0D4 1 60 start 6
+wait 600
+set32 8035BE24 1
+hold32 8035B0D4 12
+mash32 80304370 6 90 start 6
+free
+until32 8030BD50 0
+until32 8030BD54 1
+zone Combat demo 3 (carte b130)
+mash32 8035B0D4 1 60 start 6
+wait 600
+set32 8035BE24 2
+hold32 8035B0D4 12
+mash32 80304370 6 90 start 6
+free
+until32 8030BD50 0
+until32 8030BD54 2
+zone Combat demo 4 (carte b140)
+mash32 8035B0D4 1 60 start 6
+wait 600
+set32 8035BE24 3
+hold32 8035B0D4 12
+mash32 80304370 6 90 start 6
+free
+until32 8030BD50 0
+until32 8030BD54 3
+zone Combat demo 5 (carte b150)
+mash32 8035B0D4 1 60 start 6
+wait 600
+set32 8035BE24 4
+hold32 8035B0D4 12
+mash32 80304370 6 90 start 6
+free
+until32 8030BD50 0
+until32 8030BD54 4
+zone Combat demo 6 (carte b160)
+mash32 8035B0D4 1 60 start 6
+wait 600
+set32 8035BE24 5
+hold32 8035B0D4 12
+mash32 80304370 6 90 start 6
+free
+until32 8030BD50 0
+until32 8030BD54 5
+zone Combat demo 7 (carte b170)
+mash32 8035B0D4 1 60 start 6
+wait 600
+set32 8035BE24 6
+hold32 8035B0D4 12
+mash32 80304370 6 90 start 6
+free
+until32 8030BD50 0
+until32 8030BD54 6
+zone Combat demo 8 (carte b180)
+mash32 8035B0D4 1 60 start 6
+wait 600
+set32 8035BE24 7
+hold32 8035B0D4 12
+mash32 80304370 6 90 start 6
+free
+until32 8030BD50 0
+until32 8030BD54 7
+zone Combat demo 9 (carte b210)
+mash32 8035B0D4 1 60 start 6
+wait 600
+set32 8035BE24 8
+hold32 8035B0D4 12
+mash32 80304370 6 90 start 6
+free
+until32 8030BD50 1
+until32 8030BD54 0
+zone Combat demo 10 (carte b310)
+mash32 8035B0D4 1 60 start 6
+wait 600
+set32 8035BE24 9
+hold32 8035B0D4 12
+mash32 80304370 6 90 start 6
+free
+until32 8030BD50 2
+until32 8030BD54 0
+zone Combat demo 11 (carte b410)
+mash32 8035B0D4 1 60 start 6
+wait 600
+set32 8035BE24 10
+hold32 8035B0D4 12
+mash32 80304370 6 90 start 6
+free
+until32 8030BD50 3
+until32 8030BD54 0
+zone Combat demo 12 (carte b510)
+mash32 8035B0D4 1 60 start 6
+wait 600
+set32 8035BE24 11
+hold32 8035B0D4 12
+mash32 80304370 6 90 start 6
+free
+until32 8030BD50 4
+until32 8030BD54 0
+# les programmes ci-dessous : la sortie de chacun est A TROUVER EN JEU, un essai par lancement (DOLN_ZONES_FROM) au besoin
+zone Mini-jeu de combat (b610) (programme 31)
+mash32 8035B0D4 1 60 start 6
+wait 600
+hold32 8035B0D4 31
+press start
+wait 60
+press a
+wait 60
+press start
+wait 240
+free
+zone Combat de Charaboms (programme 40)
+hold32 8035B0D4 40
+press start
+wait 60
+press a
+wait 60
+press start
+wait 240
+free
+zone Fusion de Charaboms (programme 41)
+hold32 8035B0D4 41
+press start
+wait 60
+press a
+wait 60
+press start
+wait 240
+free
+zone Fusion de bombes (programme 42)
+hold32 8035B0D4 42
+press start
+wait 60
+press a
+wait 60
+press start
+wait 240
+free
+zone Mini-jeu 1 (a110) (programme 50)
+hold32 8035B0D4 50
+press start
+wait 60
+press a
+wait 60
+press start
+wait 240
+free
+zone Mini-jeu 2 (a210) (programme 51)
+hold32 8035B0D4 51
+press start
+wait 60
+press a
+wait 60
+press start
+wait 240
+free
+zone Mini-jeu 3 (a310) (programme 52)
+hold32 8035B0D4 52
+press start
+wait 60
+press a
+wait 60
+press start
+wait 240
+free
+zone Mini-jeu 4 (a410) (programme 53)
+hold32 8035B0D4 53
+press start
+wait 60
+press a
+wait 60
+press start
+wait 240
+free
+zone Menu des mini-jeux (programme 58)
+hold32 8035B0D4 58
+press start
+wait 60
+press a
+wait 60
+press start
+wait 240
+free
+zone Menu principal (programme 20)
+hold32 8035B0D4 20
+press start
+wait 60
+press a
+wait 60
+press start
+wait 240
+free
+zone Choix du monde (programme 21)
+hold32 8035B0D4 21
+press start
+wait 60
+press a
+wait 60
+press start
+wait 240
+free
+zone Generique (programme 24)
+hold32 8035B0D4 24
+press start
+wait 60
+press a
+wait 60
+press start
+wait 240
+free

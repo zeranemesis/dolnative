@@ -1,0 +1,314 @@
+# Mario Kart CTGP (GM4E01) : la liste GM4P01.zones aux adresses de ce disque (outils/adapte.py). Voir GM4E01.md
+# every course and battle arena, as after a race of a Grand Prix: RaceApp (@mspRaceApp__7RaceApp) told to end (+10 = 3)
+# with the loading scene (+24 = 6), which loads the race +94 of the cup +90 of gSequenceInfo (803B0F34).
+#env DOLN_PADS=4
+# RaceMgr +18 is the RaceDirector, its phase at +C
+# 3 and 4 players: by the real menus, GM4P01-3p.zones and -4p.zones (a race entered from a Grand Prix lacks their data)
+mash32 803CBDA0 8 60 a 6/start 6
+until32 803CBD20*+10 1 3000
+wait 200
+zone GBA Peach Circuit (Luigi2.arc)
+set32 803B0F34+90 0
+set32 803B0F34+94 0
+set32 803B0F34+364 0
+set32 803CBD20*+24 6
+set32 803CBD20*+10 3
+until32 803CBDA0 10 600
+until32 803CBDA0 8 3000
+mash32 803CB7E8*+18*+C 3 60 a 6
+press a 700
+wait 240
+zone Blooper Race (Peach.arc)
+set32 803B0F34+90 0
+set32 803B0F34+94 1
+set32 803B0F34+364 0
+set32 803CBD20*+24 6
+set32 803CBD20*+10 3
+until32 803CBDA0 10 600
+until32 803CBDA0 8 3000
+mash32 803CB7E8*+18*+C 3 60 a 6
+press a 700
+wait 240
+zone Baby Park
+set32 803B0F34+90 0
+set32 803B0F34+94 2
+set32 803B0F34+364 0
+set32 803CBD20*+24 6
+set32 803CBD20*+10 3
+until32 803CBDA0 10 600
+until32 803CBDA0 8 3000
+mash32 803CB7E8*+18*+C 3 60 a 6
+press a 700
+wait 240
+zone Dry Dry Desert, piste changee (Desert.arc)
+set32 803B0F34+90 0
+set32 803B0F34+94 3
+set32 803B0F34+364 0
+set32 803CBD20*+24 6
+set32 803CBD20*+10 3
+until32 803CBDA0 10 600
+until32 803CBDA0 8 3000
+mash32 803CB7E8*+18*+C 3 60 a 6
+press a 700
+wait 240
+zone Mushroom Bridge
+set32 803B0F34+90 1
+set32 803B0F34+94 0
+set32 803B0F34+364 0
+set32 803CBD20*+24 6
+set32 803CBD20*+10 3
+until32 803CBDA0 10 600
+until32 803CBDA0 8 3000
+mash32 803CB7E8*+18*+C 3 60 a 6
+press a 700
+wait 240
+zone Mario Circuit, piste changee (Mario.arc)
+set32 803B0F34+90 1
+set32 803B0F34+94 1
+set32 803B0F34+364 0
+set32 803CBD20*+24 6
+set32 803CBD20*+10 3
+until32 803CBDA0 10 600
+until32 803CBDA0 8 3000
+mash32 803CB7E8*+18*+C 3 60 a 6
+press a 700
+wait 240
+zone Wii Daisy Circuit (Daisy.arc)
+set32 803B0F34+90 1
+set32 803B0F34+94 2
+set32 803B0F34+364 0
+set32 803CBD20*+24 6
+set32 803CBD20*+10 3
+until32 803CBDA0 10 600
+until32 803CBDA0 8 3000
+mash32 803CB7E8*+18*+C 3 60 a 6
+press a 700
+wait 240
+zone Waluigi Stadium
+set32 803B0F34+90 1
+set32 803B0F34+94 3
+set32 803B0F34+364 0
+set32 803CBD20*+24 6
+set32 803CBD20*+10 3
+until32 803CBDA0 10 600
+until32 803CBDA0 8 3000
+mash32 803CB7E8*+18*+C 3 60 a 6
+press a 700
+wait 240
+zone Crystal Cavern (Snow.arc)
+set32 803B0F34+90 2
+set32 803B0F34+94 0
+set32 803B0F34+364 0
+set32 803CBD20*+24 6
+set32 803CBD20*+10 3
+until32 803CBDA0 10 600
+until32 803CBDA0 8 3000
+mash32 803CB7E8*+18*+C 3 60 a 6
+press a 700
+wait 240
+zone Mushroom City
+set32 803B0F34+90 2
+set32 803B0F34+94 1
+set32 803B0F34+364 0
+set32 803CBD20*+24 6
+set32 803CBD20*+10 3
+until32 803CBDA0 10 600
+until32 803CBDA0 8 3000
+mash32 803CB7E8*+18*+C 3 60 a 6
+press a 700
+wait 240
+zone N64 Royal Raceway (Yoshi.arc)
+set32 803B0F34+90 2
+set32 803B0F34+94 2
+set32 803B0F34+364 0
+set32 803CBD20*+24 6
+set32 803CBD20*+10 3
+until32 803CBDA0 10 600
+until32 803CBDA0 8 3000
+mash32 803CB7E8*+18*+C 3 60 a 6
+press a 700
+wait 240
+zone DK Mountain, piste changee (Donkey.arc)
+set32 803B0F34+90 2
+set32 803B0F34+94 3
+set32 803B0F34+364 0
+set32 803CBD20*+24 6
+set32 803CBD20*+10 3
+until32 803CBDA0 10 600
+until32 803CBDA0 8 3000
+mash32 803CB7E8*+18*+C 3 60 a 6
+press a 700
+wait 240
+zone Under Water Unit (Wario.arc)
+set32 803B0F34+90 3
+set32 803B0F34+94 0
+set32 803B0F34+364 0
+set32 803CBD20*+24 6
+set32 803CBD20*+10 3
+until32 803CBDA0 10 600
+until32 803CBDA0 8 3000
+mash32 803CB7E8*+18*+C 3 60 a 6
+press a 700
+wait 240
+zone Dino Dino Jungle
+set32 803B0F34+90 3
+set32 803B0F34+94 1
+set32 803B0F34+364 0
+set32 803CBD20*+24 6
+set32 803CBD20*+10 3
+until32 803CBDA0 10 600
+until32 803CBDA0 8 3000
+mash32 803CB7E8*+18*+C 3 60 a 6
+press a 700
+wait 240
+zone Bowser's Castle, piste changee (Koopa.arc)
+set32 803B0F34+90 3
+set32 803B0F34+94 2
+set32 803B0F34+364 0
+set32 803CBD20*+24 6
+set32 803CBD20*+10 3
+until32 803CBDA0 10 600
+until32 803CBDA0 8 3000
+mash32 803CB7E8*+18*+C 3 60 a 6
+press a 700
+wait 240
+zone Rainbow Road, piste changee (Rainbow.arc)
+set32 803B0F34+90 3
+set32 803B0F34+94 3
+set32 803B0F34+364 0
+set32 803CBD20*+24 6
+set32 803CBD20*+10 3
+until32 803CBDA0 10 600
+until32 803CBDA0 8 3000
+mash32 803CB7E8*+18*+C 3 60 a 6
+press a 700
+wait 240
+zone Cookie Land, battle 4
+set32 803B0F34+90 0
+set32 803B0F34+94 0
+set32 803B0F34+364 0
+set32 803B0F34+38 0
+set32 803322E8 58
+set32 803CBD20*+24 6
+set32 803CBD20*+10 3
+until32 803CBDA0 10 600
+# the last race is over: it still ran with its own players
+call 8018C878 0x803B145C 4 2 2 2 2
+call 8018C904 0x803B145C 0 0 1 80352808* 2 0
+call 8018C904 0x803B145C 1 1 3 8035280C* 4 0
+until32 803CBDA0 8 3000
+set32 803322E8 36
+mash32 803CB7E8*+18*+C 3 60 a 6
+press a 700
+wait 240
+zone Block City, battle 7
+set32 803B0F34+90 0
+set32 803B0F34+94 0
+set32 803B0F34+364 0
+set32 803B0F34+38 1
+set32 803322E8 53
+set32 803CBD20*+24 6
+set32 803CBD20*+10 3
+until32 803CBDA0 10 600
+# the last race is over: it still ran with its own players
+call 8018C878 0x803B145C 7 2 2 2 2
+call 8018C904 0x803B145C 0 0 1 80352808* 2 0
+call 8018C904 0x803B145C 1 1 3 8035280C* 4 0
+until32 803CBDA0 8 3000
+set32 803322E8 36
+mash32 803CB7E8*+18*+C 3 60 a 6
+press a 700
+wait 240
+zone Nintendo GameCube, battle 6
+set32 803B0F34+90 0
+set32 803B0F34+94 0
+set32 803B0F34+364 0
+set32 803B0F34+38 2
+set32 803322E8 54
+set32 803CBD20*+24 6
+set32 803CBD20*+10 3
+until32 803CBDA0 10 600
+# the last race is over: it still ran with its own players
+call 8018C878 0x803B145C 6 2 2 2 2
+call 8018C904 0x803B145C 0 0 1 80352808* 2 0
+call 8018C904 0x803B145C 1 1 3 8035280C* 4 0
+until32 803CBDA0 8 3000
+set32 803322E8 36
+mash32 803CB7E8*+18*+C 3 60 a 6
+press a 700
+wait 240
+zone Pipe Plaza, battle 4
+set32 803B0F34+90 0
+set32 803B0F34+94 0
+set32 803B0F34+364 0
+set32 803B0F34+38 0
+set32 803322E8 59
+set32 803CBD20*+24 6
+set32 803CBD20*+10 3
+until32 803CBDA0 10 600
+# the last race is over: it still ran with its own players
+call 8018C878 0x803B145C 4 2 2 2 2
+call 8018C904 0x803B145C 0 0 1 80352808* 2 0
+call 8018C904 0x803B145C 1 1 3 8035280C* 4 0
+until32 803CBDA0 8 3000
+set32 803322E8 36
+mash32 803CB7E8*+18*+C 3 60 a 6
+press a 700
+wait 240
+zone Luigi's Mansion, battle 7
+set32 803B0F34+90 0
+set32 803B0F34+94 0
+set32 803B0F34+364 0
+set32 803B0F34+38 1
+set32 803322E8 52
+set32 803CBD20*+24 6
+set32 803CBD20*+10 3
+until32 803CBDA0 10 600
+# the last race is over: it still ran with its own players
+call 8018C878 0x803B145C 7 2 2 2 2
+call 8018C904 0x803B145C 0 0 1 80352808* 2 0
+call 8018C904 0x803B145C 1 1 3 8035280C* 4 0
+until32 803CBDA0 8 3000
+set32 803322E8 36
+mash32 803CB7E8*+18*+C 3 60 a 6
+press a 700
+wait 240
+zone Tilt-a-Kart, battle 6
+set32 803B0F34+90 0
+set32 803B0F34+94 0
+set32 803B0F34+364 0
+set32 803B0F34+38 2
+set32 803322E8 56
+set32 803CBD20*+24 6
+set32 803CBD20*+10 3
+until32 803CBDA0 10 600
+# the last race is over: it still ran with its own players
+call 8018C878 0x803B145C 6 2 2 2 2
+call 8018C904 0x803B145C 0 0 1 80352808* 2 0
+call 8018C904 0x803B145C 1 1 3 8035280C* 4 0
+until32 803CBDA0 8 3000
+set32 803322E8 36
+mash32 803CB7E8*+18*+C 3 60 a 6
+press a 700
+wait 240
+zone versus 2 players
+set32 803B0F34+90 0
+set32 803B0F34+94 1
+set32 803B0F34+364 0
+set32 803CBD20*+24 6
+set32 803CBD20*+10 3
+until32 803CBDA0 10 600
+call 8018C878 0x803B145C 3 2 2 2 2
+call 8018C904 0x803B145C 0 0 1 80352808* 2 0
+call 8018C904 0x803B145C 1 1 3 8035280C* 4 0
+until32 803CBDA0 8 3000
+wait 60
+press a 700
+wait 240
+zone podium
+set32 803B0F34+90 0
+set32 803B0F34+94 4
+set32 803B0F34+364 0
+set32 803CBD20*+24 6
+set32 803CBD20*+10 3
+wait 1500

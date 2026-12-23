@@ -1,0 +1,3630 @@
+# SSX On Tour. Mission choisie par 800C424C(0, n), depart 800B78D0, sortie 801063E0(803C1C34*) ; etat 803C1B60*+4 :
+# 803F0420 = menus, 803F1E78 = piste (GXOE69.md). La preparation passe par les vrais menus (sauvegarde automatique : oui, puis
+# Quick Play, personnage, epreuve) jusqu'a une premiere piste.
+# deux fois : 6000 retours ne suffisent pas toujours sur un PC charge
+mash32 803C1B60*+4* 0x803F1E78 60 down 4/a 6/down 4/start 6/a 6
+mash32 803C1B60*+4* 0x803F1E78 60 down 4/a 6/down 4/start 6/a 6
+wait 600
+zone Freeride_er1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 68
+until32 8040F3AC 68 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 68 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone Freeride_er2
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 69
+until32 8040F3AC 69 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 69 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone Freeride_er3
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 70
+until32 8040F3AC 70 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 70 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone Freeride_er4
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 71
+until32 8040F3AC 71 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 71 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone Freeride_np2
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 73
+until32 8040F3AC 73 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 73 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone Freeride_np3
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 74
+until32 8040F3AC 74 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 74 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone Freeride_vb1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 75
+until32 8040F3AC 75 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 75 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone Freeride_vb2
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 76
+until32 8040F3AC 76 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 76 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone Freeride_vb4
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 77
+until32 8040F3AC 77 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 77 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone Freeride_wr1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 78
+until32 8040F3AC 78 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 78 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone Freeride_wr2
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 79
+until32 8040F3AC 79 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 79 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone Freeride_wr3
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 80
+until32 8040F3AC 80 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 80 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone Freeride_wr4
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 81
+until32 8040F3AC 81 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 81 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er1_medal_freestyle_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 0
+until32 8040F3AC 0 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 0 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er1_medal_freestyle_2
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 1
+until32 8040F3AC 1 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 1 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er1_medal_freestyle_3
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 2
+until32 8040F3AC 2 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 2 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er1_medal_freestyle_5
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 3
+until32 8040F3AC 3 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 3 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er1_medal_race_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 4
+until32 8040F3AC 4 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 4 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er1_medal_race_2
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 5
+until32 8040F3AC 5 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 5 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er1_medal_race_4
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 6
+until32 8040F3AC 6 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 6 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er1_shred_airtime_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 7
+until32 8040F3AC 7 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 7 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er1_shred_chase_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 8
+until32 8040F3AC 8 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 8 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er1_shred_combo_greater_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 9
+until32 8040F3AC 9 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 9 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er1_shred_combo_greater_u
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 10
+until32 8040F3AC 10 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 10 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er1_shred_evade_u
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 11
+until32 8040F3AC 11 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 11 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er1_shred_freestyle_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 12
+until32 8040F3AC 12 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 12 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er1_shred_freestyle_score_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 13
+until32 8040F3AC 13 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 13 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er1_shred_outrun_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 14
+until32 8040F3AC 14 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 14 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er1_shred_patrol_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 15
+until32 8040F3AC 15 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 15 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er1_shred_race_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 16
+until32 8040F3AC 16 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 16 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er1_shred_trickoff_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 17
+until32 8040F3AC 17 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 17 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er2_medal_freestyle_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 18
+until32 8040F3AC 18 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 18 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er2_medal_freestyle_2
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 19
+until32 8040F3AC 19 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 19 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er2_medal_race_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 20
+until32 8040F3AC 20 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 20 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er2_medal_race_2
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 21
+until32 8040F3AC 21 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 21 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er2_medal_race_3
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 22
+until32 8040F3AC 22 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 22 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er2_shred_airtime_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 23
+until32 8040F3AC 23 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 23 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er2_shred_chase_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 24
+until32 8040F3AC 24 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 24 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er2_shred_freestyle_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 25
+until32 8040F3AC 25 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 25 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er2_shred_freestyle_score_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 26
+until32 8040F3AC 26 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 26 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er2_shred_maxair_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 27
+until32 8040F3AC 27 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 27 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er2_shred_monster_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 28
+until32 8040F3AC 28 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 28 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er2_shred_patrol_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 29
+until32 8040F3AC 29 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 29 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er2_shred_patrol_2
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 30
+until32 8040F3AC 30 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 30 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er2_shred_race_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 31
+until32 8040F3AC 31 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 31 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er2_shred_race_3
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 32
+until32 8040F3AC 32 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 32 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er2_shred_raildistance_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 33
+until32 8040F3AC 33 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 33 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er2_shred_raildistance_u
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 34
+until32 8040F3AC 34 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 34 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er2_shred_railhunt_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 35
+until32 8040F3AC 35 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 35 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er2_shred_trickoff_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 36
+until32 8040F3AC 36 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 36 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er3_medal_freestyle_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 37
+until32 8040F3AC 37 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 37 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er3_medal_freestyle_2
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 38
+until32 8040F3AC 38 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 38 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er3_medal_race_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 39
+until32 8040F3AC 39 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 39 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er3_medal_race_4
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 40
+until32 8040F3AC 40 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 40 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er3_shred_4jumps_2
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 41
+until32 8040F3AC 41 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 41 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er3_shred_airtime_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 42
+until32 8040F3AC 42 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 42 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er3_shred_collect_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 43
+until32 8040F3AC 43 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 43 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er3_shred_max_trick_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 44
+until32 8040F3AC 44 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 44 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er3_shred_outrun_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 45
+until32 8040F3AC 45 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 45 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er3_shred_patrol_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 46
+until32 8040F3AC 46 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 46 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er3_shred_race_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 47
+until32 8040F3AC 47 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 47 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er3_shred_raildistance_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 48
+until32 8040F3AC 48 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 48 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er3_shred_railhunt_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 49
+until32 8040F3AC 49 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 49 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er3_shred_railhunt_2
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 50
+until32 8040F3AC 50 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 50 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er3_shred_ski_kids_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 51
+until32 8040F3AC 51 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 51 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er4_medal_freestyle_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 52
+until32 8040F3AC 52 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 52 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er4_medal_race_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 53
+until32 8040F3AC 53 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 53 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er4_medal_race_2
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 54
+until32 8040F3AC 54 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 54 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er4_shred_chase_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 55
+until32 8040F3AC 55 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 55 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er4_shred_closecall_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 56
+until32 8040F3AC 56 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 56 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er4_shred_collect_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 57
+until32 8040F3AC 57 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 57 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er4_shred_freestyle_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 58
+until32 8040F3AC 58 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 58 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er4_shred_monster_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 59
+until32 8040F3AC 59 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 59 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er4_shred_outrun_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 60
+until32 8040F3AC 60 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 60 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er4_shred_patrol_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 61
+until32 8040F3AC 61 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 61 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er4_shred_race_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 62
+until32 8040F3AC 62 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 62 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er4_shred_race_2
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 63
+until32 8040F3AC 63 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 63 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er4_shred_race_3
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 64
+until32 8040F3AC 64 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 64 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er4_shred_ski_kids_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 65
+until32 8040F3AC 65 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 65 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone er4_shred_trickoff_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 66
+until32 8040F3AC 66 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 66 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone freeride_day
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 67
+until32 8040F3AC 67 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 67 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone freeride_night
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 72
+until32 8040F3AC 72 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 72 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone lighting_test_day
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 82
+until32 8040F3AC 82 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 82 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone lighting_test_night
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 83
+until32 8040F3AC 83 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 83 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone np2_medal_freestyle_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 84
+until32 8040F3AC 84 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 84 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone np2_medal_race_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 85
+until32 8040F3AC 85 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 85 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone np2_medal_race_2
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 86
+until32 8040F3AC 86 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 86 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone np2_medal_superpipe_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 87
+until32 8040F3AC 87 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 87 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone np2_medal_superpipe_2
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 88
+until32 8040F3AC 88 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 88 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone np2_shred_collect_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 89
+until32 8040F3AC 89 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 89 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone np2_shred_freestyle_score_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 90
+until32 8040F3AC 90 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 90 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone np2_shred_noair_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 91
+until32 8040F3AC 91 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 91 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone np2_shred_outrun_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 92
+until32 8040F3AC 92 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 92 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone np2_shred_patrol_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 93
+until32 8040F3AC 93 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 93 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone np2_shred_race_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 94
+until32 8040F3AC 94 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 94 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone np2_shred_raildistance_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 95
+until32 8040F3AC 95 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 95 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone np2_shred_railnosnow_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 96
+until32 8040F3AC 96 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 96 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone np2_shred_trickoff_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 97
+until32 8040F3AC 97 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 97 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone np3_medal_freestyle_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 98
+until32 8040F3AC 98 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 98 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone np3_medal_freestyle_2
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 99
+until32 8040F3AC 99 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 99 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone np3_medal_race_3
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 100
+until32 8040F3AC 100 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 100 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone np3_shred_4jumps_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 101
+until32 8040F3AC 101 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 101 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone np3_shred_collect_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 102
+until32 8040F3AC 102 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 102 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone np3_shred_combo_greater_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 103
+until32 8040F3AC 103 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 103 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone np3_shred_freestyle_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 104
+until32 8040F3AC 104 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 104 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone np3_shred_outrun_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 105
+until32 8040F3AC 105 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 105 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone np3_shred_race_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 106
+until32 8040F3AC 106 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 106 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone np3_shred_trickoff_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 107
+until32 8040F3AC 107 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 107 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone npp_shred_legendary_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 108
+until32 8040F3AC 108 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 108 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone vb1_medal_race_2
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 109
+until32 8040F3AC 109 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 109 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone vb1_shred_chase_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 110
+until32 8040F3AC 110 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 110 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone vb1_shred_handplant_hunt_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 111
+until32 8040F3AC 111 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 111 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone vb1_shred_max_trick_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 112
+until32 8040F3AC 112 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 112 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone vb1_shred_maxair_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 113
+until32 8040F3AC 113 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 113 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone vb1_shred_monster_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 114
+until32 8040F3AC 114 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 114 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone vb1_shred_outrun_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 115
+until32 8040F3AC 115 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 115 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone vb1_shred_race_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 116
+until32 8040F3AC 116 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 116 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone vb1_shred_race_2
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 117
+until32 8040F3AC 117 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 117 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone vb1_shred_race_3
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 118
+until32 8040F3AC 118 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 118 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone vb1_shred_raildistance_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 119
+until32 8040F3AC 119 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 119 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone vb1_shred_railhunt_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 120
+until32 8040F3AC 120 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 120 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone vb1_shred_railnosnow_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 121
+until32 8040F3AC 121 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 121 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone vb1_shred_trickoff_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 122
+until32 8040F3AC 122 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 122 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone vb2_medal_freestyle_4
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 123
+until32 8040F3AC 123 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 123 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone vb2_medal_race_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 124
+until32 8040F3AC 124 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 124 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone vb2_shred_airtime_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 125
+until32 8040F3AC 125 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 125 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone vb2_shred_chase_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 126
+until32 8040F3AC 126 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 126 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone vb2_shred_collect_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 127
+until32 8040F3AC 127 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 127 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone vb2_shred_combo_greater_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 128
+until32 8040F3AC 128 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 128 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone vb2_shred_freestyle_score_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 129
+until32 8040F3AC 129 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 129 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone vb2_shred_patrol_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 130
+until32 8040F3AC 130 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 130 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone vb2_shred_race_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 131
+until32 8040F3AC 131 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 131 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone vb2_shred_raildistance_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 132
+until32 8040F3AC 132 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 132 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone vb2_shred_trickoff_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 133
+until32 8040F3AC 133 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 133 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone vb4_medal_race_4
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 134
+until32 8040F3AC 134 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 134 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone vb4_shred_4jumps_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 135
+until32 8040F3AC 135 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 135 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone vb4_shred_collect_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 136
+until32 8040F3AC 136 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 136 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone vb4_shred_freestyle_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 137
+until32 8040F3AC 137 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 137 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr1_medal_freestyle_2
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 138
+until32 8040F3AC 138 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 138 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr1_medal_freestyle_3
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 139
+until32 8040F3AC 139 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 139 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr1_medal_freestyle_4
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 140
+until32 8040F3AC 140 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 140 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr1_medal_race_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 141
+until32 8040F3AC 141 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 141 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr1_medal_race_2
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 142
+until32 8040F3AC 142 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 142 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr1_shred_4jumps_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 143
+until32 8040F3AC 143 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 143 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr1_shred_airtime_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 144
+until32 8040F3AC 144 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 144 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr1_shred_chase_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 145
+until32 8040F3AC 145 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 145 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr1_shred_combo_greater_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 146
+until32 8040F3AC 146 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 146 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr1_shred_freestyle_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 147
+until32 8040F3AC 147 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 147 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr1_shred_freestyle_score_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 148
+until32 8040F3AC 148 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 148 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr1_shred_handplant_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 149
+until32 8040F3AC 149 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 149 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr1_shred_noair_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 150
+until32 8040F3AC 150 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 150 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr1_shred_race_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 151
+until32 8040F3AC 151 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 151 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr1_shred_raildistance_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 152
+until32 8040F3AC 152 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 152 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr1_shred_railhunt_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 153
+until32 8040F3AC 153 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 153 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr1_shred_railnosnow_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 154
+until32 8040F3AC 154 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 154 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr1_shred_railnosnow_u
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 155
+until32 8040F3AC 155 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 155 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr1_shred_trickoff_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 156
+until32 8040F3AC 156 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 156 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr2_medal_freestyle_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 157
+until32 8040F3AC 157 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 157 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr2_medal_freestyle_2
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 158
+until32 8040F3AC 158 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 158 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr2_medal_superpipe_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 159
+until32 8040F3AC 159 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 159 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr2_medal_superpipe_2
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 160
+until32 8040F3AC 160 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 160 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr2_shred_airtime_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 161
+until32 8040F3AC 161 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 161 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr2_shred_collect_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 162
+until32 8040F3AC 162 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 162 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr2_shred_freestyle_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 163
+until32 8040F3AC 163 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 163 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr2_shred_freestyle_2
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 164
+until32 8040F3AC 164 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 164 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr2_shred_freestyle_s_u
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 165
+until32 8040F3AC 165 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 165 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr2_shred_handplant_hunt_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 166
+until32 8040F3AC 166 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 166 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr2_shred_monster_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 167
+until32 8040F3AC 167 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 167 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr2_shred_outrun_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 168
+until32 8040F3AC 168 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 168 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr2_shred_raildistance_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 169
+until32 8040F3AC 169 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 169 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr2_shred_railhunt_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 170
+until32 8040F3AC 170 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 170 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr2_shred_railnosnow_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 171
+until32 8040F3AC 171 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 171 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr2_shred_trickoff_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 172
+until32 8040F3AC 172 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 172 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr3_medal_freestyle_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 173
+until32 8040F3AC 173 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 173 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr3_medal_freestyle_2
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 174
+until32 8040F3AC 174 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 174 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr3_medal_race_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 175
+until32 8040F3AC 175 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 175 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr3_medal_race_2
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 176
+until32 8040F3AC 176 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 176 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr3_shred_airtime_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 177
+until32 8040F3AC 177 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 177 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr3_shred_freestyle_score_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 178
+until32 8040F3AC 178 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 178 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr3_shred_monster_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 179
+until32 8040F3AC 179 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 179 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr3_shred_noair_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 180
+until32 8040F3AC 180 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 180 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr3_shred_race_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 181
+until32 8040F3AC 181 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 181 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr4_medal_freestyle_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 182
+until32 8040F3AC 182 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 182 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr4_medal_freestyle_2
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 183
+until32 8040F3AC 183 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 183 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr4_medal_race_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 184
+until32 8040F3AC 184 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 184 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr4_medal_race_2
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 185
+until32 8040F3AC 185 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 185 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr4_medal_race_3
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 186
+until32 8040F3AC 186 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 186 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr4_shred_4jumps_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 187
+until32 8040F3AC 187 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 187 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr4_shred_chase_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 188
+until32 8040F3AC 188 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 188 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr4_shred_closecall_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 189
+until32 8040F3AC 189 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 189 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr4_shred_collect_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 190
+until32 8040F3AC 190 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 190 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr4_shred_combo_count_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 191
+until32 8040F3AC 191 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 191 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr4_shred_freestyle_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 192
+until32 8040F3AC 192 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 192 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr4_shred_outrun_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 193
+until32 8040F3AC 193 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 193 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr4_shred_patrol_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 194
+until32 8040F3AC 194 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 194 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr4_shred_patrol_u
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 195
+until32 8040F3AC 195 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 195 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr4_shred_race_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 196
+until32 8040F3AC 196 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 196 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr4_shred_raildistance_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 197
+until32 8040F3AC 197 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 197 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr4_shred_railhunt_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 198
+until32 8040F3AC 198 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 198 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr4_shred_ski_kids_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 199
+until32 8040F3AC 199 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 199 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone wr4_shred_trickoff_1
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+call 800C424C 0 200
+until32 8040F3AC 200 600
+call 800B78D0
+until32 803C1B60*+4* 0x803F1E78 3600
+until32 8040F490 200 600
+wait 200
+press a 6
+wait 150
+press a 6
+wait 150
+press a 6
+wait 150
+press sup 120
+wait 240
+zone Menus
+call 801063E0 803C1C34*
+until32 803C1B60*+4* 0x803F0420 3600
+wait 200
+wait 300

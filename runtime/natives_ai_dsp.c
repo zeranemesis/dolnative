@@ -31,7 +31,14 @@ PPC_NATIVE(DSPAddTask) {
     if (init_cb) ppc_defer(init_cb, task, 0);
     c->r[3] = task;
 }
-PPC_NATIVE(DSPCancelTask) { (void)c; }
+/* JAudio's urgent task (Mario Kart Double Dash): booted at once on the console, the same as an added one here */
+PPC_NATIVE_LATE(DSPAddPriorTask) { g_DSPAddTask(c); }
+/* The microcode told to stop answers "done": the task's callback (+0x30). AXQuit sleeps until it comes (F-Zero GX
+   restarts its audio before the first menu). */
+PPC_NATIVE(DSPCancelTask) {
+    uint32_t task = c->r[3], done_cb = task ? ld32(task + 0x30) : 0;
+    if (done_cb) ppc_defer(done_cb, task, 0);
+}
 PPC_NATIVE(DSPAssertTask) { (void)c; }
 PPC_NATIVE(DSPCheckMailToDSP) { c->r[3] = 0; }
 PPC_NATIVE(DSPCheckMailFromDSP) { c->r[3] = mail_w != mail_r ? 0x80000000u : 0; }
@@ -46,16 +53,13 @@ uint32_t ai_callback = PPC_NOP_FUNC, ai_dma_addr, ai_dma_len, ai_running;
 int ai_dma_fresh; /* set by AIInitDMA, consumed by HuTHPPCM16Mix so stale buffers are never replayed */
 int musyx_active; /* set by musyx.c's sndInit: MusyX then drives the AI */
 static uint32_t silence; /* what the previous AI buffer held: MusyX mixes elsewhere */
-static int dsp_rate_48k = 1; /* what this runtime always answered before (MP4 THP relies on it) */
+/* AIInit selects 32 kHz, and so does MusyX's sndInit (native here, it never calls AIInit): Mario Baseball refuses to play
+   its films at another rate, AX and Budokai 2 count on it without setting it. */
+static int dsp_rate_48k;
 
-PPC_NATIVE(AIInit) {
-    (void)c;
-    /* The SDK AIInit selects 32 kHz. AX produces 160 stereo samples per 5 ms,
-       including games that never set the rate again (Budokai 2, Battle Stadium).
-       Leave other audio libraries' startup rates alone, notably MusyX movie sound. */
-    if (ppc_func_addr("__AXNextFrame")) dsp_rate_48k = 0;
-}
-PPC_NATIVE(AIInitDMA) { ai_dma_addr = c->r[3]; ai_dma_len = c->r[4]; ai_dma_fresh = 1; }
+PPC_NATIVE(AIInit) { (void)c; dsp_rate_48k = 0; }
+static int unanswered; /* a DMA interrupt went out, the game has not given the next buffer yet */
+PPC_NATIVE(AIInitDMA) { ai_dma_addr = c->r[3]; ai_dma_len = c->r[4]; ai_dma_fresh = 1; unanswered = 0; }
 PPC_NATIVE(AIStartDMA) { (void)c; ai_running = 1; }
 PPC_NATIVE(AIStopDMA) { (void)c; ai_running = 0; }
 PPC_NATIVE(AIRegisterDMACallback) { uint32_t old = ai_callback; ai_callback = c->r[3]; c->r[3] = old; }
@@ -75,6 +79,7 @@ PPC_NATIVE(AIGetDSPSampleRate) { c->r[3] = (uint32_t)dsp_rate_48k; }
 static SDL_AudioStream* out;
 static int out_rate;
 static LONGLONG next_block;
+volatile LONGLONG ai_due; /* when the next block's interrupt is due, 0: none (natives_thread.c, late_watch) */
 
 static void play(uint32_t addr, uint32_t len, int rate) {
     if (out_rate != rate) {
@@ -83,22 +88,22 @@ static void play(uint32_t addr, uint32_t len, int rate) {
         out_rate = rate;
         if (getenv("DOLN_AUDIO_DUMP"))
             fprintf(stderr, "ai: output rate=%d Hz, block=%u bytes\n", rate, len);
-        if (SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+        if (!host_skips_idle() && SDL_InitSubSystem(SDL_INIT_AUDIO)) {
             SDL_AudioSpec spec = {SDL_AUDIO_S16LE, 2, rate};
             out = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
             if (out) SDL_ResumeAudioStreamDevice(out);
         }
-        if (!out) fprintf(stderr, "dolnative: no audio output (%s)\n", SDL_GetError());
+        if (!out && !host_skips_idle()) fprintf(stderr, "dolnative: no audio output (%s)\n", SDL_GetError());
     }
-    if (!out || !addr || !len) return;
+    if ((!out && !host_skips_idle()) || !addr || !len) return;
     extern LONGLONG vi_perf_audio, qpc(void); /* DOLN_PERF (natives_vi.c) */
     LONGLONG t0 = qpc();
     /* keep at most ~150 ms queued: a slow frame must not turn into growing latency */
-    if (SDL_GetAudioStreamQueued(out) > rate * 4 * 150 / 1000) { vi_perf_audio += qpc() - t0; return; }
+    if (out && SDL_GetAudioStreamQueued(out) > rate * 4 * 150 / 1000) { vi_perf_audio += qpc() - t0; return; }
     static int16_t buf[8192];
     uint32_t n = len / 2 > 8192 ? 8192 : len / 2;
     for (uint32_t i = 0; i < n; i++) buf[i] = (int16_t)ld16(addr + 2 * i);
-    SDL_PutAudioStreamData(out, buf, (int)(n * 2));
+    if (out) SDL_PutAudioStreamData(out, buf, (int)(n * 2));
     vi_perf_audio += qpc() - t0;
     static FILE* dump; /* DOLN_AUDIO_DUMP=<file.raw>: what is played, 16-bit stereo at the AI rate (debugging) */
     static int dump_checked;
@@ -115,7 +120,7 @@ static void play(uint32_t addr, uint32_t len, int rate) {
 LONGLONG ai_poll(PPCContext* c) {
     extern void dtk_poll(void);
     dtk_poll();
-    if (musyx_active || !ai_running || ai_callback == PPC_NOP_FUNC || !ai_dma_len) return 0;
+    if (musyx_active || !ai_running || !ai_callback || ai_callback == PPC_NOP_FUNC || !ai_dma_len) { ai_due = unanswered = 0; return 0; }
     static LARGE_INTEGER freq;
     if (!freq.QuadPart) QueryPerformanceFrequency(&freq);
     LARGE_INTEGER now;
@@ -124,11 +129,21 @@ LONGLONG ai_poll(PPCContext* c) {
     if (!next_block || now.QuadPart - next_block > freq.QuadPart / 4) next_block = now.QuadPart; /* (re)start */
     while (now.QuadPart >= next_block) {
         uint32_t addr = ai_dma_addr, len = ai_dma_len;
+        LONGLONG block = (LONGLONG)len / 4 * freq.QuadPart / rate;
+        /* one interrupt at a time: AX's callback gives the next buffer itself, and late blocks follow at once; JAudio's only
+           leaves a message to its audio thread, which runs before the next interrupt on the console. All the late ones at
+           once after a stall filled its queue of 16, which the DSP's mails share: one was dropped, and the sound never came
+           back (Wind Waker, Twilight Princess; Luigi's Mansion waited for it for good). A game that does not answer gets
+           them at the console's pace */
+        static LONGLONG asked;
+        if (unanswered && now.QuadPart - asked < block) { ai_due = next_block; return asked + block; }
+        unanswered = 1;
+        asked = now.QuadPart;
         play(addr, len, rate);
-        next_block += (LONGLONG)len / 4 * freq.QuadPart / rate;
+        next_block += block;
         PPCContext saved = *c;
         ppc_call_indirect(c, ai_callback); /* the game queues the next block with AIInitDMA */
         *c = saved;
     }
-    return next_block;
+    return ai_due = next_block;
 }

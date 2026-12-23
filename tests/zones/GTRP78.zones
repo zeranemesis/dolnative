@@ -1,0 +1,162 @@
+# BROUILLON prepare sans lancer le jeu ; voir GTRP78.md
+#env DOLN_PADS=4
+# etat du jeu r13-2968*+10*+4 : 1 pause, 2 en jeu, 3 menus, 4 demo ; r13-1BC8*+2A34*+8 = nom de l ecran
+mashs r13-1BC8*+2A34*+8 "MainMenu" 60 start 6/a 6
+wait 120
+zone menu_StoryMode
+call 800A9944 "StoryMode" 1
+untils r13-1BC8*+2A34*+8 "StoryMode" 600
+zone menu_MultiPlayerScreen
+call 800A9944 "MultiPlayerScreen" 1
+untils r13-1BC8*+2A34*+8 "MultiPlayerScreen" 600
+zone menu_Options
+call 800A9944 "Options" 1
+untils r13-1BC8*+2A34*+8 "Options" 600
+zone menu_SMOptions
+call 800A9944 "SMOptions" 1
+untils r13-1BC8*+2A34*+8 "SMOptions" 600
+zone menu_MinoScreen
+call 800A9944 "MinoScreen" 1
+untils r13-1BC8*+2A34*+8 "MinoScreen" 600
+zone menu_Settings
+call 800A9944 "Settings" 1
+untils r13-1BC8*+2A34*+8 "Settings" 600
+zone menu_SMControllerGamecube
+call 800A9944 "SMControllerGamecube" 1
+untils r13-1BC8*+2A34*+8 "SMControllerGamecube" 600
+zone menu_SoundMenu
+call 800A9944 "SoundMenu" 1
+untils r13-1BC8*+2A34*+8 "SoundMenu" 600
+zone menu_SMMinoName
+call 800A9944 "SMMinoName" 1
+untils r13-1BC8*+2A34*+8 "SMMinoName" 600
+zone menu_History
+call 800A9944 "History" 1
+untils r13-1BC8*+2A34*+8 "History" 600
+zone menu_Credits
+call 800A9944 "Credits" 1
+untils r13-1BC8*+2A34*+8 "Credits" 600
+zone menu_Rules
+call 800A9944 "Rules" 1
+untils r13-1BC8*+2A34*+8 "Rules" 600
+zone menu_Leaders
+call 800A9944 "Leaders" 1
+untils r13-1BC8*+2A34*+8 "Leaders" 600
+zone menu_LoadGame
+call 800A9944 "LoadGame" 1
+untils r13-1BC8*+2A34*+8 "LoadGame" 600
+zone menu_SaveGame
+call 800A9944 "SaveGame" 1
+untils r13-1BC8*+2A34*+8 "SaveGame" 600
+zone menu_Information
+call 800A9944 "Information" 1
+untils r13-1BC8*+2A34*+8 "Information" 600
+zone menu_MainMenu
+call 800A9944 "MainMenu" 1
+untils r13-1BC8*+2A34*+8 "MainMenu" 600
+zone monde_0_forstwld_Deneb
+set32 r13-2968*+10*+28*+E4*+40 7
+call 80026128 r13-2968*+10*+28*+E4* 0
+call 800A9944 "Load" 1
+until32 r13-2968*+10*+4 2 3600
+until32 r13-68CC 0 600
+until32 r13-2968*+10*+28*+70*+20 2 600
+zone monde_1_oceanwld_Mira
+call 8001F0C4 r13-2968*+10*+28*
+until32 r13-2968*+10*+4 1 600
+call 8001D0B4 r13-2968*+10*+28* 0
+until32 r13-2968*+10*+4 3 1800
+wait 240
+set32 r13-2968*+10*+28*+E4*+40 7
+call 80026128 r13-2968*+10*+28*+E4* 1
+call 800A9944 "Load" 1
+until32 r13-2968*+10*+4 2 3600
+until32 r13-68CC 1 600
+until32 r13-2968*+10*+28*+70*+20 2 600
+zone monde_2_cloudwld_Aludra
+call 8001F0C4 r13-2968*+10*+28*
+until32 r13-2968*+10*+4 1 600
+call 8001D0B4 r13-2968*+10*+28* 0
+until32 r13-2968*+10*+4 3 1800
+wait 240
+set32 r13-2968*+10*+28*+E4*+40 7
+call 80026128 r13-2968*+10*+28*+E4* 2
+call 800A9944 "Load" 1
+until32 r13-2968*+10*+4 2 3600
+until32 r13-68CC 2 600
+until32 r13-2968*+10*+28*+70*+20 2 600
+zone monde_3_firewld_Antares
+call 8001F0C4 r13-2968*+10*+28*
+until32 r13-2968*+10*+4 1 600
+call 8001D0B4 r13-2968*+10*+28* 0
+until32 r13-2968*+10*+4 3 1800
+wait 240
+set32 r13-2968*+10*+28*+E4*+40 7
+call 80026128 r13-2968*+10*+28*+E4* 3
+call 800A9944 "Load" 1
+until32 r13-2968*+10*+4 2 3600
+until32 r13-68CC 3 600
+until32 r13-2968*+10*+28*+70*+20 2 600
+zone monde_4_mtnwld_Talitha
+call 8001F0C4 r13-2968*+10*+28*
+until32 r13-2968*+10*+4 1 600
+call 8001D0B4 r13-2968*+10*+28* 0
+until32 r13-2968*+10*+4 3 1800
+wait 240
+set32 r13-2968*+10*+28*+E4*+40 7
+call 80026128 r13-2968*+10*+28*+E4* 4
+call 800A9944 "Load" 1
+until32 r13-2968*+10*+4 2 3600
+until32 r13-68CC 4 600
+until32 r13-2968*+10*+28*+70*+20 2 600
+zone monde_5_icewld_Unukalhai
+call 8001F0C4 r13-2968*+10*+28*
+until32 r13-2968*+10*+4 1 600
+call 8001D0B4 r13-2968*+10*+28* 0
+until32 r13-2968*+10*+4 3 1800
+wait 240
+set32 r13-2968*+10*+28*+E4*+40 7
+call 80026128 r13-2968*+10*+28*+E4* 5
+call 800A9944 "Load" 1
+until32 r13-2968*+10*+4 2 3600
+until32 r13-68CC 5 600
+until32 r13-2968*+10*+28*+70*+20 2 600
+zone multi_2_joueurs
+call 8001F0C4 r13-2968*+10*+28*
+until32 r13-2968*+10*+4 1 600
+call 8001D0B4 r13-2968*+10*+28* 0
+until32 r13-2968*+10*+4 3 1800
+wait 240
+set32 r13-2968*+10*+28*+E4*+10 0
+set32 r13-2968*+10*+28*+E4*+14 1
+call 8002654C r13-2968*+10*+28*+E4* 2
+until32 r13-2968*+10*+4 2 3600
+until32 r13-2968*+10*+28*+90 2 600
+zone multi_3_joueurs
+call 8001F0C4 r13-2968*+10*+28*
+until32 r13-2968*+10*+4 1 600
+call 8001D0B4 r13-2968*+10*+28* 0
+until32 r13-2968*+10*+4 3 1800
+wait 240
+set32 r13-2968*+10*+28*+E4*+10 0
+set32 r13-2968*+10*+28*+E4*+14 1
+set32 r13-2968*+10*+28*+E4*+18 2
+call 8002654C r13-2968*+10*+28*+E4* 3
+until32 r13-2968*+10*+4 2 3600
+until32 r13-2968*+10*+28*+90 3 600
+zone multi_4_joueurs
+call 8001F0C4 r13-2968*+10*+28*
+until32 r13-2968*+10*+4 1 600
+call 8001D0B4 r13-2968*+10*+28* 0
+until32 r13-2968*+10*+4 3 1800
+wait 240
+set32 r13-2968*+10*+28*+E4*+10 0
+set32 r13-2968*+10*+28*+E4*+14 1
+set32 r13-2968*+10*+28*+E4*+18 2
+set32 r13-2968*+10*+28*+E4*+1C 3
+call 8002654C r13-2968*+10*+28*+E4* 4
+until32 r13-2968*+10*+4 2 3600
+until32 r13-2968*+10*+28*+90 4 600
+zone pause
+call 8001F0C4 r13-2968*+10*+28*
+until32 r13-2968*+10*+4 1 600

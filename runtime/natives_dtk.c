@@ -88,6 +88,13 @@ PPC_NATIVE(DVDPrepareStreamAsync) {
     ppc_defer(c->r[6], 0, info);
     c->r[3] = 1;
 }
+/* (block, length, disc offset, callback) */
+PPC_NATIVE_LATE(DVDPrepareStreamAbsAsync) {
+    prepare(c->r[5], c->r[4]);
+    st32(c->r[3] + 0x0C, 0);
+    ppc_defer(c->r[6], 0, c->r[3]);
+    c->r[3] = 1;
+}
 PPC_NATIVE(DVDCancelStreamAsync) {
     cur.len = next.len = 0;
     stop_at_end = 0;
@@ -112,6 +119,10 @@ PPC_NATIVE(DVDGetStreamErrorStatusAsync) {
     ppc_defer(c->r[4], cur.len != 0, c->r[3]);
     c->r[3] = 1;
 }
+/* the forms that wait (Street Hoops) */
+PPC_NATIVE_LATE(DVDStopStreamAtEnd) { stop_at_end = 1; c->r[3] = 0; }
+PPC_NATIVE_LATE(DVDGetStreamPlayAddr) { c->r[3] = cur.len ? (uint32_t)(cur.start + pos) : 0; }
+PPC_NATIVE_LATE(DVDGetStreamErrorStatus) { c->r[3] = cur.len != 0; }
 
 PPC_NATIVE(AISetStreamPlayState) {
     int on = c->r[3] != 0;

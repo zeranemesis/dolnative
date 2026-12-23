@@ -1,0 +1,745 @@
+# Super Mario Sunburn! (GMSE03) : la liste GMSP01.zones aux adresses americaines, puis les cartes que ce disque a en plus. Voir GMSE03.md
+# every level, by TMarDirector::setNextStage(area + 1 << 8 | episode, NULL); gpApplication keeps the level loaded at +0xE,
+# gpMarDirector its state at +0x64 (4: Mario plays)
+#env DOLN_SMS_STAGE=1,1
+mash8 8040E178*+64 4 60 a 6/start 6
+wait 60
+zone airport 0 0
+hold16 803E9700+12 0
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 256 0
+mash16 803E9700+E 0 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone airport 0 1
+hold16 803E9700+12 1
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 257 0
+mash16 803E9700+E 1 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone dolpic 1 1
+hold16 803E9700+12 257
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 513 0
+mash16 803E9700+E 257 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone bianco 2 0
+hold16 803E9700+12 512
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 768 0
+mash16 803E9700+E 512 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone bianco 2 1
+hold16 803E9700+12 513
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 769 0
+mash16 803E9700+E 513 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone bianco 2 2
+hold16 803E9700+12 514
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 770 0
+mash16 803E9700+E 514 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone bianco 2 3
+hold16 803E9700+12 515
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 771 0
+mash16 803E9700+E 515 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone bianco 2 4
+hold16 803E9700+12 516
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 772 0
+mash16 803E9700+E 516 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone bianco 2 5
+hold16 803E9700+12 517
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 773 0
+mash16 803E9700+E 517 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone bianco 2 6
+hold16 803E9700+12 518
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 774 0
+mash16 803E9700+E 518 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone bianco 2 7
+hold16 803E9700+12 519
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 775 0
+mash16 803E9700+E 519 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone ricco 3 0
+hold16 803E9700+12 768
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 1024 0
+mash16 803E9700+E 768 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone ricco 3 1
+hold16 803E9700+12 769
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 1025 0
+mash16 803E9700+E 769 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone ricco 3 2
+hold16 803E9700+12 770
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 1026 0
+mash16 803E9700+E 770 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone ricco 3 3
+hold16 803E9700+12 771
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 1027 0
+mash16 803E9700+E 771 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone ricco 3 4
+hold16 803E9700+12 772
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 1028 0
+mash16 803E9700+E 772 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone ricco 3 5
+hold16 803E9700+12 773
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 1029 0
+mash16 803E9700+E 773 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone ricco 3 6
+hold16 803E9700+12 774
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 1030 0
+mash16 803E9700+E 774 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone ricco 3 7
+hold16 803E9700+12 775
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 1031 0
+mash16 803E9700+E 775 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone mamma 4 0
+hold16 803E9700+12 1024
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 1280 0
+mash16 803E9700+E 1024 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone mamma 4 1
+hold16 803E9700+12 1025
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 1281 0
+mash16 803E9700+E 1025 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone mamma 4 2
+hold16 803E9700+12 1026
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 1282 0
+mash16 803E9700+E 1026 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone mamma 4 3
+hold16 803E9700+12 1027
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 1283 0
+mash16 803E9700+E 1027 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone mamma 4 4
+hold16 803E9700+12 1028
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 1284 0
+mash16 803E9700+E 1028 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone mamma 4 5
+hold16 803E9700+12 1029
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 1285 0
+mash16 803E9700+E 1029 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone mamma 4 6
+hold16 803E9700+12 1030
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 1286 0
+mash16 803E9700+E 1030 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone mamma 4 7
+hold16 803E9700+12 1031
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 1287 0
+mash16 803E9700+E 1031 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone pinna beach 5 0
+hold16 803E9700+12 1280
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 1536 0
+mash16 803E9700+E 1280 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone pinna beach 5 1
+hold16 803E9700+12 1281
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 1537 0
+mash16 803E9700+E 1281 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone pinna beach 5 2
+hold16 803E9700+12 1282
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 1538 0
+mash16 803E9700+E 1282 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone pinna beach 5 3
+hold16 803E9700+12 1283
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 1539 0
+mash16 803E9700+E 1283 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone pinna beach 5 4
+hold16 803E9700+12 1284
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 1540 0
+mash16 803E9700+E 1284 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone pinna beach 5 5
+hold16 803E9700+12 1285
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 1541 0
+mash16 803E9700+E 1285 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone pinna beach 5 6
+hold16 803E9700+12 1286
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 1542 0
+mash16 803E9700+E 1286 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone pinna beach 5 7
+hold16 803E9700+12 1287
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 1543 0
+mash16 803E9700+E 1287 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone sirena 6 0
+hold16 803E9700+12 1536
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 1792 0
+mash16 803E9700+E 1536 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone sirena 6 1
+hold16 803E9700+12 1537
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 1793 0
+mash16 803E9700+E 1537 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone sirena 6 2
+hold16 803E9700+12 1538
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 1794 0
+mash16 803E9700+E 1538 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone sirena 6 3
+hold16 803E9700+12 1539
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 1795 0
+mash16 803E9700+E 1539 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone sirena 6 4
+hold16 803E9700+12 1540
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 1796 0
+mash16 803E9700+E 1540 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone sirena 6 5
+hold16 803E9700+12 1541
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 1797 0
+mash16 803E9700+E 1541 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone sirena 6 6
+hold16 803E9700+12 1542
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 1798 0
+mash16 803E9700+E 1542 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone sirena 6 7
+hold16 803E9700+12 1543
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 1799 0
+mash16 803E9700+E 1543 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone delfino 7 0
+hold16 803E9700+12 1792
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 2048 0
+mash16 803E9700+E 1792 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone delfino 7 1
+hold16 803E9700+12 1793
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 2049 0
+mash16 803E9700+E 1793 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone monte 8 0
+hold16 803E9700+12 2048
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 2304 0
+mash16 803E9700+E 2048 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone monte 8 1
+hold16 803E9700+12 2049
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 2305 0
+mash16 803E9700+E 2049 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone monte 8 2
+hold16 803E9700+12 2050
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 2306 0
+mash16 803E9700+E 2050 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone monte 8 3
+hold16 803E9700+12 2051
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 2307 0
+mash16 803E9700+E 2051 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone monte 8 4
+hold16 803E9700+12 2052
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 2308 0
+mash16 803E9700+E 2052 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone monte 8 5
+hold16 803E9700+12 2053
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 2309 0
+mash16 803E9700+E 2053 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone monte 8 6
+hold16 803E9700+12 2054
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 2310 0
+mash16 803E9700+E 2054 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone monte 8 7
+hold16 803E9700+12 2055
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 2311 0
+mash16 803E9700+E 2055 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone mare 9 0
+hold16 803E9700+12 2304
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 2560 0
+mash16 803E9700+E 2304 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone mare 9 1
+hold16 803E9700+12 2305
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 2561 0
+mash16 803E9700+E 2305 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone mare 9 2
+hold16 803E9700+12 2306
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 2562 0
+mash16 803E9700+E 2306 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone mare 9 3
+hold16 803E9700+12 2307
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 2563 0
+mash16 803E9700+E 2307 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone mare 9 4
+hold16 803E9700+12 2308
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 2564 0
+mash16 803E9700+E 2308 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone mare 9 5
+hold16 803E9700+12 2309
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 2565 0
+mash16 803E9700+E 2309 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone mare 9 6
+hold16 803E9700+12 2310
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 2566 0
+mash16 803E9700+E 2310 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone mare 9 7
+hold16 803E9700+12 2311
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 2567 0
+mash16 803E9700+E 2311 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone pinna parco 13 0
+hold16 803E9700+12 3328
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 3584 0
+mash16 803E9700+E 3328 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone pinna parco 13 1
+hold16 803E9700+12 3329
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 3585 0
+mash16 803E9700+E 3329 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone pinna parco 13 2
+hold16 803E9700+12 3330
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 3586 0
+mash16 803E9700+E 3330 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone pinna parco 13 3
+hold16 803E9700+12 3331
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 3587 0
+mash16 803E9700+E 3331 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone pinna parco 13 4
+hold16 803E9700+12 3332
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 3588 0
+mash16 803E9700+E 3332 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone pinna parco 13 5
+hold16 803E9700+12 3333
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 3589 0
+mash16 803E9700+E 3333 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone pinna parco 13 6
+hold16 803E9700+12 3334
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 3590 0
+mash16 803E9700+E 3334 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone pinna parco 13 7
+hold16 803E9700+12 3335
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 3591 0
+mash16 803E9700+E 3335 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone casino 14 0
+hold16 803E9700+12 3584
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 3840 0
+mash16 803E9700+E 3584 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone delfino boss 15 0
+hold16 803E9700+12 3840
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 4096 0
+mash16 803E9700+E 3840 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone mare undersea 16 0
+hold16 803E9700+12 4096
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 4352 0
+mash16 803E9700+E 4096 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone secret 20 0
+hold16 803E9700+12 5120
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 5376 0
+mash16 803E9700+E 5120 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone secret 21 0
+hold16 803E9700+12 5376
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 5632 0
+mash16 803E9700+E 5376 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone secret 22 0
+hold16 803E9700+12 5632
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 5888 0
+mash16 803E9700+E 5632 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone secret 23 0
+hold16 803E9700+12 5888
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 6144 0
+mash16 803E9700+E 5888 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone secret 24 0
+hold16 803E9700+12 6144
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 6400 0
+mash16 803E9700+E 6144 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone secret 29 0
+hold16 803E9700+12 7424
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 7680 0
+mash16 803E9700+E 7424 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone secret 30 0
+hold16 803E9700+12 7680
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 7936 0
+mash16 803E9700+E 7680 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone secret 31 0
+hold16 803E9700+12 7936
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 8192 0
+mash16 803E9700+E 7936 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone secret 32 0
+hold16 803E9700+12 8192
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 8448 0
+mash16 803E9700+E 8192 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone secret 33 0
+hold16 803E9700+12 8448
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 8704 0
+mash16 803E9700+E 8448 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone secret 40 0
+hold16 803E9700+12 10240
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 10496 0
+mash16 803E9700+E 10240 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone secret 41 0
+hold16 803E9700+12 10496
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 10752 0
+mash16 803E9700+E 10496 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone secret 42 0
+hold16 803E9700+12 10752
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 11008 0
+mash16 803E9700+E 10752 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone secret 44 0
+hold16 803E9700+12 11264
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 11520 0
+mash16 803E9700+E 11264 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone secret 46 0
+hold16 803E9700+12 11776
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 12032 0
+mash16 803E9700+E 11776 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone secret 47 0
+hold16 803E9700+12 12032
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 12288 0
+mash16 803E9700+E 12032 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone secret 48 0
+hold16 803E9700+12 12288
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 12544 0
+mash16 803E9700+E 12288 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone secret 50 0
+hold16 803E9700+12 12800
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 13056 0
+mash16 803E9700+E 12800 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone secret 51 0
+hold16 803E9700+12 13056
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 13312 0
+mash16 803E9700+E 13056 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone secret 52 0
+hold16 803E9700+12 13312
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 13568 0
+mash16 803E9700+E 13312 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone boss 55 0
+hold16 803E9700+12 14080
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 14336 0
+mash16 803E9700+E 14080 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone boss 56 0
+hold16 803E9700+12 14336
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 14592 0
+mash16 803E9700+E 14336 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone boss 57 0
+hold16 803E9700+12 14592
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 14848 0
+mash16 803E9700+E 14592 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone boss 58 0
+hold16 803E9700+12 14848
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 15104 0
+mash16 803E9700+E 14848 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone boss 59 0
+hold16 803E9700+12 15104
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 15360 0
+mash16 803E9700+E 15104 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone boss 60 0
+hold16 803E9700+12 15360
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 15616 0
+mash16 803E9700+E 15360 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+# hors de la liste europeenne ; mise au point : la carte peut ne pas laisser Mario jouer (etat 4), le mash s arrete alors de lui-meme
+zone dolpic10 1 2
+hold16 803E9700+12 258
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 514 0
+mash16 803E9700+E 258 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone dolpic5 1 5
+hold16 803E9700+12 261
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 517 0
+mash16 803E9700+E 261 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone dolpic6 1 6
+hold16 803E9700+12 262
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 518 0
+mash16 803E9700+E 262 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone dolpic7 1 7
+hold16 803E9700+12 263
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 519 0
+mash16 803E9700+E 263 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone dolpic8 1 8
+hold16 803E9700+12 264
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 520 0
+mash16 803E9700+E 264 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone dolpic9 1 9
+hold16 803E9700+12 265
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 521 0
+mash16 803E9700+E 265 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone delfino2 7 2
+hold16 803E9700+12 1794
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 2050 0
+mash16 803E9700+E 1794 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone delfino3 7 3
+hold16 803E9700+12 1795
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 2051 0
+mash16 803E9700+E 1795 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone delfino4 7 4
+hold16 803E9700+12 1796
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 2052 0
+mash16 803E9700+E 1796 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone scale0 11 0
+hold16 803E9700+12 2816
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 3072 0
+mash16 803E9700+E 2816 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone scale1 11 1
+hold16 803E9700+12 2817
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 3073 0
+mash16 803E9700+E 2817 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone test10 12 0
+hold16 803E9700+12 3072
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 3328 0
+mash16 803E9700+E 3072 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone test11 12 1
+hold16 803E9700+12 3073
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 3329 0
+mash16 803E9700+E 3073 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone casino1 14 1
+hold16 803E9700+12 3585
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 3841 0
+mash16 803E9700+E 3585 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone dolpic_ex5 25 0
+hold16 803E9700+12 6400
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 6656 0
+mash16 803E9700+E 6400 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone dolpic_ex6 26 0
+hold16 803E9700+12 6656
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 6912 0
+mash16 803E9700+E 6656 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone dolpic_ex7 27 0
+hold16 803E9700+12 6912
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 7168 0
+mash16 803E9700+E 6912 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone bia_ex0 28 0
+hold16 803E9700+12 7168
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 7424 0
+mash16 803E9700+E 7168 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone pinna_ex0 34 0
+hold16 803E9700+12 8704
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 8960 0
+mash16 803E9700+E 8704 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone pinna_ex1 35 0
+hold16 803E9700+12 8960
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 9216 0
+mash16 803E9700+E 8960 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone pinna_ex3 37 0
+hold16 803E9700+12 9472
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 9728 0
+mash16 803E9700+E 9472 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone mare_ex1 45 0
+hold16 803E9700+12 11520
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 11776 0
+mash16 803E9700+E 11520 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone coro_ex3 49 0
+hold16 803E9700+12 12544
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 12800 0
+mash16 803E9700+E 12544 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone pinnaboss1 58 1
+hold16 803E9700+12 14849
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 15105 0
+mash16 803E9700+E 14849 60 a 6/b 6
+mash8 8040E178*+64 4 45 a 6
+wait 60
+zone dolpic 1 0
+hold16 803E9700+12 256
+call setNextStage__12TMarDirectorFUsPQ26JDrama6TActor r13-6048* 512 0
+mash16 803E9700+E 256 60 a 6/b 6
+# the film of the trial: it cannot be passed, the level is only its scenery
+wait 260

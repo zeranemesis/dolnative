@@ -1,0 +1,2185 @@
+# Super Monkey Ball (GMBP8P) - BROUILLON NON ESSAYE EN JEU, voir GMBP8P.md
+# etages : ecran de choix de niveau reste dans le jeu (SEL_STAGE, mode 1 sous-mode 0x1D) ; mini-jeux : mode 4 + sous-mode
+# 802E2308/802E2304 = mode/sous-mode demandes, 802E2306 = sous-mode en cours, 802E2718 = niveau charge
+mash16 802E2306 20 60 start 6/a 6
+wait 60
+zone Beginner 1 (niveau 1)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 1
+set32 802E235C 1
+until16 802E2714 1
+until16 802E2718 1
+wait 60
+press a
+until16 802E2306 51
+zone Beginner 2 (niveau 2)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 1
+set32 802E235C 2
+until16 802E2714 2
+until16 802E2718 2
+wait 60
+press a
+until16 802E2306 51
+zone Beginner 3 (niveau 3)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 1
+set32 802E235C 3
+until16 802E2714 3
+until16 802E2718 3
+wait 60
+press a
+until16 802E2306 51
+zone Beginner 4 (niveau 4)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 1
+set32 802E235C 4
+until16 802E2714 4
+until16 802E2718 4
+wait 60
+press a
+until16 802E2306 51
+zone Beginner 5 (niveau 91)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 1
+set32 802E235C 5
+until16 802E2714 91
+until16 802E2718 91
+wait 60
+press a
+until16 802E2306 51
+zone Beginner 6 (niveau 5)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 1
+set32 802E235C 6
+until16 802E2714 5
+until16 802E2718 5
+wait 60
+press a
+until16 802E2306 51
+zone Beginner 7 (niveau 6)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 1
+set32 802E235C 7
+until16 802E2714 6
+until16 802E2718 6
+wait 60
+press a
+until16 802E2306 51
+zone Beginner 8 (niveau 7)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 1
+set32 802E235C 8
+until16 802E2714 7
+until16 802E2718 7
+wait 60
+press a
+until16 802E2306 51
+zone Beginner 9 (niveau 8)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 1
+set32 802E235C 9
+until16 802E2714 8
+until16 802E2718 8
+wait 60
+press a
+until16 802E2306 51
+zone Beginner 10 (niveau 9)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 1
+set32 802E235C 10
+until16 802E2714 9
+until16 802E2718 9
+wait 60
+press a
+until16 802E2306 51
+zone Advanced 1 (niveau 11)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 2
+set32 802E235C 1
+until16 802E2714 11
+until16 802E2718 11
+wait 60
+press a
+until16 802E2306 51
+zone Advanced 2 (niveau 12)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 2
+set32 802E235C 2
+until16 802E2714 12
+until16 802E2718 12
+wait 60
+press a
+until16 802E2306 51
+zone Advanced 3 (niveau 13)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 2
+set32 802E235C 3
+until16 802E2714 13
+until16 802E2718 13
+wait 60
+press a
+until16 802E2306 51
+zone Advanced 4 (niveau 14)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 2
+set32 802E235C 4
+until16 802E2714 14
+until16 802E2718 14
+wait 60
+press a
+until16 802E2306 51
+zone Advanced 5 (niveau 91)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 2
+set32 802E235C 5
+until16 802E2714 91
+until16 802E2718 91
+wait 60
+press a
+until16 802E2306 51
+zone Advanced 6 (niveau 15)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 2
+set32 802E235C 6
+until16 802E2714 15
+until16 802E2718 15
+wait 60
+press a
+until16 802E2306 51
+zone Advanced 7 (niveau 16)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 2
+set32 802E235C 7
+until16 802E2714 16
+until16 802E2718 16
+wait 60
+press a
+until16 802E2306 51
+zone Advanced 8 (niveau 17)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 2
+set32 802E235C 8
+until16 802E2714 17
+until16 802E2718 17
+wait 60
+press a
+until16 802E2306 51
+zone Advanced 9 (niveau 18)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 2
+set32 802E235C 9
+until16 802E2714 18
+until16 802E2718 18
+wait 60
+press a
+until16 802E2306 51
+zone Advanced 10 (niveau 92)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 2
+set32 802E235C 10
+until16 802E2714 92
+until16 802E2718 92
+wait 60
+press a
+until16 802E2306 51
+zone Advanced 11 (niveau 21)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 2
+set32 802E235C 11
+until16 802E2714 21
+until16 802E2718 21
+wait 60
+press a
+until16 802E2306 51
+zone Advanced 12 (niveau 22)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 2
+set32 802E235C 12
+until16 802E2714 22
+until16 802E2718 22
+wait 60
+press a
+until16 802E2306 51
+zone Advanced 13 (niveau 23)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 2
+set32 802E235C 13
+until16 802E2714 23
+until16 802E2718 23
+wait 60
+press a
+until16 802E2306 51
+zone Advanced 14 (niveau 24)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 2
+set32 802E235C 14
+until16 802E2714 24
+until16 802E2718 24
+wait 60
+press a
+until16 802E2306 51
+zone Advanced 15 (niveau 25)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 2
+set32 802E235C 15
+until16 802E2714 25
+until16 802E2718 25
+wait 60
+press a
+until16 802E2306 51
+zone Advanced 16 (niveau 26)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 2
+set32 802E235C 16
+until16 802E2714 26
+until16 802E2718 26
+wait 60
+press a
+until16 802E2306 51
+zone Advanced 17 (niveau 27)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 2
+set32 802E235C 17
+until16 802E2714 27
+until16 802E2718 27
+wait 60
+press a
+until16 802E2306 51
+zone Advanced 18 (niveau 28)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 2
+set32 802E235C 18
+until16 802E2714 28
+until16 802E2718 28
+wait 60
+press a
+until16 802E2306 51
+zone Advanced 19 (niveau 29)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 2
+set32 802E235C 19
+until16 802E2714 29
+until16 802E2718 29
+wait 60
+press a
+until16 802E2306 51
+zone Advanced 20 (niveau 93)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 2
+set32 802E235C 20
+until16 802E2714 93
+until16 802E2718 93
+wait 60
+press a
+until16 802E2306 51
+zone Advanced 21 (niveau 31)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 2
+set32 802E235C 21
+until16 802E2714 31
+until16 802E2718 31
+wait 60
+press a
+until16 802E2306 51
+zone Advanced 22 (niveau 32)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 2
+set32 802E235C 22
+until16 802E2714 32
+until16 802E2718 32
+wait 60
+press a
+until16 802E2306 51
+zone Advanced 23 (niveau 33)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 2
+set32 802E235C 23
+until16 802E2714 33
+until16 802E2718 33
+wait 60
+press a
+until16 802E2306 51
+zone Advanced 24 (niveau 34)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 2
+set32 802E235C 24
+until16 802E2714 34
+until16 802E2718 34
+wait 60
+press a
+until16 802E2306 51
+zone Advanced 25 (niveau 35)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 2
+set32 802E235C 25
+until16 802E2714 35
+until16 802E2718 35
+wait 60
+press a
+until16 802E2306 51
+zone Advanced 26 (niveau 36)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 2
+set32 802E235C 26
+until16 802E2714 36
+until16 802E2718 36
+wait 60
+press a
+until16 802E2306 51
+zone Advanced 27 (niveau 37)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 2
+set32 802E235C 27
+until16 802E2714 37
+until16 802E2718 37
+wait 60
+press a
+until16 802E2306 51
+zone Advanced 28 (niveau 38)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 2
+set32 802E235C 28
+until16 802E2714 38
+until16 802E2718 38
+wait 60
+press a
+until16 802E2306 51
+zone Advanced 29 (niveau 39)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 2
+set32 802E235C 29
+until16 802E2714 39
+until16 802E2718 39
+wait 60
+press a
+until16 802E2306 51
+zone Advanced 30 (niveau 40)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 2
+set32 802E235C 30
+until16 802E2714 40
+until16 802E2718 40
+wait 60
+press a
+until16 802E2306 51
+zone Expert 1 (niveau 41)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 1
+until16 802E2714 41
+until16 802E2718 41
+wait 60
+press a
+until16 802E2306 51
+zone Expert 2 (niveau 42)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 2
+until16 802E2714 42
+until16 802E2718 42
+wait 60
+press a
+until16 802E2306 51
+zone Expert 3 (niveau 43)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 3
+until16 802E2714 43
+until16 802E2718 43
+wait 60
+press a
+until16 802E2306 51
+zone Expert 4 (niveau 44)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 4
+until16 802E2714 44
+until16 802E2718 44
+wait 60
+press a
+until16 802E2306 51
+zone Expert 5 (niveau 91)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 5
+until16 802E2714 91
+until16 802E2718 91
+wait 60
+press a
+until16 802E2306 51
+zone Expert 6 (niveau 45)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 6
+until16 802E2714 45
+until16 802E2718 45
+wait 60
+press a
+until16 802E2306 51
+zone Expert 7 (niveau 46)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 7
+until16 802E2714 46
+until16 802E2718 46
+wait 60
+press a
+until16 802E2306 51
+zone Expert 8 (niveau 47)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 8
+until16 802E2714 47
+until16 802E2718 47
+wait 60
+press a
+until16 802E2306 51
+zone Expert 9 (niveau 48)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 9
+until16 802E2714 48
+until16 802E2718 48
+wait 60
+press a
+until16 802E2306 51
+zone Expert 10 (niveau 92)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 10
+until16 802E2714 92
+until16 802E2718 92
+wait 60
+press a
+until16 802E2306 51
+zone Expert 11 (niveau 51)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 11
+until16 802E2714 51
+until16 802E2718 51
+wait 60
+press a
+until16 802E2306 51
+zone Expert 12 (niveau 52)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 12
+until16 802E2714 52
+until16 802E2718 52
+wait 60
+press a
+until16 802E2306 51
+zone Expert 13 (niveau 53)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 13
+until16 802E2714 53
+until16 802E2718 53
+wait 60
+press a
+until16 802E2306 51
+zone Expert 14 (niveau 54)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 14
+until16 802E2714 54
+until16 802E2718 54
+wait 60
+press a
+until16 802E2306 51
+zone Expert 15 (niveau 55)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 15
+until16 802E2714 55
+until16 802E2718 55
+wait 60
+press a
+until16 802E2306 51
+zone Expert 16 (niveau 56)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 16
+until16 802E2714 56
+until16 802E2718 56
+wait 60
+press a
+until16 802E2306 51
+zone Expert 17 (niveau 57)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 17
+until16 802E2714 57
+until16 802E2718 57
+wait 60
+press a
+until16 802E2306 51
+zone Expert 18 (niveau 58)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 18
+until16 802E2714 58
+until16 802E2718 58
+wait 60
+press a
+until16 802E2306 51
+zone Expert 19 (niveau 59)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 19
+until16 802E2714 59
+until16 802E2718 59
+wait 60
+press a
+until16 802E2306 51
+zone Expert 20 (niveau 93)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 20
+until16 802E2714 93
+until16 802E2718 93
+wait 60
+press a
+until16 802E2306 51
+zone Expert 21 (niveau 61)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 21
+until16 802E2714 61
+until16 802E2718 61
+wait 60
+press a
+until16 802E2306 51
+zone Expert 22 (niveau 62)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 22
+until16 802E2714 62
+until16 802E2718 62
+wait 60
+press a
+until16 802E2306 51
+zone Expert 23 (niveau 63)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 23
+until16 802E2714 63
+until16 802E2718 63
+wait 60
+press a
+until16 802E2306 51
+zone Expert 24 (niveau 64)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 24
+until16 802E2714 64
+until16 802E2718 64
+wait 60
+press a
+until16 802E2306 51
+zone Expert 25 (niveau 65)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 25
+until16 802E2714 65
+until16 802E2718 65
+wait 60
+press a
+until16 802E2306 51
+zone Expert 26 (niveau 66)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 26
+until16 802E2714 66
+until16 802E2718 66
+wait 60
+press a
+until16 802E2306 51
+zone Expert 27 (niveau 67)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 27
+until16 802E2714 67
+until16 802E2718 67
+wait 60
+press a
+until16 802E2306 51
+zone Expert 28 (niveau 68)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 28
+until16 802E2714 68
+until16 802E2718 68
+wait 60
+press a
+until16 802E2306 51
+zone Expert 29 (niveau 69)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 29
+until16 802E2714 69
+until16 802E2718 69
+wait 60
+press a
+until16 802E2306 51
+zone Expert 30 (niveau 94)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 30
+until16 802E2714 94
+until16 802E2718 94
+wait 60
+press a
+until16 802E2306 51
+zone Expert 31 (niveau 71)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 31
+until16 802E2714 71
+until16 802E2718 71
+wait 60
+press a
+until16 802E2306 51
+zone Expert 32 (niveau 72)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 32
+until16 802E2714 72
+until16 802E2718 72
+wait 60
+press a
+until16 802E2306 51
+zone Expert 33 (niveau 73)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 33
+until16 802E2714 73
+until16 802E2718 73
+wait 60
+press a
+until16 802E2306 51
+zone Expert 34 (niveau 74)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 34
+until16 802E2714 74
+until16 802E2718 74
+wait 60
+press a
+until16 802E2306 51
+zone Expert 35 (niveau 75)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 35
+until16 802E2714 75
+until16 802E2718 75
+wait 60
+press a
+until16 802E2306 51
+zone Expert 36 (niveau 76)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 36
+until16 802E2714 76
+until16 802E2718 76
+wait 60
+press a
+until16 802E2306 51
+zone Expert 37 (niveau 77)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 37
+until16 802E2714 77
+until16 802E2718 77
+wait 60
+press a
+until16 802E2306 51
+zone Expert 38 (niveau 78)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 38
+until16 802E2714 78
+until16 802E2718 78
+wait 60
+press a
+until16 802E2306 51
+zone Expert 39 (niveau 79)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 39
+until16 802E2714 79
+until16 802E2718 79
+wait 60
+press a
+until16 802E2306 51
+zone Expert 40 (niveau 95)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 40
+until16 802E2714 95
+until16 802E2718 95
+wait 60
+press a
+until16 802E2306 51
+zone Expert 41 (niveau 81)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 41
+until16 802E2714 81
+until16 802E2718 81
+wait 60
+press a
+until16 802E2306 51
+zone Expert 42 (niveau 82)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 42
+until16 802E2714 82
+until16 802E2718 82
+wait 60
+press a
+until16 802E2306 51
+zone Expert 43 (niveau 83)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 43
+until16 802E2714 83
+until16 802E2718 83
+wait 60
+press a
+until16 802E2306 51
+zone Expert 44 (niveau 84)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 44
+until16 802E2714 84
+until16 802E2718 84
+wait 60
+press a
+until16 802E2306 51
+zone Expert 45 (niveau 85)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 45
+until16 802E2714 85
+until16 802E2718 85
+wait 60
+press a
+until16 802E2306 51
+zone Expert 46 (niveau 86)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 46
+until16 802E2714 86
+until16 802E2718 86
+wait 60
+press a
+until16 802E2306 51
+zone Expert 47 (niveau 87)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 47
+until16 802E2714 87
+until16 802E2718 87
+wait 60
+press a
+until16 802E2306 51
+zone Expert 48 (niveau 88)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 48
+until16 802E2714 88
+until16 802E2718 88
+wait 60
+press a
+until16 802E2306 51
+zone Expert 49 (niveau 89)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 49
+until16 802E2714 89
+until16 802E2718 89
+wait 60
+press a
+until16 802E2306 51
+zone Expert 50 (niveau 90)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 3
+set32 802E235C 50
+until16 802E2714 90
+until16 802E2718 90
+wait 60
+press a
+until16 802E2306 51
+zone Beginner Extra 1 (niveau 101)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 4
+set32 802E235C 1
+until16 802E2714 101
+until16 802E2718 101
+wait 60
+press a
+until16 802E2306 51
+zone Beginner Extra 2 (niveau 102)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 4
+set32 802E235C 2
+until16 802E2714 102
+until16 802E2718 102
+wait 60
+press a
+until16 802E2306 51
+zone Beginner Extra 3 (niveau 103)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 4
+set32 802E235C 3
+until16 802E2714 103
+until16 802E2718 103
+wait 60
+press a
+until16 802E2306 51
+zone Advanced Extra 1 (niveau 101)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 5
+set32 802E235C 1
+until16 802E2714 101
+until16 802E2718 101
+wait 60
+press a
+until16 802E2306 51
+zone Advanced Extra 2 (niveau 104)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 5
+set32 802E235C 2
+until16 802E2714 104
+until16 802E2718 104
+wait 60
+press a
+until16 802E2306 51
+zone Advanced Extra 3 (niveau 105)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 5
+set32 802E235C 3
+until16 802E2714 105
+until16 802E2718 105
+wait 60
+press a
+until16 802E2306 51
+zone Advanced Extra 4 (niveau 103)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 5
+set32 802E235C 4
+until16 802E2714 103
+until16 802E2718 103
+wait 60
+press a
+until16 802E2306 51
+zone Advanced Extra 5 (niveau 106)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 5
+set32 802E235C 5
+until16 802E2714 106
+until16 802E2718 106
+wait 60
+press a
+until16 802E2306 51
+zone Expert Extra 1 (niveau 101)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 6
+set32 802E235C 1
+until16 802E2714 101
+until16 802E2718 101
+wait 60
+press a
+until16 802E2306 51
+zone Expert Extra 2 (niveau 107)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 6
+set32 802E235C 2
+until16 802E2714 107
+until16 802E2718 107
+wait 60
+press a
+until16 802E2306 51
+zone Expert Extra 3 (niveau 104)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 6
+set32 802E235C 3
+until16 802E2714 104
+until16 802E2718 104
+wait 60
+press a
+until16 802E2306 51
+zone Expert Extra 4 (niveau 108)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 6
+set32 802E235C 4
+until16 802E2714 108
+until16 802E2718 108
+wait 60
+press a
+until16 802E2306 51
+zone Expert Extra 5 (niveau 109)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 6
+set32 802E235C 5
+until16 802E2714 109
+until16 802E2718 109
+wait 60
+press a
+until16 802E2306 51
+zone Expert Extra 6 (niveau 110)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 6
+set32 802E235C 6
+until16 802E2714 110
+until16 802E2718 110
+wait 60
+press a
+until16 802E2306 51
+zone Expert Extra 7 (niveau 111)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 6
+set32 802E235C 7
+until16 802E2714 111
+until16 802E2718 111
+wait 60
+press a
+until16 802E2306 51
+zone Expert Extra 8 (niveau 103)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 6
+set32 802E235C 8
+until16 802E2714 103
+until16 802E2718 103
+wait 60
+press a
+until16 802E2306 51
+zone Expert Extra 9 (niveau 112)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 6
+set32 802E235C 9
+until16 802E2714 112
+until16 802E2718 112
+wait 60
+press a
+until16 802E2306 51
+zone Expert Extra 10 (niveau 113)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 6
+set32 802E235C 10
+until16 802E2714 113
+until16 802E2718 113
+wait 60
+press a
+until16 802E2306 51
+zone Master 1 (niveau 121)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 7
+set32 802E235C 1
+until16 802E2714 121
+until16 802E2718 121
+wait 60
+press a
+until16 802E2306 51
+zone Master 2 (niveau 122)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 7
+set32 802E235C 2
+until16 802E2714 122
+until16 802E2718 122
+wait 60
+press a
+until16 802E2306 51
+zone Master 3 (niveau 123)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 7
+set32 802E235C 3
+until16 802E2714 123
+until16 802E2718 123
+wait 60
+press a
+until16 802E2306 51
+zone Master 4 (niveau 124)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 7
+set32 802E235C 4
+until16 802E2714 124
+until16 802E2718 124
+wait 60
+press a
+until16 802E2306 51
+zone Master 5 (niveau 125)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 7
+set32 802E235C 5
+until16 802E2714 125
+until16 802E2718 125
+wait 60
+press a
+until16 802E2306 51
+zone Master 6 (niveau 126)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 7
+set32 802E235C 6
+until16 802E2714 126
+until16 802E2718 126
+wait 60
+press a
+until16 802E2306 51
+zone Master 7 (niveau 127)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 7
+set32 802E235C 7
+until16 802E2714 127
+until16 802E2718 127
+wait 60
+press a
+until16 802E2306 51
+zone Master 8 (niveau 128)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 7
+set32 802E235C 8
+until16 802E2714 128
+until16 802E2718 128
+wait 60
+press a
+until16 802E2306 51
+zone Master 9 (niveau 129)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 7
+set32 802E235C 9
+until16 802E2714 129
+until16 802E2718 129
+wait 60
+press a
+until16 802E2306 51
+zone Master 10 (niveau 130)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 29
+until16 802E2306 30
+wait 30
+set32 802E2358 7
+set32 802E235C 10
+until16 802E2714 130
+until16 802E2718 130
+wait 60
+press a
+until16 802E2306 51
+zone Monkey Race 1 (niveau 133)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set32 80220DE4 1
+set8 80237D0C*+0 2
+set8 80237D0C*+1 0
+set8 80237D0C*+2 0
+set8 80237D0C*+3 0
+set32 80220DEC 0
+set32 80220DF0 1
+set32 80220DE8 3
+set16 80220E00 1
+set8 80220F28 0
+set16 802E2308 4
+set16 802E2304 152
+until16 802E2306 153
+until16 802E2718 133
+zone Monkey Race 2 (niveau 136)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set32 80220DE4 1
+set8 80237D0C*+0 2
+set8 80237D0C*+1 0
+set8 80237D0C*+2 0
+set8 80237D0C*+3 0
+set32 80220DEC 0
+set32 80220DF0 1
+set32 80220DE8 3
+set16 80220E00 1
+set8 80220F28 1
+set16 802E2308 4
+set16 802E2304 152
+until16 802E2306 153
+until16 802E2718 136
+zone Monkey Race 3 (niveau 134)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set32 80220DE4 1
+set8 80237D0C*+0 2
+set8 80237D0C*+1 0
+set8 80237D0C*+2 0
+set8 80237D0C*+3 0
+set32 80220DEC 0
+set32 80220DF0 1
+set32 80220DE8 3
+set16 80220E00 1
+set8 80220F28 2
+set16 802E2308 4
+set16 802E2304 152
+until16 802E2306 153
+until16 802E2718 134
+zone Monkey Race 4 (niveau 135)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set32 80220DE4 1
+set8 80237D0C*+0 2
+set8 80237D0C*+1 0
+set8 80237D0C*+2 0
+set8 80237D0C*+3 0
+set32 80220DEC 0
+set32 80220DF0 1
+set32 80220DE8 3
+set16 80220E00 1
+set8 80220F28 3
+set16 802E2308 4
+set16 802E2304 152
+until16 802E2306 153
+until16 802E2718 135
+zone Monkey Race 5 (niveau 131)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set32 80220DE4 1
+set8 80237D0C*+0 2
+set8 80237D0C*+1 0
+set8 80237D0C*+2 0
+set8 80237D0C*+3 0
+set32 80220DEC 0
+set32 80220DF0 1
+set32 80220DE8 3
+set16 80220E00 1
+set8 80220F28 4
+set16 802E2308 4
+set16 802E2304 152
+until16 802E2306 153
+until16 802E2718 131
+zone Monkey Race 6 (niveau 138)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set32 80220DE4 1
+set8 80237D0C*+0 2
+set8 80237D0C*+1 0
+set8 80237D0C*+2 0
+set8 80237D0C*+3 0
+set32 80220DEC 0
+set32 80220DF0 1
+set32 80220DE8 3
+set16 80220E00 1
+set8 80220F28 5
+set16 802E2308 4
+set16 802E2304 152
+until16 802E2306 153
+until16 802E2718 138
+zone Monkey Fight arene 1 (niveau 143)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set32 80220DE4 1
+set8 80237D0C*+0 2
+set8 80237D0C*+1 0
+set8 80237D0C*+2 0
+set8 80237D0C*+3 0
+set32 80220DEC 0
+set32 80220DF0 1
+set32 80220DE8 4
+set16 80220E00 1
+set8 80220F3E 0
+set8 80220F3F 0
+set8 80220F40 0
+set16 802E2308 4
+set16 802E2304 148
+until16 802E2306 149
+until16 802E2718 143
+zone Monkey Fight arene 2 (niveau 144)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set32 80220DE4 1
+set8 80237D0C*+0 2
+set8 80237D0C*+1 0
+set8 80237D0C*+2 0
+set8 80237D0C*+3 0
+set32 80220DEC 0
+set32 80220DF0 1
+set32 80220DE8 4
+set16 80220E00 1
+set8 80220F3E 1
+set8 80220F3F 1
+set8 80220F40 1
+set16 802E2308 4
+set16 802E2304 148
+until16 802E2306 149
+until16 802E2718 144
+zone Monkey Fight arene 3 (niveau 145)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set32 80220DE4 1
+set8 80237D0C*+0 2
+set8 80237D0C*+1 0
+set8 80237D0C*+2 0
+set8 80237D0C*+3 0
+set32 80220DEC 0
+set32 80220DF0 1
+set32 80220DE8 4
+set16 80220E00 1
+set8 80220F3E 2
+set8 80220F3F 2
+set8 80220F40 2
+set16 802E2308 4
+set16 802E2304 148
+until16 802E2306 149
+until16 802E2718 145
+zone Monkey Target 1 (niveau 151)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set32 80220DE4 1
+set8 80237D0C*+0 2
+set8 80237D0C*+1 0
+set8 80237D0C*+2 0
+set8 80237D0C*+3 0
+set32 80220DEC 0
+set32 80220DF0 1
+set32 80220DE8 5
+set16 80220E00 0
+set16 802E2308 4
+set16 802E2304 154
+until16 802E2306 155
+until16 802E2718 151
+zone Monkey Target 2 (niveau 152)
+set16 900300D8-60*+50 1
+call 900307F8
+until16 802E2718 152
+zone Monkey Target 3 (niveau 153)
+set16 900300D8-60*+50 2
+call 900307F8
+until16 802E2718 153
+zone Monkey Billiards (niveau 180)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set32 80220DE4 1
+set8 80237D0C*+0 2
+set8 80237D0C*+1 0
+set8 80237D0C*+2 0
+set8 80237D0C*+3 0
+set32 80220DEC 0
+set32 80220DF0 1
+set32 80220DE8 6
+set16 80220E00 0
+set16 802E2308 4
+set16 802E2304 156
+until16 802E2306 157
+until16 802E2718 180
+zone Monkey Bowling (niveau 179)
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set32 80220DE4 1
+set8 80237D0C*+0 2
+set8 80237D0C*+1 0
+set8 80237D0C*+2 0
+set8 80237D0C*+3 0
+set32 80220DEC 0
+set32 80220DF0 1
+set32 80220DE8 7
+set16 80220E00 0
+set16 802E2308 4
+set16 802E2304 150
+until16 802E2306 151
+until16 802E2718 179
+zone Monkey Golf choix du parcours
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set32 80220DE4 1
+set8 80237D0C*+0 2
+set8 80237D0C*+1 0
+set8 80237D0C*+2 0
+set8 80237D0C*+3 0
+set32 80220DEC 0
+set32 80220DF0 1
+set32 80220DE8 8
+set16 80220E00 0
+set32 802E2360 0
+set32 802E2364 0
+set16 802E2308 4
+set16 802E2304 158
+until16 802E2306 159
+wait 300
+zone Monkey Golf trou 1 (niveau 167)
+press a
+wait 120
+press a
+until16 802E2718 167
+zone Monkey Golf trou 2 (niveau 177)
+set16 900900D0-58*+42 0
+call 90099334
+until16 802E2718 177
+zone Monkey Golf trou 3 (niveau 164)
+set16 900900D0-58*+42 1
+call 90099334
+until16 802E2718 164
+zone Monkey Golf trou 4 (niveau 162)
+set16 900900D0-58*+42 2
+call 90099334
+until16 802E2718 162
+zone Monkey Golf trou 5 (niveau 165)
+set16 900900D0-58*+42 3
+call 90099334
+until16 802E2718 165
+zone Monkey Golf trou 6 (niveau 163)
+set16 900900D0-58*+42 4
+call 90099334
+until16 802E2718 163
+zone Monkey Golf trou 7 (niveau 172)
+set16 900900D0-58*+42 5
+call 90099334
+until16 802E2718 172
+zone Monkey Golf trou 8 (niveau 168)
+set16 900900D0-58*+42 6
+call 90099334
+until16 802E2718 168
+zone Monkey Golf trou 9 (niveau 175)
+set16 900900D0-58*+42 7
+call 90099334
+until16 802E2718 175
+zone Monkey Golf trou 10 (niveau 169)
+set16 900900D0-58*+42 8
+call 90099334
+until16 802E2718 169
+zone Monkey Golf trou 11 (niveau 178)
+set16 900900D0-58*+42 9
+call 90099334
+until16 802E2718 178
+zone Monkey Golf trou 12 (niveau 173)
+set16 900900D0-58*+42 10
+call 90099334
+until16 802E2718 173
+zone Monkey Golf trou 13 (niveau 176)
+set16 900900D0-58*+42 11
+call 90099334
+until16 802E2718 176
+zone Monkey Golf trou 14 (niveau 170)
+set16 900900D0-58*+42 12
+call 90099334
+until16 802E2718 170
+zone Monkey Golf trou 15 (niveau 166)
+set16 900900D0-58*+42 13
+call 90099334
+until16 802E2718 166
+zone Monkey Golf trou 16 (niveau 171)
+set16 900900D0-58*+42 14
+call 90099334
+until16 802E2718 171
+zone Monkey Golf trou 17 (niveau 174)
+set16 900900D0-58*+42 15
+call 90099334
+until16 802E2718 174
+zone Monkey Golf trou 18 (niveau 161)
+set16 900900D0-58*+42 16
+call 90099334
+until16 802E2718 161
+zone Menu principal
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 1
+set16 802E2304 31
+until16 802E2306 32
+zone Options
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 5
+set16 802E2304 174
+until16 802E2306 175
+zone Options son
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 5
+set16 802E2304 176
+until16 802E2306 177
+zone Options manette
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 5
+set16 802E2304 178
+until16 802E2306 179
+zone Options carte memoire
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 5
+set16 802E2304 180
+until16 802E2306 181
+zone Options points
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 5
+set16 802E2304 182
+until16 802E2306 183
+zone Options classement
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 5
+set16 802E2304 184
+until16 802E2306 185
+zone Options sauvegarde automatique
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 5
+set16 802E2304 186
+until16 802E2306 187
+zone Options replays
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 5
+set16 802E2304 188
+until16 802E2306 189
+zone Options langue
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 5
+set16 802E2304 198
+until16 802E2306 199
+zone Classement
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 0
+set16 802E2304 11
+until16 802E2306 12
+zone Generique
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 2
+set16 802E2304 83
+until16 802E2306 84
+zone Ecran-titre
+call 80013018
+call 8009D268
+set32 802E22F4 0
+set16 802E2308 0
+set16 802E2304 19
+until16 802E2306 20

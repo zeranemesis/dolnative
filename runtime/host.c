@@ -5,6 +5,7 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#include <tlhelp32.h>
 #endif
 
 static FILE* disc;
@@ -12,7 +13,12 @@ static FILE* disc;
 int disc_read(void* dst, uint64_t offset, uint32_t size) {
     if (offset >= MODS_BASE) return mod_read(dst, offset, size);
     if (_fseeki64(disc, (long long)offset, SEEK_SET)) return 0;
-    return fread(dst, 1, size, disc) == size;
+    size_t n = fread(dst, 1, size, disc);
+    if (n == size) return 1;
+    /* a trimmed image: its unused end is not in the file, the disc reads zeros there (Kirby Air Ride) */
+    if (!feof(disc) || offset + size > 0x57058000u) return 0;
+    memset((char*)dst + n, 0, size - n);
+    return 1;
 }
 
 static uint32_t be32(const uint8_t* p) { return (uint32_t)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
@@ -26,12 +32,76 @@ uint32_t native_alloc(uint32_t size) {
     return a;
 }
 
+BootParams boot_params;
+uint32_t boot_tgc;
+static uint8_t* boot_saved;
+
+/* DOLN_BOOT: the file boot_next wrote, or only a place on the disc (hexadecimal) to try a program by itself */
+static int boot_read(void) {
+    const char* v = getenv("DOLN_BOOT");
+    if (!v || !*v) return 1;
+    char* end;
+    boot_params.at = (uint32_t)strtoul(v, &end, 16);
+    if (!*end) return 1;
+    FILE* f = fopen(v, "rb");
+    int ok = f && fread(&boot_params, 1, sizeof boot_params, f) == sizeof boot_params
+             && boot_params.save_lo <= boot_params.save_hi && boot_params.save_hi - boot_params.save_lo <= 0x01800000u
+             && (boot_params.save_lo == boot_params.save_hi
+                 || (boot_params.save_lo >= 0x80000000u && boot_params.save_hi <= 0x81800000u));
+    uint32_t n = ok ? boot_params.save_hi - boot_params.save_lo : 0;
+    if (n) ok = (boot_saved = malloc(n)) && fread(boot_saved, 1, n, f) == n;
+    if (f) fclose(f);
+    if (!ok) fprintf(stderr, "dolnative: cannot read %s\n", v);
+    return ok;
+}
+
+/* argc, argv: guest strings after the first argument, which the SDK makes itself (the program's place on the disc) */
+void boot_next(PPCContext* c, uint32_t at, uint32_t reset_code, uint32_t argc, uint32_t argv, uint32_t save_lo, uint32_t save_hi) {
+    static BootParams p;
+    char path[MAX_PATH], first[16];
+    DWORD len = GetModuleFileNameA(NULL, path, sizeof path);
+    char* slash = len && len < sizeof path ? strrchr(path, '\\') : NULL;
+    if (!slash || slash - path + sizeof "boot.next" >= sizeof path) ppc_fatal(c, at, "no folder for boot.next");
+    strcpy(slash + 1, "boot.next");
+    p.at = at, p.reset_code = reset_code, p.exec = argc != 0, p.save_lo = save_lo, p.save_hi = save_hi;
+    snprintf(first, sizeof first, "%u", at);
+    if (argc) { /* strings from the end down, then the table of their places, then their number; that one's place at +8 */
+        if (argc > 64) ppc_fatal(c, argc, "too many arguments for the next program");
+        uint32_t top = sizeof p.args, table[64];
+        for (uint32_t i = argc; i-- > 0;) {
+            const char* s = i ? (const char*)ppc_host(ld32(argv + 4 * (i - 1))) : first;
+            uint32_t n = (uint32_t)strlen(s) + 1;
+            if (n > top - 0x400) ppc_fatal(c, n, "arguments too long for the next program");
+            memcpy(p.args + (top -= n), s, n);
+            table[i] = top;
+        }
+        uint32_t at_table = (top & ~3u) - 4 * (argc + 1);
+        for (uint32_t i = 0; i < argc; i++)
+            for (int b = 0; b < 4; b++) p.args[at_table + 4 * i + b] = (uint8_t)(table[i] >> (24 - 8 * b));
+        for (int b = 0; b < 4; b++) p.args[at_table - 4 + b] = (uint8_t)(argc >> (24 - 8 * b)), p.args[8 + b] = (uint8_t)((at_table - 4) >> (24 - 8 * b));
+    }
+    FILE* f = fopen(path, "wb");
+    int ok = f && fwrite(&p, sizeof p, 1, f) == 1
+             && (save_hi == save_lo || fwrite(ppc_host(save_lo), save_hi - save_lo, 1, f) == 1);
+    if (f && fclose(f)) ok = 0;
+    if (!ok) ppc_fatal(c, at, "cannot write boot.next");
+    fprintf(stderr, "dolnative: next program at 0x%08X of the disc, reset code 0x%08X\n", at, reset_code);
+    fflush(stderr);
+    ExitProcess(DOLN_EXIT_NEXT_PROGRAM);
+}
+
 uint32_t dol_end; /* end of the highest DOL section, bss included: where the arena starts */
 
 static uint32_t load_dol(void) {
     uint8_t hdr[0x440], dh[0x100];
     if (!disc_read(hdr, 0, sizeof hdr)) return 0;
     uint32_t dol = be32(hdr + 0x420);
+    if (boot_params.at) {
+        uint8_t h[0x38];
+        dol = boot_params.at;
+        if (!disc_read(h, dol, sizeof h)) return 0;
+        if (be32(h) == 0xAE0F38A2u) boot_tgc = dol, dol += be32(h + 0x1C);
+    }
     if (!disc_read(dh, dol, sizeof dh)) return 0;
     for (int i = 0; i < 18; i++) {
         uint32_t off = be32(dh + 4 * i), addr = be32(dh + 0x48 + 4 * i), size = be32(dh + 0x90 + 4 * i);
@@ -46,12 +116,23 @@ static uint32_t load_dol(void) {
 
 /* What the IPL and the apploader leave in low memory (the "boot info" block). */
 static void setup_low_memory(void) {
-    disc_read(ppc_host(0x80000000), 0, 0x20);   /* game id, maker, disc number, version */
+    uint8_t head[4] = {0};
+    if (boot_tgc) disc_read(head, (uint64_t)boot_tgc + 8, sizeof head); /* its own disc header */
+    disc_read(ppc_host(0x80000000), boot_tgc + (uint64_t)be32(head), 0x20);   /* game id, maker, disc number, version */
+    uint8_t fst_max[4] = {0};
+    disc_read(fst_max, 0x42C, sizeof fst_max);   /* the biggest FST of the game's discs */
     st32(0x80000020, 0x0D15EA5E);                /* booted normally */
     st32(0x80000024, 1);
     st32(0x80000028, 0x01800000);                /* physical memory size */
     st32(0x8000002C, 3);                         /* retail console */
-    st32(0x80000034, NATIVE_AREA_LO);            /* arena high */
+    st32(0x80000034, (0x81800000u - be32(fst_max)) & ~31u); /* arena high: where the apploader puts the FST */
+    if (boot_params.exec) {
+        uint32_t args = (ld32(0x80000034) - (uint32_t)sizeof boot_params.args) & ~31u;
+        memcpy(ppc_host(args), boot_params.args, sizeof boot_params.args);
+        st32(0x80000034, args);
+        st32(0x800000F4, args); /* where __start looks for argc and argv */
+        if (boot_saved) memcpy(ppc_host(boot_params.save_lo), boot_saved, boot_params.save_hi - boot_params.save_lo);
+    }
     st32(0x800000CC, memchr("PDFSIXYU", ld8(0x80000003), 8) ? 1 : 0); /* video mode of a console of the disc's region: PAL or NTSC */
     st32(0x800000F0, 0x01800000);                /* simulated memory size */
     st32(0x800000F8, 162000000);                 /* bus clock: OS_BUS_CLOCK, read inline by OSTicksTo* */
@@ -145,6 +226,47 @@ static void on_bad_parameter(const wchar_t* expr, const wchar_t* fn, const wchar
 
 volatile unsigned vi_frames_shown;
 static HANDLE game_thread;
+
+/* DOLN_BREAK=<guest address>[=<value>] (hex): who writes that word (only when it becomes the value, if given), with the
+   processor's own write breakpoint: the game runs at full speed. The first 8 writes. */
+static uint32_t break_at, break_value;
+static int break_any;
+static LONG WINAPI on_write(EXCEPTION_POINTERS* e) {
+    if (e->ExceptionRecord->ExceptionCode != EXCEPTION_SINGLE_STEP || !break_at) return EXCEPTION_CONTINUE_SEARCH;
+    e->ContextRecord->Dr6 = 0;
+    static int n;
+    if ((break_any || ld32(break_at) == break_value) && n++ < 8) {
+        fprintf(stderr, "dolnative: write to 0x%08X, now 0x%08X (last native %s)\n", break_at, ld32(break_at), ppc_last_native);
+        on_crash(e);
+    }
+    return EXCEPTION_CONTINUE_EXECUTION;
+}
+static DWORD WINAPI set_break(void* arg) { /* on every thread of the program: sound, disc and GPU threads write too */
+    (void)arg;
+    static DWORD done[256];
+    fprintf(stderr, "dolnative: watching writes to 0x%08X\n", break_at);
+    for (int n = 0;; Sleep(5)) {
+        HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+        THREADENTRY32 e = {sizeof e};
+        for (BOOL more = Thread32First(snap, &e); more && n < 256; more = Thread32Next(snap, &e)) {
+            int known = e.th32OwnerProcessID != GetCurrentProcessId() || e.th32ThreadID == GetCurrentThreadId();
+            for (int i = 0; i < n && !known; i++) known = done[i] == e.th32ThreadID;
+            HANDLE t = known ? NULL : OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_SET_CONTEXT, FALSE, e.th32ThreadID);
+            if (!t) continue;
+            CONTEXT ctx = {0};
+            ctx.ContextFlags = CONTEXT_DEBUG_REGISTERS;
+            SuspendThread(t);
+            GetThreadContext(t, &ctx);
+            ctx.Dr0 = (DWORD64)ppc_host(break_at);
+            ctx.Dr7 = 1u | 1u << 16 | 3u << 18; /* breakpoint 0 on, writes, 4 bytes */
+            SetThreadContext(t, &ctx);
+            ResumeThread(t);
+            CloseHandle(t);
+            done[n++] = e.th32ThreadID;
+        }
+        CloseHandle(snap);
+    }
+}
 
 /* DOLN_WATCHDOG: when no image was shown for 5 s, print where the game thread is (host frames, to give to
    llvm-symbolizer, plus the last native and the guest lr), every 5 s while it stays stuck. */
@@ -320,6 +442,10 @@ int main(int argc, char** argv) {
     signal(SIGABRT, on_abort);
     setvbuf(stdout, NULL, _IONBF, 0); /* nothing lost when the process is stopped */
     setvbuf(stderr, NULL, _IONBF, 0);
+#ifdef DOLN_ENGINE
+    extern int engine_load_game(void); /* engine_game.c */
+    if (!engine_load_game()) return 1;
+#endif
     if (argc < 2) {
         fprintf(stderr, "usage: %s game.iso\n", argv[0]);
         return 2;
@@ -330,7 +456,12 @@ int main(int argc, char** argv) {
         fprintf(stderr, "cannot open %s\n", argv[1]);
         return 1;
     }
-    ppc_mem = VirtualAlloc(NULL, PPC_MEM_SIZE, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+    ppc_mem = VirtualAlloc(NULL, PPC_MEM_SIZE + 0x10000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE); /* a field read past the end of the last region reads 0 */
+#ifdef DOLN_ENGINE
+    extern uint8_t** engine_game_mem;
+    *engine_game_mem = ppc_mem;
+#endif
+    if (!boot_read()) return 1;
     uint32_t entry = load_dol();
     if (!entry) {
         fprintf(stderr, "no DOL in %s\n", argv[1]);
@@ -339,10 +470,18 @@ int main(int argc, char** argv) {
     setup_low_memory();
     extern void vi_start(void);
     ppc_guest_lock_init(); /* this thread runs the game */
-    if (getenv("DOLN_WATCHDOG") || getenv("DOLN_PROFILE"))
+    if (getenv("DOLN_WATCHDOG") || getenv("DOLN_PROFILE") || getenv("DOLN_BREAK"))
         DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &game_thread, 0, FALSE,
                         DUPLICATE_SAME_ACCESS);
     if (getenv("DOLN_WATCHDOG")) CreateThread(NULL, 0, watchdog, NULL, 0, NULL);
+    if (getenv("DOLN_BREAK")) {
+        char* end;
+        break_at = (uint32_t)strtoul(getenv("DOLN_BREAK"), &end, 16) & ~3u;
+        break_any = *end != '=';
+        if (!break_any) break_value = (uint32_t)strtoul(end + 1, NULL, 16);
+        AddVectoredExceptionHandler(1, on_write);
+        CreateThread(NULL, 0, set_break, NULL, 0, NULL);
+    }
     if (getenv("DOLN_PROFILE")) CreateThread(NULL, 0, profiler, NULL, 0, NULL);
     vi_start();
 

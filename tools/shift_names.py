@@ -1,8 +1,7 @@
 """Names a game's functions from the decomp of another release of it whose DOL is not at hand (Mario Party 5 PAL
-from the US decomp): both link the same objects in the same order, the PAL code only moved by a few bytes here and
-there. Functions named alike in both (found in the PAL DOL by discover/os_names/dsy) are anchors; between two anchors
-moved by the same amount every US function moved by it too. Where the amount changes, functions are placed from
-each side while their boundaries look like boundaries in the PAL code; what is left keeps the discovered names.
+from the US decomp): both link the same objects in the same order and most functions keep their size, so the two lists
+of sizes are aligned like two versions of a text: runs of sizes found once in each, then what lies between them. A
+function that grew or shrank is alone between two aligned neighbours. What does not line up keeps the discovered names.
 
 python shift_names.py game.dol discovered_symbols.txt reference_symbols.txt out_symbols.txt
 """
@@ -61,113 +60,95 @@ def lis(pairs):
     return out[::-1]
 
 
-def shift(mem, tgt, ref):
-    starts = {f[0] for f in tgt}
-
-    def fits(addr, size, need_start):
-        if addr not in mem or addr + size - 4 not in mem:
-            return False
-        if not is_end(mem[addr + size - 4]) or not is_end(mem.get(addr - 4, 0)):
-            return False
-        return addr in starts or not need_start
-
-    by_name = {}
-    for f in tgt:
-        if not unnamed(f[2]):
-            by_name.setdefault(f[2], []).append(f)
-    ref_count = {}
-    for f in ref:
-        ref_count[f[2]] = ref_count.get(f[2], 0) + 1
-    pairs = sorted((r[0], by_name[r[2]][0][0]) for r in ref
-                   if ref_count[r[2]] == 1 and len(by_name.get(r[2], [])) == 1 and by_name[r[2]][0][1] == r[1])
-    anchors = lis(pairs)
-    anchor_delta = {us: pal - us for us, pal in anchors}
-    placed = {}  # ref index -> (pal addr, size)
-
-    def run_fits(j, d, n=3):
-        """the n functions from j all land on boundaries when moved by d"""
-        return all(fits(ref[k][0] + d, ref[k][1], False) for k in range(j, min(j + n, len(ref))))
-
-    def resync(j, d):
-        """the amount the functions from j moved by, nearest to d; None if none within reach"""
-        for step in range(0, 0x1000, 4):
-            for nd in ((d + step, d - step) if step else (d,)):
-                if run_fits(j, nd):
-                    return nd
-        return None
-
-    # walk the reference in order: same amount while it fits; where it stops fitting, the amount is found again
-    # on the next functions, and the function in between takes what the change left (it grew or shrank)
-    d = anchors[0][1] - anchors[0][0] if anchors else 0
-    j = 0
-    while j < len(ref):
-        if ref[j][0] in anchor_delta:
-            d = anchor_delta[ref[j][0]]
-        start, size = ref[j][0] + d, ref[j][1]
-        if fits(start, size, False) and (j + 1 >= len(ref) or run_fits(j + 1, d, 1)):
-            placed[j] = (start, size)
-            j += 1
-            continue
-        k, nd = next(((k, nd) for k in range(j + 1, min(j + 6, len(ref)))
-                      for nd in [resync(k, d)] if nd is not None), (None, None))
-        if k is None:
-            if fits(start, size, False):
-                placed[j] = (start, size)
-            j += 1
-            continue
-        # functions j..k-1 lie between start and where k landed: from the front while their sizes fit, the
-        # last one takes what is left (it grew or shrank), unless the discovery starts something right after it
-        end = ref[k][0] + nd - (ref[k][0] - (ref[k - 1][0] + ref[k - 1][1]))
-        # the discovered starts first, if there are exactly as many: a size from the reference can end on a
-        # branch inside the function that grew (MP5 PAL's PauseWatchProc)
-        found = sorted(a for a in starts if start <= a < end)
-        if len(found) == k - j and found and found[0] == start:
-            for n, a in enumerate(found):
-                e = found[n + 1] if n + 1 < len(found) else end
-                if fits(a, e - a, False):
-                    placed[j + n] = (a, e - a)
-            d, j = nd, k
-            continue
-        s, i = start, j
-        while i < k:
-            gap = ref[i + 1][0] - (ref[i][0] + ref[i][1])
-            if i == k - 1 and end > s and not (s + ref[i][1] + gap in starts and fits(s, ref[i][1], False)):
-                if fits(s, end - s, False):
-                    placed[i] = (s, end - s)
-                    i += 1
+def align(a, b):
+    """pairs (i, j), increasing in both, of equal items of the sequences a and b: the longest runs found exactly once in
+    each side first, then the same between them"""
+    out, todo = [], [(0, len(a), 0, len(b))]
+    while todo:
+        a0, a1, b0, b1 = todo.pop()
+        while a0 < a1 and b0 < b1 and a[a0] == b[b0]:
+            out.append((a0, b0))
+            a0, b0 = a0 + 1, b0 + 1
+        while a0 < a1 and b0 < b1 and a[a1 - 1] == b[b1 - 1]:
+            a1, b1 = a1 - 1, b1 - 1
+            out.append((a1, b1))
+        for n in (12, 8, 6, 5, 4, 3, 2, 1):
+            runs = ({}, {})
+            for side, seq, lo, hi in ((0, a, a0, a1), (1, b, b0, b1)):
+                for i in range(lo, hi - n + 1):
+                    runs[side].setdefault(tuple(seq[i:i + n]), []).append(i)
+            once = lis(sorted((v[0], runs[1][k][0]) for k, v in runs[0].items()
+                              if len(v) == 1 and len(runs[1].get(k, ())) == 1))
+            if once:
                 break
-            if not fits(s, ref[i][1], False):
-                break
-            placed[i] = (s, ref[i][1])
-            s += ref[i][1] + gap
-            i += 1
-        # several changed in a row: the discovered starts, if there are exactly as many
-        found = sorted(a for a in starts if s <= a < end)
-        if i < k and len(found) == k - i and found[0] == s:
-            for n, a in enumerate(found):
-                e = found[n + 1] if n + 1 < len(found) else end
-                if fits(a, e - a, False):
-                    placed[i + n] = (a, e - a)
-        d, j = nd, k
-    return anchors, placed
+        for i, j in once if a0 < a1 and b0 < b1 else ():
+            if i < a0 or j < b0:
+                continue  # inside the run before
+            todo.append((a0, i, b0, j))
+            while i < a1 and j < b1 and a[i] == b[j]:
+                out.append((i, j))
+                i, j = i + 1, j + 1
+            a0, b0 = i, j
+        if once:
+            todo.append((a0, a1, b0, b1))
+    return sorted(out)
+
+
+def shift(tgt, ref):
+    """number of functions aligned by size, {reference index: (address, size) in the game}"""
+    placed = {}
+
+    def gaps(pairs, i0, i2, j0, j2):
+        """what lies between the pairs, in ref[i0:i2] and tgt[j0:j2]"""
+        for (i, j), (i1, j1) in zip([(i0 - 1, j0 - 1)] + pairs, pairs + [(i2, j2)]):
+            yield i + 1, i1, j + 1, j1
+
+    def whole(i, i1, j, j1):
+        """the discovery cut one in pieces or left two in one: the reference's sizes, where both sides end together
+        again; what is left of the gap"""
+        k = i
+        while k < i1 and j < j1:
+            d = tgt[j][0] - ref[i][0]
+            end = ref[k][0] + ref[k][1] + d
+            k += 1
+            n = next((n for n in range(j, j1) if tgt[n][0] + tgt[n][1] == end), None)
+            if n is not None:
+                placed.update({m: (ref[m][0] + d, ref[m][1]) for m in range(i, k)})
+                i, j = k, n + 1
+        return i, i1, j, j1
+
+    pairs = align([f[1] for f in ref], [f[1] for f in tgt])
+    for gap in gaps(pairs, 0, len(ref), 0, len(tgt)):
+        i, i1, j, j1 = whole(*gap)
+        at = {tgt[k][2]: k for k in range(j, j1) if not unnamed(tgt[k][2])}  # then the names found in both
+        named = lis([(k, at[ref[k][2]]) for k in range(i, i1) if ref[k][2] in at])
+        placed.update({k: (tgt[n][0], tgt[n][1]) for k, n in named})
+        for gap in gaps(named, i, i1, j, j1):
+            i, i1, j, j1 = whole(*gap)
+            r, t = range(i, i1), tgt[j:j1]
+            # as many left on both sides: their sizes changed (up to 8 times: MP5's PauseWatchProc)
+            if len(r) == len(t) and all(f[1] <= 8 * ref[k][1] and ref[k][1] <= 8 * f[1] for k, f in zip(r, t)):
+                placed.update({k: (f[0], f[1]) for k, f in zip(r, t)})
+    placed.update({i: (tgt[j][0], tgt[j][1]) for i, j in pairs})
+    return len(pairs), placed
 
 
 def main():
     dol, tgt_path, ref_path, out_path = sys.argv[1:5]
     mem, tgt, ref = code_words(dol), read_funcs(tgt_path), read_funcs(ref_path)
-    anchors, placed = shift(mem, tgt, ref)
-    # an SDK name the discovery found (byte signatures) beats the decomp's: MP5's calls GXInitLightAttnA "...K"
-    sdk = {f[0]: f[2] for f in tgt if SDK.match(f[2])}
+    aligned, placed = shift(tgt, ref)
+    # an SDK name the discovery found (byte signatures) beats the decomp's (MP5's calls GXInitLightAttnA "...K"; PAL
+    # libraries have OSGetEuRgb60Mode where the US ones have OSGetProgressiveMode, same size), unless the decomp has
+    # it at another place (Melee: a 0x24-byte game function was found to be SIRefreshSamplingRate)
+    ref_names = {f[2] for f in ref}
+    sdk = {f[0]: f[2] for f in tgt if SDK.match(f[2]) and f[2] not in ref_names}
     out = sorted((pal, size, sdk.get(pal, ref[j][2]), ref[j][3], ref[j][4]) for j, (pal, size) in placed.items())
-    # overlapping placements: neither is trusted
-    bad = {i for i in range(1, len(out)) if out[i][0] < out[i - 1][0] + out[i - 1][1]}
-    bad |= {i - 1 for i in bad}
-    out = [f for i, f in enumerate(out) if i not in bad]
-    # a name given twice is given to neither
-    count = {}
+    # a name given twice is given to neither, or to the only one that is not a file's own
+    count, shared = {}, {}
     for f in out:
         count[f[2]] = count.get(f[2], 0) + 1
-    out = [f for f in out if count[f[2]] == 1]
+        shared[f[2]] = shared.get(f[2], 0) + ("scope:local" not in f[4])
+    out = [f for f in out if count[f[2]] == 1 or shared[f[2]] == 1 and "scope:local" not in f[4]]
     # discovered functions the placed ones do not cover are kept
     cover = sorted((f[0], f[0] + f[1]) for f in out)
     starts = [c[0] for c in cover]
@@ -188,8 +169,8 @@ def main():
         for addr, name, sec, rest in objs:
             fo.write(f"{name} = .{sec}:0x{addr:08X}; // type:object{rest}\n")
     named = sum(1 for f in out + kept if not unnamed(f[2]))
-    print(f"{len(anchors)} anchors, {len(out)} of {len(ref)} reference functions placed "
-          f"({len(bad)} overlapping dropped), {len(kept)} discovered kept, {named} named, {len(objs)} variables")
+    print(f"{len(out)} of {len(ref)} reference functions placed ({aligned} by size), "
+          f"{len(kept)} discovered kept, {named} named, {len(objs)} variables")
 
 
 OBJ = re.compile(r"^(\S+) = \.(\w+):0x([0-9A-Fa-f]+); // type:object(.*)$")
@@ -210,11 +191,12 @@ def data_refs(dol, mem):
     """addresses the code builds: lis + addi/ori/load/store, and r13/r2 (small data) offsets"""
     hi, refs, sda = {}, set(), {}
     words = sorted(mem.items())
-    for a, w in words[:0x100]:  # __init_registers: lis/ori r2 and r13
-        if w >> 26 == 15 and (w >> 16) & 31 == 0 and (w >> 21) & 31 in (2, 13):
-            sda[(w >> 21) & 31] = (w & 0xFFFF) << 16
-        elif w >> 26 == 24 and (w >> 21) & 31 in (2, 13) and (w >> 21) & 31 == (w >> 16) & 31:
-            sda[(w >> 21) & 31] = sda.get((w >> 21) & 31, 0) | (w & 0xFFFF)
+    for a, w in words:  # __init_registers: lis/ori r2 and r13, set there first (Melee's is 0x2200 bytes in)
+        reg = (w >> 21) & 31
+        if w >> 26 == 15 and (w >> 16) & 31 == 0 and reg in (2, 13):
+            sda.setdefault(reg, (w & 0xFFFF) << 16)
+        elif w >> 26 == 24 and reg in sda and reg == (w >> 16) & 31 and not sda[reg] & 0xFFFF:
+            sda[reg] |= w & 0xFFFF
     dform = {14, 24} | set(range(32, 56))
     for a, w in words:
         op, rd, ra, imm = w >> 26, (w >> 21) & 31, (w >> 16) & 31, w & 0xFFFF
@@ -290,16 +272,15 @@ def shift_objects(dol, mem, objs):
 
 
 def _selftest():
-    # two functions moved by +8 after a 8-byte longer one: anchors a, c (each side), b shifted in between
-    blr = 0x4E800020
-    mem = {a: 0x60000000 for a in range(0x1000, 0x1100, 4)}
-    for end in (0x1010, 0x1038, 0x1050):
-        mem[end - 4] = blr
-    mem[0x0FFC] = blr
-    tgt = [[0x1000, 0x10, "a", "text", ""], [0x1010, 0x28, "fn_1010", "text", ""], [0x1038, 0x18, "c", "text", ""]]
-    ref = [[0x1000, 0x10, "a", "text", ""], [0x1010, 0x20, "b", "text", ""], [0x1030, 0x18, "c", "text", ""]]
-    anchors, placed = shift(mem, tgt, ref)
-    assert placed[1] == (0x1010, 0x28), placed
+    def funcs(*sizes):
+        return [[0x1000 + sum(sizes[:i]), z, f"fn_{i}", "text", ""] for i, z in enumerate(sizes)]
+    # the second grew from 0x20 to 0x28; then one cut in two pieces (0x40 = 0x3C + 4)
+    assert shift(funcs(0x10, 0x28, 0x18, 0x3C, 4, 0x30), funcs(0x10, 0x20, 0x18, 0x40, 0x30)) == (3, {
+        0: (0x1000, 0x10), 1: (0x1010, 0x28), 2: (0x1038, 0x18), 3: (0x1050, 0x40), 4: (0x1090, 0x30)})
+    # two the discovery left in one
+    assert shift(funcs(8, 0x30, 12), funcs(8, 0x20, 0x10, 12))[1][2] == (0x1028, 0x10)
+    # a function added in the game, equal sizes around it: the run tells where, nothing takes its place
+    assert shift(funcs(8, 12, 16, 0x50, 8, 12, 20), funcs(8, 12, 16, 8, 12, 20))[1][3] == (0x1074, 8)
 
 
 if __name__ == "__main__":

@@ -1,8 +1,11 @@
 // dolnative's menu: the GameCube discs of a few folders (banner, title and maker read from the disc), the
 // enhancement settings, and a game prepared then launched through tools/dolnative.py, the menu coming back
 // when the game closes.
-//   dolnative_menu [--list] [--at X,Y]
-// --list prints the games found and stops; --at places the window (a test off the screen).
+//   dolnative_menu [--list] [--saves] [--import-saves FILE...] [--cards] [--install FILE] [--at X,Y]
+// --list prints the games found and stops; --saves the saves of the memory cards; --import-saves takes saves (files or
+// folders) to the cards of slot A, replacing none; --cards opens on the memory cards; --install takes a
+// mod (patch or archive) as if it was dropped on the window; --at places the window (a test
+// off the screen).
 // Settings: %LOCALAPPDATA%\dolnative\menu.json. The game reads the enhancements from DOLN_* variables
 // (runtime/natives_vi.c): none set = the game as the console shows it.
 #define WIN32_LEAN_AND_MEAN
@@ -22,8 +25,10 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
+#include "../runtime/texts.hpp"
 namespace fs = std::filesystem;
 
 static std::wstring widen(const std::string& s, UINT codepage = CP_UTF8) {
@@ -36,6 +41,12 @@ static std::string narrow(const std::wstring& w) {
   WideCharToMultiByte(CP_UTF8, 0, w.data(), int(w.size()), s.data(), int(s.size()), nullptr, nullptr);
   return s;
 }
+// a text of runtime/texts.inc, by its French one
+static std::string value(const std::wstring& s) { return narrow(s); }
+template <class N> static std::enable_if_t<std::is_integral_v<N>, std::string> value(N n) { return std::to_string(n); }
+template <class... A> static std::wstring T(const wchar_t* fr, const A&... a) { return widen(texts::T(narrow(fr).c_str(), value(a)...)); }
+// "{0} bloc" or "{0} blocs": none is plural too, but in French
+static std::wstring count(size_t n, const wchar_t* one, const wchar_t* many) { return T(n > 1 || (!n && texts::language != texts::FR) ? many : one, n); }
 static std::wstring lower(std::wstring s) {
   for (auto& c : s) c = towlower(c);
   return s;
@@ -43,6 +54,17 @@ static std::wstring lower(std::wstring s) {
 static fs::path cache_dir() {
   const wchar_t* base = _wgetenv(L"LOCALAPPDATA");
   return (base ? fs::path(base) : fs::temp_directory_path()) / "dolnative";
+}
+// tools/, runtime/...: next to the launcher in the package for players, else the sources it was built from
+static const fs::path& root_dir() {
+  static const fs::path root = [] {
+    wchar_t exe[MAX_PATH] = L"";
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    std::error_code e;
+    const fs::path here = fs::path(exe).parent_path();
+    return fs::exists(here / "tools" / "dolnative.py", e) ? here : fs::path(DOLN_ROOT);
+  }();
+  return root;
 }
 static uint32_t be32(const uint8_t* p) { return uint32_t(p[0]) << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
 static uint32_t le32(const uint8_t* p) { return p[0] | p[1] << 8 | p[2] << 16 | uint32_t(p[3]) << 24; }
@@ -55,11 +77,16 @@ static bool read_at(FILE* f, uint64_t offset, void* out, size_t size) {
 struct Game {
   fs::path file;               // as found in the folders
   std::string id;              // GALP01... (empty: unknown until the disc is converted)
+  std::string key;             // its folder in games begins so: "GALP01-", "mod-<name>~" for a disc made by a patch
+  std::string base;            // the ID of the disc a patch was applied to (empty: not such a disc)
+  bool patched = false;
   int disc = 0, version = 0;
   std::wstring title, maker, description;
   std::vector<uint32_t> banner; // 96x32 ARGB, empty when unknown
   bool ready = false;           // translated and compiled already
   SDL_Texture* texture = nullptr;
+  SDL_Texture* tile = nullptr; // what the game showed the last time it was played, small
+  bool tile_read = false;
 };
 
 // a text field of the disc (Shift-JIS on Japanese discs, Windows-1252 on the others), cut at its first 0
@@ -109,7 +136,8 @@ static bool read_iso(const fs::path& path, Game& g) {
       g.banner = untile_banner(bnr.data() + 0x20);
       // BNR2 (PAL) has six languages of 0x140 bytes: English, German, French...; BNR1 one
       const bool six = !std::memcmp(bnr.data(), "BNR2", 4) && bnr.size() >= 0x1820 + 6 * 0x140;
-      for (int lang : six ? std::vector<int>{2, 0} : std::vector<int>{0}) {
+      constexpr int place[texts::kLanguages] = {2, 0, 1, 3, 4, 5}; // of the menu's languages in it
+      for (int lang : six ? std::vector<int>{place[texts::language], 0} : std::vector<int>{0}) {
         const uint8_t* t = bnr.data() + 0x1820 + lang * 0x140;
         std::wstring title = field(t + 0x40, 0x40, japanese);
         if (title.empty()) title = field(t, 0x20, japanese);
@@ -180,39 +208,44 @@ static fs::path converted(const fs::path& file) {
 }
 
 // shortcut: "ready" = a build exists for this disc ID (any dump of it), not dolnative.py's DOL digest
-static bool is_ready(const std::string& id) {
-  if (id.empty()) return false;
+static bool is_ready(const Game& g) {
+  if (g.key.empty()) return false;
   std::error_code e;
   for (const auto& d : fs::directory_iterator(cache_dir() / "games", e))
-    if (d.path().filename().string().starts_with(id + "-") && fs::is_regular_file(d.path() / "dolnative.exe", e)) return true;
+    if (d.path().filename().string().starts_with(g.key) && fs::is_regular_file(d.path() / "dolnative.exe", e)) return true;
   return false;
 }
 
-// A local seed belongs to its build. A distributed seed can also prepare an unbuilt game.
-static bool wants_shaders(const std::string& id) {
-  if (id.empty()) return false;
+// The games already prepared, whose shaders are not all compiled yet.
+static bool wants_shaders(const Game& g) {
+  if (g.key.empty()) return false;
   std::error_code e;
-  const auto known = fs::path(DOLN_ROOT) / "runtime" / "shaders" / (id + ".db.xz");
+  const fs::path seeds = root_dir() / "runtime" / "shaders";
+  const fs::path known = seeds / ((g.patched && !fs::exists(seeds / (g.id + ".db.xz"), e) ? g.base : g.id) + ".db.xz");
   const auto bundled_time = fs::last_write_time(known, e);
   const bool bundled = !e;
-  bool installed = false;
   for (const auto& d : fs::directory_iterator(cache_dir() / "games", e)) {
-    if (!d.path().filename().string().starts_with(id + "-")) continue;
+    if (!d.path().filename().string().starts_with(g.key)) continue;
     const auto exe = fs::last_write_time(d.path() / "dolnative.exe", e);
+    if (e && fs::exists(d.path() / "freed", e)) return false; // its room was wanted: made again when it is launched
     if (e) continue;
-    installed = true;
     const auto seed = fs::last_write_time(d.path() / "initial_pipeline_cache.db", e);
     if (e && !bundled) continue;
-    const auto done = fs::last_write_time(d.path() / "shaders.done", e);
+    const wchar_t* backend = _wgetenv(L"DOLN_BACKEND"); // shaders_mark() in tools/dolnative.py
+    const auto done = fs::last_write_time(d.path() / (backend ? L"shaders-" + std::wstring(backend) + L".done" : L"shaders.done"), e);
     if (e || done < exe || done < seed || (bundled && done < bundled_time)) return true;
   }
-  return !installed && bundled;
+  return false; // never launched: preparing it takes minutes and hundreds of MB, its player asks for it
 }
 
 static const wchar_t* kDiscExts[] = {L".iso", L".gcm", L".rvz", L".wia", L".gcz", L".zip", L".7z"};
 
-static std::vector<Game> find_games(const std::vector<std::wstring>& folders) {
+static std::string json_value(const std::string& text, const std::string& key);
+
+static std::vector<Game> find_games(std::vector<std::wstring> folders) {
   std::vector<Game> games;
+  const fs::path made = cache_dir() / "discs" / "mods"; // by the patches (tools/mods.py)
+  folders.push_back(made.wstring());
   for (const std::wstring& folder : folders) {
     std::error_code e;
     for (const auto& entry : fs::directory_iterator(folder, e)) {
@@ -231,15 +264,25 @@ static std::vector<Game> find_games(const std::vector<std::wstring>& folders) {
         }
       }
       if (g.title.empty()) g.title = g.file.stem().wstring();
+      if (g.patched = folder == made.wstring(); g.patched) { // named after its patch: the disc often says the original's title
+        std::ifstream f(fs::path(g.file).replace_extension(L".json"), std::ios::binary);
+        const std::string about((std::istreambuf_iterator<char>(f)), {});
+        if (const std::string name = json_value(about, "name"); !name.empty()) g.title = widen(name);
+        g.base = json_value(about, "base");
+        g.key = "mod-" + narrow(g.file.stem().wstring()) + "~";
+      } else if (!g.id.empty()) {
+        g.key = g.id + "-";
+      }
       // the same disc twice (an .rvz and a .zip of it, two folders): the first one found
-      if (!g.id.empty() && std::any_of(games.begin(), games.end(), [&](const Game& o) {
+      if (!g.id.empty() && !g.patched && std::any_of(games.begin(), games.end(), [&](const Game& o) {
             return o.id == g.id && o.disc == g.disc && o.version == g.version; }))
         continue;
-      g.ready = is_ready(g.id);
+      g.ready = is_ready(g);
       games.push_back(std::move(g));
     }
   }
   std::sort(games.begin(), games.end(), [](const Game& a, const Game& b) {
+    if (a.id.empty() != b.id.empty()) return b.id.empty(); // the archives not read yet: known by their file only
     const int c = _wcsicmp(a.title.c_str(), b.title.c_str());
     return c ? c < 0 : a.disc < b.disc;
   });
@@ -247,7 +290,7 @@ static std::vector<Game> find_games(const std::vector<std::wstring>& folders) {
 }
 
 // ---- the settings, kept in menu.json; each one an index into its values, 0 the console's look ----
-enum { SCALE, ASPECT, SIDES, MSAA, ANISOTROPY, FULLSCREEN, VSYNC, PAL60, TARGET_FPS, FPS, RA, RA_HARDCORE, kChoices };
+enum { LANGUAGE, SCALE, ASPECT, SIDES, MSAA, ANISOTROPY, FULLSCREEN, VSYNC, PAL60, TARGET_FPS, FPS, BACKEND, RA, RA_HARDCORE, kChoices };
 struct Choice {
   const char* key;                    // in menu.json
   const wchar_t* label;
@@ -256,16 +299,19 @@ struct Choice {
   const wchar_t* about;
 };
 static const Choice kChoiceList[kChoices] = {
+  {"language", L"Langue", {"auto", "fr", "en", "de", "es", "it", "nl"},
+   {L"Automatique (Windows)", L"Français", L"English", L"Deutsch", L"Español", L"Italiano", L"Nederlands"},
+   L"La langue des menus de dolnative. Celle des jeux ne change pas : elle se choisit dans chaque jeu."},
   {"scale", L"Résolution du rendu", {"1", "2", "3", "4", "window"}, {L"Console 640×480", L"2× (1280×960)", L"3× (1920×1440)", L"4× (2560×1920)", L"Taille de la fenêtre"},
    L"La résolution des images 3D, en multiple de celle de la console. « Console » garde les pixels d'origine ; "
    L"« Taille de la fenêtre » dessine à la résolution de l'écran."},
   {"aspect", L"Format de l'image", {"fit", "wide-hud"}, {L"4:3 (console)", L"16:9 adaptatif"},
    L"4:3 garde l'image d'origine avec des bandes sur les côtés. Le 16:9 adaptatif remplit l'écran large sans jamais "
    L"déformer l'image : plus de décor sur les côtés, le HUD suivant les bords de l'écran (une scène sans décor hors "
-   L"cadre est recadrée ou garde ses bandes)."},
-  {"sides", L"Côtés des scènes en 4:3", {"black", "fill"}, {L"Bandes noires", L"Prolongés depuis l'image"},
-   L"En 16:9, quand une scène ne peut pas être élargie (menus, images plein écran, flipper…) : bandes noires "
-   L"sur les côtés, ou côtés remplis en prolongeant les bords de l'image."},
+   L"cadre est recadrée, ou ses côtés sont remplis)."},
+  {"side_fill", L"Côtés des scènes en 4:3", {"fill", "black"}, {L"Prolongés depuis l'image", L"Bandes noires"},
+   L"En 16:9, quand une scène ne peut pas être élargie (menus, images plein écran, flipper…) : côtés "
+   L"remplis en prolongeant les bords de l'image, ou bandes noires."},
   {"msaa", L"Anticrénelage (MSAA)", {"1", "2", "4", "8"}, {L"Désactivé", L"2×", L"4×", L"8×"},
    L"Adoucit les bords en escalier des objets 3D. Plus la valeur est haute, plus la carte graphique travaille."},
   {"anisotropy", L"Filtrage anisotrope", {"1", "2", "4", "8", "16"}, {L"Désactivé", L"2×", L"4×", L"8×", L"16×"},
@@ -284,6 +330,8 @@ static const Choice kChoiceList[kChoices] = {
    L"Modifiable aussi en jeu via F1."},
   {"fps", L"Images par seconde", {"0", "1"}, {L"Masquées", L"Affichées"},
    L"Un compteur d'images par seconde dans le coin de l'image."},
+  {"backend", L"Interface graphique", {"d3d12", "d3d11", "vulkan"}, {L"Automatique", L"Direct3D 11", L"Vulkan"},
+   L"À changer seulement si un jeu est lent ou s'affiche mal : essayez alors Direct3D 11, puis Vulkan."},
   {"ra", L"RetroAchievements", {"1", "0"}, {L"Activés", L"Désactivés"},
    L"Les succès de retroachievements.org. La connexion à votre compte se fait en jeu : F1, puis « Se connecter » "
    L"(seul le jeton de session est gardé, jamais le mot de passe). Sans compte, rien n'est envoyé."},
@@ -296,6 +344,18 @@ struct Settings {
   std::vector<std::wstring> folders; // none yet: asked at the first launch
   std::wstring dolphintool;  // DolphinTool.exe, to convert .rvz discs (empty: DOLPHINTOOL or Program Files)
 };
+// The Python that runs the tools: the launcher's own (DOLN_PYTHON, or the package's), else the py launcher of python.org's
+// installer, else python on PATH (Microsoft Store builds have no py)
+static const std::wstring& python() {
+  static const std::wstring p = [] {
+    if (const wchar_t* e = _wgetenv(L"DOLN_PYTHON"); e && *e) return L"\"" + std::wstring(e) + L"\"";
+    std::error_code none;
+    if (const fs::path own = root_dir() / "python" / "python.exe"; fs::exists(own, none)) return L"\"" + own.wstring() + L"\"";
+    wchar_t found[MAX_PATH];
+    return std::wstring(SearchPathW(nullptr, L"py.exe", nullptr, MAX_PATH, found, nullptr) ? L"py -3" : L"python");
+  }();
+  return p;
+}
 static fs::path settings_path() { return cache_dir() / "menu.json"; }
 
 // the value of "key" in a flat JSON object: a string's text (\\ and \" undone)
@@ -346,19 +406,22 @@ static void save_settings(const Settings& s) {
   f << "  \"folders\": " << json_string(folders) << ",\n  \"dolphintool\": " << json_string(s.dolphintool) << "\n}\n";
 }
 
+static void apply_language(const Settings& s) { // here, and in the tools and the games started from here
+  texts::language = texts::find_language(kChoiceList[LANGUAGE].names[s.choice[LANGUAGE]]);
+  SetEnvironmentVariableW(L"DOLN_LANG", widen(texts::kCodes[texts::language]).c_str());
+}
+
 // a folder or a file chosen in the Windows dialog (empty: cancelled)
-static std::wstring pick(bool folder, HWND owner) {
+static std::wstring pick(bool folder, HWND owner, const std::wstring& title = T(L"Choisissez le dossier de vos jeux GameCube"),
+                         COMDLG_FILTERSPEC filter = {L"DolphinTool", L"DolphinTool.exe"}) {
   std::wstring out;
   IFileOpenDialog* dialog = nullptr;
   if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog)))) return out;
   FILEOPENDIALOGOPTIONS options = 0;
   dialog->GetOptions(&options);
   dialog->SetOptions(options | FOS_FORCEFILESYSTEM | (folder ? FOS_PICKFOLDERS : 0));
-  if (folder) dialog->SetTitle(L"Choisissez le dossier de vos jeux GameCube");
-  else {
-    const COMDLG_FILTERSPEC filter{L"DolphinTool", L"DolphinTool.exe"};
-    dialog->SetFileTypes(1, &filter);
-  }
+  if (folder) dialog->SetTitle(title.c_str());
+  else dialog->SetFileTypes(1, &filter);
   IShellItem* item = nullptr;
   if (SUCCEEDED(dialog->Show(owner)) && SUCCEEDED(dialog->GetResult(&item))) {
     wchar_t* path = nullptr;
@@ -456,7 +519,7 @@ struct Run {
       playing = true; // the game's own first line
     }
     recent.push_back(w);
-    if (recent.size() > 200) recent.erase(recent.begin(), recent.begin() + 100);
+    if (recent.size() > 4000) recent.erase(recent.begin(), recent.begin() + 2000);
   }
 
   bool begin(std::wstring command, const fs::path& folder, DWORD priority = NORMAL_PRIORITY_CLASS) {
@@ -539,138 +602,76 @@ static std::wstring step_name(const std::wstring& s) {
     {L"disc conversion", L"Conversion du disque"}, {L"extracting", L"Extraction de l'archive"},
     {L"function discovery", L"Recherche des fonctions"}, {L"names from Dolphin's signatures", L"Noms des fonctions (signatures)"},
     {L"names from calls", L"Noms des fonctions (appels)"}, {L"names from", L"Noms des fonctions (jeux connus)"},
-    {L"OS names", L"Noms du système"}, {L"function list", L"Liste des fonctions"},
+    {L"names", L"Noms des fonctions"}, {L"known names", L"Noms des fonctions"},
+    {L"OS names", L"Noms du système"}, {L"sound routines", L"Routines sonores"}, {L"program", L"Programme secondaire"}, {L"function list", L"Liste des fonctions"},
     {L"translation", L"Traduction du code"}, {L"game display lists", L"Listes d'affichage"},
     {L"model meshes", L"Maillages des modèles"}, {L"configuration", L"Préparation de la compilation"},
     {L"compilation", L"Compilation"}, {L"mods", L"Préparation des mods"}};
   for (const auto& [from, to] : names)
-    if (s.starts_with(from)) return to;
+    if (s.starts_with(from)) return T(to);
   return s;
 }
 
-// ---- drawing: a 960x540 canvas scaled to the window ----
-static SDL_Renderer* g_renderer;
-static Texts g_texts;
-static float g_k = 1, g_ox, g_oy; // pixels per canvas unit; the canvas' corner in pixels
-static const float kW = 960, kH = 540;
+#include "look.hpp"
 
-static void color(uint32_t rgb, uint8_t alpha = 255) {
-  SDL_SetRenderDrawColor(g_renderer, uint8_t(rgb >> 16), uint8_t(rgb >> 8), uint8_t(rgb), alpha);
-}
-static SDL_FRect px(float x, float y, float w, float h) { return {g_ox + x * g_k, g_oy + y * g_k, w * g_k, h * g_k}; }
-static void fill(float x, float y, float w, float h, uint32_t rgb, uint8_t alpha = 255) {
-  color(rgb, alpha);
-  const SDL_FRect r = px(x, y, w, h);
-  SDL_RenderFillRect(g_renderer, &r);
-}
-static void gradient(float x, float y, float w, float h, uint32_t top, uint32_t bottom) {
-  auto c = [](uint32_t rgb) { return SDL_FColor{(rgb >> 16 & 255) / 255.f, (rgb >> 8 & 255) / 255.f, (rgb & 255) / 255.f, 1}; };
-  const SDL_FRect r = px(x, y, w, h);
-  const SDL_Vertex v[4] = {{{r.x, r.y}, c(top), {}}, {{r.x + r.w, r.y}, c(top), {}},
-                           {{r.x, r.y + r.h}, c(bottom), {}}, {{r.x + r.w, r.y + r.h}, c(bottom), {}}};
-  const int index[6] = {0, 1, 2, 2, 1, 3};
-  SDL_RenderGeometry(g_renderer, nullptr, v, 4, index, 6);
-}
-enum { LEFT = 0, CENTER = 1, RIGHT = 2 };
-struct Style { float size = 14; uint32_t rgb = 0xFFFFFF; bool bold = false, mono = false, wrap = false; int align = LEFT; };
-// draws str with its left (or center, or right) edge at x; width: its room (0: unbounded). Its height.
-static float text(float x, float y, const std::wstring& str, Style st, float width = 0) {
-  if (str.empty()) return 0;
-  const Label& l = g_texts.get(str, int(st.size * g_k + 0.5f), st.bold, st.mono, int(width * g_k), st.wrap);
-  if (!l.texture) return l.h / g_k;
-  const SDL_FRect at = px(x, y, 0, 0);
-  const float left = st.align == CENTER ? at.x - l.w / 2.f : st.align == RIGHT ? at.x - l.w : at.x;
-  const SDL_FRect r{std::round(left), std::round(at.y), float(l.w), float(l.h)};
-  SDL_SetTextureColorMod(l.texture, uint8_t(st.rgb >> 16), uint8_t(st.rgb >> 8), uint8_t(st.rgb));
-  SDL_RenderTexture(g_renderer, l.texture, nullptr, &r);
-  return l.h / g_k;
-}
-static void banner(const Game& g, float x, float y, float w) { // 96x32, 3:1
-  if (!g.texture) {
-    fill(x, y, w, w / 3, 0x3A3870);
-    text(x + w / 2, y + w / 6 - w * 0.09f, g.id.empty() ? L"?" : widen(g.id), {w * 0.11f, 0xB8B6E8, true, false, false, CENTER});
-    return;
-  }
-  const SDL_FRect r = px(x, y, w, w / 3);
-  SDL_RenderTexture(g_renderer, g.texture, nullptr, &r);
-}
-static bool inside(float x0, float y0, float x, float y, float w, float h) { return x0 >= x && x0 < x + w && y0 >= y && y0 < y + h; }
-
-static const uint32_t kBack1 = 0x2A2763, kBack2 = 0x120F33, kPanel = 0x1C1A48, kAccent = 0x7B6CF6, kMuted = 0xA9A6D6,
-                      kReady = 0x58D68D, kTodo = 0xF5B041, kError = 0xFF6B6B;
-
-static SDL_Texture* g_logo = nullptr;
-
-static void load_logo(SDL_Window* window) {
-  HMODULE app = GetModuleHandleW(nullptr);
-  HRSRC res = FindResourceW(app, MAKEINTRESOURCEW(101), RT_RCDATA);
-  if (!res) return;
-  const void* data = LockResource(LoadResource(app, res));
-  if (!data) return;
-  SDL_Surface* logo = SDL_LoadPNG_IO(SDL_IOFromConstMem(data, SizeofResource(app, res)), true);
-  if (!logo) return;
-
-  // The leftmost square below the top margin contains the standalone cube.
-  const SDL_Rect cube{0, 62, 600, 600};
-  if (SDL_Surface* icon = SDL_CreateSurface(128, 128, SDL_PIXELFORMAT_RGBA32)) {
-    SDL_SetSurfaceBlendMode(logo, SDL_BLENDMODE_NONE);
-    if (SDL_BlitSurfaceScaled(logo, &cube, icon, nullptr, SDL_SCALEMODE_LINEAR))
-      SDL_SetWindowIcon(window, icon);
-    SDL_DestroySurface(icon);
-  }
-  // Downsample once at startup in steps to preserve thin edges at menu scale.
-  while (logo->w > 540) {
-    SDL_Surface* smaller = SDL_ScaleSurface(logo, logo->w / 2, logo->h / 2, SDL_SCALEMODE_LINEAR);
-    if (!smaller) break;
-    SDL_DestroySurface(logo);
-    logo = smaller;
-  }
-  SDL_SetSurfaceBlendMode(logo, SDL_BLENDMODE_BLEND);
-  g_logo = SDL_CreateTextureFromSurface(g_renderer, logo);
-  SDL_DestroySurface(logo);
+static std::wstring size_text(double n) { // as mods.py says it
+  wchar_t out[32];
+  swprintf(out, 32, n >= 999.5e6 && n < 99.95e9 ? L"%.1f" : L"%.0f", n / (n >= 999.5e6 ? 1e9 : n >= 999.5e3 ? 1e6 : 1e3));
+  for (wchar_t& c : out) c = c == L'.' && texts::language != texts::EN ? L',' : c;
+  return T(n >= 999.5e6 ? L"{0} Go" : n >= 999.5e3 ? L"{0} Mo" : L"{0} Ko", out);
 }
 
-static void top_bar(const std::wstring& heading) {
-  gradient(0, 0, kW, kH, kBack1, kBack2);
-  fill(0, 0, kW, 52, 0xF5F8FC);
-  if (g_logo) {
-    const SDL_FRect dst = px(24, 4, 132, 44);
-    SDL_RenderTexture(g_renderer, g_logo, nullptr, &dst);
-  } else {
-    text(28, 14, L"dolnative", {22, 0x403C78, true});
-  }
-  fill(175, 14, 1, 24, 0xCAD3E4);
-  text(193, 17, heading, {15, 0x373565}, kW - 300);
-  const time_t now = time(nullptr);
-  tm t{};
-  localtime_s(&t, &now);
-  wchar_t clock[16];
-  swprintf(clock, 16, L"%02d:%02d", t.tm_hour, t.tm_min);
-  text(kW - 28, 16, clock, {18, 0x373565, true, false, false, RIGHT});
-  fill(0, 52, kW, 1, 0x1599DF);
+// what the mods page takes: a patch of the whole disc, or an archive of files
+static const wchar_t* kModExts[] = {L".xdelta", L".xdelta3", L".vcdiff", L".zip", L".7z", L".rar"};
+static bool is_mod(const fs::path& p) {
+  const std::wstring ext = lower(p.extension().wstring());
+  return std::any_of(std::begin(kModExts), std::end(kModExts), [&](const wchar_t* x) { return ext == x; });
 }
-static void bottom_bar(const std::wstring& hints) {
-  fill(0, kH - 38, kW, 38, 0x0D0B26, 200);
-  text(kW / 2, kH - 28, hints, {13, kMuted, false, false, false, CENTER}, kW - 40);
-}
+
+#include "cards_page.hpp"
+#include "mod_card.hpp"
 
 int main(int argc, char** argv) {
   Settings settings = load_settings();
+  apply_language(settings);
   bool ask_folder = settings.folders.empty(); // the first launch
   std::vector<Game> games = find_games(settings.folders);
-  bool list_only = false, list_shaders = false;
+  bool list_only = false, list_shaders = false, list_saves = false, show_cards = false;
+  std::vector<fs::path> bring_files;
+  fs::path mod_file;
   int at_x = SDL_WINDOWPOS_CENTERED, at_y = SDL_WINDOWPOS_CENTERED;
   for (int i = 1; i < argc; ++i) {
     if (!std::strcmp(argv[i], "--list")) list_only = true;
     if (!std::strcmp(argv[i], "--list-shaders")) list_only = list_shaders = true;
+    if (!std::strcmp(argv[i], "--saves")) list_saves = true;
+    if (!std::strcmp(argv[i], "--cards")) show_cards = true;
+    if (!std::strcmp(argv[i], "--import-saves"))
+      for (list_saves = true; i + 1 < argc;) bring_files.push_back(widen(argv[++i])); // SDL_main: UTF-8
+    if (!std::strcmp(argv[i], "--install") && i + 1 < argc) mod_file = widen(argv[++i]);
     if (!std::strcmp(argv[i], "--at") && i + 1 < argc) std::sscanf(argv[++i], "%d,%d", &at_x, &at_y);
   }
-  if (list_only) {
+  if (list_only || list_saves) {
     const HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE); // a pipe or a file: the CRT already writes there
     if ((!out || out == INVALID_HANDLE_VALUE) && AttachConsole(ATTACH_PARENT_PROCESS)) freopen("CONOUT$", "w", stdout);
+    if (list_saves) {
+      if (!bring_files.empty()) {
+        const Gathered g = gather(bring_files);
+        const Brought done = bring(g, 0, false);
+        std::printf("%zu imported, %zu already there, %zu without room, %zu not written, %zu files unread\n", done.done, done.kept.size(), done.full, done.failed, g.unread);
+      }
+      for (int region = 0; region < 3; ++region)
+        for (int side = 0; side < 2; ++side)
+          if (const auto c = card::Card::load(card_path(region, side))) {
+            std::printf("%s: %zu blocks free of %zu\n", narrow(card_path(region, side).wstring()).c_str(), c->free_blocks(), c->total());
+            for (const auto& [_, save] : c->saves())
+              std::printf("  %s%s %-32s %3zu | %s | %s\n", save.game().c_str(), save.maker().c_str(), save.name().c_str(), save.blocks(),
+                          narrow(save_title(save)).c_str(), narrow(comment(save, 1)).c_str());
+          }
+      return 0;
+    }
     if (list_shaders) {
       for (const Game& g : games)
-        if (!g.disc && wants_shaders(g.id)) std::printf("%s\n", g.id.c_str());
+        if (!g.disc && wants_shaders(g)) std::printf("%s\n", g.id.c_str());
       return 0;
     }
     for (const Game& g : games)
@@ -692,23 +693,49 @@ int main(int argc, char** argv) {
   HWND hwnd = static_cast<HWND>(SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
   auto make_textures = [&] {
     for (Game& g : games)
-      if (!g.banner.empty() && !g.texture) {
-        g.texture = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, 96, 32);
-        SDL_UpdateTexture(g.texture, nullptr, g.banner.data(), 96 * 4);
-        SDL_SetTextureScaleMode(g.texture, SDL_SCALEMODE_LINEAR);
-      }
+      if (!g.banner.empty() && !g.texture) g.texture = banner_texture(g.banner);
   };
   make_textures();
 
-  const fs::path root = DOLN_ROOT;
-  enum class Page { Home, Settings, Launch, Mods } page = Page::Home;
-  int selected = 0, top = 0, option = 0;
-  const int kRows = 8, kOptions = kChoices + 2; // the choices, the folders, DolphinTool
+  const fs::path root = root_dir();
+  enum class Page { Home, Settings, Launch, Mods, Cards, Space } page = Page::Home;
+  int selected = 0, option = 0;
+  const int kColumns = 6, kOptions = kChoices + 2; // the choices, the folders, DolphinTool
+  // the settings as they are shown: a title (null: under the one before), then the setting
+  static const struct { const wchar_t* title; int option; } kSettingsShown[] = {
+    {L"Affichage", ASPECT}, {nullptr, SIDES}, {nullptr, SCALE}, {nullptr, MSAA}, {nullptr, ANISOTROPY}, {nullptr, FULLSCREEN},
+    {L"Fluidité", TARGET_FPS}, {nullptr, VSYNC}, {nullptr, PAL60}, {nullptr, FPS}, {nullptr, BACKEND},
+    {L"Succès", RA}, {nullptr, RA_HARDCORE},
+    {L"Général", LANGUAGE}, {nullptr, kChoices}, {nullptr, kChoices + 1}};
+  static_assert(std::size(kSettingsShown) == kChoices + 2);
+  float grid_at = 0, settings_at = 0; // where the lists are scrolled to, following the selection smoothly
+  const auto follow = [](float& at, float to) { at = std::abs(to - at) < .3f ? to : at + (to - at) * .28f; return at; };
+  Backdrop backdrop;
+  static const float kGridY = 308;
+  const auto setting_y = [](int shown) { // on the page before it is scrolled
+    float y = 64;
+    for (int i = 0; i <= shown; ++i) y += (kSettingsShown[i].title ? i ? 38.f : 26.f : 0) + (i ? 35.f : 0);
+    return y;
+  };
+  CardsPage cards;
+  cards.owner = hwnd;
+  auto open_cards = [&] { // on the card of the chosen game's region
+    page = Page::Cards;
+    const Game* g = games.empty() ? nullptr : &games[size_t(selected)];
+    const wchar_t* appdata = _wgetenv(L"APPDATA");
+    const bool own = g && g->patched && appdata;
+    g_patched_cards = own ? fs::path(appdata) / "dolnative" / "mods" / g->key.substr(0, g->key.size() - 1) : fs::path();
+    cards.owner_game = own ? g->title : L"";
+    cards.open(g ? region_index(g->id) : 0);
+  };
+  if (show_cards) open_cards();
   std::unique_ptr<Run> run;
   int running = -1;
   std::wstring error;
   bool quit = false, hidden = false;
-  uint64_t deaf_until = 0, last_window_check = 0;
+  uint64_t deaf_until = 0, last_window_check = 0, next_picture = 0;
+  const fs::path picture_wanted = cache_dir() / "covers" / "wanted", picture_made = cache_dir() / "covers" / "made.ppm";
+  std::vector<fs::path> dropped;
 
   // in the background, one game after the other: prepared if it was not, its known shaders compiled. Stopped
   // while a game is launched and played (cleanly: the shader cache is shared), taken up again after it.
@@ -718,18 +745,19 @@ int main(int argc, char** argv) {
   const HANDLE stop_shaders = CreateEventW(nullptr, TRUE, FALSE, L"Local\\dolnative-shaders-stop");
   size_t next_background = 0; // scan once per library refresh, never once per rendered frame
   auto start_background = [&] {
+    _wputenv_s(L"DOLN_BACKEND", settings.choice[BACKEND] ? widen(kChoiceList[BACKEND].names[size_t(settings.choice[BACKEND])]).c_str() : L"");
     while (next_background < games.size() && !background) {
       const size_t i = next_background++;
-      const std::string& id = games[i].id;
-      if (games[i].disc || std::find(background_tried.begin(), background_tried.end(), id) != background_tried.end() || !wants_shaders(id)) continue;
-      background_tried.push_back(id);
+      const std::string& key = games[i].key;
+      if (games[i].disc || std::find(background_tried.begin(), background_tried.end(), key) != background_tried.end() || !wants_shaders(games[i])) continue;
+      background_tried.push_back(key);
       ResetEvent(stop_shaders);
       if (!settings.dolphintool.empty()) SetEnvironmentVariableW(L"DOLPHINTOOL", settings.dolphintool.c_str());
       SetEnvironmentVariableW(L"PYTHONIOENCODING", L"utf-8");
       for (const wchar_t* name : {L"DOLN_SCALE", L"DOLN_MSAA", L"DOLN_FULLSCREEN"}) SetEnvironmentVariableW(name, nullptr);
       background = std::make_unique<Run>();
       background_game = i;
-      if (!background->begin(L"python -u \"" + (root / "tools" / "dolnative.py").wstring() + L"\" --shaders \"" + games[i].file.wstring() + L"\"",
+      if (!background->begin(python() + L" -u \"" + (root / "tools" / "dolnative.py").wstring() + L"\" --shaders \"" + games[i].file.wstring() + L"\"",
                              root, BELOW_NORMAL_PRIORITY_CLASS))
         background.reset();
     }
@@ -749,63 +777,145 @@ int main(int argc, char** argv) {
     background_tried.pop_back();
   };
   // the mods of the selected game: tools/mods.py lists, installs... and writes a line per result
-  struct Mod { std::string id; std::wstring state, name, author, category, note; }; // state: on, off, - (not installed)
+  struct Mod { std::string id; std::wstring state, name, author, category, note; }; // state: on, off, - (not installed), jeu (a patch: a game apart)
   const int kModRows = 10;
   std::vector<Mod> mods;
   int mod = 0, mod_top = 0, mod_page = 1, mod_pages = 1;
   std::unique_ptr<Run> mods_run;
   std::string mods_command;
   std::wstring mods_message;
-  auto run_mods = [&](const std::string& command, const std::string& argument) {
-    if (mods_run) return; // one thing at a time
+  std::string to_remove; // a patched game takes minutes to make again: asked twice
+  bool games_changed = false;
+  auto begin_mods = [&](std::unique_ptr<Run>& r, const std::string& command, std::initializer_list<std::wstring> arguments) {
     if (!settings.dolphintool.empty()) SetEnvironmentVariableW(L"DOLPHINTOOL", settings.dolphintool.c_str());
     SetEnvironmentVariableW(L"PYTHONIOENCODING", L"utf-8");
+    std::wstring line = python() + L" -u \"" + (root / "tools" / "mods.py").wstring() + L"\" " + widen(command);
+    for (const std::wstring& a : arguments) line += L" \"" + a + L"\"";
+    r = std::make_unique<Run>();
+    if (!r->begin(line, root)) r.reset(), mods_message = T(L"Python introuvable : installez Python 3 et ajoutez-le au PATH.");
+  };
+  auto run_mods = [&](const std::string& command, const std::string& argument) { // for the chosen game
+    if (mods_run) return; // one thing at a time
     mods_command = command;
-    mods_run = std::make_unique<Run>();
-    if (!mods_run->begin(L"python -u \"" + (root / "tools" / "mods.py").wstring() + L"\" " + widen(command) + L" \"" +
-                             games[size_t(selected)].file.wstring() + L"\" " + widen(argument), root))
-      mods_run.reset(), mods_message = L"Python introuvable : installez Python 3 et ajoutez-le au PATH.";
+    begin_mods(mods_run, command, {games[size_t(selected)].file.wstring(), widen(argument)});
+  };
+  // the chosen mod's card: what is kept is shown at once, mods.py reads the rest beside the list
+  ModCard mod_card;
+  std::unique_ptr<Run> card_run;
+  auto follow_card = [&] {
+    if (page != Page::Mods || mods.empty()) return card_run.reset();
+    const Mod& m = mods[size_t(mod)];
+    const std::string& key = games[size_t(selected)].key;
+    if (mod_card.id != m.id) {
+      card_run.reset();
+      mod_card.clear();
+      mod_card.id = m.id, mod_card.due = SDL_GetTicks() + 250;
+      if (!key.empty()) mod_card.load(cache_dir() / "cards" / key.substr(0, key.size() - 1) / (m.id + "." + texts::kCodes[texts::language] + ".txt"));
+    }
+    if (!mod_card.asked && SDL_GetTicks() >= mod_card.due)
+      mod_card.asked = true, begin_mods(card_run, "card", {games[size_t(selected)].file.wstring(), widen(m.id)});
+    if (card_run && card_run->poll()) {
+      for (const std::wstring& line : card_run->recent) {
+        if (line.starts_with(L"fiche\t")) mod_card.load(line.substr(6));
+        if (line.starts_with(L"erreur\t") && mod_card.words.empty()) mod_card.words = T(L"Description indisponible : {0}", line.substr(7));
+      }
+      card_run.reset();
+      if (mod_card.words.empty()) mod_card.words = T(L"Description indisponible.");
+    }
+  };
+  // what dolnative keeps on the disk, and what of it can be made again
+  struct Item { std::string id; std::wstring name, about; double size; bool can; };
+  const int kSpaceRows = 9;
+  std::vector<Item> items;
+  int item = 0, item_top = 0;
+  std::wstring drive;
+  double room_left = 0, room_all = 0;
+  auto list_space = [&] {
+    mods_command = "space";
+    begin_mods(mods_run, "space", {});
+  };
+  auto open_space = [&] {
+    if (mods_run && mods_command != "list") return void(mods_message = T(L"Une installation est en cours : attendez sa fin ou arrêtez-la."));
+    mods_run.reset();
+    page = Page::Space, items.clear(), item = item_top = 0, mods_message.clear(), to_remove.clear(), drive.clear();
+    list_space();
   };
   auto list_mods = [&] { run_mods("list", std::to_string(mod_page)); };
+  auto open_mods = [&] {
+    page = Page::Mods, mods.clear(), mod = mod_top = 0, mod_page = mod_pages = 1, mods_message.clear(), to_remove.clear();
+  };
+  auto install_file = [&](const fs::path& file) { // for the chosen game (a patch: its original is searched for)
+    if (games.empty()) return;
+    if (mods_run && mods_command != "list") return void(mods_message = T(L"Une installation est déjà en cours."));
+    if (page != Page::Mods) open_mods();
+    if (mods_run) mods_run->cancel(), mods_run.reset(); // the list: read again after
+    mods_message.clear();
+    run_mods("install", narrow(file.wstring()));
+  };
   auto mods_done = [&] { // what mods.py wrote
     const std::string command = mods_command;
     std::vector<std::wstring> lines = std::move(mods_run->recent);
     const bool failed = mods_run->code != 0;
     mods_run.reset();
     std::vector<Mod> found;
+    std::vector<Item> kept;
     for (const std::wstring& line : lines) {
       std::vector<std::wstring> f(1);
       for (wchar_t c : line)
         if (c == L'\t') f.emplace_back();
         else f.back().push_back(c);
       f.resize(7);
+      if (f[0] == L"nettoyé" && mods_message.empty()) mods_message = T(L"Restes d'une opération interrompue effacés : {0} de libérés.", f[1]);
+      if (f[0] == L"libéré") mods_message = T(L"{0} : {1} de libérés.", f[1], f[2]), games_changed = true;
+      if (f[0] == L"place") drive = f[3], room_left = _wtof(f[1].c_str()), room_all = _wtof(f[2].c_str());
+      if (f[0] == L"objet") {
+        const std::string key = narrow(f[2]) + "-";
+        for (const Game& g : games)
+          if (g.key == key) f[3] = f[3].starts_with(f[2]) ? g.title : f[3] + L" (" + g.title + L")";
+        kept.push_back({narrow(f[1]), f[3], f[5], _wtof(f[4].c_str()), f[6] == L"oui"});
+      }
       if (f[0] == L"mod") found.push_back({narrow(f[1]), f[2], f[3], f[4], f[5], f[6]});
       if (f[0] == L"pages") mod_pages = std::max(1, _wtoi(f[2].c_str()));
-      if (f[0] == L"installé") mods_message = f[1] + L" est installé : " + f[2];
-      if (f[0] == L"erreur") mods_message = (command == "list" ? L"GameBanana ne répond pas : " : L"Mod non installé : ") + f[1];
+      if (f[0] == L"installé") mods_message = T(L"{0} est installé : {1}", f[1], f[2]), games_changed = true;
+      if (f[0] == L"retiré") mods_message = T(L"{0} est retiré, {1}", f[1], f[2]), games_changed = true;
+      if (f[0] == L"erreur" && (command != "list" || mods_message.empty())) // offline, what was just installed is said all the same
+        mods_message = T(command == "list" ? L"GameBanana ne répond pas : {0}" : command == "install" ? L"Mod non installé : {0}" : L"{0}", f[1]);
     }
-    if (failed && mods_message.empty()) mods_message = lines.empty() ? L"mods.py s'est arrêté" : lines.back();
+    if (failed && mods_message.empty()) mods_message = lines.empty() ? T(L"mods.py s'est arrêté") : lines.back();
+    if (command == "free") return list_space();
+    if (command == "space") {
+      items = std::move(kept);
+      item = std::clamp(item, 0, std::max(0, int(items.size()) - 1));
+      item_top = std::clamp(item_top, std::max(0, item - kSpaceRows + 1), item);
+      return;
+    }
+    std::error_code e;
+    if (command != "list" && !fs::exists(games[size_t(selected)].file, e)) return void(page = Page::Home); // the game removed was this one
     if (command != "list") return list_mods();
     mods = std::move(found);
+    mod_card.id.clear(); // read again
     mod = std::clamp(mod, 0, std::max(0, int(mods.size()) - 1));
     mod_top = std::clamp(mod_top, std::max(0, mod - kModRows + 1), mod);
   };
+  if (!mod_file.empty()) install_file(mod_file);
+  int games_language = texts::language; // their titles and descriptions were read in
   auto rescan = [&] {
+    games_language = texts::language;
     stop_background(); // its game's place in the list changes
-    std::string keep = games.empty() ? "" : games[size_t(selected)].id;
-    for (Game& g : games) SDL_DestroyTexture(g.texture);
+    const fs::path keep = games.empty() ? fs::path() : games[size_t(selected)].file;
+    for (Game& g : games) SDL_DestroyTexture(g.texture), SDL_DestroyTexture(g.tile);
+    backdrop.clear();
     games = find_games(settings.folders);
     next_background = 0;
     make_textures();
     selected = 0;
     for (size_t i = 0; i < games.size(); ++i)
-      if (!keep.empty() && games[i].id == keep) selected = int(i);
-    top = std::max(0, selected - kRows + 1);
+      if (games[i].file == keep) selected = int(i);
   };
   auto launch = [&](int i) {
     stop_background();
     const Game& g = games[size_t(i)];
-    std::wstring command = L"python -u \"" + (root / "tools" / "dolnative.py").wstring() + L"\" \"" + g.file.wstring() + L"\"";
+    std::wstring command = python() + L" -u \"" + (root / "tools" / "dolnative.py").wstring() + L"\" \"" + g.file.wstring() + L"\"";
     const int* c = settings.choice;
     auto pass = [](const wchar_t* name, const char* value) {
       SetEnvironmentVariableW(name, value && *value ? widen(value).c_str() : nullptr);
@@ -813,7 +923,7 @@ int main(int argc, char** argv) {
     // a setting at its first value passes nothing: the game as it is
     pass(L"DOLN_SCALE", c[SCALE] ? kChoiceList[SCALE].names[c[SCALE]] : nullptr);
     pass(L"DOLN_ASPECT", c[ASPECT] ? kChoiceList[ASPECT].names[c[ASPECT]] : nullptr);
-    pass(L"DOLN_SIDES", c[SIDES] ? "fill" : nullptr);
+    pass(L"DOLN_SIDES", c[SIDES] ? "black" : nullptr);
     pass(L"DOLN_MSAA", c[MSAA] ? kChoiceList[MSAA].names[c[MSAA]] : nullptr);
     pass(L"DOLN_ANISOTROPY", c[ANISOTROPY] ? kChoiceList[ANISOTROPY].names[c[ANISOTROPY]] : nullptr);
     pass(L"DOLN_FULLSCREEN", c[FULLSCREEN] ? "1" : nullptr);
@@ -822,18 +932,24 @@ int main(int argc, char** argv) {
     pass(L"DOLN_TARGET_FPS", c[TARGET_FPS] ? kChoiceList[TARGET_FPS].names[c[TARGET_FPS]] : nullptr);
     pass(L"DOLN_SMS_FPS", c[TARGET_FPS] ? kChoiceList[TARGET_FPS].names[c[TARGET_FPS]] : nullptr);
     pass(L"DOLN_FPS", c[FPS] ? "1" : nullptr);
+    pass(L"DOLN_BACKEND", c[BACKEND] ? kChoiceList[BACKEND].names[c[BACKEND]] : nullptr);
     pass(L"DOLN_RA", c[RA] ? "0" : nullptr);
     pass(L"DOLN_RA_HARDCORE", c[RA_HARDCORE] ? "1" : nullptr);
+    std::error_code none;
+    fs::create_directories(picture_wanted.parent_path(), none);
+    fs::remove(picture_made, none), fs::remove(picture_wanted, none); // of a game closed before it answered
+    SetEnvironmentVariableW(L"AURORA_SHOT_REQ", picture_wanted.c_str());
+    next_picture = 0;
     if (!settings.dolphintool.empty()) SetEnvironmentVariableW(L"DOLPHINTOOL", settings.dolphintool.c_str());
     SetEnvironmentVariableW(L"PYTHONIOENCODING", L"utf-8");
     run = std::make_unique<Run>();
     running = i;
     page = Page::Launch;
     error.clear();
-    if (!run->begin(command, root)) error = L"Python introuvable : installez Python 3 et ajoutez-le au PATH.", run->finished = true;
+    if (!run->begin(command, root)) error = T(L"Python introuvable : installez Python 3 et ajoutez-le au PATH."), run->finished = true;
   };
   auto back_home = [&] {
-    if (running >= 0) games[size_t(running)].ready = is_ready(games[size_t(running)].id);
+    if (running >= 0) games[size_t(running)].ready = is_ready(games[size_t(running)]);
     run.reset();
     running = -1;
     page = Page::Home;
@@ -845,37 +961,80 @@ int main(int argc, char** argv) {
       const int n = int(kChoiceList[option].values.size());
       settings.choice[option] = (settings.choice[option] + delta + n) % n;
       save_settings(settings);
+      if (option == BACKEND) stop_background(), background_tried.clear(), next_background = 0; // its own shaders
+      apply_language(settings);
     }
   };
 
-  enum Action { NONE, UP, DOWN, LEFT_, RIGHT_, A, B, Y, X, DEL, QUIT };
+  auto add_folder = [&] {
+    const std::wstring d = pick(true, hwnd);
+    if (!d.empty() && std::find(settings.folders.begin(), settings.folders.end(), d) == settings.folders.end())
+      settings.folders.push_back(d), save_settings(settings), rescan();
+    deaf_until = SDL_GetTicks() + 300;
+  };
+  auto tab_of = [&] {
+    return page == Page::Home ? TAB_HOME : page == Page::Mods ? TAB_MODS : page == Page::Cards ? TAB_CARDS : page == Page::Settings ? TAB_SETTINGS : TAB_SPACE;
+  };
+  auto go = [&](Action tab) { // to another page, whatever this one was doing
+    if (tab == tab_of() || (tab == TAB_MODS && games.empty())) return;
+    if (mods_run && mods_command != "list" && mods_command != "space") {
+      if (page == Page::Mods) mods_message = T(L"Une installation est en cours : attendez sa fin ou arrêtez-la.");
+      return;
+    }
+    if (page == Page::Mods || page == Page::Space) {
+      if (mods_run) mods_run->cancel(), mods_run.reset();
+      mods_message.clear(), to_remove.clear();
+    }
+    if (page == Page::Cards) cards.ask.reset(), cards.clear();
+    const bool language_changed = page == Page::Settings && games_language != texts::language;
+    page = Page::Home;
+    if (language_changed) rescan();
+    if (tab == TAB_MODS) open_mods(), list_mods();
+    if (tab == TAB_CARDS) open_cards();
+    if (tab == TAB_SETTINGS) page = Page::Settings;
+    if (tab == TAB_SPACE) open_space();
+  };
+
   auto act = [&](Action a) {
     if (a == NONE || SDL_GetTicks() < deaf_until) return;
+    if (page != Page::Launch && !(page == Page::Cards && cards.ask)) {
+      if (a == TAB_BEFORE || a == TAB_AFTER) {
+        const int n = int(std::size(kTabs)), at = int(std::find(kTabs, kTabs + n, tab_of()) - kTabs);
+        a = kTabs[(at + (a == TAB_AFTER ? 1 : n - 1)) % n];
+        if (a == TAB_MODS && games.empty()) a = tab_of() == TAB_HOME ? TAB_CARDS : TAB_HOME;
+      }
+      if (std::find(std::begin(kTabs), std::end(kTabs), a) != std::end(kTabs)) return go(a);
+    }
     const int count = int(games.size());
     if (page == Page::Home) {
       if (a == QUIT) quit = true;
-      if (a == Y) page = Page::Settings, option = 0;
-      if (!count) return;
-      if (a == UP) selected = (selected + count - 1) % count;
-      if (a == DOWN) selected = (selected + 1) % count;
-      if (a == LEFT_) selected = std::max(0, selected - kRows);
-      if (a == RIGHT_) selected = std::min(count - 1, selected + kRows);
+      if (a == Y) return go(TAB_SETTINGS);
+      if (a == REFRESH) return rescan();
+      if (!count) {
+        if (a == A) add_folder();
+        return;
+      }
+      const int line = selected / kColumns, lines = (count + kColumns - 1) / kColumns;
+      if (a == UP && line) selected -= kColumns;
+      if (a == DOWN && line < lines - 1) selected = std::min(count - 1, selected + kColumns);
+      if (a == LEFT_) selected = (selected + count - 1) % count;
+      if (a == RIGHT_) selected = (selected + 1) % count;
+      if (a == SCROLL_UP) selected = std::max(selected % kColumns, selected - 2 * kColumns);
+      if (a == SCROLL_DOWN) selected = std::min(count - 1, selected + 2 * kColumns);
       if (a == A) launch(selected);
-      if (a == X) page = Page::Mods, mods.clear(), mod = mod_top = 0, mod_page = mod_pages = 1, mods_message.clear(), list_mods();
-      top = std::clamp(top, std::max(0, selected - kRows + 1), selected);
+      if (a == X) go(TAB_MODS);
     } else if (page == Page::Settings) {
-      if (a == B || a == Y || a == QUIT) page = Page::Home;
-      if (a == UP) option = (option + kOptions - 1) % kOptions;
-      if (a == DOWN) option = (option + 1) % kOptions;
+      if (a == B || a == Y || a == QUIT) return go(TAB_HOME);
+      int at = int(std::find_if(std::begin(kSettingsShown), std::end(kSettingsShown), [&](const auto& x) { return x.option == option; }) - kSettingsShown);
+      if (a == UP) at = (at + kOptions - 1) % kOptions;
+      if (a == DOWN) at = (at + 1) % kOptions;
+      if (a == SCROLL_UP) at = std::max(0, at - 6);
+      if (a == SCROLL_DOWN) at = std::min(kOptions - 1, at + 6);
+      option = kSettingsShown[at].option;
       if (a == LEFT_) change(-1);
       if (a == RIGHT_) change(1);
       if (a == A && option < kChoices) change(1);
-      if (a == A && option == kChoices) { // add a folder of games
-        const std::wstring d = pick(true, hwnd);
-        if (!d.empty() && std::find(settings.folders.begin(), settings.folders.end(), d) == settings.folders.end())
-          settings.folders.push_back(d), save_settings(settings), rescan();
-        deaf_until = SDL_GetTicks() + 300;
-      }
+      if (a == A && option == kChoices) add_folder();
       if (a == DEL && option == kChoices && !settings.folders.empty())
         settings.folders.pop_back(), save_settings(settings), rescan();
       if (a == A && option == kChoices + 1) {
@@ -884,7 +1043,31 @@ int main(int argc, char** argv) {
         deaf_until = SDL_GetTicks() + 300;
       }
       if (a == DEL && option == kChoices + 1) settings.dolphintool.clear(), save_settings(settings);
+    } else if (page == Page::Space) {
+      if (mods_run && mods_command == "free") return; // whole or not at all
+      if (a == B || a == QUIT) {
+        mods_run.reset(), mods_message.clear(), to_remove.clear();
+        page = Page::Home;
+      }
+      const int n = int(items.size());
+      if (!n || mods_run) return;
+      const std::string asked = std::exchange(to_remove, "");
+      mods_message.clear();
+      if (a == UP) item = (item + n - 1) % n;
+      if (a == DOWN) item = (item + 1) % n;
+      if (a == LEFT_ || a == SCROLL_UP) item = std::max(0, item - kSpaceRows);
+      if (a == RIGHT_ || a == SCROLL_DOWN) item = std::min(n - 1, item + kSpaceRows);
+      item_top = std::clamp(item_top, std::max(0, item - kSpaceRows + 1), item);
+      const Item& i = items[size_t(item)];
+      if (a != A && a != DEL && a != Y) return;
+      if (!i.can) return void(mods_message = T(L"Gardé : dolnative ne saurait pas le refaire."));
+      if (asked != i.id)
+        return void((to_remove = i.id, mods_message = T(L"Entrée / A encore une fois pour effacer « {0} » et libérer {1}.", i.name, size_text(i.size))));
+      stop_background(); // it may be what is prepared now
+      mods_command = "free";
+      begin_mods(mods_run, "free", {widen(i.id)});
     } else if (page == Page::Mods) {
+      if (a == SCROLL_UP || a == SCROLL_DOWN) return void(mod_card.scroll = std::clamp(mod_card.scroll + (a == SCROLL_UP ? -60 : 60), 0.f, mod_card.room));
       if (a == B || a == X || a == QUIT) {
         if (mods_run) mods_run->cancel(), mods_run.reset();
         page = Page::Home;
@@ -894,19 +1077,48 @@ int main(int argc, char** argv) {
       if (a == DOWN && n) mod = (mod + 1) % n;
       mod_top = std::clamp(mod_top, std::max(0, mod - kModRows + 1), mod);
       if (mods_run) return;
+      if (a == OPEN) {
+        std::wstring all;
+        const std::wstring kind = T(L"Patchs et archives de mods");
+        for (const wchar_t* x : kModExts) all += (all.empty() ? L"*" : L";*") + std::wstring(x);
+        const std::wstring f = pick(false, hwnd, {}, {kind.c_str(), all.c_str()});
+        deaf_until = SDL_GetTicks() + 300;
+        if (!f.empty()) install_file(f);
+        return;
+      }
       if ((a == LEFT_ && mod_page > 1) || (a == RIGHT_ && mod_page < mod_pages))
         mod_page += a == RIGHT_ ? 1 : -1, mod = mod_top = 0, mods_message.clear(), list_mods();
       if (!n) return;
       const Mod& m = mods[size_t(mod)];
+      const std::string asked = std::exchange(to_remove, "");
       if (a == A || a == DEL || a == Y) mods_message.clear();
+      if (m.state == L"jeu") {
+        if (a == A) mods_message = T(L"Ce mod est un jeu à part : il se lance depuis la liste des jeux.");
+        if ((a == DEL || a == Y) && asked != m.id)
+          to_remove = m.id, mods_message = T(L"Suppr / Y encore une fois pour retirer « {0} » de la liste (ses sauvegardes sont gardées).", m.name);
+        else if (a == DEL || a == Y) run_mods("remove", m.id);
+        return;
+      }
       if (a == A) run_mods(m.state == L"-" ? "install" : m.state == L"on" ? "disable" : "enable", m.id);
       if ((a == DEL || a == Y) && m.state != L"-") run_mods("remove", m.id);
+    } else if (page == Page::Cards) {
+      cards.act(a);
+      if (cards.leave) page = Page::Home;
+      deaf_until = SDL_GetTicks() + 20; // after a dialog, what was typed in it
     } else if (page == Page::Launch && run) {
       if (run->finished && (a == A || a == B || a == QUIT)) back_home();
       else if (!run->finished && (a == B || a == QUIT)) run->cancel();
     }
   };
 
+  // a direction held on the controller: again and again after a moment, as a key of the keyboard
+  Action held = NONE;
+  uint64_t held_again = 0;
+  const auto hold = [&](Action a) {
+    if (a == held) return NONE;
+    held = a, held_again = SDL_GetTicks() + 400;
+    return a;
+  };
   while (!quit) {
     SDL_Event e;
     const bool busy = page == Page::Launch && run && !run->finished;
@@ -919,70 +1131,146 @@ int main(int argc, char** argv) {
         case SDLK_DOWN: a = DOWN; break;
         case SDLK_LEFT: a = LEFT_; break;
         case SDLK_RIGHT: a = RIGHT_; break;
-        case SDLK_PAGEUP: a = LEFT_; break;
-        case SDLK_PAGEDOWN: a = RIGHT_; break;
+        case SDLK_PAGEUP: a = SCROLL_UP; break;
+        case SDLK_PAGEDOWN: a = SCROLL_DOWN; break;
+        case SDLK_TAB: a = e.key.mod & SDL_KMOD_SHIFT ? TAB_BEFORE : TAB_AFTER; break;
+        case SDLK_E: a = TAB_SPACE; break;
         case SDLK_RETURN: case SDLK_KP_ENTER: case SDLK_SPACE: a = A; break;
         case SDLK_ESCAPE: case SDLK_BACKSPACE: a = page == Page::Home ? QUIT : B; break;
-        case SDLK_R: case SDLK_TAB: a = Y; break;
+        case SDLK_R: a = Y; break;
         case SDLK_DELETE: a = DEL; break;
         case SDLK_M: a = X; break;
-        case SDLK_F5: if (page == Page::Home) rescan(); break;
+        case SDLK_C: a = TAB_CARDS; break;
+        case SDLK_O: a = OPEN; break;
+        case SDLK_F5: a = REFRESH; break;
         default: break;
         }
+        g_pad = false;
       }
       if (e.type == SDL_EVENT_GAMEPAD_ADDED) SDL_OpenGamepad(e.gdevice.which);
       if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && !hidden) {
         switch (e.gbutton.button) {
-        case SDL_GAMEPAD_BUTTON_DPAD_UP: a = UP; break;
-        case SDL_GAMEPAD_BUTTON_DPAD_DOWN: a = DOWN; break;
-        case SDL_GAMEPAD_BUTTON_DPAD_LEFT: a = LEFT_; break;
-        case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: a = RIGHT_; break;
+        case SDL_GAMEPAD_BUTTON_DPAD_UP: a = hold(UP); break;
+        case SDL_GAMEPAD_BUTTON_DPAD_DOWN: a = hold(DOWN); break;
+        case SDL_GAMEPAD_BUTTON_DPAD_LEFT: a = hold(LEFT_); break;
+        case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: a = hold(RIGHT_); break;
         case SDL_GAMEPAD_BUTTON_SOUTH: case SDL_GAMEPAD_BUTTON_START: a = A; break;
         case SDL_GAMEPAD_BUTTON_EAST: a = B; break;
         case SDL_GAMEPAD_BUTTON_WEST: a = X; break;
-        case SDL_GAMEPAD_BUTTON_NORTH: case SDL_GAMEPAD_BUTTON_BACK: a = Y; break;
+        case SDL_GAMEPAD_BUTTON_NORTH: a = Y; break;
+        case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: a = TAB_BEFORE; break;
+        case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: a = TAB_AFTER; break;
+        case SDL_GAMEPAD_BUTTON_BACK: a = page == Page::Mods ? OPEN : REFRESH; break;
         default: break;
         }
       }
-      // the mouse: a row chosen with a click, a game launched with a double click, the wheel to move
+      if (e.type == SDL_EVENT_GAMEPAD_BUTTON_UP && e.gbutton.button >= SDL_GAMEPAD_BUTTON_DPAD_UP && e.gbutton.button <= SDL_GAMEPAD_BUTTON_DPAD_RIGHT) held = NONE;
+      if (e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION && !hidden) {
+        static int stick[2] = {}, trigger[2] = {};
+        const int v = e.gaxis.value, axis = e.gaxis.axis;
+        if (axis == SDL_GAMEPAD_AXIS_LEFTX || axis == SDL_GAMEPAD_AXIS_LEFTY) {
+          const int way = v > 18000 ? 1 : v < -18000 ? -1 : 0, i = axis == SDL_GAMEPAD_AXIS_LEFTY;
+          if (way != stick[i] && std::abs(v) > 9000 == (way != 0)) {
+            stick[i] = way;
+            if (way) a = hold(i ? way > 0 ? DOWN : UP : way > 0 ? RIGHT_ : LEFT_);
+            else held = NONE;
+          }
+        }
+        if (axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER || axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) {
+          const int i = axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, down = v > 16000;
+          if (down && !trigger[i]) a = i ? SCROLL_DOWN : SCROLL_UP;
+          trigger[i] = down;
+        }
+        if (a != NONE) g_pad = true;
+      }
+      if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && !hidden) g_pad = true;
+      if (e.type == SDL_EVENT_MOUSE_MOTION) {
+        g_mouse_x = (e.motion.x * SDL_GetWindowPixelDensity(window) - g_ox) / g_k;
+        g_mouse_y = (e.motion.y * SDL_GetWindowPixelDensity(window) - g_oy) / g_k;
+      }
+      // the mouse: a tab, a button or a key's name pressed, a row chosen with a click and entered with a double click
       if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == SDL_BUTTON_LEFT) {
         const float x = (e.button.x * SDL_GetWindowPixelDensity(window) - g_ox) / g_k;
         const float y = (e.button.y * SDL_GetWindowPixelDensity(window) - g_oy) / g_k;
-        if (page == Page::Home)
-          for (int r = 0; r < kRows && top + r < int(games.size()); ++r)
-            if (inside(x, y, 20, 64 + r * 54.f, 420, 50)) {
-              if (selected == top + r && e.button.clicks >= 2) a = A;
-              selected = top + r;
+        g_pad = false;
+        if (!(page == Page::Cards && cards.ask))
+          for (const Spot& at : g_spots)
+            if (inside(x, y, at.at.x, at.at.y, at.at.w, at.at.h)) a = at.action;
+        if (a != NONE) {
+          act(a);
+          continue;
+        }
+        if (page == Page::Home && y >= kGridY - 4 && y < kH - 38)
+          for (size_t i = 0; i < games.size(); ++i)
+            if (inside(x, y, 26 + float(i % kColumns) * (kTileW + 10), kGridY + float(i / kColumns) * (kTileH + 10) - grid_at, kTileW, kTileH)) {
+              if (selected == int(i) && e.button.clicks >= 2) a = A;
+              selected = int(i);
             }
+        if (page == Page::Cards) cards.click(x, y, e.button.clicks >= 2);
         if (page == Page::Mods)
           for (int r = 0; r < kModRows && mod_top + r < int(mods.size()); ++r)
-            if (inside(x, y, 20, 64 + r * 40.f, kW - 40, 37)) {
+            if (inside(x, y, 26, 64 + r * 40.f, 420, 37)) {
               if (mod == mod_top + r && e.button.clicks >= 2) a = A;
               mod = mod_top + r;
             }
-        if (page == Page::Settings)
+        if (page == Page::Space && !mods_run)
+          for (int r = 0; r < kSpaceRows && item_top + r < int(items.size()); ++r)
+            if (inside(x, y, 26, 92 + r * 40.f, kW - 52, 37)) {
+              if (item == item_top + r && e.button.clicks >= 2) a = A;
+              else to_remove.clear(), mods_message.clear();
+              item = item_top + r;
+            }
+        if (page == Page::Settings && y >= 60 && y < kH - 38)
           for (int r = 0; r < kOptions; ++r)
-            if (inside(x, y, 20, 64 + r * 33.f, kW - 40, 30)) {
-              if (option == r) a = r < kChoices ? (x > kW / 2 ? RIGHT_ : LEFT_) : A;
-              option = r;
+            if (const int o = kSettingsShown[r].option; inside(x, y, 26, setting_y(r) - settings_at, 560, 32)) {
+              if (option == o) a = o < kChoices ? (x > 330 && x < 450 ? LEFT_ : RIGHT_) : A;
+              option = o;
             }
       }
-      if (e.type == SDL_EVENT_MOUSE_WHEEL) a = e.wheel.y > 0 ? UP : e.wheel.y < 0 ? DOWN : NONE;
+      if (e.type == SDL_EVENT_DROP_FILE && !hidden && !run) dropped.push_back(widen(e.drop.data)); // saves or a mod dropped on the window, all at once
+      if (e.type == SDL_EVENT_DROP_COMPLETE && !dropped.empty() && is_mod(dropped[0])) {
+        // shortcut: one mod at a time, the first; a queue if several are ever dropped together
+        install_file(dropped[0]);
+        dropped.clear();
+      }
+      if (e.type == SDL_EVENT_DROP_COMPLETE && !dropped.empty()) {
+        if (page != Page::Cards) open_cards();
+        cards.ask.reset();
+        cards.bring_in(gather(dropped), false);
+        dropped.clear();
+      }
+      if (e.type == SDL_EVENT_MOUSE_WHEEL) {
+        const bool on_card = page == Page::Mods && g_mouse_x > 450;
+        a = e.wheel.y > 0 ? (on_card ? SCROLL_UP : UP) : e.wheel.y < 0 ? (on_card ? SCROLL_DOWN : DOWN) : NONE;
+      }
       act(a);
     }
+    if (held != NONE && !hidden && SDL_GetTicks() >= held_again) held_again = SDL_GetTicks() + 90, act(held);
 
     // the game's window up: the menu hides; dolnative.py gone: it comes back
     if (background && background->poll()) {
-      games[background_game].ready = is_ready(games[background_game].id);
+      games[background_game].ready = is_ready(games[background_game]);
       background.reset();
     }
     if (mods_run && mods_run->poll()) mods_done();
-    if (!background && !run && !ask_folder) start_background();
+    follow_card();
+    if (games_changed && !run) games_changed = false, rescan();
+    if (!background && !run && !ask_folder && !(mods_run && mods_command == "free")) start_background();
     if (page == Page::Launch && run) {
       const bool done = run->poll();
       if (!done && !hidden && SDL_GetTicks() - last_window_check > 500) {
         last_window_check = SDL_GetTicks();
         if (run->game_window()) SDL_HideWindow(window), hidden = true;
+      }
+      if (hidden && !done) { // what it shows, asked now and then: the last one is its picture in the list
+        const Game& g = games[size_t(running)];
+        std::error_code none;
+        if (fs::exists(picture_made, none) && keep_cover(picture_made, g)) fs::remove(picture_made, none);
+        if (!next_picture) next_picture = SDL_GetTicks() + 60000;
+        if (SDL_GetTicks() >= next_picture && !cover_path(g).empty()) {
+          next_picture = SDL_GetTicks() + 120000;
+          std::ofstream(picture_wanted, std::ios::binary) << picture_made.string();
+        }
       }
       if (done && hidden) {
         SDL_ShowWindow(window), SDL_RaiseWindow(window), hidden = false;
@@ -996,117 +1284,201 @@ int main(int argc, char** argv) {
     int w = 0, h = 0;
     SDL_GetRenderOutputSize(g_renderer, &w, &h);
     g_k = std::min(w / kW, h / kH), g_ox = (w - kW * g_k) / 2, g_oy = (h - kH * g_k) / 2;
-    color(0x0D0B26);
+    color(kInk);
     SDL_RenderClear(g_renderer);
+    g_spots.clear();
 
     if (page == Page::Home) {
-      top_bar(L"Jeux");
       if (games.empty()) {
-        text(kW / 2, 220, L"Aucun jeu trouvé", {22, 0xFFFFFF, true, false, false, CENTER});
+        top_bar(TAB_HOME);
+        text(kW / 2, 176, T(L"Aucun jeu trouvé"), {28, kText, true, false, false, CENTER});
         std::wstring where;
         for (const auto& d : settings.folders) where += (where.empty() ? L"" : L", ") + d;
-        text(kW / 2, 256, L"Dossiers lus : " + (where.empty() ? L"aucun" : where) + L". Ajoutez-en dans les réglages.",
+        text(kW / 2, 222, T(L"Dossiers lus : {0}. Ajoutez-en dans les réglages.", where.empty() ? T(L"aucun") : where),
              {14, kMuted, false, false, true, CENTER}, 700);
-      }
-      for (int r = 0; r < kRows && top + r < int(games.size()); ++r) {
-        const Game& g = games[size_t(top + r)];
-        const float y = 64 + r * 54.f;
-        const bool on = top + r == selected;
-        fill(20, y, 420, 50, on ? kAccent : kPanel, on ? 255 : 200);
-        banner(g, 28, y + 9, 96);
-        text(136, y + 6, g.title, {15, 0xFFFFFF, true}, 296);
-        text(136, y + 27, g.ready ? L"Prêt" : L"Première fois : préparation", {12, on ? 0xFFFFFF : g.ready ? kReady : kTodo}, 296);
-      }
-      if (int(games.size()) > kRows) { // where the list is
-        const float span = kRows * 54.f - 4, at = span * top / games.size(), len = span * kRows / games.size();
-        fill(444, 64 + at, 3, std::max(12.f, len), kMuted, 160);
-      }
-      if (!games.empty()) {
+        button(kW / 2 - 100, 280, A, T(L"Ajouter un dossier"), true);
+        bottom_bar({{Y, T(L"Réglages")}, {REFRESH, T(L"Relire les dossiers")}, {QUIT, T(L"Quitter")}});
+      } else {
         const Game& g = games[size_t(selected)];
-        fill(468, 64, 472, 428, kPanel, 200);
-        banner(g, 512, 84, 384);
-        float y = 228;
-        y += text(492, y, g.title, {22, 0xFFFFFF, true, false, true}, 430) + 4;
-        if (!g.maker.empty()) y += text(492, y, g.maker, {14, kMuted}, 430) + 8;
-        if (!g.description.empty()) y += text(492, y, g.description, {13.5f, 0xDDDBF5, false, false, true}, 430) + 8;
-        std::wstring about = g.id.empty() ? L"Disque non lu (archive)" : L"Code " + widen(g.id);
-        if (g.disc) about += L" · disque " + std::to_wstring(g.disc + 1);
-        if (g.version) about += L" · révision " + std::to_wstring(g.version);
-        text(492, 410, about, {12.5f, kMuted}, 430);
-        text(492, 430, g.file.filename().wstring(), {12.5f, kMuted}, 430);
-        text(492, 456, g.ready ? L"● Prêt à jouer" : L"● Première fois : quelques minutes de préparation",
-             {14, g.ready ? kReady : kTodo, true}, 430);
+        backdrop.show(g);
+        backdrop.draw(330);
+        // the list, on whole lines
+        const int lines = (int(games.size()) + kColumns - 1) / kColumns, line = selected / kColumns;
+        const float step = kTileH + 10, wanted = std::clamp(float(line) - 1, 0.f, std::max(0.f, lines - 2.f)) * step;
+        follow(grid_at, std::clamp(wanted, std::max(0.f, (line - 1) * step), line * step));
+        clip(0, kGridY - 6, kW, kH - 36 - kGridY + 6);
+        bool read = false; // one picture a frame
+        for (int pass = 0; pass < 2; ++pass) // the chosen one over its neighbours
+          for (size_t i = 0; i < games.size(); ++i) {
+            const bool on = int(i) == selected;
+            const float y = kGridY + float(i / kColumns) * step - grid_at, x = 26 + float(i % kColumns) * (kTileW + 10);
+            if (on != (pass == 1) || y > kH || y + kTileH < kGridY - 10) continue;
+            Game& t = games[i];
+            if (!t.tile_read && !read) read = t.tile_read = true, t.tile = tile_texture(t);
+            const float grow = on ? 3.f : 0.f;
+            if (on) panel(x - grow - 2, y - grow - 2, kTileW + 2 * grow + 4, kTileH + 2 * grow + 4, kSilver, 255, 9);
+            if (t.tile) {
+              const SDL_FRect r = px(x - grow, y - grow, kTileW + 2 * grow, kTileH + 2 * grow);
+              SDL_RenderTexture(g_renderer, t.tile, nullptr, &r);
+              fade(px(x - grow, y + kTileH - 40, kTileW + 2 * grow, 34 + grow), kInk, 0, .88f);
+              panel(x - grow, y + kTileH - 14, kTileW + 2 * grow, 14 + grow, kInk, 224, 6);
+            } else {
+              panel(x - grow, y - grow, kTileW + 2 * grow, kTileH + 2 * grow, tint(t), 255, 7);
+              banner(t, x + 11, y + 12, kTileW - 22);
+            }
+            text(x + kTileW / 2, y + kTileH - 19, t.title, {11.5f, kText, true, false, false, CENTER}, kTileW - 14);
+            if (!t.ready) panel(x + kTileW - 13, y + 6, 7, 7, kTodo, 255, 3.5f);
+          }
+        no_clip();
+        scrollbar(kW - 16, kGridY, 2 * step - 10, grid_at, 2 * step, lines * step);
+        // the chosen one
+        clip(0, 60, kW, 186);
+        float y = 68;
+        y += text(26, y, g.title, {30, kText, true, false, true}, 560) + 2;
+        std::wstring about = g.maker;
+        const auto add = [&](const std::wstring& s) { about += (about.empty() ? L"" : L"  ·  ") + s; };
+        if (g.patched) add(T(L"Mod de {0} · cartes mémoire à part", widen(g.base)));
+        else add(g.id.empty() ? T(L"Disque non lu (archive)") : widen(g.id));
+        if (g.disc) add(T(L"disque {0}", g.disc + 1));
+        if (g.version) add(T(L"révision {0}", g.version));
+        y += text(26, y, about, {13, kMuted}, 560) + 8;
+        text(26, y, g.description, {14.5f, kSoft, false, false, true}, 470);
+        no_clip();
+        const float w = button(26, 254, A, T(L"Jouer"), true);
+        const float after = 26 + w + 10 + button(26 + w + 10, 254, X, T(L"Mods"), false) + 18;
+        panel(after, 268, 8, 8, g.ready ? kReady : kTodo, 255, 4);
+        text(after + 15, 262, T(g.ready ? L"Prêt à jouer" : L"Première fois : quelques minutes de préparation"), {13.5f, kSoft}, 420);
+        if (!g.tile && g.tile_read && g.texture) banner(g, 616, 108, 300);
+        top_bar(TAB_HOME, count(games.size(), L"{0} jeu", L"{0} jeux"));
+        std::wstring doing;
+        if (background) {
+          std::lock_guard<std::mutex> lock(background->lock);
+          const std::wstring what = !background->shaders.empty() ? T(L"compilation des shaders {0}", background->shaders)
+                                    : background->steps.empty() ? T(L"lecture du disque") : step_name(background->steps.back().name);
+          doing = T(L"{0} : {1}…", games[background_game].title, what);
+        }
+        bottom_bar({{A, T(L"Jouer")}, {X, T(L"Mods")}, {Y, T(L"Réglages")}, {REFRESH, T(L"Relire les dossiers")}, {QUIT, T(L"Quitter")}}, doing);
       }
-      if (background) {
-        std::lock_guard<std::mutex> hold(background->lock);
-        const std::wstring what = !background->shaders.empty() ? L"compilation des shaders " + background->shaders
-                                  : background->steps.empty() ? L"lecture du disque" : step_name(background->steps.back().name);
-        text(kW - 110, 22, games[background_game].title + L" : " + what + L"…", {12.5f, 0x27628D, false, false, false, RIGHT}, 560);
-      }
-      bottom_bar(L"↑↓ Choisir    Entrée / A  Jouer    M / X  Mods    R / Y  Réglages    F5  Relire les dossiers    Échap  Quitter");
     } else if (page == Page::Settings) {
-      top_bar(L"Réglages d'amélioration");
+      const int at = int(std::find_if(std::begin(kSettingsShown), std::end(kSettingsShown), [&](const auto& x) { return x.option == option; }) - kSettingsShown);
+      const float all = setting_y(kOptions - 1) + 42 - 60, seen = kH - 36 - 60, here = setting_y(at) - 60;
+      follow(settings_at, std::clamp(here - seen / 2 + 16, 0.f, all - seen));
+      clip(0, 60, kW, seen);
       for (int r = 0; r < kOptions; ++r) {
-        const float y = 64 + r * 33.f;
-        const bool on = r == option;
-        fill(20, y, kW - 40, 30, on ? kAccent : kPanel, on ? 255 : 200);
+        const int o = kSettingsShown[r].option;
+        const float y = setting_y(r) - settings_at;
+        if (kSettingsShown[r].title) text(30, y - 24, T(kSettingsShown[r].title), {13.5f, kAzure, true});
+        const bool on = o == option;
+        row(26, y, 560, 32, on);
         std::wstring label, value;
         bool changed = false;
-        if (r < kChoices) {
-          label = kChoiceList[r].label, value = kChoiceList[r].values[size_t(settings.choice[r])];
-          changed = settings.choice[r] != 0;
-          value = L"‹  " + value + L"  ›";
-        } else if (r == kChoices) {
-          label = L"Dossiers des jeux";
+        if (o < kChoices) {
+          label = T(kChoiceList[o].label), value = T(kChoiceList[o].values[size_t(settings.choice[o])]);
+          changed = settings.choice[o] != 0;
+          if (on) value = L"‹   " + value + L"   ›";
+        } else if (o == kChoices) {
+          label = T(L"Dossiers des jeux");
           for (const auto& d : settings.folders) value += (value.empty() ? L"" : L" ; ") + d;
-          if (value.empty()) value = L"aucun";
+          if (value.empty()) value = T(L"aucun");
         } else {
-          label = L"DolphinTool (disques .rvz)";
-          value = settings.dolphintool.empty() ? L"cherché dans Program Files" : settings.dolphintool;
+          label = T(L"DolphinTool (disques .rvz)");
+          value = settings.dolphintool.empty() ? T(L"cherché dans Program Files") : settings.dolphintool;
         }
-        text(36, y + 6, label, {14, 0xFFFFFF, true}, 360);
-        text(kW - 36, y + 6, value, {14, changed && !on ? kTodo : 0xFFFFFF, false, false, false, RIGHT}, 500);
+        text(40, y + 6, label, {14, on ? kDark : kText, true}, 262);
+        text(574, y + 6, value, {14, on ? kDark : changed ? kAzure : kSoft, on || changed, false, false, RIGHT}, 262);
       }
-      const float y = 64 + kOptions * 33.f + 6;
-      std::wstring about = option < kChoices ? kChoiceList[option].about
-                         : option == kChoices ? L"Les dossiers où chercher les disques (.iso, .gcm, .rvz, .wia, .gcz, .zip, .7z). "
-                                                L"Entrée : ajouter un dossier ; Suppr : retirer le dernier."
-                                              : L"L'outil de Dolphin qui convertit une fois les disques compressés (.rvz) en ISO. "
-                                                L"Entrée : le choisir ; Suppr : revenir à la recherche automatique.";
-      text(36, y, about, {14, 0xDDDBF5, false, false, true}, kW - 72);
-      text(36, kH - 58, L"Tout est désactivé par défaut : le jeu tel que la console l'affiche. Les réglages valent pour tous les jeux ; "
-                        L"en jeu, F1 ouvre un menu qui change l'affichage tout de suite.", {12.5f, kMuted, false, false, true}, kW - 72);
-      bottom_bar(L"↑↓ Choisir    ←→ Changer    Entrée  Valider    Échap / B  Retour");
+      no_clip();
+      scrollbar(592, 64, seen - 10, settings_at, seen, all);
+      const std::wstring about = option < kChoices ? T(kChoiceList[option].about)
+                         : option == kChoices ? T(L"Les dossiers où chercher les disques (.iso, .gcm, .rvz, .wia, .gcz, .zip, .7z). "
+                                                  L"Entrée : ajouter un dossier ; Suppr : retirer le dernier.")
+                                              : T(L"L'outil de Dolphin qui convertit une fois les disques compressés (.rvz) en ISO. "
+                                                  L"Entrée : le choisir ; Suppr : revenir à la recherche automatique.");
+      float y = 90;
+      y += text(628, y, option < kChoices ? T(kChoiceList[option].label) : T(option == kChoices ? L"Dossiers des jeux" : L"DolphinTool (disques .rvz)"),
+                {21, kText, true, false, true}, 300) + 10;
+      y += text(628, y, about, {14.5f, kSoft, false, false, true}, 300) + 18;
+      if (option < kChoices) // all its values, the one in use lit
+        for (size_t v = 0; v < kChoiceList[option].values.size(); ++v, y += 24) {
+          const bool used = int(v) == settings.choice[option];
+          panel(628, y + 6, 8, 8, used ? kAzure : 0x3A4064, 255, 4);
+          text(646, y, T(kChoiceList[option].values[v]), {13.5f, used ? kText : kMuted, used}, 280);
+        }
+      text(628, 424, T(L"Tout est désactivé par défaut : le jeu tel que la console l'affiche. Les réglages valent pour tous les jeux ; "
+                       L"en jeu, F1 ouvre un menu qui change l'affichage tout de suite."), {12, kMuted, false, false, true}, 300);
+      top_bar(TAB_SETTINGS);
+      if (option < kChoices) bottom_bar({{RIGHT_, T(L"Changer")}, {B, T(L"Retour")}});
+      else bottom_bar({{A, T(L"Choisir")}, {DEL, T(L"Retirer")}, {B, T(L"Retour")}});
     } else if (page == Page::Mods) {
-      top_bar(L"Mods : " + games[size_t(selected)].title);
+      backdrop.show(games[size_t(selected)]);
+      backdrop.draw(330, .35f);
+      top_bar(TAB_MODS, games[size_t(selected)].title);
       if (mods.empty())
-        text(kW / 2, 220, mods_run ? L"Lecture de GameBanana…" : L"Aucun mod trouvé pour ce jeu", {20, 0xFFFFFF, true, false, false, CENTER});
+        text(kW / 2, 220, T(mods_run && mods_command == "install" ? L"Installation en cours…" : mods_run ? L"Lecture de GameBanana…" : L"Aucun mod trouvé pour ce jeu"), {20, 0xFFFFFF, true, false, false, CENTER});
       for (int r = 0; r < kModRows && mod_top + r < int(mods.size()); ++r) {
         const Mod& m = mods[size_t(mod_top + r)];
         const float y = 64 + r * 40.f;
         const bool on = mod_top + r == mod;
-        fill(20, y, kW - 40, 37, on ? kAccent : kPanel, on ? 255 : 200);
-        text(34, y + 3, m.name, {14, 0xFFFFFF, true}, 600);
-        text(34, y + 21, m.author + (m.category.empty() ? L"" : L" · " + m.category) + L" · " + m.note, {11.5f, on ? 0xFFFFFF : kMuted}, 640);
+        row(26, y, 420, 37, on);
+        text(38, y + 3, m.name, {14, on ? kDark : kText, true}, 306);
+        text(38, y + 21, m.author + (m.category.empty() ? L"" : L" · " + m.category) + (m.note.empty() ? L"" : L" · " + m.note), {11.5f, on ? 0x55587F : kMuted}, 396);
         const bool installed = m.state != L"-";
-        text(kW - 36, y + 10, m.state == L"on" ? L"✓ Actif" : installed ? L"Désactivé" : L"Installer",
-             {13, on ? 0xFFFFFF : m.state == L"on" ? kReady : installed ? kTodo : kMuted, true, false, false, RIGHT});
+        text(436, y + 4, T(m.state == L"on" ? L"✓ Actif" : m.state == L"jeu" ? L"Jeu à part" : installed ? L"Désactivé" : L"Installer"),
+             {12.5f, on ? kDark : m.state == L"on" || m.state == L"jeu" ? kReady : installed ? kTodo : kMuted, true, false, false, RIGHT});
+      }
+      if (!mods.empty()) {
+        const Mod& m = mods[size_t(mod)];
+        const Game* shown = &games[size_t(selected)];
+        for (const Game& g : games)
+          if (g.patched && g.key == m.id + "~") shown = &g;
+        mod_card.draw(m.name, T(m.state == L"on" ? L"✓ Installé et actif" : m.state == L"off" ? L"Installé, désactivé"
+                                : m.state == L"jeu" ? L"✓ Installé : un jeu à part, dans la liste des jeux" : L"Pas installé"),
+                      m.state == L"-" ? kMuted : m.state == L"off" ? kTodo : kReady, *shown);
       }
       std::wstring say = mods_message;
       if (mods_run && mods_command == "install") {
         std::lock_guard<std::mutex> hold(mods_run->lock);
-        say = L"Installation : " + (mods_run->recent.empty() ? L"lecture du mod…" : mods_run->recent.back());
+        say = T(L"Installation : {0}", mods_run->recent.empty() ? T(L"lecture du mod…") : mods_run->recent.back());
       } else if (mods_run && !mods.empty()) {
-        say = L"Lecture de GameBanana…";
+        say = T(L"Lecture de GameBanana…");
       }
-      text(30, 474, say, {13, kTodo}, kW - 160);
-      text(kW - 30, 474, L"Page " + std::to_wstring(mod_page) + L" / " + std::to_wstring(mod_pages), {13, kMuted, false, false, false, RIGHT});
-      bottom_bar(L"↑↓ Choisir    Entrée / A  Installer, activer ou désactiver    Suppr / Y  Retirer    ←→ Page    Échap / B  Retour");
+      float size = 13; // smaller when it would take more than two lines
+      while (size > 10 && g_texts.get(say, int(size * g_k + 0.5f), false, false, int((kW - 300) * g_k), true).h > 37 * g_k) size -= 0.5f;
+      text(30, 466, say, {size, kTodo, false, false, true}, kW - 300);
+      std::error_code e;
+      if (const auto s = fs::space(cache_dir(), e); !e)
+        text(kW - 120, 474, T(L"{0} libres", size_text(double(s.available))), {13, kMuted, false, false, false, RIGHT});
+      text(kW - 30, 474, T(L"Page {0} / {1}", mod_page, mod_pages), {13, kMuted, false, false, false, RIGHT});
+      if (mods_run && mods_command == "install") bottom_bar({{B, T(L"Arrêter l'installation")}});
+      else bottom_bar({{A, T(L"Installer, activer")}, {DEL, T(L"Retirer")}, {OPEN, T(L"Fichier…")}, {RIGHT_, T(L"Page")}, {SCROLL_DOWN, T(L"Lire la suite")}, {B, T(L"Retour")}});
+    } else if (page == Page::Space) {
+      top_bar(TAB_SPACE);
+      double all = 0, can = 0;
+      for (const Item& i : items) all += i.size, can += i.can ? i.size : 0;
+      if (items.empty()) text(kW / 2, 220, T(mods_run ? L"Calcul de la place prise…" : L"dolnative n'a rien gardé sur le disque"), {20, 0xFFFFFF, true, false, false, CENTER});
+      else text(30, 66, T(L"Disque {0} {1} libres sur {2} · dolnative y prend {3}, dont {4} à libérer", drive, size_text(room_left), size_text(room_all), size_text(all), size_text(can)), {14, 0xFFFFFF, true}, kW - 60);
+      for (int r = 0; r < kSpaceRows && item_top + r < int(items.size()); ++r) {
+        const Item& i = items[size_t(item_top + r)];
+        const float y = 92 + r * 40.f;
+        const bool on = item_top + r == item;
+        row(26, y, kW - 52, 37, on);
+        text(40, y + 3, i.name, {14, on ? kDark : kText, true}, 640);
+        text(40, y + 21, i.about, {11.5f, on ? 0x55587F : kMuted}, 780);
+        text(kW - 40, y + 3, size_text(i.size), {14, on ? kDark : kText, true, false, false, RIGHT});
+        text(kW - 40, y + 21, T(i.can ? L"Libérer" : L"Gardé"), {11.5f, on ? kDark : i.can ? kTodo : kMuted, true, false, false, RIGHT});
+      }
+      text(30, 458, mods_run && mods_command == "free" ? T(L"Effacement en cours…") : mods_run && !items.empty() ? T(L"Calcul de la place prise…") : mods_message,
+           {13, kTodo, true}, kW - 60);
+      text(30, 479, T(L"Jamais proposés ici : vos disques d'origine, vos sauvegardes et vos cartes mémoire."), {12.5f, kMuted}, kW - 60);
+      bottom_bar({{A, T(L"Libérer")}, {B, T(L"Retour")}});
+    } else if (page == Page::Cards) {
+      cards.draw();
     } else if (page == Page::Launch && run) {
       const Game& g = games[size_t(running)];
-      top_bar(L"Lancement");
-      banner(g, 40, 74, 288);
-      text(348, 80, g.title, {22, 0xFFFFFF, true, false, true}, 570);
+      backdrop.show(g);
+      backdrop.draw(kH, .8f);
+      top_bar(NONE);
+      text(40, 74, g.title, {30, kText, true, false, true}, 720);
       std::vector<Step> steps;
       std::vector<std::wstring> recent;
       bool playing = false;
@@ -1118,27 +1490,36 @@ int main(int argc, char** argv) {
       }
       const uint64_t now = SDL_GetTicks();
       std::wstring state;
-      uint32_t state_rgb = 0xFFFFFF;
-      if (run->finished && run->code && !run->cancelled) state = L"La préparation ou le jeu s'est arrêté (code " + std::to_wstring(int32_t(run->code)) + L")", state_rgb = kError;
-      else if (run->finished) state = L"Terminé";
-      else if (playing) state = L"Le jeu démarre…";
-      else if (steps.empty()) state = L"Lecture du disque…";
+      uint32_t state_rgb = kSoft;
+      if (run->finished && run->code && !run->cancelled) state = T(L"La préparation ou le jeu s'est arrêté (code {0})", int32_t(run->code)), state_rgb = kError;
+      else if (run->finished) state = T(L"Terminé");
+      else if (playing) state = T(L"Le jeu démarre…");
+      else if (steps.empty()) state = T(L"Lecture du disque…");
       else state = step_name(steps.back().name) + L"…";
       if (!error.empty()) state = error, state_rgb = kError;
-      text(348, 120, state, {17, state_rgb, true}, 570);
+      float y = 154;
+      y += text(40, y, state, {17, state_rgb, true, false, true}, 720) + 2;
+      if (run->finished && run->code && !run->cancelled) { // what to do about it
+        const std::wstring ext = g.file.extension().wstring();
+        text(40, y, steps.empty() && (ext == L".rvz" || ext == L".wia")
+               ? T(L"Cette image de disque est compressée ({0}). Utilisez une image .iso, ou installez Dolphin (dolphin-emu.org), qui sait la convertir, puis réessayez.", ext)
+               : T(L"Ce jeu, ou cette édition, ne marche peut-être pas encore. Relancez-le une fois ; si cela recommence, signalez-le sur github.com/zeranemesis/dolnative"),
+             {14, kText, false, false, true}, kW - 80);
+      }
       if (!run->finished && !steps.empty() && steps.back().seconds < 0 && !playing)
-        text(348, 146, std::to_wstring((now - step_start) / 1000) + L" s", {14, kMuted});
-      float y = 190;
+        text(40, y, std::to_wstring((now - step_start) / 1000) + L" s", {14, kMuted});
+      y = 216;
       for (const Step& s : steps) { // the steps done and their time
-        if (y > 380) break;
+        if (y > 366) break;
         const bool done = s.seconds >= 0;
-        text(48, y, (done ? L"✓  " : L"…  ") + step_name(s.name), {14, done ? kReady : 0xFFFFFF}, 600);
-        if (done) text(kW - 48, y, std::to_wstring(s.seconds) + L" s", {14, kMuted, false, false, false, RIGHT});
+        text(40, y, (done ? L"✓  " : L"…  ") + step_name(s.name), {14, done ? kReady : kText}, 600);
+        if (done) text(560, y, std::to_wstring(s.seconds) + L" s", {14, kMuted, false, false, false, RIGHT});
         y += 22;
       }
-      fill(20, 394, kW - 40, 100, 0x0D0B26, 220);
-      for (size_t i = 0; i < recent.size(); ++i) text(30, 400 + i * 11.5f, recent[i], {10.5f, kMuted, false, true}, kW - 60);
-      bottom_bar(run->finished ? L"Entrée / A  Retour aux jeux" : L"Échap / B  Arrêter");
+      panel(26, 392, kW - 52, 104, kSunk, 220);
+      for (size_t i = 0; i < recent.size(); ++i) text(38, 398 + i * 11.5f, recent[i], {10.5f, kMuted, false, true}, kW - 76);
+      if (run->finished) bottom_bar({{A, T(L"Retour aux jeux")}});
+      else bottom_bar({{B, T(L"Arrêter")}});
     }
     SDL_RenderPresent(g_renderer);
     if (ask_folder) { // over the menu, drawn once
@@ -1150,6 +1531,10 @@ int main(int argc, char** argv) {
   }
   stop_background();
   run.reset();
+  card_run.reset();
+  mod_card.clear();
+  cards.clear();
+  backdrop.clear();
   SDL_DestroyTexture(g_logo);
   SDL_Quit();
   return 0;

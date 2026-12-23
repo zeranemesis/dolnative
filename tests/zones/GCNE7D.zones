@@ -1,0 +1,76 @@
+# BROUILLON prepare sans lancer le jeu ; voir GCNE7D.md
+# PARTIEL : variables du REL illisibles depuis zones.c -> aucune preuve, attentes fixes a caler en jeu
+# fn_9004C860 = la course de demonstration de l ecran-titre, avec le circuit demande (2..13) ; 0x80002F00 = 16 octets libres (a verifier)
+wait 1500
+press start 6
+wait 120
+press start 6
+wait 120
+press start 6
+wait 120
+press start 6
+wait 120
+press start 6
+wait 120
+press start 6
+wait 120
+wait 600
+zone titre_ou_menu
+zone earth1
+call 9004C860 0x80002F00 2 5 0 8
+wait 1200
+zone earth2
+press start 6
+wait 900
+call 9004C860 0x80002F00 3 5 0 8
+wait 1200
+zone earth3
+press start 6
+wait 900
+call 9004C860 0x80002F00 4 5 0 8
+wait 1200
+zone barin1
+press start 6
+wait 900
+call 9004C860 0x80002F00 5 5 0 8
+wait 1200
+zone barin2
+press start 6
+wait 900
+call 9004C860 0x80002F00 6 5 0 8
+wait 1200
+zone barin3
+press start 6
+wait 900
+call 9004C860 0x80002F00 7 5 0 8
+wait 1200
+zone fenom1
+press start 6
+wait 900
+call 9004C860 0x80002F00 8 5 0 8
+wait 1200
+zone fenom2
+press start 6
+wait 900
+call 9004C860 0x80002F00 9 5 0 8
+wait 1200
+zone fenom3
+press start 6
+wait 900
+call 9004C860 0x80002F00 10 5 0 8
+wait 1200
+zone teknee1
+press start 6
+wait 900
+call 9004C860 0x80002F00 11 5 0 8
+wait 1200
+zone teknee2
+press start 6
+wait 900
+call 9004C860 0x80002F00 12 5 0 8
+wait 1200
+zone teknee3
+press start 6
+wait 900
+call 9004C860 0x80002F00 13 5 0 8
+wait 1200

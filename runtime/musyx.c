@@ -20,6 +20,7 @@ static volatile int mx_masked; /* a call made with the console's interrupts off:
 static void mx_enter(void) { mx_masked = !(ppc_current->msr & 0x8000); ppc_park(); }
 static uint32_t mx_leave(uint32_t r) { ppc_unpark(); mx_masked = 0; return r; }
 #define MX(expr) (mx_enter(), mx_leave((uint32_t)(expr)))
+extern uint32_t ai_callback;
 #define MXV(stmt) do { mx_enter(); stmt; mx_leave(0); } while (0)
 
 static int tracing(void) { static int t = -1; if (t < 0) t = getenv("DOLN_TRACE_SND") != NULL; return t; }
@@ -35,12 +36,28 @@ PPC_NATIVE(sndSetHooks) {
 }
 PPC_NATIVE(sndInit) {
     extern int musyx_active;
+    extern uint32_t ai_callback;
     musyx_active = 1;
-    c->r[3] = MX(sndInit((u8)c->r[3], (u8)c->r[4], (u8)c->r[5], (u8)c->r[6], c->r[7], c->r[8]));
+    ai_callback = PPC_NOP_FUNC; /* MusyX takes the AI callback back, as salInitAi does: Pac-Man World 2 restarts MusyX, then
+                                   hooks its movie player again; it got its own hook as the previous one and called itself for ever */
+    /* sndInit(voices, music, sfx, studios, flags, aram size). The oldest MusyX (Super Monkey Ball) has no studios argument
+       and always makes 8: its code never takes the byte out of r6 */
+    uint32_t code = ppc_func_addr("sndInit"), studios = 8, *arg = &c->r[6];
+    for (int i = 0; i < 32; i++)
+        if (ld32(code + 4 * i) == 0x54C0063E) { studios = (u8)*arg++; break; } /* clrlwi r0,r6,24 */
+    c->r[3] = MX(sndInit((u8)c->r[3], (u8)c->r[4], (u8)c->r[5], (u8)studios, arg[0], arg[1]));
     TRACE("init -> %d\n", (int)c->r[3]);
 }
-PPC_NATIVE(sndQuit) { (void)c; MXV(sndQuit()); }
+PPC_NATIVE(sndQuit) {
+    extern uint32_t ai_callback;
+    (void)c;
+    ai_callback = PPC_NOP_FUNC; /* salExitAi: AIRegisterDMACallback(NULL) */
+    MXV(sndQuit());
+}
 PPC_NATIVE_LATE(sndSilence) { (void)c; MXV(sndSilence()); } /* Doshin: stops everything when a scene changes */
+PPC_NATIVE_LATE(sndIsIdle) { c->r[3] = MX(sndIsIdle()); } /* Dr. Mario (Puzzle Collection) */
+PPC_NATIVE_LATE(sndSetMaxVoices) { MXV(sndSetMaxVoices((u8)c->r[3], (u8)c->r[4])); }
+PPC_NATIVE_LATE(sndFXAssignVolGroup2FXId) { c->r[3] = MX(sndFXAssignVolGroup2FXId((SND_FXID)c->r[3], (u8)c->r[4])); }
 PPC_NATIVE(sndIsInstalled) { c->r[3] = MX(sndIsInstalled()); }
 PPC_NATIVE(sndOutputMode) { MXV(sndOutputMode((SND_OUTPUTMODE)c->r[3])); }
 PPC_NATIVE(sndVolume) {
@@ -534,9 +551,25 @@ static u32 stream_update(void* b1, u32 len1, void* b2, u32 len2, u32 idx) {
    handed over by AIInitDMA) and that buffer is added to MusyX's output. */
 extern uint32_t ai_callback, ai_dma_addr, ai_dma_len, ai_running;
 extern int ai_dma_fresh;
+/* DOLN_AUDIO_DUMP=<file.raw>: MusyX's mix, as natives_ai_dsp.c does for the other libraries (debugging) */
+static void dump_mix(const s16* pcm, u32 frames) {
+    static FILE* dump;
+    static int checked;
+    if (!checked) {
+        const char* path = getenv("DOLN_AUDIO_DUMP");
+        checked = 1;
+        if (path) dump = fopen(path, "wb");
+    }
+    if (dump) fwrite(pcm, 4, frames, dump);
+}
+static void mix_ai(s16* dest, u32 frames);
 void HuTHPPCM16Mix(s16* dest, u32 frames) {
+    mix_ai(dest, frames);
+    dump_mix(dest, frames);
+}
+static void mix_ai(s16* dest, u32 frames) {
     /* MusyX keeps the AI DMA running, as its DSP did: a game mixing on top (THP) never starts it itself */
-    if (ai_callback == PPC_NOP_FUNC) return;
+    if (!ai_callback || ai_callback == PPC_NOP_FUNC) return; /* 0: Bomberman Generation takes its film's back */
     ppc_guest_enter();
     ai_dma_fresh = 0;
     run_irq(ai_callback, 0, 0, 0, 0, 0);
@@ -575,6 +608,9 @@ PPC_NATIVE(sndStreamFree) {
 PPC_NATIVE(sndStreamActivate) { c->r[3] = MX(sndStreamActivate(c->r[3])); }
 PPC_NATIVE(sndStreamDeactivate) { MXV(sndStreamDeactivate(c->r[3])); }
 PPC_NATIVE(sndStreamFrq) { MXV(sndStreamFrq(c->r[3], c->r[4])); }
+/* the older call: one effect bus. Ex keeps the new values for a stream not started yet instead of writing to a voice
+   it does not own */
+PPC_NATIVE_LATE(sndStreamMixParameter) { MXV(sndStreamMixParameterEx(c->r[3], (u8)c->r[4], (u8)c->r[5], (u8)c->r[6], (u8)c->r[7], 0)); }
 PPC_NATIVE(sndStreamMixParameterEx) {
     TRACE("stream mix %08X vol %u pan %u span %u auxa %u auxb %u\n", c->r[3], (u8)c->r[4], (u8)c->r[5], (u8)c->r[6], (u8)c->r[7], (u8)c->r[8]);
     MXV(sndStreamMixParameterEx(c->r[3], (u8)c->r[4], (u8)c->r[5], (u8)c->r[6], (u8)c->r[7], (u8)c->r[8]));

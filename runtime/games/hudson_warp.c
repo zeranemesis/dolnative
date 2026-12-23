@@ -106,7 +106,8 @@ static void mg_setup(PPCContext* c, int target) {
             if (!mp7 && !pal6 && type == 2 && (ld8(e + 3) & 0x20)) type = 0; /* MP5 MG_FLAG_GRPORDER: a group per player */
             break;
         }
-    int n = mp7 && type == 8 ? 8 : 4;
+    int eight = mp7 && target == 109; /* mgicedll: eight characters, no minigame of its own */
+    int n = (mp7 && type == 8) || eight ? 8 : 4;
     if (num) st32(num, (uint32_t)n);
     for (int i = 0; cfg && i < n; i++) {
         uint32_t p = cfg + (uint32_t)(i * 10); /* GWPLAYERCONF: charNo, padNo, dif, grp, type (COM) */
@@ -116,7 +117,7 @@ static void mg_setup(PPCContext* c, int target) {
         st16(p + 4, 1);
         st16(p + 6, (uint16_t)(type == 1 ? i != 0 : type == 2 || n == 8 ? i / 2 : i)); /* 1 vs 3, 2 vs 2, alone */
         st16(p + 8, (uint16_t)(pad != 0));
-        if (mot_get && mot_init && i < 4) {
+        if (mot_get && mot_init && (i < 4 || eight)) {
             c->r[3] = (uint32_t)i; ppc_call_indirect(c, mot_get);
             if (!c->r[3]) { c->r[3] = (uint32_t)i; ppc_call_indirect(c, mot_init); }
         }
@@ -133,6 +134,10 @@ static void launch_target(PPCContext* c, int target) {
     PPCContext saved = *c;
     int mp5 = is_game("GP5") || is_game("GP6P") || is_game("GP7"); /* the selmenuDLL games */
     if (mp5) mg_setup(c, target);
+    /* MP7: m722 mirrors its second camera and undoes it at its own end only: left before, the second view of every
+       later split screen was seen from under the floor */
+    uint32_t mirror = is_game("GP7") ? ppc_func_addr("Hu3DCameraReflectKill") : 0;
+    if (mirror) { c->r[3] = 0xFFFFFFFFu; ppc_call_indirect(c, mirror); }
     uint32_t cfg = mp5 ? 0 : ppc_var("GWPlayerCfg");
     if (!cfg && is_game("GMPE01")) cfg = 0x8018FC10u;
     int board = sel_ovl() == 86 && target >= 89 && target <= 97;
@@ -162,15 +167,17 @@ static void launch_target(PPCContext* c, int target) {
         for (int i = 0; dir_read && i < 2; i++) { c->r[3] = mdl_dir[i]; ppc_call_indirect(c, dir_read); }
     }
     uint32_t mg_fn = ppc_func_addr("omMgIndexGet");
-    if (mg_fn && is_game("GMPE01")) {
+    uint32_t sys = ppc_var("GWSystem"), info = ppc_var("mgInfoTbl");
+    if (is_game("GMPE01")) sys = 0x8018FCF8u, info = 0x80131350u;
+    if (mg_fn && sys && info) {
         c->r[3] = (uint32_t)(target == 3 ? 9 : target); /* instDll explains the next minigame: give it m401 */
         ppc_call_indirect(c, mg_fn);
-        st16(0x8018FCF8u + 0x34u, (uint16_t)c->r[3]); /* GWSystem.mg_next */
+        st16(sys + 0x34u, (uint16_t)c->r[3]); /* GWSystem.mg_next */
         /* teams as the minigame mode sets them (free_play.c): 1 vs 3, 2 vs 2, else each alone. Two players of the
            same start spot in m416 (1 vs 3) normalize a zero vector: NaN positions, nothing drawn */
         int idx = (int)c->r[3];
         if (cfg && idx >= 0 && idx < 64) {
-            uint8_t type = ld8(0x80131350u + (uint32_t)idx * 0x38u + 2u); /* mgInfoTbl[idx].type */
+            uint8_t type = ld8(info + (uint32_t)idx * 0x38u + 2u); /* mgInfoTbl[idx].type */
             for (int i = 0; i < 4; i++)
                 st16(cfg + (uint32_t)(i * 10) + 6, (uint16_t)(type == 1 ? i != 0 : type == 2 ? i / 2 : i));
         }
@@ -198,14 +205,16 @@ static void launch_target(PPCContext* c, int target) {
 /* A large outgoing overlay can take longer than the old 30-field delay
    to unload. Entering the next game during that interval bypasses the
    menu's audio group selection (e.g. m401 -> m402 loses group 19). */
+static int return_pending, launch_pending = -1;
 void hudson_warp_linked(const char* name) {
     if (warp_stage == 5 && !_stricmp(name, "selmenuDll")) {
         warp_stage = 1;
         warp_wait = 30;
     }
+    /* a minigame that ended is back at the title: the next zone goes in by the title's own exit, as the first did. Taken
+       away from the title at once, its processes and hooks lived on and ran in the later modules (MP7 m724, MP6 m655) */
+    if (warp_stage == 3 && launch_pending < 0 && !_strnicmp(name, "boot", 4)) warp_stage = 0;
 }
-
-static int return_pending, launch_pending = -1;
 void hudson_warp_tick(PPCContext* c) {
     if (warp_stage == 1) {
         if (--warp_wait > 0) return;
@@ -237,6 +246,21 @@ void hudson_warp_tick(PPCContext* c) {
     }
 }
 
+/* zones.c, "party <overlay>", asked again at every retrace: 1 once that overlay is launched, 0 on the way, -1 as long as
+   the game has not left its title (its own next overlay call is the one taken) */
+int hudson_warp_to(int id) {
+    static int asked = -1;
+    init_sweep();
+    if (asked != id) {
+        if (warp_stage == 3 && launch_pending < 0) return_pending = 1, warp_stage = 4; /* back to selmenuDll, then there */
+        else if (warp_stage) return 0;
+        asked = sweep_ids[0] = id;
+        sweep_count = 1;
+        sweep_pos = 0;
+    }
+    return !warp_stage ? -1 : warp_stage == 3 && launch_pending < 0;
+}
+
 #ifndef DOLN_LEGACY_SLEEP
 PPC_NATIVE(HuPrcVSleep) {
     if (launch_pending >= 0) {
@@ -259,7 +283,12 @@ PPC_NATIVE(HuPrcVSleep) {
 }
 #endif
 
-PPC_NATIVE(omOvlCallEx) { maybe_warp(c); g_omOvlCallEx_orig(c); }
+/* MP6, MP7: a board killed by the return above asks for its results screen (mbOMDestroy), over the menu asked
+   for: the menu then never came and every board after the first was given up on */
+static void keep_return(PPCContext* c) {
+    if (warp_stage == 5 && sel_ovl() == 118) c->r[3] = 118, c->r[4] = 1, c->r[5] = 0, c->r[6] = 0;
+}
+PPC_NATIVE(omOvlCallEx) { keep_return(c); maybe_warp(c); g_omOvlCallEx_orig(c); }
 PPC_NATIVE(omOvlGotoEx) {
     init_sweep();
     if (sweep_count && c->r[3] == 77 && is_game("GMPE01")) {
@@ -271,4 +300,4 @@ PPC_NATIVE(omOvlGotoEx) {
             if (ld16(cfg + (uint32_t)(i * 10)) == 0xFFFF) st16(cfg + (uint32_t)(i * 10), (uint16_t)i);
         if ((int8_t)ld8(0x8018FCF8u + 0x0C) < 0) st8(0x8018FCF8u + 0x0C, 0); /* GWSystem.storyChar */
     }
-    maybe_warp(c); g_omOvlGotoEx_orig(c); }
+    keep_return(c); maybe_warp(c); g_omOvlGotoEx_orig(c); }

@@ -1,0 +1,479 @@
+# every stage, by the game's own dComIfGp_setNextStage(stage, point, room, layer, speed, mode, setPoint, wipe)
+wait 300
+# title, then quest log 1 of the card (cartes/GZLP01.raw: saved on Outset, at the start of the game)
+untils 803CC530+5134 "sea_T" 6000
+mashs 803CC530+5134 "sea" 90 start 8/a 8
+wait 300
+# Link's hearts stay full: "Game over" takes no teleport
+hold16 803CC530 80
+hold16 803CC530+2 80
+wait 200
+# not here, a teleport there stops the real game too (seen in Dolphin): A_R00, E3ROOP, Msmoke (leftovers), ENDumi, GTower, M2ganon
+zone A_mori 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "A_mori" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "A_mori"
+wait 60
+zone A_nami 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "A_nami" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "A_nami"
+wait 60
+zone A_umikz 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "A_umikz" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "A_umikz"
+wait 60
+zone Abesso 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Abesso" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Abesso"
+wait 60
+zone Abship 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Abship" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Abship"
+wait 60
+zone Adanmae 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Adanmae" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Adanmae"
+wait 60
+zone Amos_T 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Amos_T" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Amos_T"
+wait 60
+zone Asoko 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Asoko" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Asoko"
+wait 60
+zone Atorizk 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Atorizk" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Atorizk"
+wait 60
+zone Cave01 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Cave01" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Cave01"
+wait 60
+zone Cave02 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Cave02" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Cave02"
+wait 60
+zone Cave03 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Cave03" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Cave03"
+wait 60
+zone Cave04 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Cave04" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Cave04"
+wait 60
+zone Cave05 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Cave05" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Cave05"
+wait 60
+zone Cave06 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Cave06" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Cave06"
+wait 60
+zone Cave07 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Cave07" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Cave07"
+wait 60
+zone Cave08 1 1
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Cave08" 1 1 -1 f:0 0 1 0
+untils 803CC530+5134 "Cave08"
+wait 60
+zone Cave09 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Cave09" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Cave09"
+wait 60
+zone Cave10 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Cave10" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Cave10"
+wait 60
+zone Cave11 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Cave11" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Cave11"
+wait 60
+zone Comori 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Comori" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Comori"
+wait 60
+zone DmSpot0 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "DmSpot0" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "DmSpot0"
+wait 60
+zone Ebesso 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Ebesso" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Ebesso"
+wait 60
+zone Edaichi 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Edaichi" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Edaichi"
+wait 60
+zone Ekaze 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Ekaze" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Ekaze"
+wait 60
+zone Fairy01 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Fairy01" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Fairy01"
+wait 60
+zone Fairy02 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Fairy02" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Fairy02"
+wait 60
+zone Fairy03 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Fairy03" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Fairy03"
+wait 60
+zone Fairy04 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Fairy04" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Fairy04"
+wait 60
+zone Fairy05 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Fairy05" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Fairy05"
+wait 60
+zone Fairy06 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Fairy06" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Fairy06"
+wait 60
+zone GanonA 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "GanonA" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "GanonA"
+wait 60
+zone GanonB 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "GanonB" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "GanonB"
+wait 60
+zone GanonC 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "GanonC" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "GanonC"
+wait 60
+zone GanonD 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "GanonD" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "GanonD"
+wait 60
+zone GanonE 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "GanonE" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "GanonE"
+wait 60
+zone GanonJ 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "GanonJ" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "GanonJ"
+wait 60
+zone GanonK 2 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "GanonK" 2 0 4 f:0 0 1 0
+untils 803CC530+5134 "GanonK"
+wait 60
+zone GanonK 3 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "GanonK" 3 0 4 f:0 0 1 0
+untils 803CC530+5134 "GanonK"
+wait 60
+zone GanonL 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "GanonL" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "GanonL"
+wait 60
+zone GanonM 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "GanonM" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "GanonM"
+wait 60
+zone GanonN 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "GanonN" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "GanonN"
+wait 60
+zone H_test 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "H_test" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "H_test"
+wait 60
+zone Hyroom 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Hyroom" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Hyroom"
+wait 60
+zone Hyrule 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Hyrule" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Hyrule"
+wait 60
+zone ITest61 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "ITest61" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "ITest61"
+wait 60
+zone ITest62 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "ITest62" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "ITest62"
+wait 60
+zone ITest63 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "ITest63" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "ITest63"
+wait 60
+zone I_SubAN 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "I_SubAN" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "I_SubAN"
+wait 60
+zone I_TestM 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "I_TestM" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "I_TestM"
+wait 60
+zone I_TestR 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "I_TestR" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "I_TestR"
+wait 60
+zone KATA_HB 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "KATA_HB" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "KATA_HB"
+wait 60
+zone KATA_RM 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "KATA_RM" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "KATA_RM"
+wait 60
+zone K_Test2 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "K_Test2" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "K_Test2"
+wait 60
+zone K_Test3 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "K_Test3" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "K_Test3"
+wait 60
+zone K_Test4 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "K_Test4" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "K_Test4"
+wait 60
+zone K_Test5 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "K_Test5" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "K_Test5"
+wait 60
+zone K_Test6 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "K_Test6" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "K_Test6"
+wait 60
+zone K_Test8 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "K_Test8" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "K_Test8"
+wait 60
+zone K_Test9 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "K_Test9" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "K_Test9"
+wait 60
+zone K_Testa 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "K_Testa" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "K_Testa"
+wait 60
+zone K_Testb 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "K_Testb" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "K_Testb"
+wait 60
+zone K_Testc 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "K_Testc" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "K_Testc"
+wait 60
+zone K_Testd 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "K_Testd" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "K_Testd"
+wait 60
+zone K_Teste 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "K_Teste" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "K_Teste"
+wait 60
+zone Kaisen 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Kaisen" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Kaisen"
+wait 60
+zone LinkRM 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "LinkRM" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "LinkRM"
+wait 60
+zone LinkUG 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "LinkUG" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "LinkUG"
+wait 60
+zone M2tower 20 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "M2tower" 20 0 0 f:0 0 1 0
+untils 803CC530+5134 "M2tower"
+wait 60
+zone M_Dai 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "M_Dai" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "M_Dai"
+wait 60
+zone M_DaiB 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "M_DaiB" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "M_DaiB"
+wait 60
+zone M_DaiMB 0 12
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "M_DaiMB" 0 12 -1 f:0 0 1 0
+untils 803CC530+5134 "M_DaiMB"
+wait 60
+zone M_Dra09 0 9
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "M_Dra09" 0 9 -1 f:0 0 1 0
+untils 803CC530+5134 "M_Dra09"
+wait 60
+zone M_DragB 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "M_DragB" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "M_DragB"
+wait 60
+zone M_NewD2 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "M_NewD2" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "M_NewD2"
+wait 60
+zone MajyuE 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "MajyuE" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "MajyuE"
+wait 60
+zone MiniHyo 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "MiniHyo" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "MiniHyo"
+wait 60
+zone MiniKaz 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "MiniKaz" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "MiniKaz"
+wait 60
+zone Mjtower 16 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Mjtower" 16 0 1 f:0 0 1 0
+untils 803CC530+5134 "Mjtower"
+wait 60
+zone Mukao 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Mukao" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Mukao"
+wait 60
+zone Nitiyou 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Nitiyou" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Nitiyou"
+wait 60
+zone Obombh 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Obombh" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Obombh"
+wait 60
+zone Obshop 0 1
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Obshop" 0 1 -1 f:0 0 1 0
+untils 803CC530+5134 "Obshop"
+wait 60
+zone Ocean 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Ocean" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Ocean"
+wait 60
+zone Ocmera 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Ocmera" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Ocmera"
+wait 60
+zone Ocrogh 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Ocrogh" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Ocrogh"
+wait 60
+zone Ojhous 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Ojhous" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Ojhous"
+wait 60
+zone Ojhous2 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Ojhous2" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Ojhous2"
+wait 60
+zone Omasao 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Omasao" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Omasao"
+wait 60
+zone Omori 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Omori" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Omori"
+wait 60
+zone Onobuta 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Onobuta" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Onobuta"
+wait 60
+zone Opub 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Opub" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Opub"
+wait 60
+zone Orichh 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Orichh" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Orichh"
+wait 60
+zone Otkura 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Otkura" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Otkura"
+wait 60
+zone PShip 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "PShip" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "PShip"
+wait 60
+zone PShip2 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "PShip2" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "PShip2"
+wait 60
+zone PShip3 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "PShip3" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "PShip3"
+wait 60
+zone Pdrgsh 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Pdrgsh" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Pdrgsh"
+wait 60
+zone Pfigure 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Pfigure" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Pfigure"
+wait 60
+zone Pjavdou 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Pjavdou" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Pjavdou"
+wait 60
+zone Pnezumi 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Pnezumi" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Pnezumi"
+wait 60
+zone ShipD 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "ShipD" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "ShipD"
+wait 60
+zone Siren 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "Siren" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "Siren"
+wait 60
+zone SirenB 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "SirenB" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "SirenB"
+wait 60
+zone SirenMB 0 23
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "SirenMB" 0 23 -1 f:0 0 1 0
+untils 803CC530+5134 "SirenMB"
+wait 60
+zone SubD42 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "SubD42" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "SubD42"
+wait 60
+zone SubD43 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "SubD43" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "SubD43"
+wait 60
+zone SubD44 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "SubD44" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "SubD44"
+wait 60
+zone SubD45 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "SubD45" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "SubD45"
+wait 60
+zone SubD51 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "SubD51" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "SubD51"
+wait 60
+zone SubD71 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "SubD71" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "SubD71"
+wait 60
+zone TEST 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "TEST" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "TEST"
+wait 60
+zone TF_01 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "TF_01" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "TF_01"
+wait 60
+zone TF_02 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "TF_02" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "TF_02"
+wait 60
+zone TF_03 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "TF_03" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "TF_03"
+wait 60
+zone TF_04 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "TF_04" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "TF_04"
+wait 60
+zone TF_05 0 0
+callirq dComIfGp_setNextStage__FPCcsScScfUliSc "TF_05" 0 0 -1 f:0 0 1 0
+untils 803CC530+5134 "TF_05"
+wait 60

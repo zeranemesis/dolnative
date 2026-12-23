@@ -1,0 +1,8 @@
+# BROUILLON prepare sans lancer le jeu ; voir GIJEFP.md
+# PARTIEL : le niveau est charge par une instruction de script (fn_80033B48), sans fonction a appeler ; passage par les menus
+# preuve : objet du niveau 801B9344*, son numero a +64 (1 a 5)
+wait 900
+zone titre
+zone stage01
+mash32 801B9344*+64 1 60 start 6/a 6
+wait 300

@@ -1,0 +1,1053 @@
+# Super Monkey Ball Adventure (G3LP8P), essaye en jeu le 23 decembre
+# Les 4 menus LEVEL SELECT du menu de debogage sont construits au demarrage : on y ecrit le numero de ligne, puis on
+# appelle leur fonction de validation (le texte "AAAAA" sert de manette : octet 4, bit 0 = bouton A)
+# preuve : r13-77AC*+1C*+C* = chemin (en minuscules) du monde charge ; r13-77AC*+1C*+24*+1C = son contenu, non nul une fois lu
+# etat du jeu r13-77D4*+C0*+1440 : 80683238 titre, 806A6680 en jeu (menus compris), 806829E0 chargement, 80682688 scene
+mash32 r13-77D4*+C0*+1440 0x80683238 60 a 6/start 6
+wait 150
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6
+wait 180
+zone Histoire 1 JUNGLE ISLAND (VILLAGE)
+set8 r13-77D4*+C0*+29E50**+C*+48*+4*+C*+C* 0
+call 800AF248 r13-77D4*+C0*+29E50**+C*+48*+4*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\jungisle\village" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Histoire 2 JUNGLE ISLAND (BEACH)
+set8 r13-77D4*+C0*+29E50**+C*+48*+4*+C*+C* 1
+call 800AF248 r13-77D4*+C0*+29E50**+C*+48*+4*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\jungisle\beach" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Histoire 3 JUNGLE ISLAND (PALACE EXT)
+set8 r13-77D4*+C0*+29E50**+C*+48*+4*+C*+C* 2
+call 800AF248 r13-77D4*+C0*+29E50**+C*+48*+4*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\jungisle\palext" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Histoire 4 JUNGLE ISLAND (PALACE INT)
+set8 r13-77D4*+C0*+29E50**+C*+48*+4*+C*+C* 3
+call 800AF248 r13-77D4*+C0*+29E50**+C*+48*+4*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\jungisle\palint" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Histoire 5 MOONHAVEN (ARRIVAL PARK)
+set8 r13-77D4*+C0*+29E50**+C*+48*+4*+C*+C* 4
+call 800AF248 r13-77D4*+C0*+29E50**+C*+48*+4*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\newhave\arvlpark" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Histoire 6 MOONHAVEN (AIR AUTOMATON)
+set8 r13-77D4*+C0*+29E50**+C*+48*+4*+C*+C* 5
+call 800AF248 r13-77D4*+C0*+29E50**+C*+48*+4*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\newhave\airauto" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Histoire 7 MOONHAVEN (UNDER CITY)
+set8 r13-77D4*+C0*+29E50**+C*+48*+4*+C*+C* 6
+call 800AF248 r13-77D4*+C0*+29E50**+C*+48*+4*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\newhave\undrcity" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Histoire 8 MOONHAVEN (WATER PARK)
+set8 r13-77D4*+C0*+29E50**+C*+48*+4*+C*+C* 7
+call 800AF248 r13-77D4*+C0*+29E50**+C*+48*+4*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\newhave\watrpark" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Histoire 9 ZOOTOPIA (MAIN STREET)
+set8 r13-77D4*+C0*+29E50**+C*+48*+4*+C*+C* 8
+call 800AF248 r13-77D4*+C0*+29E50**+C*+48*+4*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\zootopib\mainst" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Histoire 10 ZOOTOPIA (MAZE)
+set8 r13-77D4*+C0*+29E50**+C*+48*+4*+C*+C* 9
+call 800AF248 r13-77D4*+C0*+29E50**+C*+48*+4*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\zootopib\zt_maze" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Histoire 11 ZOOTOPIA (ROLLERCOASTER)
+set8 r13-77D4*+C0*+29E50**+C*+48*+4*+C*+C* 10
+call 800AF248 r13-77D4*+C0*+29E50**+C*+48*+4*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\zootopib\rc01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Histoire 12 ZOOTOPIA (FAT CAT INTERIOR)
+set8 r13-77D4*+C0*+29E50**+C*+48*+4*+C*+C* 11
+call 800AF248 r13-77D4*+C0*+29E50**+C*+48*+4*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\zootopib\fatcat" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Histoire 13 MONKITROPOLIS (POLICE STATION)
+set8 r13-77D4*+C0*+29E50**+C*+48*+4*+C*+C* 12
+call 800AF248 r13-77D4*+C0*+29E50**+C*+48*+4*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\monktrop\mk_pol" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Histoire 14 MONKITROPOLIS (NOISE FACTORY / RACEWAY)
+set8 r13-77D4*+C0*+29E50**+C*+48*+4*+C*+C* 13
+call 800AF248 r13-77D4*+C0*+29E50**+C*+48*+4*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\monktrop\mk_race" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Histoire 15 MONKITROPOLIS (THRONE ROOM)
+set8 r13-77D4*+C0*+29E50**+C*+48*+4*+C*+C* 14
+call 800AF248 r13-77D4*+C0*+29E50**+C*+48*+4*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\monktrop\throne" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Histoire 16 KONGRI-LA (ATOLL)
+set8 r13-77D4*+C0*+29E50**+C*+48*+4*+C*+C* 15
+call 800AF248 r13-77D4*+C0*+29E50**+C*+48*+4*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\monktrop\mk_kong" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Histoire 17 KONGRI-LA (UNDERSEA - DOME 1)
+set8 r13-77D4*+C0*+29E50**+C*+48*+4*+C*+C* 16
+call 800AF248 r13-77D4*+C0*+29E50**+C*+48*+4*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\monktrop\mk_kong1" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Histoire 18 KONGRI-LA (UNDERSEA - DOME 2)
+set8 r13-77D4*+C0*+29E50**+C*+48*+4*+C*+C* 17
+call 800AF248 r13-77D4*+C0*+29E50**+C*+48*+4*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\monktrop\mk_kong2" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 1 EASY CROSSROADS
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 0
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p58_crossroads\cros01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 2 EASY SHUFFLE
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 1
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p56_shuffle\shfl01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 3 EASY CASCADE
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 2
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p23_cascade\casc01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 4 EASY OVER THE HILLS
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 3
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p36_overthehills\oth01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 5 EASY JUMP
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 4
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p25_jump\jump01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 6 EASY HOLES
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 5
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p59_holes\hole01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 7 EASY OVERRUN
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 6
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p39_overun\vr01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 8 EASY RIPPLE BELT
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 7
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p08_ripple\rb01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 9 EASY SEQUENCER
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 8
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p62_sequencer\seq01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 10 EASY TONGUETWISTER
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 9
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p85_tonguetwister\tw01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 11 EASY CELTICKNOTS
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 10
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p42_celticknots\ck02" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 12 EASY SIMPLE SPLIT
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 11
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p41_simplesplit\ss01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 13 ADV BOWLS
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 12
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p113_bowls\b01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 14 ADV FREEWHEELER
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 13
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p108_threewheel\twh01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 15 ADV SKID BIFFERS
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 14
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p52_skidbiffers\skid01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 16 ADV SERPENT'S TAIL
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 15
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p51_serpent\asp01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 17 ADV SMILE
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 16
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p43_smile\grin01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 18 ADV DIMPLE
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 17
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p37_dimple\dim01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 19 ADV TIPTOE
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 18
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p29_tiptoe\tt01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 20 ADV SIDESTEP(ALPHA)
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 19
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p114_sidestep\sst01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 21 ADV PITCHANDPUTT
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 20
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\pp13_pitchnputt\pnp01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 22 ADV BASKET
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 21
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p35_breadbasket\bb01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 23 ADV CIRCUITS(ALPHA)
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 22
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p105_threedom\td01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 24 ADV HAIRPINS
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 23
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p49_hairpins\hir01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 25 ADV FUNRUN
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 24
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p32_funnelrun\fun01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 26 ADV RIDGEWALKER
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 25
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p48_ridgewalker\rw01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 27 ADV CHECKMATE
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 26
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p33_checkmate\chk01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 28 ADV ETERNAL
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 27
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p67_eternal\et01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 29 ADV ZZ STOP
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 28
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p24_zzstop\zzs01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 30 ADV LOOPIT
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 29
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\pp15_loopit\lit01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 31 ADV PLUGHOLE
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 30
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p09_plughole\dtp01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 32 ADV GRAVITY WELLS
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 31
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p12_wells\gw01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 33 EXP BACKFLIP
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 32
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\pp14_backflip\bf01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 34 EXP SLIDER
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 33
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p53_electricbiffersofdoom\ebd01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 35 EXP HEADLONG
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 34
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p104_threebie\thr01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 36 EXP BUMPS
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 35
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p40_bumps\bnb01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 37 EXP SPIRALSCRATCH
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 36
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p55_spiralscratch\sp01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 38 EXP SQUEEGEE
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 37
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p31_squeegee\sq02" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 39 EXP ELEMENTARY
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 38
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p14_elementary\el01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 40 EXP STINKYSTEPS
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 39
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p107_stinkysteps\stst01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 41 EXP JAWBRIDGE
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 40
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p77_jawbridge\jb01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 42 EXP BACKSLIDER
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 41
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\pp12_backslider\bu01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 43 EXP FLOOR SLIDER
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 42
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p54_floorslider\fs01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 44 EXP SLALOM
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 43
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p71_slalom\sm01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 45 EXP HOOPSNAKE
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 44
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p47_hoopsnake\hs01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 46 EXP DEADLINE
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 45
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\pp11_deadline\uad01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 47 EXP COG
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 46
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p13_cog\cog01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 48 EXP GANCANNY
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 47
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p112_gankanny\htl01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 49 EXP SLIPKNOT
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 48
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p03_slipknot\sk01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 50 PSP SPINDLE
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 49
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p57_spindle\spin01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 51 PSP SISSI
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 50
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p81_sissi\sis01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 52 PSP EVER DECREASING CIRCLES
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 51
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p02_everdecreasing\edc01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 53 PSP MESMERISE
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 52
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p65_mesmerise\mes01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 54 PSP WHIRLPOOL
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 53
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p10_whirlpool\wp01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 55 PSP CAPTURETHEFLAG
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 54
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p84_captureflag\cf01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 56 PSP STRANDED
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 55
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p101_threesticks\ts01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 57 PSP SPINNERA
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 56
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p26_spinnera\sa01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 58 PSP CORKSCREW
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 57
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p111_corkskrew\csk01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 59 PSP FRIGHT RINGS
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 58
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p07_frightrings\fr01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 60 PSP WHIRLING DERVISHES
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 59
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p82_whirlingdervishes\wd01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 61 PSP DRAGANDDROP
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 60
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p11_drag\dd01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 62 PSP FOLLOWTHELEADER
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 61
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p115_followtheleader\ftl01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 63 PSP ROUNDABOUT
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 62
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p44_roundabout\rab01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Defi 64 PSP RING GOAL
+set8 r13-77D4*+C0*+29E50**+C*+48**+C*+C* 63
+call 800B77F4 r13-77D4*+C0*+29E50**+C*+48**+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\puzzles\p01_ringgoal\rg01" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Mini-jeu 1 MONKEY RACE (TRACK A)
+set8 r13-77D4*+C0*+29E50**+C*+48*+8*+C*+C* 0
+call 800AF7E8 r13-77D4*+C0*+29E50**+C*+48*+8*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\partygames\race\track_a" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Mini-jeu 2 MONKEY RACE (TRK A MULTI )
+set8 r13-77D4*+C0*+29E50**+C*+48*+8*+C*+C* 1
+call 800AF7E8 r13-77D4*+C0*+29E50**+C*+48*+8*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\partygames\race\track_am" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Mini-jeu 3 MONKEY RACE (TRACK B)
+set8 r13-77D4*+C0*+29E50**+C*+48*+8*+C*+C* 2
+call 800AF7E8 r13-77D4*+C0*+29E50**+C*+48*+8*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\partygames\race\track_b" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Mini-jeu 4 MONKEY RACE (TRK B MULTI )
+set8 r13-77D4*+C0*+29E50**+C*+48*+8*+C*+C* 3
+call 800AF7E8 r13-77D4*+C0*+29E50**+C*+48*+8*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\partygames\race\track_bm" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Mini-jeu 5 MONKEY RACE (TRACK C)
+set8 r13-77D4*+C0*+29E50**+C*+48*+8*+C*+C* 4
+call 800AF7E8 r13-77D4*+C0*+29E50**+C*+48*+8*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\partygames\race\track_c" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Mini-jeu 6 MONKEY RACE (TRK C MULTI )
+set8 r13-77D4*+C0*+29E50**+C*+48*+8*+C*+C* 5
+call 800AF7E8 r13-77D4*+C0*+29E50**+C*+48*+8*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\partygames\race\track_cm" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Mini-jeu 7 MONKEY RACE (TRACK D)
+set8 r13-77D4*+C0*+29E50**+C*+48*+8*+C*+C* 6
+call 800AF7E8 r13-77D4*+C0*+29E50**+C*+48*+8*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\partygames\race\track_d" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Mini-jeu 8 MONKEY RACE (TRK D MULTI )
+set8 r13-77D4*+C0*+29E50**+C*+48*+8*+C*+C* 7
+call 800AF7E8 r13-77D4*+C0*+29E50**+C*+48*+8*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\partygames\race\track_dm" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Mini-jeu 9 MONKEY BOUNCE
+set8 r13-77D4*+C0*+29E50**+C*+48*+8*+C*+C* 8
+call 800AF7E8 r13-77D4*+C0*+29E50**+C*+48*+8*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\partygames\bounce\bounce" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Mini-jeu 10 MONKEY BOUNCE SURVIVAL
+set8 r13-77D4*+C0*+29E50**+C*+48*+8*+C*+C* 9
+call 800AF7E8 r13-77D4*+C0*+29E50**+C*+48*+8*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\partygames\bounce\bounce" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Mini-jeu 11 MONKEY BOXING (JUNGLE ISLAND)
+set8 r13-77D4*+C0*+29E50**+C*+48*+8*+C*+C* 10
+call 800AF7E8 r13-77D4*+C0*+29E50**+C*+48*+8*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\partygames\boxing\jungleisland\boxarena" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Mini-jeu 12 MONKEY BOXING SUDDEN DEATH (JUNGLE ISLAND)
+set8 r13-77D4*+C0*+29E50**+C*+48*+8*+C*+C* 11
+call 800AF7E8 r13-77D4*+C0*+29E50**+C*+48*+8*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\partygames\boxing\jungleisland\boxarena" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Mini-jeu 13 MONKEY BOXING (MOONHAVEN)
+set8 r13-77D4*+C0*+29E50**+C*+48*+8*+C*+C* 12
+call 800AF7E8 r13-77D4*+C0*+29E50**+C*+48*+8*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\partygames\boxing\moonhaven\boxarena" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Mini-jeu 14 MONKEY BOXING SUDDEN DEATH (MOONHAVEN)
+set8 r13-77D4*+C0*+29E50**+C*+48*+8*+C*+C* 13
+call 800AF7E8 r13-77D4*+C0*+29E50**+C*+48*+8*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\partygames\boxing\moonhaven\boxarena" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Mini-jeu 15 MONKEY BOXING (ZOOTOPIA)
+set8 r13-77D4*+C0*+29E50**+C*+48*+8*+C*+C* 14
+call 800AF7E8 r13-77D4*+C0*+29E50**+C*+48*+8*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\partygames\boxing\zootopia\boxarena" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Mini-jeu 16 MONKEY BOXING SUDDEN DEATH (ZOOTOPIA)
+set8 r13-77D4*+C0*+29E50**+C*+48*+8*+C*+C* 15
+call 800AF7E8 r13-77D4*+C0*+29E50**+C*+48*+8*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\partygames\boxing\zootopia\boxarena" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Mini-jeu 17 MONKEY BOXING (MONKITROPOLIS)
+set8 r13-77D4*+C0*+29E50**+C*+48*+8*+C*+C* 16
+call 800AF7E8 r13-77D4*+C0*+29E50**+C*+48*+8*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\partygames\boxing\monkitropolis\boxingmt" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Mini-jeu 18 MONKEY BOXING SUDDEN DEATH (MONKITROPOLIS)
+set8 r13-77D4*+C0*+29E50**+C*+48*+8*+C*+C* 17
+call 800AF7E8 r13-77D4*+C0*+29E50**+C*+48*+8*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\partygames\boxing\monkitropolis\boxingmt" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Mini-jeu 19 MONKEY CASTLES (LAST MAN STANDING)
+set8 r13-77D4*+C0*+29E50**+C*+48*+8*+C*+C* 18
+call 800AF7E8 r13-77D4*+C0*+29E50**+C*+48*+8*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\partygames\castles\castle" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Mini-jeu 20 MONKEY CASTLES (TOP GUN)
+set8 r13-77D4*+C0*+29E50**+C*+48*+8*+C*+C* 19
+call 800AF7E8 r13-77D4*+C0*+29E50**+C*+48*+8*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\partygames\castles\castle" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Mini-jeu 21 MONKEY TARGET (GLIDE_1)
+set8 r13-77D4*+C0*+29E50**+C*+48*+8*+C*+C* 20
+call 800AF7E8 r13-77D4*+C0*+29E50**+C*+48*+8*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\partygames\glide\glide1" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Mini-jeu 22 MONKEY TARGET (GLIDE_A)
+set8 r13-77D4*+C0*+29E50**+C*+48*+8*+C*+C* 21
+call 800AF7E8 r13-77D4*+C0*+29E50**+C*+48*+8*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\partygames\glide\glide_a" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Mini-jeu 23 MONKEY TARGET A (GLIDE_2)
+set8 r13-77D4*+C0*+29E50**+C*+48*+8*+C*+C* 22
+call 800AF7E8 r13-77D4*+C0*+29E50**+C*+48*+8*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\partygames\glide\glide2" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Mini-jeu 24 MONKEY TARGET B (GLIDE_3)
+set8 r13-77D4*+C0*+29E50**+C*+48*+8*+C*+C* 23
+call 800AF7E8 r13-77D4*+C0*+29E50**+C*+48*+8*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\partygames\glide\glide3" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Mini-jeu 25 MONKEY BALLOON GOAL SCORER
+set8 r13-77D4*+C0*+29E50**+C*+48*+8*+C*+C* 24
+call 800AF7E8 r13-77D4*+C0*+29E50**+C*+48*+8*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\partygames\monkytag\monktagb" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Mini-jeu 26 MONKEY BALLOON BURGLAR
+set8 r13-77D4*+C0*+29E50**+C*+48*+8*+C*+C* 25
+call 800AF7E8 r13-77D4*+C0*+29E50**+C*+48*+8*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\partygames\monkytag\monktagb" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Cinematique 1 GONGONS GARDEN DAY
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+wait 120
+set8 r13-77D4*+C0*+29E50**+C*+48*+C*+C*+C* 0
+call 800B7DD0 r13-77D4*+C0*+29E50**+C*+48*+C*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\jungisle\village" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Cinematique 2 KINGS ANTECHAMBER INTRODUCTION
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+wait 120
+set8 r13-77D4*+C0*+29E50**+C*+48*+C*+C*+C* 1
+call 800B7DD0 r13-77D4*+C0*+29E50**+C*+48*+C*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\jungisle\palint" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Cinematique 3 KINGS ANTECHAMBER 60%
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+wait 120
+set8 r13-77D4*+C0*+29E50**+C*+48*+C*+C*+C* 2
+call 800B7DD0 r13-77D4*+C0*+29E50**+C*+48*+C*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\jungisle\palint" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Cinematique 4 WEDDING
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+wait 120
+set8 r13-77D4*+C0*+29E50**+C*+48*+C*+C*+C* 3
+call 800B7DD0 r13-77D4*+C0*+29E50**+C*+48*+C*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\jungisle\palint" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Cinematique 5 MYSTERIOUS TRAVELLER
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+wait 120
+set8 r13-77D4*+C0*+29E50**+C*+48*+C*+C*+C* 4
+call 800B7DD0 r13-77D4*+C0*+29E50**+C*+48*+C*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\jungisle\palint" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Cinematique 6 KING AND QUEEN OF MONKITROPOLIS
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+wait 120
+set8 r13-77D4*+C0*+29E50**+C*+48*+C*+C*+C* 5
+call 800B7DD0 r13-77D4*+C0*+29E50**+C*+48*+C*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\monktrop\throne" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Cinematique 7 MOONHAVEN CENTRAL CONTROL ROOM
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+wait 120
+set8 r13-77D4*+C0*+29E50**+C*+48*+C*+C*+C* 6
+call 800B7DD0 r13-77D4*+C0*+29E50**+C*+48*+C*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\newhave\arvlpark" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Cinematique 8 MOONHAVEN CENTRAL CONTROL ROOM 60%
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+wait 120
+set8 r13-77D4*+C0*+29E50**+C*+48*+C*+C*+C* 7
+call 800B7DD0 r13-77D4*+C0*+29E50**+C*+48*+C*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\newhave\arvlpark" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Cinematique 9 MOONHAVEN CENTRAL CONTROL ROOM 100%
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+wait 120
+set8 r13-77D4*+C0*+29E50**+C*+48*+C*+C*+C* 8
+call 800B7DD0 r13-77D4*+C0*+29E50**+C*+48*+C*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\newhave\arvlpark" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Cinematique 10 MEET THE KONGRILANS
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+wait 120
+set8 r13-77D4*+C0*+29E50**+C*+48*+C*+C*+C* 9
+call 800B7DD0 r13-77D4*+C0*+29E50**+C*+48*+C*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\monktrop\mk_kong" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Cinematique 11 KING AND QUEEN OF KONGRI-LA
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+wait 120
+set8 r13-77D4*+C0*+29E50**+C*+48*+C*+C*+C* 10
+call 800B7DD0 r13-77D4*+C0*+29E50**+C*+48*+C*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\monktrop\throne" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Cinematique 12 MONKITOPOLIS / KONGRI-LA REVEAL
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+wait 120
+set8 r13-77D4*+C0*+29E50**+C*+48*+C*+C*+C* 11
+call 800B7DD0 r13-77D4*+C0*+29E50**+C*+48*+C*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\monktrop\throne" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Cinematique 13 FAT CATS CONTROL ROOM
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+wait 120
+set8 r13-77D4*+C0*+29E50**+C*+48*+C*+C*+C* 12
+call 800B7DD0 r13-77D4*+C0*+29E50**+C*+48*+C*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\zootopib\fatcat" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Cinematique 14 FAT CATS CONTROL ROOM 60%
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+wait 120
+set8 r13-77D4*+C0*+29E50**+C*+48*+C*+C*+C* 13
+call 800B7DD0 r13-77D4*+C0*+29E50**+C*+48*+C*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\zootopib\fatcat" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150
+zone Cinematique 15 GATEWAY TO ZOOTOPIA 100%
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+mash32 r13-77D4*+C0*+1440 0x806A6680 90 start 6/a 6
+wait 120
+set8 r13-77D4*+C0*+29E50**+C*+48*+C*+C*+C* 14
+call 800B7DD0 r13-77D4*+C0*+29E50**+C*+48*+C*+C* 0 "AAAAA"
+wait 60
+untils r13-77AC*+1C*+C* "levels\zootopib\mainst" 6000
+unless32 r13-77AC*+1C*+24*+1C 0 6000
+unless32 r13-77D4*+C0*+1440 0x806829E0 6000
+wait 150

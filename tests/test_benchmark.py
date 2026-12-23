@@ -199,6 +199,7 @@ class NativeLauncher(unittest.TestCase):
         with mock.patch.dict(os.environ, LOCALAPPDATA=str(self.root)), \
                 mock.patch.object(sys, "argv", ["dolnative", str(self.iso), "--relink", "--no-run"]), \
                 mock.patch.object(dolnative.disc, "dol_bytes", return_value=b"test"), \
+                mock.patch.object(dolnative, "other_programs", return_value={}), \
                 mock.patch.object(dolnative, "host_cpu_profile", return_value="avx2"), \
                 mock.patch.object(dolnative, "msvc_env", return_value={}), \
                 mock.patch.object(dolnative, "step") as step:

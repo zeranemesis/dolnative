@@ -1,0 +1,473 @@
+wait 300
+until32 r13+140 1 3000
+wait 100
+mash32 r13+140 2 150 start/a/a
+wait 200
+set8 803C0959 0xFE
+set8 803C095A 0x06
+set8 803C095B 0x02
+set8 803C095F 0x60
+set8 803C0961 0x80
+set8 803C0962 0x0A
+set32 r13+144 2
+call 8000BA0C 2
+wait 60
+until32 r13+16C 2 1800
+until32 r13+140 2 1800
+wait 200
+wait 200
+set8 803C0959 0xFE
+set8 803C095A 0x06
+set8 803C095B 0x02
+set8 803C095F 0x60
+set8 803C0961 0x80
+set8 803C0962 0x0A
+call 800B089C 0 31 0
+zone RdC piece 00 majordome
+call 8006A9F8 803C1E60* f:-3240 f:10 f:80
+set16 803C1E60*+FC 100
+wait 240
+zone RdC piece 01 piece cachee
+call 8006A9F8 803C1E60* f:-2025 f:10 f:-280
+set16 803C1E60*+FC 100
+wait 240
+zone RdC piece 02 hall d'entree
+call 8006A9F8 803C1E60* f:165 f:10 f:-200
+set16 803C1E60*+FC 100
+wait 240
+zone RdC piece 03 voyante
+call 8006A9F8 803C1E60* f:2135 f:10 f:-280
+set16 803C1E60*+FC 100
+wait 240
+zone RdC piece 04 miroirs
+call 8006A9F8 803C1E60* f:3285 f:10 f:80
+set16 803C1E60*+FC 100
+wait 240
+zone RdC piece 05 buanderie
+call 8006A9F8 803C1E60* f:-3440 f:10 f:-917
+set16 803C1E60*+FC 100
+wait 240
+zone RdC piece 06
+call 8006A9F8 803C1E60* f:15 f:10 f:-917
+set16 803C1E60*+FC 100
+wait 240
+zone RdC piece 08 cuisine
+call 8006A9F8 803C1E60* f:-2920 f:10 f:-1600
+set16 803C1E60*+FC 100
+wait 240
+zone RdC piece 09 salle a manger
+call 8006A9F8 803C1E60* f:-505 f:10 f:-1520
+set16 803C1E60*+FC 100
+wait 240
+zone RdC piece 10 salle de bal
+call 8006A9F8 803C1E60* f:2845 f:10 f:-1780
+set16 803C1E60*+FC 100
+wait 240
+zone RdC piece 53
+call 8006A9F8 803C1E60* f:1288 f:10 f:-2110
+set16 803C1E60*+FC 100
+wait 240
+zone RdC piece 11 cimetiere des os
+call 8006A9F8 803C1E60* f:-3360 f:10 f:-2830
+set16 803C1E60*+FC 100
+wait 240
+zone RdC piece 12 billard
+call 8006A9F8 803C1E60* f:-1465 f:10 f:-2750
+set16 803C1E60*+FC 100
+wait 240
+zone RdC piece 13 projection
+call 8006A9F8 803C1E60* f:265 f:10 f:-2830
+set16 803C1E60*+FC 100
+wait 240
+zone RdC piece 14 reserve
+call 8006A9F8 803C1E60* f:3005 f:10 f:-3070
+set16 803C1E60*+FC 100
+wait 240
+zone RdC piece 16 cimetiere
+call 8006A9F8 803C1E60* f:-3210 f:10 f:-4640
+set16 803C1E60*+FC 100
+wait 240
+zone RdC piece 17 toilettes
+call 8006A9F8 803C1E60* f:-1785 f:10 f:-4067
+set16 803C1E60*+FC 100
+wait 240
+zone RdC piece 18
+call 8006A9F8 803C1E60* f:705 f:10 f:-4067
+set16 803C1E60*+FC 100
+wait 240
+zone RdC piece 19
+call 8006A9F8 803C1E60* f:3180 f:10 f:-4067
+set16 803C1E60*+FC 100
+wait 240
+zone RdC piece 72
+call 8006A9F8 803C1E60* f:-3900 f:10 f:-4040
+set16 803C1E60*+FC 100
+wait 240
+zone RdC piece 07
+call 8006A9F8 803C1E60* f:-1262 f:10 f:-4750
+set16 803C1E60*+FC 100
+wait 240
+zone RdC piece 20 salle de bain
+call 8006A9F8 803C1E60* f:-2065 f:10 f:-4750
+set16 803C1E60*+FC 100
+wait 240
+zone RdC piece 21 conservatoire
+call 8006A9F8 803C1E60* f:815 f:10 f:-4670
+set16 803C1E60*+FC 100
+wait 240
+zone RdC piece 22 salle de sport
+call 8006A9F8 803C1E60* f:3165 f:10 f:-4750
+set16 803C1E60*+FC 100
+wait 240
+zone RdC piece 23 cour
+call 8006A9F8 803C1E60* f:735 f:10 f:-5820
+set16 803C1E60*+FC 100
+wait 240
+zone RdC piece 73
+call 8006A9F8 803C1E60* f:4660 f:10 f:-5900
+set16 803C1E60*+FC 100
+wait 240
+zone 1er piece 24 bebe
+call 8006A9F8 803C1E60* f:-3480 f:560 f:80
+set16 803C1E60*+FC 100
+wait 240
+zone 1er piece 25 jumeaux
+call 8006A9F8 803C1E60* f:-2145 f:560 f:-360
+set16 803C1E60*+FC 100
+wait 240
+zone 1er piece 27 petit salon
+call 8006A9F8 803C1E60* f:2215 f:560 f:-40
+set16 803C1E60*+FC 100
+wait 240
+zone 1er piece 28 chambre d'amis
+call 8006A9F8 803C1E60* f:3485 f:560 f:80
+set16 803C1E60*+FC 100
+wait 240
+zone 1er piece 29
+call 8006A9F8 803C1E60* f:-2600 f:560 f:-917
+set16 803C1E60*+FC 100
+wait 240
+zone 1er piece 30
+call 8006A9F8 803C1E60* f:125 f:560 f:-1077
+set16 803C1E60*+FC 100
+wait 240
+zone 1er piece 31
+call 8006A9F8 803C1E60* f:2135 f:560 f:-917
+set16 803C1E60*+FC 100
+wait 240
+zone 1er piece 32
+call 8006A9F8 803C1E60* f:3300 f:560 f:-790
+set16 803C1E60*+FC 100
+wait 240
+zone 1er piece 33 chambre des parents
+call 8006A9F8 803C1E60* f:-3360 f:560 f:-1780
+set16 803C1E60*+FC 100
+wait 240
+zone 1er piece 34 bureau
+call 8006A9F8 803C1E60* f:-1785 f:560 f:-1780
+set16 803C1E60*+FC 100
+wait 240
+zone 1er piece 35 salon
+call 8006A9F8 803C1E60* f:5 f:560 f:-1780
+set16 803C1E60*+FC 100
+wait 240
+zone 1er piece 36 piece scellee
+call 8006A9F8 803C1E60* f:3005 f:560 f:-1900
+set16 803C1E60*+FC 100
+wait 240
+zone 1er piece 64
+call 8006A9F8 803C1E60* f:1288 f:560 f:-1780
+set16 803C1E60*+FC 100
+wait 240
+zone 1er piece 26
+call 8006A9F8 803C1E60* f:1288 f:560 f:-3150
+set16 803C1E60*+FC 100
+wait 240
+zone 1er piece 37 cimetiere des os
+call 8006A9F8 803C1E60* f:-3360 f:560 f:-3150
+set16 803C1E60*+FC 100
+wait 240
+zone 1er piece 38 penderie
+call 8006A9F8 803C1E60* f:-1745 f:560 f:-3190
+set16 803C1E60*+FC 100
+wait 240
+zone 1er piece 39 antichambre
+call 8006A9F8 803C1E60* f:165 f:560 f:-3230
+set16 803C1E60*+FC 100
+wait 240
+zone 1er piece 40 salle astrale
+call 8006A9F8 803C1E60* f:2845 f:560 f:-3150
+set16 803C1E60*+FC 100
+wait 240
+zone 1er piece 41 observatoire
+call 8006A9F8 803C1E60* f:3730 f:560 f:-3530
+set16 803C1E60*+FC 100
+wait 240
+zone 1er piece 42 toilettes
+call 8006A9F8 803C1E60* f:-1865 f:560 f:-4187
+set16 803C1E60*+FC 100
+wait 240
+zone 1er piece 43
+call 8006A9F8 803C1E60* f:355 f:560 f:-4067
+set16 803C1E60*+FC 100
+wait 240
+zone 1er piece 44
+call 8006A9F8 803C1E60* f:-1262 f:560 f:-4750
+set16 803C1E60*+FC 100
+wait 240
+zone 1er piece 45 salle de bain
+call 8006A9F8 803C1E60* f:-2105 f:560 f:-4750
+set16 803C1E60*+FC 100
+wait 240
+zone 1er piece 46
+call 8006A9F8 803C1E60* f:215 f:560 f:-4670
+set16 803C1E60*+FC 100
+wait 240
+zone 1er piece 47
+call 8006A9F8 803C1E60* f:2805 f:560 f:-4710
+set16 803C1E60*+FC 100
+wait 240
+zone 2e piece 48
+call 8006A9F8 803C1E60* f:-3320 f:1110 f:10
+set16 803C1E60*+FC 100
+wait 240
+zone 2e piece 49
+call 8006A9F8 803C1E60* f:-1732 f:1110 f:90
+set16 803C1E60*+FC 100
+wait 240
+zone 2e piece 50
+call 8006A9F8 803C1E60* f:-15 f:1110 f:-150
+set16 803C1E60*+FC 100
+wait 240
+zone 2e piece 51
+call 8006A9F8 803C1E60* f:1708 f:1110 f:90
+set16 803C1E60*+FC 100
+wait 240
+zone 2e piece 52
+call 8006A9F8 803C1E60* f:3185 f:1110 f:80
+set16 803C1E60*+FC 100
+wait 240
+zone 2e piece 15
+call 8006A9F8 803C1E60* f:2625 f:1110 f:-917
+set16 803C1E60*+FC 100
+wait 240
+zone 2e piece 54
+call 8006A9F8 803C1E60* f:-1812 f:1110 f:-1725
+set16 803C1E60*+FC 100
+wait 240
+zone 2e piece 55
+call 8006A9F8 803C1E60* f:-2960 f:1110 f:-1780
+set16 803C1E60*+FC 100
+wait 240
+zone 2e piece 56
+call 8006A9F8 803C1E60* f:-15 f:1110 f:-1740
+set16 803C1E60*+FC 100
+wait 240
+zone 2e piece 57
+call 8006A9F8 803C1E60* f:3105 f:1110 f:-1780
+set16 803C1E60*+FC 100
+wait 240
+zone 2e piece 58
+call 8006A9F8 803C1E60* f:1788 f:1110 f:-1805
+set16 803C1E60*+FC 100
+wait 240
+zone 2e piece 59
+call 8006A9F8 803C1E60* f:775 f:1110 f:-3695
+set16 803C1E60*+FC 100
+wait 240
+zone toit piece 60
+call 8006A9F8 803C1E60* f:0 f:2300 f:-700
+set16 803C1E60*+FC 100
+wait 240
+zone sous-sol piece 61
+call 8006A9F8 803C1E60* f:1240 f:-540 f:-190
+set16 803C1E60*+FC 100
+wait 240
+zone sous-sol piece 62
+call 8006A9F8 803C1E60* f:2288 f:-540 f:-190
+set16 803C1E60*+FC 100
+wait 240
+zone sous-sol piece 63
+call 8006A9F8 803C1E60* f:3285 f:-540 f:-480
+set16 803C1E60*+FC 100
+wait 240
+zone sous-sol piece 65
+call 8006A9F8 803C1E60* f:3325 f:-540 f:-917
+set16 803C1E60*+FC 100
+wait 240
+zone sous-sol piece 66
+call 8006A9F8 803C1E60* f:1040 f:-540 f:-1610
+set16 803C1E60*+FC 100
+wait 240
+zone sous-sol piece 67
+call 8006A9F8 803C1E60* f:3365 f:-540 f:-1650
+set16 803C1E60*+FC 100
+wait 240
+zone sous-sol piece 71
+call 8006A9F8 803C1E60* f:2288 f:-540 f:-1610
+set16 803C1E60*+FC 100
+wait 240
+zone sous-sol piece 68
+call 8006A9F8 803C1E60* f:2295 f:-540 f:-3390
+set16 803C1E60*+FC 100
+wait 240
+zone sous-sol piece 69
+call 8006A9F8 803C1E60* f:860 f:-540 f:-5740
+set16 803C1E60*+FC 100
+wait 240
+zone sous-sol piece 70
+call 8006A9F8 803C1E60* f:2315 f:-540 f:-6090
+set16 803C1E60*+FC 100
+wait 240
+zone Game Boy Horror carte du manoir
+press y 6
+wait 120
+zone Game Boy Horror regard
+press y 6
+wait 60
+press x 6
+wait 120
+zone Inventaire
+press x 6
+wait 60
+press z 6
+wait 120
+zone Pause
+press z 6
+wait 60
+press start 6
+wait 120
+zone Carte laboratoire
+press start 6
+wait 60
+set32 r13+144 1
+call 8000BA0C 2
+wait 60
+until32 r13+16C 1 1800
+until32 r13+140 2 1800
+wait 200
+call 800B089C 0 31 0
+wait 400
+zone Carte galerie
+set32 r13+144 6
+call 8000BA0C 2
+wait 60
+until32 r13+16C 6 1800
+until32 r13+140 2 1800
+wait 200
+call 800B089C 0 31 0
+wait 400
+zone Carte retour au laboratoire
+set32 r13+144 4
+call 8000BA0C 2
+wait 60
+until32 r13+16C 4 1800
+until32 r13+140 2 1800
+wait 200
+call 800B089C 0 31 0
+wait 400
+zone Carte laboratoire de fin
+set32 r13+144 12
+call 8000BA0C 2
+wait 60
+until32 r13+16C 12 1800
+until32 r13+140 2 1800
+wait 200
+call 800B089C 0 31 0
+wait 400
+zone Carte salle d'entrainement
+set32 r13+144 2
+call 8000BA0C 2
+wait 60
+until32 r13+16C 2 1800
+until32 r13+140 2 1800
+wait 200
+wait 200
+set32 r13+144 3
+call 8000BA0C 2
+wait 60
+until32 r13+16C 3 1800
+until32 r13+140 2 1800
+wait 200
+call 800B089C 0 31 0
+wait 700
+press a 6
+wait 200
+press a 6
+wait 300
+zone Carte boss du cimetiere (Bogmire)
+set32 r13+144 2
+call 8000BA0C 2
+wait 60
+until32 r13+16C 2 1800
+until32 r13+140 2 1800
+wait 200
+wait 200
+set32 r13+144 13
+call 8000BA0C 2
+wait 60
+until32 r13+16C 13 1800
+until32 r13+140 2 1800
+wait 200
+call 800B089C 0 31 0
+wait 900
+zone Carte boss bebe (Chauncey)
+set32 r13+144 2
+call 8000BA0C 2
+wait 60
+until32 r13+16C 2 1800
+until32 r13+140 2 1800
+wait 200
+wait 200
+set32 r13+144 10
+call 8000BA0C 2
+wait 60
+until32 r13+16C 10 1800
+until32 r13+140 2 1800
+wait 200
+call 800B089C 0 31 0
+wait 900
+zone Carte boss du balcon (Boolossus)
+set32 r13+144 2
+call 8000BA0C 2
+wait 60
+until32 r13+16C 2 1800
+until32 r13+140 2 1800
+wait 200
+wait 200
+set32 r13+144 11
+call 8000BA0C 2
+wait 60
+until32 r13+16C 11 1800
+until32 r13+140 2 1800
+wait 200
+call 800B089C 0 31 0
+wait 900
+zone Carte boss du toit (Roi Boo)
+set32 r13+144 2
+call 8000BA0C 2
+wait 60
+until32 r13+16C 2 1800
+until32 r13+140 2 1800
+wait 200
+wait 200
+set32 r13+144 9
+call 8000BA0C 2
+wait 60
+until32 r13+16C 9 1800
+until32 r13+140 2 1800
+wait 200
+call 800B089C 0 31 0
+wait 900
+zone Fin
+call 8000BA0C 6
+wait 600
+zone Generique
+call 8000BA0C 5
+wait 600
+zone Titre
+call 8000BA0C 1
+wait 400
+zone Choix de la partie
+press start 6
+wait 200

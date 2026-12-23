@@ -1,0 +1,462 @@
+# Bomberman Jetters (GJBE5G) - BROUILLON NON ESSAYE EN JEU, voir GJBE5G.md
+# 80027D80(8040B924, flux) = changement de flux du menu FLOW SELECTOR ; 8040BF20 = flux en cours
+# 8016264C(80431E7C, monde, zone) = choix du niveau ; 80431F74 passe a 1 quand le niveau est charge
+# combat : 8041D0C4 = arene 0..11, 8041D564 = etat (0xB = en jeu), 8041D56C = flux de sortie
+mash32 8040BF20 0x24 60 start 6
+wait 300
+zone Niveau 1-1 Falling Star Space
+set8 80431F74 0
+call 8016264C 0x80431E7C 0 0
+call 80027D80 0x8040B924 0x3
+until8 80431F74 1 3600
+until32 8049E468 0 60
+until32 8049E46C 0 60
+wait 120
+press start
+wait 60
+zone Niveau 1-2 Row Row Row Away
+set8 80431F74 0
+call 8016264C 0x80431E7C 0 1
+call 80027D80 0x8040B924 0x3
+until8 80431F74 1 3600
+until32 8049E468 0 60
+until32 8049E46C 1 60
+wait 120
+press start
+wait 60
+zone Niveau 1-3 Mermaid's Bowl
+set8 80431F74 0
+call 8016264C 0x80431E7C 0 2
+call 80027D80 0x8040B924 0x3
+until8 80431F74 1 3600
+until32 8049E468 0 60
+until32 8049E46C 2 60
+wait 120
+press start
+wait 60
+zone Niveau 1-4 Piped Pipes
+set8 80431F74 0
+call 8016264C 0x80431E7C 0 3
+call 80027D80 0x8040B924 0x3
+until8 80431F74 1 3600
+until32 8049E468 0 60
+until32 8049E46C 3 60
+wait 120
+press start
+wait 60
+zone Niveau 1-5 Water Research
+set8 80431F74 0
+call 8016264C 0x80431E7C 0 4
+call 80027D80 0x8040B924 0x3
+until8 80431F74 1 3600
+until32 8049E468 0 60
+until32 8049E46C 4 60
+wait 120
+press start
+wait 60
+zone Niveau 1-6 Water Engine
+set8 80431F74 0
+call 8016264C 0x80431E7C 0 5
+call 80027D80 0x8040B924 0x3
+until8 80431F74 1 3600
+until32 8049E468 0 60
+until32 8049E46C 5 60
+wait 120
+press start
+wait 60
+zone Niveau 2-1 Mechanical Garden
+set8 80431F74 0
+call 8016264C 0x80431E7C 1 0
+call 80027D80 0x8040B924 0x3
+until8 80431F74 1 3600
+until32 8049E468 1 60
+until32 8049E46C 0 60
+wait 120
+press start
+wait 60
+zone Niveau 2-2 A Maze Garden
+set8 80431F74 0
+call 8016264C 0x80431E7C 1 1
+call 80027D80 0x8040B924 0x3
+until8 80431F74 1 3600
+until32 8049E468 1 60
+until32 8049E46C 1 60
+wait 120
+press start
+wait 60
+zone Niveau 2-3 Electric Ring
+set8 80431F74 0
+call 8016264C 0x80431E7C 1 2
+call 80027D80 0x8040B924 0x3
+until8 80431F74 1 3600
+until32 8049E468 1 60
+until32 8049E46C 2 60
+wait 120
+press start
+wait 60
+zone Niveau 2-4 Fly Fly Fly Again
+set8 80431F74 0
+call 8016264C 0x80431E7C 1 3
+call 80027D80 0x8040B924 0x3
+until8 80431F74 1 3600
+until32 8049E468 1 60
+until32 8049E46C 3 60
+wait 120
+press start
+wait 60
+zone Niveau 2-5 Green Research
+set8 80431F74 0
+call 8016264C 0x80431E7C 1 4
+call 80027D80 0x8040B924 0x3
+until8 80431F74 1 3600
+until32 8049E468 1 60
+until32 8049E46C 4 60
+wait 120
+press start
+wait 60
+zone Niveau 2-6 Green Engine
+set8 80431F74 0
+call 8016264C 0x80431E7C 1 5
+call 80027D80 0x8040B924 0x3
+until8 80431F74 1 3600
+until32 8049E468 1 60
+until32 8049E46C 5 60
+wait 120
+press start
+wait 60
+zone Niveau 3-1 Origin Of Fire Spa
+set8 80431F74 0
+call 8016264C 0x80431E7C 2 0
+call 80027D80 0x8040B924 0x3
+until8 80431F74 1 3600
+until32 8049E468 2 60
+until32 8049E46C 0 60
+wait 120
+press start
+wait 60
+zone Niveau 3-2 Warm Town
+set8 80431F74 0
+call 8016264C 0x80431E7C 2 1
+call 80027D80 0x8040B924 0x3
+until8 80431F74 1 3600
+until32 8049E468 2 60
+until32 8049E46C 1 60
+wait 120
+press start
+wait 60
+zone Niveau 3-3 Temple Of The Flame
+set8 80431F74 0
+call 8016264C 0x80431E7C 2 2
+call 80027D80 0x8040B924 0x3
+until8 80431F74 1 3600
+until32 8049E468 2 60
+until32 8049E46C 2 60
+wait 120
+press start
+wait 60
+zone Niveau 3-4 Volcano Climbing
+set8 80431F74 0
+call 8016264C 0x80431E7C 2 3
+call 80027D80 0x8040B924 0x3
+until8 80431F74 1 3600
+until32 8049E468 2 60
+until32 8049E46C 3 60
+wait 120
+press start
+wait 60
+zone Niveau 3-5 Gimmick Party
+set8 80431F74 0
+call 8016264C 0x80431E7C 2 4
+call 80027D80 0x8040B924 0x3
+until8 80431F74 1 3600
+until32 8049E468 2 60
+until32 8049E46C 4 60
+wait 120
+press start
+wait 60
+zone Niveau 3-6 Flame Engine
+set8 80431F74 0
+call 8016264C 0x80431E7C 2 5
+call 80027D80 0x8040B924 0x3
+until8 80431F74 1 3600
+until32 8049E468 2 60
+until32 8049E46C 5 60
+wait 120
+press start
+wait 60
+zone Niveau 4-1 All That Glitters
+set8 80431F74 0
+call 8016264C 0x80431E7C 3 0
+call 80027D80 0x8040B924 0x3
+until8 80431F74 1 3600
+until32 8049E468 3 60
+until32 8049E46C 0 60
+wait 120
+press start
+wait 60
+zone Niveau 4-2 Hall Of Anarchy
+set8 80431F74 0
+call 8016264C 0x80431E7C 3 1
+call 80027D80 0x8040B924 0x3
+until8 80431F74 1 3600
+until32 8049E468 3 60
+until32 8049E46C 1 60
+wait 120
+press start
+wait 60
+zone Niveau 4-3 HIGE Underworld Site
+set8 80431F74 0
+call 8016264C 0x80431E7C 3 2
+call 80027D80 0x8040B924 0x3
+until8 80431F74 1 3600
+until32 8049E468 3 60
+until32 8049E46C 2 60
+wait 120
+press start
+wait 60
+zone Niveau 4-4 Underworld Engine
+set8 80431F74 0
+call 8016264C 0x80431E7C 3 3
+call 80027D80 0x8040B924 0x3
+until8 80431F74 1 3600
+until32 8049E468 3 60
+until32 8049E46C 3 60
+wait 120
+press start
+wait 60
+zone Niveau 5-1 HIGE Heaven
+set8 80431F74 0
+call 8016264C 0x80431E7C 4 0
+call 80027D80 0x8040B924 0x3
+until8 80431F74 1 3600
+until32 8049E468 4 60
+until32 8049E46C 0 60
+wait 120
+press start
+wait 60
+zone Niveau 5-2 Room Of The Gods
+set8 80431F74 0
+call 8016264C 0x80431E7C 4 1
+call 80027D80 0x8040B924 0x3
+until8 80431F74 1 3600
+until32 8049E468 4 60
+until32 8049E46C 1 60
+wait 120
+press start
+wait 60
+zone Niveau 5-3 HIGE Ring Tower
+set8 80431F74 0
+call 8016264C 0x80431E7C 4 2
+call 80027D80 0x8040B924 0x3
+until8 80431F74 1 3600
+until32 8049E468 4 60
+until32 8049E46C 2 60
+wait 120
+press start
+wait 60
+zone Niveau 5-4 Top Of The Tower
+set8 80431F74 0
+call 8016264C 0x80431E7C 4 3
+call 80027D80 0x8040B924 0x3
+until8 80431F74 1 3600
+until32 8049E468 4 60
+until32 8049E46C 3 60
+wait 120
+press start
+wait 60
+zone Niveau 6-1 The True Mastermind
+set8 80431F74 0
+call 8016264C 0x80431E7C 5 0
+call 80027D80 0x8040B924 0x3
+until8 80431F74 1 3600
+until32 8049E468 5 60
+until32 8049E46C 0 60
+wait 120
+press start
+wait 60
+zone Combat 11 STANDARD
+set32 8041D0C4 0
+set32 8041D070 1
+set32 8041D074 2
+set32 8041D078 2
+set32 8041D07C 2
+set32 8041D054 4
+set32 8041D564 0
+call 80027D80 0x8040B924 0x1B
+until32 8040BF20 0x1B
+until32 8041D564 0xB 3600
+until32 8041D0C4 0 60
+zone Combat 12 GO!GO! TRUCK
+set32 8041D0C4 1
+set32 8041D070 1
+set32 8041D074 2
+set32 8041D078 2
+set32 8041D07C 2
+set32 8041D054 4
+set32 8041D56C 0x1B
+set32 8041D564 0xC
+until32 8041D564 0xB 3600
+until32 8041D0C4 1 60
+zone Combat 13 SEESAW PARK
+set32 8041D0C4 2
+set32 8041D070 1
+set32 8041D074 2
+set32 8041D078 2
+set32 8041D07C 2
+set32 8041D054 4
+set32 8041D56C 0x1B
+set32 8041D564 0xC
+until32 8041D564 0xB 3600
+until32 8041D0C4 2 60
+zone Combat 14 KORO-KORO OTENKI
+set32 8041D0C4 3
+set32 8041D070 1
+set32 8041D074 2
+set32 8041D078 2
+set32 8041D07C 2
+set32 8041D054 4
+set32 8041D56C 0x1B
+set32 8041D564 0xC
+until32 8041D564 0xB 3600
+until32 8041D0C4 3 60
+zone Combat 15 ROCKET de BOMB
+set32 8041D0C4 4
+set32 8041D070 1
+set32 8041D074 2
+set32 8041D078 2
+set32 8041D07C 2
+set32 8041D054 4
+set32 8041D56C 0x1B
+set32 8041D564 0xC
+until32 8041D564 0xB 3600
+until32 8041D0C4 4 60
+zone Combat 16 BOYOYON RING
+set32 8041D0C4 5
+set32 8041D070 1
+set32 8041D074 2
+set32 8041D078 2
+set32 8041D07C 2
+set32 8041D054 4
+set32 8041D56C 0x1B
+set32 8041D564 0xC
+until32 8041D564 0xB 3600
+until32 8041D0C4 5 60
+zone Combat 17 MINI MINI LIGHT
+set32 8041D0C4 6
+set32 8041D070 1
+set32 8041D074 2
+set32 8041D078 2
+set32 8041D07C 2
+set32 8041D054 4
+set32 8041D56C 0x1B
+set32 8041D564 0xC
+until32 8041D564 0xB 3600
+until32 8041D0C4 6 60
+zone Combat 18 ZOOM UP STAGE
+set32 8041D0C4 7
+set32 8041D070 1
+set32 8041D074 2
+set32 8041D078 2
+set32 8041D07C 2
+set32 8041D054 4
+set32 8041D56C 0x1B
+set32 8041D564 0xC
+until32 8041D564 0xB 3600
+until32 8041D0C4 7 60
+zone Combat 20 ONE-TWO BATTLE
+set32 8041D0C4 8
+set32 8041D070 1
+set32 8041D074 2
+set32 8041D078 2
+set32 8041D07C 2
+set32 8041D054 4
+set32 8041D56C 0x1B
+set32 8041D564 0xC
+until32 8041D564 0xB 3600
+until32 8041D0C4 8 60
+zone Combat 30 SUGOROKU BATTLE
+set32 8041D0C4 9
+set32 8041D070 1
+set32 8041D074 2
+set32 8041D078 2
+set32 8041D07C 2
+set32 8041D054 4
+set32 8041D56C 0x1B
+set32 8041D564 0xC
+until32 8041D564 0xB 3600
+until32 8041D0C4 9 60
+zone Combat 40 BALOM GET BATTLE
+set32 8041D0C4 10
+set32 8041D070 1
+set32 8041D074 2
+set32 8041D078 2
+set32 8041D07C 2
+set32 8041D054 4
+set32 8041D56C 0x1B
+set32 8041D564 0xC
+until32 8041D564 0xB 3600
+until32 8041D0C4 10 60
+zone Combat 50 OSHIDASE BATTLE
+set32 8041D0C4 11
+set32 8041D070 1
+set32 8041D074 2
+set32 8041D078 2
+set32 8041D07C 2
+set32 8041D054 4
+set32 8041D56C 0x1B
+set32 8041D564 0xC
+until32 8041D564 0xB 3600
+until32 8041D0C4 11 60
+zone Titre (flux 0x24)
+set32 8041D56C 0x24
+set32 8041D564 0xC
+until32 8040BF20 0x24
+wait 120
+zone Options (flux 0x26)
+call 80027D80 0x8040B924 0x26
+until32 8040BF20 0x26
+wait 120
+zone Carte memoire (flux 0x25)
+call 80027D80 0x8040B924 0x25
+until32 8040BF20 0x25
+wait 120
+zone Choix du niveau (flux 0x2)
+call 80027D80 0x8040B924 0x2
+until32 8040BF20 0x2
+wait 120
+zone Regles du combat (flux 0xE)
+call 80027D80 0x8040B924 0xE
+until32 8040BF20 0xE
+wait 120
+zone Mini-jeu (flux 0xF)
+call 80027D80 0x8040B924 0xF
+until32 8040BF20 0xF
+wait 120
+zone Mini-jeu Bobaru (flux 0x10)
+call 80027D80 0x8040B924 0x10
+until32 8040BF20 0x10
+wait 120
+zone Sauvegarde du mode normal (flux 0x12)
+call 80027D80 0x8040B924 0x12
+until32 8040BF20 0x12
+wait 120
+zone Logos (flux 0x1E)
+call 80027D80 0x8040B924 0x1E
+until32 8040BF20 0x1E
+wait 120
+zone Film d'ouverture (flux 0x20)
+call 80027D80 0x8040B924 0x20
+until32 8040BF20 0x20
+wait 120
+zone Prologue (flux 0x21)
+call 80027D80 0x8040B924 0x21
+until32 8040BF20 0x21
+wait 120
+zone Film de fin (flux 0x13)
+call 80027D80 0x8040B924 0x13
+until32 8040BF20 0x13
+wait 120
+zone Generique (flux 0x27)
+call 80027D80 0x8040B924 0x27
+until32 8040BF20 0x27
+wait 120

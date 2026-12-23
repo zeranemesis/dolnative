@@ -1,0 +1,406 @@
+# Micro Machines, preuve corrigee : le chemin est Levels\Standard\MONDE\ ; voir GMOP70.md
+# la boucle principale (fn_800E4710) recree une course avec les reglages tant que G+0 vaut 1 ; course = G+CC*, +2B8 = 0 la termine
+# reglages : +64 voitures, +68 humains, +6C monde, +70 variante, +74 tours, +78 mode, +7C piste ; la premiere course passe par les menus
+mash32 r13-5EEC*+CC*+2B8 1 60 a 6/start 6
+wait 200
+zone BEACH_A
+set32 r13-5EEC*+6C 0
+set32 r13-5EEC*+7C 0
+set32 r13-5EEC*+78 3
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Standard\BEACH\" 60
+zone BEACH_B
+set32 r13-5EEC*+6C 0
+set32 r13-5EEC*+7C 1
+set32 r13-5EEC*+78 3
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Standard\BEACH\" 60
+zone BEACH_O
+set32 r13-5EEC*+6C 0
+set32 r13-5EEC*+7C 2
+set32 r13-5EEC*+78 3
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Standard\BEACH\" 60
+zone CRIME_A
+set32 r13-5EEC*+6C 1
+set32 r13-5EEC*+7C 0
+set32 r13-5EEC*+78 3
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Standard\CRIME\" 60
+zone CRIME_B
+set32 r13-5EEC*+6C 1
+set32 r13-5EEC*+7C 1
+set32 r13-5EEC*+78 3
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Standard\CRIME\" 60
+zone CRIME_O
+set32 r13-5EEC*+6C 1
+set32 r13-5EEC*+7C 2
+set32 r13-5EEC*+78 3
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Standard\CRIME\" 60
+zone ATTIC_A
+set32 r13-5EEC*+6C 2
+set32 r13-5EEC*+7C 0
+set32 r13-5EEC*+78 3
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Standard\ATTIC\" 60
+zone ATTIC_B
+set32 r13-5EEC*+6C 2
+set32 r13-5EEC*+7C 1
+set32 r13-5EEC*+78 3
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Standard\ATTIC\" 60
+zone ATTIC_O
+set32 r13-5EEC*+6C 2
+set32 r13-5EEC*+7C 2
+set32 r13-5EEC*+78 3
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Standard\ATTIC\" 60
+zone SPACE_A
+set32 r13-5EEC*+6C 3
+set32 r13-5EEC*+7C 0
+set32 r13-5EEC*+78 3
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Standard\SPACE\" 60
+zone SPACE_B
+set32 r13-5EEC*+6C 3
+set32 r13-5EEC*+7C 1
+set32 r13-5EEC*+78 3
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Standard\SPACE\" 60
+zone SPACE_O
+set32 r13-5EEC*+6C 3
+set32 r13-5EEC*+7C 2
+set32 r13-5EEC*+78 3
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Standard\SPACE\" 60
+zone JUNGLE_A
+set32 r13-5EEC*+6C 4
+set32 r13-5EEC*+7C 0
+set32 r13-5EEC*+78 3
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Standard\JUNGLE\" 60
+zone JUNGLE_B
+set32 r13-5EEC*+6C 4
+set32 r13-5EEC*+7C 1
+set32 r13-5EEC*+78 3
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Standard\JUNGLE\" 60
+zone JUNGLE_O
+set32 r13-5EEC*+6C 4
+set32 r13-5EEC*+7C 2
+set32 r13-5EEC*+78 3
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Standard\JUNGLE\" 60
+zone BARN_A
+set32 r13-5EEC*+6C 5
+set32 r13-5EEC*+7C 0
+set32 r13-5EEC*+78 3
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Standard\BARN\" 60
+zone BARN_B
+set32 r13-5EEC*+6C 5
+set32 r13-5EEC*+7C 1
+set32 r13-5EEC*+78 3
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Standard\BARN\" 60
+zone BARN_O
+set32 r13-5EEC*+6C 5
+set32 r13-5EEC*+7C 2
+set32 r13-5EEC*+78 3
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Standard\BARN\" 60
+zone PERILOUS_A
+set32 r13-5EEC*+6C 6
+set32 r13-5EEC*+7C 0
+set32 r13-5EEC*+78 3
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Standard\PERILOUS\" 60
+zone PERILOUS_B
+set32 r13-5EEC*+6C 6
+set32 r13-5EEC*+7C 1
+set32 r13-5EEC*+78 3
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Standard\PERILOUS\" 60
+zone PERILOUS_O
+set32 r13-5EEC*+6C 6
+set32 r13-5EEC*+7C 2
+set32 r13-5EEC*+78 3
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Standard\PERILOUS\" 60
+zone GRAVE_A
+set32 r13-5EEC*+6C 7
+set32 r13-5EEC*+7C 0
+set32 r13-5EEC*+78 3
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Standard\GRAVE\" 60
+zone GRAVE_B
+set32 r13-5EEC*+6C 7
+set32 r13-5EEC*+7C 1
+set32 r13-5EEC*+78 3
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Standard\GRAVE\" 60
+zone GRAVE_O
+set32 r13-5EEC*+6C 7
+set32 r13-5EEC*+7C 2
+set32 r13-5EEC*+78 3
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Standard\GRAVE\" 60
+zone bombe_CRIME_A
+set32 r13-5EEC*+6C 1
+set32 r13-5EEC*+7C 0
+set32 r13-5EEC*+78 4
+set32 r13-5EEC*+70 0
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Bomb\CRIME\" 60
+zone bombe_CRIME_B
+set32 r13-5EEC*+6C 1
+set32 r13-5EEC*+7C 1
+set32 r13-5EEC*+78 4
+set32 r13-5EEC*+70 0
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Bomb\CRIME\" 60
+zone bombe_CRIME_O
+set32 r13-5EEC*+6C 1
+set32 r13-5EEC*+7C 2
+set32 r13-5EEC*+78 4
+set32 r13-5EEC*+70 0
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Bomb\CRIME\" 60
+zone bombe_ATTIC_A
+set32 r13-5EEC*+6C 2
+set32 r13-5EEC*+7C 0
+set32 r13-5EEC*+78 4
+set32 r13-5EEC*+70 0
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Bomb\ATTIC\" 60
+zone bombe_ATTIC_B
+set32 r13-5EEC*+6C 2
+set32 r13-5EEC*+7C 1
+set32 r13-5EEC*+78 4
+set32 r13-5EEC*+70 0
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Bomb\ATTIC\" 60
+zone bombe_ATTIC_O
+set32 r13-5EEC*+6C 2
+set32 r13-5EEC*+7C 2
+set32 r13-5EEC*+78 4
+set32 r13-5EEC*+70 0
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Bomb\ATTIC\" 60
+zone bombe_JUNGLE_A
+set32 r13-5EEC*+6C 4
+set32 r13-5EEC*+7C 0
+set32 r13-5EEC*+78 4
+set32 r13-5EEC*+70 0
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Bomb\JUNGLE\" 60
+zone bombe_JUNGLE_B
+set32 r13-5EEC*+6C 4
+set32 r13-5EEC*+7C 1
+set32 r13-5EEC*+78 4
+set32 r13-5EEC*+70 0
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Bomb\JUNGLE\" 60
+zone bombe_JUNGLE_O
+set32 r13-5EEC*+6C 4
+set32 r13-5EEC*+7C 2
+set32 r13-5EEC*+78 4
+set32 r13-5EEC*+70 0
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Bomb\JUNGLE\" 60
+zone bombe_BARN_A
+set32 r13-5EEC*+6C 5
+set32 r13-5EEC*+7C 0
+set32 r13-5EEC*+78 4
+set32 r13-5EEC*+70 0
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Bomb\BARN\" 60
+zone bombe_BARN_B
+set32 r13-5EEC*+6C 5
+set32 r13-5EEC*+7C 1
+set32 r13-5EEC*+78 4
+set32 r13-5EEC*+70 0
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Bomb\BARN\" 60
+zone bombe_BARN_O
+set32 r13-5EEC*+6C 5
+set32 r13-5EEC*+7C 2
+set32 r13-5EEC*+78 4
+set32 r13-5EEC*+70 0
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Bomb\BARN\" 60
+zone foot_A
+set32 r13-5EEC*+6C 9
+set32 r13-5EEC*+7C 0
+set32 r13-5EEC*+78 5
+set32 r13-5EEC*+70 3
+set32 r13-5EEC*+74 5
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Standard\SOCCER\" 60
+zone foot_B
+set32 r13-5EEC*+6C 9
+set32 r13-5EEC*+7C 1
+set32 r13-5EEC*+78 5
+set32 r13-5EEC*+70 3
+set32 r13-5EEC*+74 5
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Standard\SOCCER\" 60
+zone foot_O
+set32 r13-5EEC*+6C 9
+set32 r13-5EEC*+7C 2
+set32 r13-5EEC*+78 5
+set32 r13-5EEC*+70 3
+set32 r13-5EEC*+74 5
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Standard\SOCCER\" 60
+zone entrainement_A
+set32 r13-5EEC*+6C 8
+set32 r13-5EEC*+7C 0
+set32 r13-5EEC*+78 6
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Standard\TRAINING\" 60
+zone entrainement_B
+set32 r13-5EEC*+6C 8
+set32 r13-5EEC*+7C 1
+set32 r13-5EEC*+78 6
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Standard\TRAINING\" 60
+zone entrainement_O
+set32 r13-5EEC*+6C 8
+set32 r13-5EEC*+7C 2
+set32 r13-5EEC*+78 6
+set32 r13-5EEC*+0 1
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+until32 r13-5EEC*+CC*+2B8 1 3600
+untils r13-5EEC*+CC*+1CB8 "Levels\Standard\TRAINING\" 60
+zone menus
+set32 r13-5EEC*+0 0
+set32 r13-5EEC*+CC*+2B8 0
+until32 r13-5EEC*+CC 0 600
+wait 300

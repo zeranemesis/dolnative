@@ -18,6 +18,8 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include "texts.hpp"
+using texts::T;
 
 extern "C" {
 void ra_draw_popups(void); // achievements.cpp
@@ -146,9 +148,9 @@ extern "C" int overlay_is_open(void) { return g_open; }
 
 // a choice among N: a slider showing the value's name, changed with ←→ (keyboard, gamepad) or the mouse
 template <size_t N>
-static bool combo(const char* label, int& value, const char* const (&shown)[N]) {
+static bool combo(const std::string& label, int& value, const char* const (&shown)[N]) {
   ImGui::SetNextItemWidth(ImGui::GetFontSize() * 13);
-  bool changed = ImGui::SliderInt(label, &value, 0, int(N) - 1, shown[value], ImGuiSliderFlags_NoInput);
+  bool changed = ImGui::SliderInt(label.c_str(), &value, 0, int(N) - 1, T(shown[value]).c_str(), ImGuiSliderFlags_NoInput);
   if (ImGui::IsItemFocused() && !ImGui::IsItemActive()) { // ImGui wants the slider activated first: not here
     const int step = ImGui::IsKeyPressed(ImGuiKey_RightArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight) ? 1
                    : ImGui::IsKeyPressed(ImGuiKey_LeftArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft) ? -1 : 0;
@@ -194,32 +196,13 @@ static void check_batteries() {
     if (left > 30) told[port] = 100; // fresh batteries
     if (level >= told[port]) continue;
     told[port] = level;
-    char text[64];
-    std::snprintf(text, sizeof text, "Manette %u : %d %% de batterie.", port + 1, left);
-    popup("Batterie faible", text);
+    popup(T("Batterie faible"), T("Manette {0} : {1} % de batterie.", port + 1, left));
     if (level == 5) battery_beep();
   }
 }
 
-// The picture the game drew with the CPU (natives_vi.c), 4:3 over black; none once rgba is null.
-// One texture, refilled at each change (a film drawn that way, Crash Nitro Kart's); a new one if the size changes.
-static ImTextureID g_xfb, g_xfbTex;
-static uint32_t g_xfbW, g_xfbH;
-extern "C" void overlay_xfb(const uint8_t* rgba, uint32_t w, uint32_t h) {
-  if (rgba && !(g_xfbTex && w == g_xfbW && h == g_xfbH && aurora_imgui_update_texture(g_xfbTex, w, h, rgba)))
-    g_xfbTex = aurora_imgui_add_texture(w, h, rgba), g_xfbW = w, g_xfbH = h;
-  g_xfb = rgba ? g_xfbTex : ImTextureID{};
-}
-
 extern "C" void overlay_draw(void) {
   check_batteries();
-  if (g_xfb) {
-    const ImVec2 d = ImGui::GetIO().DisplaySize;
-    const float w = std::fmin(d.x, d.y * 4 / 3), h = w * 3 / 4;
-    ImDrawList* list = ImGui::GetBackgroundDrawList();
-    list->AddRectFilled(ImVec2(0, 0), d, IM_COL32_BLACK);
-    list->AddImage(g_xfb, ImVec2((d.x - w) / 2, (d.y - h) / 2), ImVec2((d.x + w) / 2, (d.y + h) / 2));
-  }
   ImGuiIO& io = ImGui::GetIO();
   ra_draw_popups();
   if (g_fps && !g_open) {
@@ -227,7 +210,7 @@ extern "C" void overlay_draw(void) {
     ImGui::SetNextWindowBgAlpha(0.55f);
     ImGui::Begin("##fps", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                  ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
-    ImGui::Text("%.0f i/s", io.Framerate);
+    ImGui::TextUnformatted(T("{0} i/s", std::lround(io.Framerate)).c_str());
     ImGui::End();
   }
   if (!g_open) {
@@ -236,48 +219,48 @@ extern "C" void overlay_draw(void) {
   }
   ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x / 2, io.DisplaySize.y / 2), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
   if (!g_was_open) ImGui::SetNextWindowFocus(); // the keyboard and the gamepad move in it at once
-  ImGui::Begin("Pause", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize |
+  ImGui::Begin(T("Pause").c_str(), nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize |
                ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
   if (!g_was_open) ImGui::SetKeyboardFocusHere(); // the first button chosen, for the keyboard and the gamepad
-  if (ImGui::Button("Reprendre la partie (F1)", ImVec2(ImGui::GetContentRegionAvail().x, 0))) g_open = false;
-  ImGui::SeparatorText("Affichage");
-  if (ImGui::Button("Éco (2×)")) {
+  if (ImGui::Button(T("Reprendre la partie (F1)").c_str(), ImVec2(ImGui::GetContentRegionAvail().x, 0))) g_open = false;
+  ImGui::SeparatorText(T("Affichage").c_str());
+  if (ImGui::Button(T("Éco (2×)").c_str())) {
     g_scale = 1; g_msaa = 0; g_aniso = 2; apply_scale();
     save_setting("scale", kScaleNames[g_scale]); save_setting("msaa", kMsaaNames[g_msaa]); save_setting("anisotropy", kAnisoNames[g_aniso]);
   }
   ImGui::SameLine();
-  if (ImGui::Button("Équilibré (3×)")) {
+  if (ImGui::Button(T("Équilibré (3×)").c_str())) {
     g_scale = 2; g_msaa = 1; g_aniso = 3; apply_scale();
     save_setting("scale", kScaleNames[g_scale]); save_setting("msaa", kMsaaNames[g_msaa]); save_setting("anisotropy", kAnisoNames[g_aniso]);
   }
   ImGui::SameLine();
-  if (ImGui::Button("Ultra (4×)")) {
+  if (ImGui::Button(T("Ultra (4×)").c_str())) {
     g_scale = 3; g_msaa = 0; g_aniso = 4; apply_scale();
     save_setting("scale", kScaleNames[g_scale]); save_setting("msaa", kMsaaNames[g_msaa]); save_setting("anisotropy", kAnisoNames[g_aniso]);
   }
-  if (combo("Résolution du rendu", g_scale, kScaleShown)) apply_scale(), save_setting("scale", kScaleNames[g_scale]);
-  if (combo("Format de l'image", g_aspect, kAspectShown))
+  if (combo(T("Résolution du rendu"), g_scale, kScaleShown)) apply_scale(), save_setting("scale", kScaleNames[g_scale]);
+  if (combo(T("Format de l'image"), g_aspect, kAspectShown))
     vi_set_aspect(g_aspect), save_setting("aspect", kAspectNames[g_aspect]);
-  if (combo("Fréquence d'images", g_target_fps, kTargetFpsShown))
+  if (combo(T("Fréquence d'images"), g_target_fps, kTargetFpsShown))
     vi_set_target_fps(std::atof(kTargetFpsNames[g_target_fps])), save_setting("target_fps", kTargetFpsNames[g_target_fps]);
-  if (ImGui::Checkbox("Plein écran", &g_fullscreen)) {
+  if (ImGui::Checkbox(T("Plein écran").c_str(), &g_fullscreen)) {
     if (g_window) SDL_SetWindowFullscreen(g_window, g_fullscreen);
     save_setting("fullscreen", g_fullscreen ? "1" : "0");
   }
-  if (ImGui::Checkbox("Synchronisation verticale (VSync)", &g_vsync))
+  if (ImGui::Checkbox(T("Synchronisation verticale (VSync)").c_str(), &g_vsync))
     aurora_enable_vsync(g_vsync), save_setting("vsync", g_vsync ? "1" : "0");
-  if (ImGui::Checkbox("Images par seconde", &g_fps)) save_setting("fps", g_fps ? "1" : "0");
-  ImGui::SeparatorText("Au prochain lancement");
-  if (combo("Anticrénelage (MSAA)", g_msaa, kMsaaShown)) save_setting("msaa", kMsaaNames[g_msaa]);
-  if (combo("Filtrage anisotrope", g_aniso, kAnisoShown)) save_setting("anisotropy", kAnisoNames[g_aniso]);
+  if (ImGui::Checkbox(T("Images par seconde").c_str(), &g_fps)) save_setting("fps", g_fps ? "1" : "0");
+  ImGui::SeparatorText(T("Au prochain lancement").c_str());
+  if (combo(T("Anticrénelage (MSAA)"), g_msaa, kMsaaShown)) save_setting("msaa", kMsaaNames[g_msaa]);
+  if (combo(T("Filtrage anisotrope"), g_aniso, kAnisoShown)) save_setting("anisotropy", kAnisoNames[g_aniso]);
   ra_draw_menu(save_setting);
   ImGui::Separator();
-  if (ImGui::Button("Quitter le jeu", ImVec2(ImGui::GetContentRegionAvail().x, 0))) {
+  if (ImGui::Button(T("Quitter le jeu").c_str(), ImVec2(ImGui::GetContentRegionAvail().x, 0))) {
     std::fprintf(stderr, "dolnative: quit from the in-game menu\n");
     std::fflush(nullptr);
     std::_Exit(0); // as when the window is closed; the game menu, if it launched the game, comes back
   }
-  ImGui::TextDisabled("F1 ou Échap : reprendre");
+  ImGui::TextDisabled("%s", T("F1 ou Échap : reprendre").c_str());
   ImGui::End();
   g_was_open = g_open;
 }

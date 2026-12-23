@@ -1,0 +1,226 @@
+# Sonic Mega Collection (GSOP8P), joue le 22 decembre.
+# Le sequenceur (fn_8010EB90) detruit une scene quand elle se dit finie (octet +16 = 3), puis choisit la suivante selon 80317BB8 (+30 : resultat)
+# et 80317BD8 (+50 : choix du menu : 0 jeux, 1 extras, 2 options, 3 manuels). Les pointeurs de scene ne reviennent jamais a zero et
+# toutes les scenes naissent a la meme adresse : la preuve est leur table virtuelle (+C). Menu (+1A = 12) : +50 puis A.
+# Choix du jeu (+1A) : 15 liste, A, 19 confirmation, A ; numero du jeu en +410C. Ecrire 3 en +16 ne rendrait pas sa memoire et
+# l'emulateur planterait.
+# 8041D3E0 menu, 3E4 choix du jeu, 3E8 emulateur (+1A : 10 en marche, 11 pause, 12 sortie), 3EC extras, 3F4 options, 3F0 manuels
+wait 300
+# titre, « creer un fichier sur la carte ? » (A), menu (GAMES)
+mash32 8041D3E0*+C 0x80283C38 60 start/a
+wait 240
+mash32 8041D3E4*+C 0x80281B34 90 a
+until16 8041D3E4*+1A 15
+
+zone choix-du-jeu
+
+zone jeu-00-sonic1
+until16 8041D3E4*+1A 15
+wait 60
+press a 6
+until16 8041D3E4*+1A 19
+wait 60
+set16 8041D3E4*+410C 0
+press a 6
+until32 8041D3E8*+C 0x8028167C
+mash16 8041D3E8*+1A 10 120 a
+until8 80317B88+31 0
+wait 600
+
+zone jeu-01-sonic2
+set16 8041D3E8*+1A 12
+until32 8041D3E4*+C 0x80281B34
+until16 8041D3E4*+1A 15
+wait 60
+press a 6
+until16 8041D3E4*+1A 19
+wait 60
+set16 8041D3E4*+410C 1
+press a 6
+until32 8041D3E8*+C 0x8028167C
+mash16 8041D3E8*+1A 10 120 a
+until8 80317B88+31 1
+wait 600
+
+zone jeu-02-sonic3
+set16 8041D3E8*+1A 12
+until32 8041D3E4*+C 0x80281B34
+until16 8041D3E4*+1A 15
+wait 60
+press a 6
+until16 8041D3E4*+1A 19
+wait 60
+set16 8041D3E4*+410C 2
+press a 6
+until32 8041D3E8*+C 0x8028167C
+mash16 8041D3E8*+1A 10 120 a
+until8 80317B88+31 2
+wait 600
+
+zone jeu-03-sonic-and-knuckles
+set16 8041D3E8*+1A 12
+until32 8041D3E4*+C 0x80281B34
+until16 8041D3E4*+1A 15
+wait 60
+press a 6
+until16 8041D3E4*+1A 19
+wait 60
+set16 8041D3E4*+410C 3
+press a 6
+until32 8041D3E8*+C 0x8028167C
+mash16 8041D3E8*+1A 10 120 a
+until8 80317B88+31 3
+wait 600
+
+zone jeu-04-blue-sphere
+set16 8041D3E8*+1A 12
+until32 8041D3E4*+C 0x80281B34
+until16 8041D3E4*+1A 15
+wait 60
+press a 6
+until16 8041D3E4*+1A 19
+wait 60
+set16 8041D3E4*+410C 4
+press a 6
+until32 8041D3E8*+C 0x8028167C
+mash16 8041D3E8*+1A 10 120 a
+until8 80317B88+31 4
+wait 600
+
+zone jeu-05-knuckles-in-sonic2
+set16 8041D3E8*+1A 12
+until32 8041D3E4*+C 0x80281B34
+until16 8041D3E4*+1A 15
+wait 60
+press a 6
+until16 8041D3E4*+1A 19
+wait 60
+set16 8041D3E4*+410C 5
+press a 6
+until32 8041D3E8*+C 0x8028167C
+mash16 8041D3E8*+1A 10 120 a
+until8 80317B88+31 5
+wait 600
+
+zone jeu-06-sonic3-and-knuckles
+set16 8041D3E8*+1A 12
+until32 8041D3E4*+C 0x80281B34
+until16 8041D3E4*+1A 15
+wait 60
+press a 6
+until16 8041D3E4*+1A 19
+wait 60
+set16 8041D3E4*+410C 6
+press a 6
+until32 8041D3E8*+C 0x8028167C
+mash16 8041D3E8*+1A 10 120 a
+until8 80317B88+31 6
+wait 1000
+
+zone jeu-07-sonic-3d
+set16 8041D3E8*+1A 12
+until32 8041D3E4*+C 0x80281B34
+until16 8041D3E4*+1A 15
+wait 60
+press a 6
+until16 8041D3E4*+1A 19
+wait 60
+set16 8041D3E4*+410C 7
+press a 6
+until32 8041D3E8*+C 0x8028167C
+mash16 8041D3E8*+1A 10 120 a
+until8 80317B88+31 7
+wait 600
+
+zone jeu-08-spinball
+set16 8041D3E8*+1A 12
+until32 8041D3E4*+C 0x80281B34
+until16 8041D3E4*+1A 15
+wait 60
+press a 6
+until16 8041D3E4*+1A 19
+wait 60
+set16 8041D3E4*+410C 8
+press a 6
+until32 8041D3E8*+C 0x8028167C
+mash16 8041D3E8*+1A 10 120 a
+until8 80317B88+31 8
+wait 600
+
+zone jeu-09-mean-bean-machine
+set16 8041D3E8*+1A 12
+until32 8041D3E4*+C 0x80281B34
+until16 8041D3E4*+1A 15
+wait 60
+press a 6
+until16 8041D3E4*+1A 19
+wait 60
+set16 8041D3E4*+410C 9
+press a 6
+until32 8041D3E8*+C 0x8028167C
+mash16 8041D3E8*+1A 10 120 a
+until8 80317B88+31 9
+wait 600
+
+zone jeu-10-flicky
+set16 8041D3E8*+1A 12
+until32 8041D3E4*+C 0x80281B34
+until16 8041D3E4*+1A 15
+wait 60
+press a 6
+until16 8041D3E4*+1A 19
+wait 60
+set16 8041D3E4*+410C 10
+press a 6
+until32 8041D3E8*+C 0x8028167C
+mash16 8041D3E8*+1A 10 120 a
+until8 80317B88+31 10
+wait 600
+
+zone jeu-11-ristar
+set16 8041D3E8*+1A 12
+until32 8041D3E4*+C 0x80281B34
+until16 8041D3E4*+1A 15
+wait 60
+press a 6
+until16 8041D3E4*+1A 19
+wait 60
+set16 8041D3E4*+410C 11
+press a 6
+until32 8041D3E8*+C 0x8028167C
+mash16 8041D3E8*+1A 10 120 a
+until8 80317B88+31 11
+wait 600
+
+zone extras
+set16 8041D3E8*+1A 12
+until32 8041D3E4*+C 0x80281B34
+until16 8041D3E4*+1A 15
+wait 60
+mash32 8041D3E0*+C 0x80283C38 120 b
+until16 8041D3E0*+1A 12
+wait 60
+set8 80317B88+50 1
+press a 6
+until32 8041D3EC*+C 0x802C06F4
+wait 300
+
+zone options
+mash32 8041D3E0*+C 0x80283C38 120 b
+until16 8041D3E0*+1A 12
+wait 60
+set8 80317B88+50 2
+press a 6
+until32 8041D3F4*+C 0x802C0334
+wait 300
+
+zone manuels
+mash32 8041D3E0*+C 0x80283C38 120 b
+until16 8041D3E0*+1A 12
+wait 60
+set8 80317B88+50 3
+press a 6
+until32 8041D3F0*+C 0x802C0094
+wait 300
+
+# non listes : test des sons, bandes dessinees, images et films des extras (a ouvrir a la manette), niveaux des jeux emules

@@ -92,6 +92,7 @@ PPC_NATIVE(draw__10TDLTexQuadFv) {
 #include <math.h>
 extern void g_setup__12TMarDirectorFPQ26JDrama8TDisplayPP13TMarioGamePadUcUc_orig(PPCContext* c);
 static void sms_fps_reset(void);
+extern void aurora_copy_to_ram_at(const void* dest);
 PPC_NATIVE(setup__12TMarDirectorFPQ26JDrama8TDisplayPP13TMarioGamePadUcUc) {
     static int done;
     sms_fps_reset();
@@ -106,7 +107,163 @@ PPC_NATIVE(setup__12TMarDirectorFPQ26JDrama8TDisplayPP13TMarioGamePadUcUc) {
         c->r[7] = episode;
         done = 1;
     }
+    aurora_copy_to_ram_at(NULL); /* the last level's goop maps */
     g_setup__12TMarDirectorFPQ26JDrama8TDisplayPP13TMarioGamePadUcUc_orig(c);
+}
+
+/* ---- The goop. Each layer is an 8-bit map in RAM that the game redraws through the EFB every frame (stamps, fading),
+   copies back, and whose polluted texels it counts with the GPU's pixel counter: GXReadPixMetric at the draw sync, less
+   one quad per triangle. No such counter here: it read 0, the game took every layer for clean and removed the goop.
+   The count is made from the map itself, which the copy also brings back to RAM (the game walks on it: isPolluted). */
+extern void g_initTexImage__15TPollutionLayerFPCc_orig(PPCContext* c);
+PPC_NATIVE(initTexImage__15TPollutionLayerFPCc) {
+    uint32_t layer = c->r[3];
+    g_initTexImage__15TPollutionLayerFPCc_orig(c);
+    aurora_copy_to_ram_at(ppc_host(ld32(layer + 84)));
+}
+/* Bowser's bath: its waves are the depths of what is drawn from above, copied (Z24X8) and read back by makeHeightMap */
+extern void g_prerender__22TBathWaterMeshRendererFPQ26JDrama9TGraphicsRC12TBathtubDataPP10TBathWaterPP16TBathWaterParamsi_orig(PPCContext* c);
+PPC_NATIVE(prerender__22TBathWaterMeshRendererFPQ26JDrama9TGraphicsRC12TBathtubDataPP10TBathWaterPP16TBathWaterParamsi) {
+    aurora_copy_to_ram_at(ppc_host(ld32(c->r[3] + 0x800A4)));
+    g_prerender__22TBathWaterMeshRendererFPQ26JDrama9TGraphicsRC12TBathtubDataPP10TBathWaterPP16TBathWaterParamsi_orig(c);
+}
+/* Is Mario hidden? The game draws him with the alpha 0x10, stops the GPU here and reads the pixel in his middle
+   (TMario::drawSyncCallback): anything else shows his silhouette, the "?" of the hidden enemies, and moves the camera. */
+extern void g_perform__11TAlphaCatchFUlPQ26JDrama9TGraphics_orig(PPCContext* c);
+PPC_NATIVE(perform__11TAlphaCatchFUlPQ26JDrama9TGraphics) {
+    extern void aurora_peek_here(uint16_t x, uint16_t y);
+    uint32_t mario = c->r[4] & 8 ? ld32(ppc_var("gpMarioOriginal")) : 0;
+    if (mario) {
+        float x = u2f(ld32(mario + 1104)), y = u2f(ld32(mario + 1108));
+        if (x >= 0 && y >= 0 && x < 640 && y < 528) aurora_peek_here((uint16_t)x, (uint16_t)y);
+    }
+    g_perform__11TAlphaCatchFUlPQ26JDrama9TGraphics_orig(c);
+}
+/* The console's EFB always has 528 lines; the picture's here has the game's (448): a 512x512 map (the airport's, Delfino's)
+   was cut and stretched back at every image, and slid out of itself in a second. Drawn apart, at its own size. */
+extern void GXCreateFrameBuffer(uint32_t width, uint32_t height);
+extern void GXRestoreFrameBuffer(void);
+static int goop_apart;
+extern void g_countTexDegree__22TPollutionCounterLayerFi_orig(PPCContext* c);
+PPC_NATIVE(countTexDegree__22TPollutionCounterLayerFi) {
+    uint32_t counter = c->r[3], no = c->r[4];
+    if (!goop_apart && ld8(ld32(counter + 376) + no)) {
+        uint32_t map = ld32(ld32(ld32(counter + 20) + 4 * no) + 88);
+        GXCreateFrameBuffer(ld16(map + 2), ld16(map + 4));
+        goop_apart = 1;
+    }
+    g_countTexDegree__22TPollutionCounterLayerFi_orig(c);
+}
+extern void g_perform__Q26JDrama11TEfbCtrlTexFUlPQ26JDrama9TGraphics_orig(PPCContext* c);
+PPC_NATIVE(perform__Q26JDrama11TEfbCtrlTexFUlPQ26JDrama9TGraphics) { /* its flag 8 copies what was drawn to the map */
+    int copies = c->r[4] & 8;
+    g_perform__Q26JDrama11TEfbCtrlTexFUlPQ26JDrama9TGraphics_orig(c);
+    if (goop_apart && copies) GXRestoreFrameBuffer(), goop_apart = 0;
+}
+static uint8_t goop_texel(const uint8_t* map, uint32_t w, int x, int y) { /* GX_TF_I8: tiles of 8x4 */
+    return map[((uint32_t)y / 4 * (w / 8) + (uint32_t)x / 8) * 32 + (uint32_t)(y & 3) * 8 + (uint32_t)(x & 7)];
+}
+/* what initGXforPollutionLayer's stages leave above 0, with this frame's fading */
+static int32_t goop_in_layer(uint32_t layer) {
+    uint32_t n = ld32(layer + 92) * ld32(layer + 96), type = ld16(layer + 48), least = ld8(layer + 133), fade = ld8(layer + 132);
+    const uint8_t* map = ppc_host(ld32(layer + 84));
+    int32_t count = 0;
+    if (type == 7) least = 0, fade = 0;             /* grows back */
+    else if (ld16(layer + 50) & 2) least = 256, fade = 2;
+    for (uint32_t i = 0; i < n; i++) count += map[i] > (map[i] < least ? fade : 0);
+    return count;
+}
+static uint32_t goop_call(PPCContext* c, uint32_t object, uint32_t slot, float f1) {
+    c->r[3] = object;
+    c->f[1].d = c->ps1[1] = f1;
+    ppc_call_indirect(c, ld32(ld32(object) + slot));
+    return c->r[3];
+}
+/* the polluted texels under a buried object's shapes: its triangles seen from above, one pixel for 32 units */
+static int32_t goop_on_object(PPCContext* c, uint32_t object) {
+    uint32_t layer = ld32(object + 52), origin = ld32(object + 12) + 64, points = ld32(ld32(layer + 36) + 76);
+    uint32_t w = ld32(layer + 92), h = ld32(layer + 96);
+    const uint8_t* map = ppc_host(ld32(layer + 84));
+    float ox = u2f(ld32(origin)), oz = u2f(ld32(origin + 8));
+    float s0 = (float)(int32_t)goop_call(c, layer, 56, 0.f), s1 = (float)(int32_t)goop_call(c, layer, 56, 32000.f);
+    float t0 = (float)(int32_t)goop_call(c, layer, 60, 0.f), t1 = (float)(int32_t)goop_call(c, layer, 60, 32000.f);
+    int32_t count = 0;
+    for (uint32_t k = 0; k < ld32(object + 24); k++) {
+        uint32_t shape = ld32(ld32(object + 28) + 4 * k), stride = 0, at = 0, type = 0;
+        static const uint8_t size[4] = {0, 1, 1, 2};
+        for (uint32_t d = ld32(shape + 44); ld32(d) != 255; d += 8) {
+            if (ld32(d) == 9) at = stride, type = ld32(d + 4);
+            stride += size[ld32(d + 4) & 3];
+        }
+        if (type < 2 || type > 3) continue;
+        for (uint32_t m = 0; m < ld16(shape + 6); m++) {
+            uint32_t draw = ld32(ld32(shape + 56) + 4 * m), p = ld32(draw + 8), end = p + ld32(draw + 4);
+            while (p + 3 <= end && ((ld8(p) & 0xF8) == 0x98 || (ld8(p) & 0xF8) == 0xA0)) {
+                int fan = (ld8(p) & 0xF8) == 0xA0;
+                uint32_t n = ld16(p + 1);
+                float x[3], y[3];
+                for (uint32_t i = 0; i < n; i++) {
+                    uint32_t v = p + 3 + i * stride + at, q = points + 12 * (type == 2 ? ld8(v) : ld16(v));
+                    if (i > 2) {
+                        if (!fan) x[0] = x[1], y[0] = y[1];
+                        x[1] = x[2], y[1] = y[2];
+                    }
+                    uint32_t j = i < 2 ? i : 2;
+                    x[j] = (u2f(ld32(q)) - ox) / 32.f, y[j] = (u2f(ld32(q + 8)) - oz) / 32.f;
+                    if (i < 2) continue;
+                    float area = (x[1] - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (y[1] - y[0]);
+                    if (area == 0.f) continue;
+                    int x0 = (int)fmaxf(0.f, fminf(x[0], fminf(x[1], x[2]))), x1 = (int)fminf(639.f, fmaxf(x[0], fmaxf(x[1], x[2])));
+                    int y0 = (int)fmaxf(0.f, fminf(y[0], fminf(y[1], y[2]))), y1 = (int)fminf(527.f, fmaxf(y[0], fmaxf(y[1], y[2])));
+                    for (int b = y0; b <= y1; b++)
+                        for (int a = x0; a <= x1; a++) {
+                            float X = (float)a + .5f, Y = (float)b + .5f, sign = area > 0.f ? 1.f : -1.f;
+                            int in = 1;
+                            for (int e = 0; e < 3; e++) {
+                                int f = e == 2 ? 0 : e + 1;
+                                in &= ((x[f] - x[e]) * (Y - y[e]) - (X - x[e]) * (y[f] - y[e])) * sign > 0.f;
+                            }
+                            if (!in) continue;
+                            int s = (int)floorf(s0 + (s1 - s0) * (X * 32.f + ox) / 32000.f);
+                            int t = (int)floorf(t0 + (t1 - t0) * (Y * 32.f + oz) / 32000.f);
+                            if (s >= 0 && t >= 0 && s < (int)w && t < (int)h) count += goop_texel(map, w, s, t) > 0;
+                        }
+                }
+                p += 3 + n * stride;
+            }
+        }
+    }
+    return count;
+}
+PPC_NATIVE(drawSyncCallback__21TPollutionCounterBaseFUs) {
+    uint32_t counter = c->r[3], objects = ld32(ld32(counter) + 12) == ppc_func_addr("getCounterNo__20TPollutionCounterObjCFUl");
+    c->r[4] &= 0xFFFF;
+    ppc_call_indirect(c, ld32(ld32(counter) + 12));
+    uint32_t no = c->r[3], what = ld32(ld32(counter + 20) + 4 * no);
+    int32_t n = objects ? goop_on_object(c, what) : goop_in_layer(what);
+    static int trace = -1;
+    if (trace < 0) trace = getenv("DOLN_TRACE_GOOP") != NULL;
+    if (trace && (int32_t)ld32(ld32(ld32(counter + 12) + 4 * no)) != n) {
+        fprintf(stderr, "goop: %s %u: %d", objects ? "object" : "layer", no, n);
+        if (!objects && n > 0) { /* and where: the polluted texel nearest their middle */
+            uint32_t w = ld32(what + 92), h = ld32(what + 96);
+            const uint8_t* map = ppc_host(ld32(what + 84));
+            double ms = 0, mt = 0, best = 1e30;
+            int s = 0, t = 0;
+            for (int pass = 0; pass < 2; pass++)
+                for (int i = 0; i < (int)(w * h); i++)
+                    if (goop_texel(map, w, i % (int)w, i / (int)w) > 0) {
+                        double a = i % (int)w, b = i / (int)w, d = (a - ms) * (a - ms) + (b - mt) * (b - mt);
+                        if (!pass) ms += a / n, mt += b / n;
+                        else if (d < best) best = d, s = (int)a, t = (int)b;
+                    }
+            float s0 = (float)(int32_t)goop_call(c, what, 56, 0.f), s1 = (float)(int32_t)goop_call(c, what, 56, 32000.f);
+            float t0 = (float)(int32_t)goop_call(c, what, 60, 0.f), t1 = (float)(int32_t)goop_call(c, what, 60, 32000.f);
+            fprintf(stderr, " at x %.0f z %.0f (map %ux%u)", ((float)s - s0) * 32000.f / (s1 - s0), ((float)t - t0) * 32000.f / (t1 - t0), w, h);
+        }
+        fprintf(stderr, "\n");
+    }
+    st32(ld32(ld32(counter + 12) + 4 * no), (uint32_t)n);
 }
 
 /* ---- Super Mario Sunshine high-FPS mode (DOLN_SMS_FPS=60|120|144) ----
@@ -508,7 +665,6 @@ PPC_NATIVE(SMSGetRealVSyncTimesPerSec__Fv) {
 extern void g_waitForRetrace__Q26JDrama6TVideoFUs_orig(PPCContext* c);
 extern void vi_wait_target_fps(PPCContext* c, double target_fps);
 extern uint32_t vi_retrace_count(void);
-extern void g_OSGetTick(PPCContext* c);
 PPC_NATIVE(waitForRetrace__Q26JDrama6TVideoFUs) {
     double tfps = sms_target_fps();
     uint32_t video = c->r[3];
@@ -519,8 +675,7 @@ PPC_NATIVE(waitForRetrace__Q26JDrama6TVideoFUs) {
         return;
     }
     vi_wait_target_fps(c, tfps);
-    g_OSGetTick(c);
-    st32(video + 128u, c->r[3]);
+    st32(video + 128u, (uint32_t)ppc_timebase(c)); /* OSGetTick: the game's own is not in every game (Crash) */
     st32(video + 132u, vi_retrace_count() + 1u);
 }
 
@@ -548,7 +703,12 @@ extern void vi_hud_centre(void);
 extern void g_perform__9TCardLoadFUlPQ26JDrama9TGraphics_orig(PPCContext* c);
 /* added after the other games were translated: their table.c has no "not in this game" stub for it yet, so the linker
    falls back to this one (shortcut: drop it once every game is translated again) */
-void sms_no_cardload(PPCContext* c) { ppc_fatal(c, 0, "perform__9TCardLoad is not in this game"); }
+void sms_no_cardload(PPCContext* c) { ppc_fatal(c, 0, "a Super Mario Sunshine function is not in this game"); }
+#pragma comment(linker, "/alternatename:g_initTexImage__15TPollutionLayerFPCc_orig=sms_no_cardload")
+#pragma comment(linker, "/alternatename:g_prerender__22TBathWaterMeshRendererFPQ26JDrama9TGraphicsRC12TBathtubDataPP10TBathWaterPP16TBathWaterParamsi_orig=sms_no_cardload")
+#pragma comment(linker, "/alternatename:g_perform__11TAlphaCatchFUlPQ26JDrama9TGraphics_orig=sms_no_cardload")
+#pragma comment(linker, "/alternatename:g_countTexDegree__22TPollutionCounterLayerFi_orig=sms_no_cardload")
+#pragma comment(linker, "/alternatename:g_perform__Q26JDrama11TEfbCtrlTexFUlPQ26JDrama9TGraphics_orig=sms_no_cardload")
 #pragma comment(linker, "/alternatename:g_perform__9TCardLoadFUlPQ26JDrama9TGraphics_orig=sms_no_cardload")
 PPC_NATIVE(perform__9TCardLoadFUlPQ26JDrama9TGraphics) {
     vi_hud_centre();

@@ -8,7 +8,6 @@
    output; to add if a game sounds dull or flat. */
 #include "../runtime.h"
 
-extern uint8_t aram[];
 extern uint32_t dsp_task; /* natives_ai_dsp.c: the task AX gave DSPAddTask */
 enum { FRAME = 160, MS = 32, VOICES = 64, ARAM_BYTES = 0x01000000,
        PB_MIXER = 0x0C, PB_STATE = 0x0E, PB_TYPE = 0x10, PB_MIX = 0x12, PB_UPD = 0x44, PB_DPOP = 0x52, PB_VE = 0x64,
@@ -68,11 +67,19 @@ static int16_t next_sample(uint32_t pb, int* ended) {
     return (int16_t)s;
 }
 
-static void mix_voice(uint32_t pb) {
+static void mix_voice(uint32_t pb, uint32_t size) {
     uint32_t upd = ld32(pb + PB_UPD + 10);
     for (int ms = 0; ms < FRAME / MS; ms++) {
-        for (uint32_t n = ld16(pb + PB_UPD + 2 * ms); n; n--, upd += 4) /* (half-word index, value) */
-            st16(pb + 2 * ld16(upd), ld16(upd + 2));
+        for (uint32_t n = ld16(pb + PB_UPD + 2 * ms); n; n--, upd += 4) { /* (half-word index, value) */
+            uint32_t at = 2u * ld16(upd);
+            if (at < size) { st16(pb + at, ld16(upd + 2)); continue; }
+            /* past the block: on the console that spoils the DSP's memory, here it would be the game's (SX Superstar) */
+            static unsigned said;
+            if (said++ < 4)
+                fprintf(stderr, "ax: voice block %08X (state %u): update %u of %u at %08X writes at %X, ignored\n", pb,
+                        ld16(pb + PB_STATE), ms, ld16(pb + PB_UPD + 2 * ms), upd, at);
+            break;
+        }
         if (ld16(pb + PB_STATE) != 1) continue;
         uint32_t ratio = ld32(pb + PB_RATIO), frac = ld16(pb + PB_FRAC), mixer = ld16(pb + PB_MIXER);
         int32_t prev = (int16_t)ld16(pb + PB_LAST + 4), cur = (int16_t)ld16(pb + PB_LAST + 6);
@@ -118,6 +125,21 @@ static uint32_t pb_size(void) {
                 uint32_t w = ld32(a), turns = w & 0xFFFF;
                 if (w >> 16 == 0x3800 && turns >= 0xC0 * 2 && turns < 0x200 * 2 && !(turns & 7)) size = turns / 2;
             }
+    /* __AXVPBInit unnamed (Crash Nitro Kart: 236 bytes): AX indexes its blocks with `mulli rD, rA, size`; the most
+       frequent such size around __AXGetPBs (the library's code) */
+    uint32_t pbs = size ? 0 : ppc_func_addr("__AXGetPBs");
+    if (pbs) {
+        uint32_t best = 0, best_n = 0;
+        for (uint32_t cand = 0xC0; cand < 0x200; cand += 4) {
+            uint32_t n = 0;
+            for (uint32_t a = pbs - 0x3000; a < pbs + 0x1000; a += 4) {
+                uint32_t w = ld32(a);
+                if (w >> 26 == 7 && (w & 0xFFFF) == cand) n++;
+            }
+            if (n > best_n) best = cand, best_n = n;
+        }
+        size = best;
+    }
     return size ? size : (size = 0xC0);
 }
 
@@ -145,7 +167,7 @@ PPC_NATIVE(__AXGetCommandListAddress) {
         for (int i = 0; i < FRAME; i++, v += d) bus[b][i] = v;
     }
     uint32_t size = pb_size();
-    for (uint32_t i = 0; i < VOICES; i++) mix_voice(pbs + i * size);
+    for (uint32_t i = 0; i < VOICES; i++) mix_voice(pbs + i * size, size);
     static const uint8_t wet[2][3] = {{AL, AR, AS}, {BL, BR, BS}}, dry[3] = {L, R, S};
     for (int a = 0; a < 2; a++) {
         if (!aux_in[a]) continue;

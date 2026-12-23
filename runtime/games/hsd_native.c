@@ -1,5 +1,6 @@
 /* HAL's sysdolphin library (Melee): the loops that spin until an interrupt has moved a load on (interrupt callbacks
    run at wait points here, and these have none). */
+#include <windows.h> /* before runtime.h: its clock */
 #include "../runtime.h"
 
 extern void g_HSD_SynthSFXLoad_orig(PPCContext* c);
@@ -22,7 +23,6 @@ PPC_NATIVE(hsd_803AAA48) {
 }
 
 /* Melee's main loop polls this count of pad samples, which a 60 Hz alarm adds to: a real wait when there are none. */
-#include <windows.h>
 extern void g_lb_80019894_orig(PPCContext* c);
 PPC_NATIVE(lb_80019894) {
     extern void thread_sleep_until(LONGLONG deadline);
@@ -50,7 +50,8 @@ PPC_NATIVE(lb_800195D0) {
 /* a movie's end: waits for its last read */
 extern void g_fn_8001F294_orig(PPCContext* c);
 PPC_NATIVE(fn_8001F294) {
-    ppc_run_deferred(c);
+    /* a name made of an address: in Melee's decomp only, any other game may have some function there */
+    if (!memcmp(ppc_host(0x80000000), "GAL", 3)) ppc_run_deferred(c);
     g_fn_8001F294_orig(c);
 }
 

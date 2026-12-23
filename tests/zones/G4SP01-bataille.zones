@@ -1,0 +1,26 @@
+# Four Swords Adventures (G4SP01) : Shadow Battle a deux joueurs. Par ses menus le jeu exige 2 a 4 Game Boy Advance
+# (« Connect 2 Game Boy Advance game systems ») ; ici +82 = 3 met deux joueurs a la manette. Partir du choix de fichier de
+# Shadow Battle (+7F = 0) : depuis une partie d'aventure, l'affichage du mode manque et fn_8041B410 appelle un objet nul.
+# Les 10 couples monde/etape de map500.csv donnent tous ce meme terrain : le choix du terrain se fait ailleurs, a trouver.
+#env DOLN_PADS=2
+mash32 80557E40*+4C 2 80 a 6/start 6/left 6
+until32 80557E40*+58 0
+wait 200
+press down 6
+wait 60
+press a 6
+wait 120
+press a 6
+until32 80557E40*+4C 3
+until32 80557E40*+58 0
+wait 300
+
+zone bataille_01
+until32 80557E40*+58 0
+set8 80557E40*+82 3
+call 8013B464 80557E40* 0 0
+until32 80557E40*+58 0 3600
+until32 80557E40*+4C 7
+until32 80545528 0
+until32 8054552C 0
+wait 200

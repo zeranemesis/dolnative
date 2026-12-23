@@ -1,0 +1,3050 @@
+# Paper Mario : la Porte Millenaire (G8MP01) : chaque carte du jeu, par la table des evenements de son menu de demonstration
+# (seq_e3Main, etat 102) : elle remet les variables d'histoire, l'inventaire et le partenaire de l'evenement demande,
+# puis change de carte. Le menu lui-meme n'est pas ouvert : son image (monthry.tpl) n'est pas sur le disque.
+# 804219D0 sequence en cours (0 logo, 1 titre, 2 jeu, 3 changement de carte, 4 combat, 5 perdu, 6 fichiers), 80422810* le jeu,
+# +12C la carte chargee ; 8042A884 troisieme case du menu : numero d'evenement, et 102 pour l'etat passe a la fonction.
+# une carte sans evenement : la case de l'evenement voisin recoit un instant la carte et l'entree voulues.
+# BROUILLON non essaye. Detail : G8MP01.md
+# ce NaN fait refuser par dispEntry l'image du menu, absente (constante lue par ce seul menu)
+wait 300
+mash32 804219D0 1 60 start 6/a 6
+wait 240
+set32 80435244 0x7FC00000
+zone titre
+until32 804219D0 1 600
+wait 60
+zone choix du fichier
+call seqSetSeq 6 0 0
+until32 804219D0 6 300
+wait 240
+zone aaa_00 Prologue [STG0_00, prologue]
+set32 8042A868*+C 2
+set32 8042A884 0
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "aaa_00"
+unless32 804219D0 3 1800
+wait 90
+zone gor_00 Daughter Located [STG2_45, n_bero]
+set32 8042A868*+C 2
+set32 8042A884 123
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "gor_00"
+unless32 804219D0 3 1800
+wait 90
+zone gor_01 Goombella Joins [STG0_07, s_bero]
+set32 8042A868*+C 2
+set32 8042A884 7
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "gor_01"
+unless32 804219D0 3 1800
+wait 90
+zone gor_02 Stolen Coins [STG0_08, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 8
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "gor_02"
+unless32 804219D0 3 1800
+wait 90
+zone gor_03 A Mail from Peach [STG3_35, n_bero]
+set32 8042A868*+C 2
+set32 8042A884 173
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "gor_03"
+unless32 804219D0 3 1800
+wait 90
+zone gor_04 To Glitzville [STG2_END, s_bero]
+set32 8042A868*+C 2
+set32 8042A884 126
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "gor_04"
+unless32 804219D0 3 1800
+wait 90
+zone gor_10 etat : Epilogue [STG9_00, (aucune entree)]
+set32 803483C4 0x802CBE38
+set32 803483C8 0x00000000
+set32 8042A868*+C 2
+set32 8042A884 403
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 803483C4 0x802F8C74
+set32 803483C8 0x00000000
+untils 80422810*+12C "gor_10"
+unless32 804219D0 3 1800
+wait 90
+zone gor_11 Epilogue [STG9_00, cinematique]
+set32 8042A868*+C 2
+set32 8042A884 403
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "gor_11"
+unless32 804219D0 3 1800
+wait 90
+zone gor_12 etat : Epilogue [STG9_00, (aucune entree)]
+set32 803483C4 0x802CBE48
+set32 803483C8 0x00000000
+set32 8042A868*+C 2
+set32 8042A884 403
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 803483C4 0x802F8C74
+set32 803483C8 0x00000000
+untils 80422810*+12C "gor_12"
+unless32 804219D0 3 1800
+wait 90
+zone tik_00 A Waiting Prof. Frankly  [STG7_50, cinematique]
+set32 8042A868*+C 2
+set32 8042A884 378
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "tik_00"
+unless32 804219D0 3 1800
+wait 90
+zone tik_01 3 Goomba Goons [STG0_11, dokan_2]
+set32 8042A868*+C 2
+set32 8042A884 12
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "tik_01"
+unless32 804219D0 3 1800
+wait 90
+zone tik_02 Blooper Battle [STG0_19, w_bero_1]
+set32 8042A868*+C 2
+set32 8042A884 21
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "tik_02"
+unless32 804219D0 3 1800
+wait 90
+zone tik_03 A Puni Plea for Help [STG1_33, s_bero_3]
+set32 8042A868*+C 2
+set32 8042A884 67
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "tik_03"
+unless32 804219D0 3 1800
+wait 90
+zone tik_04 Puni Encounter [STG0_12, dokan]
+set32 8042A868*+C 2
+set32 8042A884 13
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "tik_04"
+unless32 804219D0 3 1800
+wait 90
+zone tik_05 Front of the Pedestal [STG0_14, e_bero]
+set32 8042A868*+C 2
+set32 8042A884 17
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "tik_05"
+unless32 804219D0 3 1800
+wait 90
+zone tik_06 etat : Front of the Pedestal [STG0_14, e_bero]
+set32 80344AA4 0x802CBE80
+set32 80344AA8 0x802F3C00
+set32 8042A868*+C 2
+set32 8042A884 17
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80344AA4 0x802F3BF8
+set32 80344AA8 0x802F3C00
+untils 80422810*+12C "tik_06"
+unless32 804219D0 3 1800
+wait 90
+zone tik_07 To Stage 4 [STG3_END, e_bero]
+set32 8042A868*+C 2
+set32 8042A884 177
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "tik_07"
+unless32 804219D0 3 1800
+wait 90
+zone tik_08 etat : To Stage 4 [STG3_END, s_bero]
+set32 80346304 0x802CBE90
+set32 80346308 0x802F3A08
+set32 8042A868*+C 2
+set32 8042A884 177
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80346304 0x802F5F04
+set32 80346308 0x802F3C00
+untils 80422810*+12C "tik_08"
+unless32 804219D0 3 1800
+wait 90
+zone tik_11 etat : To Stage 4 [STG3_END, w_bero]
+set32 80346304 0x802CBE98
+set32 80346308 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 177
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80346304 0x802F5F04
+set32 80346308 0x802F3C00
+untils 80422810*+12C "tik_11"
+unless32 804219D0 3 1800
+wait 90
+zone tik_12 etat : To Stage 4 [STG3_END, e_bero]
+set32 80346304 0x802CBEA0
+set32 80346308 0x802F3C00
+set32 8042A868*+C 2
+set32 8042A884 177
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80346304 0x802F5F04
+set32 80346308 0x802F3C00
+untils 80422810*+12C "tik_12"
+unless32 804219D0 3 1800
+wait 90
+zone tik_13 etat : Paper Mage 1 [STG0_12_02, e_bero]
+set32 80344A44 0x802CBEA8
+set32 80344A48 0x802F3C00
+set32 8042A868*+C 2
+set32 8042A884 15
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80344A44 0x802F3B9C
+set32 80344A48 0x802F3A08
+untils 80422810*+12C "tik_13"
+unless32 804219D0 3 1800
+wait 90
+zone tik_15 etat : Paper Mage 1 [STG0_12_02, w_bero_1]
+set32 80344A44 0x802CBEB0
+set32 80344A48 0x802F3CDC
+set32 8042A868*+C 2
+set32 8042A884 15
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80344A44 0x802F3B9C
+set32 80344A48 0x802F3A08
+untils 80422810*+12C "tik_15"
+unless32 804219D0 3 1800
+wait 90
+zone tik_16 etat : Paper Mage 1 [STG0_12_02, w_bero_1]
+set32 80344A44 0x802CBEB8
+set32 80344A48 0x802F3CDC
+set32 8042A868*+C 2
+set32 8042A884 15
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80344A44 0x802F3B9C
+set32 80344A48 0x802F3A08
+untils 80422810*+12C "tik_16"
+unless32 804219D0 3 1800
+wait 90
+zone tik_17 etat : Paper Mage 1 [STG0_12_02, w_bero_1]
+set32 80344A44 0x802CBEC0
+set32 80344A48 0x802F3CDC
+set32 8042A868*+C 2
+set32 8042A884 15
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80344A44 0x802F3B9C
+set32 80344A48 0x802F3A08
+untils 80422810*+12C "tik_17"
+unless32 804219D0 3 1800
+wait 90
+zone tik_18 etat : Paper Mage 1 [STG0_12_02, e_bero_1]
+set32 80344A44 0x802CBEC8
+set32 80344A48 0x802F6288
+set32 8042A868*+C 2
+set32 8042A884 15
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80344A44 0x802F3B9C
+set32 80344A48 0x802F3A08
+untils 80422810*+12C "tik_18"
+unless32 804219D0 3 1800
+wait 90
+zone tik_19 Paper Mage 1 [STG0_12_02, s_bero]
+set32 8042A868*+C 2
+set32 8042A884 15
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "tik_19"
+unless32 804219D0 3 1800
+wait 90
+zone tik_20 etat : Paper Mage 1 [STG0_12_02, w_bero]
+set32 80344A44 0x802CBED8
+set32 80344A48 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 15
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80344A44 0x802F3B9C
+set32 80344A48 0x802F3A08
+untils 80422810*+12C "tik_20"
+unless32 804219D0 3 1800
+wait 90
+zone tik_21 etat : Paper Mage 1 [STG0_12_02, s_bero]
+set32 80344A44 0x802CBEE0
+set32 80344A48 0x802F3A08
+set32 8042A868*+C 2
+set32 8042A884 15
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80344A44 0x802F3B9C
+set32 80344A48 0x802F3A08
+untils 80422810*+12C "tik_21"
+unless32 804219D0 3 1800
+wait 90
+zone gon_00 etat : Hooktail Castle [STG1_09, w_bero]
+set32 80344CE4 0x802CBFF0
+set32 80344CE8 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 35
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80344CE4 0x802F3F68
+set32 80344CE8 0x802F3CDC
+untils 80422810*+12C "gon_00"
+unless32 804219D0 3 1800
+wait 90
+zone gon_01 Hooktail Castle [STG1_09, w_bero_1]
+set32 8042A868*+C 2
+set32 8042A884 35
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "gon_01"
+unless32 804219D0 3 1800
+wait 90
+zone gon_02 etat : Hooktail Castle [STG1_09, w_bero]
+set32 80344CE4 0x802CC000
+set32 80344CE8 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 35
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80344CE4 0x802F3F68
+set32 80344CE8 0x802F3CDC
+untils 80422810*+12C "gon_02"
+unless32 804219D0 3 1800
+wait 90
+zone gon_03 Father's Letter [STG1_10, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 38
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "gon_03"
+unless32 804219D0 3 1800
+wait 90
+zone gon_04 Paper Stairs [STG1_12, w_bero_1]
+set32 8042A868*+C 2
+set32 8042A884 40
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "gon_04"
+unless32 804219D0 3 1800
+wait 90
+zone gon_05 Lock 2 [STG1_13_03, w_bero_1]
+set32 8042A868*+C 2
+set32 8042A884 47
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "gon_05"
+unless32 804219D0 3 1800
+wait 90
+zone gon_06 50 Seconds to Escape [STG1_13_01, e_bero]
+set32 8042A868*+C 2
+set32 8042A884 44
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "gon_06"
+unless32 804219D0 3 1800
+wait 90
+zone gon_07 A Suspicious Room [STG1_13, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 43
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "gon_07"
+unless32 804219D0 3 1800
+wait 90
+zone gon_08 Lock 3 [STG1_15_02, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 52
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "gon_08"
+unless32 804219D0 3 1800
+wait 90
+zone gon_09 etat : Lock 3 [STG1_15_02, w_bero]
+set32 80344F24 0x802CC038
+set32 80344F28 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 52
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80344F24 0x802F4200
+set32 80344F28 0x802F3A44
+untils 80422810*+12C "gon_09"
+unless32 804219D0 3 1800
+wait 90
+zone gon_10 etat : Hooktail [STG1_16, w_bero]
+set32 80344F84 0x802CC040
+set32 80344F88 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 55
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80344F84 0x802F4268
+set32 80344F88 0x802F3A44
+untils 80422810*+12C "gon_10"
+unless32 804219D0 3 1800
+wait 90
+zone gon_11 Hooktail [STG1_16, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 55
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "gon_11"
+unless32 804219D0 3 1800
+wait 90
+zone gon_12 Ms. Mowz (w/Goombella) [STG1_15, e_bero]
+set32 8042A868*+C 2
+set32 8042A884 50
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "gon_12"
+unless32 804219D0 3 1800
+wait 90
+zone gon_13 etat : Ms. Mowz (w/Goombella) [STG1_15, w_bero]
+set32 80344EC4 0x802CC058
+set32 80344EC8 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 50
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80344EC4 0x802F419C
+set32 80344EC8 0x802F3C00
+untils 80422810*+12C "gon_13"
+unless32 804219D0 3 1800
+wait 90
+zone hei_00 The Shadow of Hooktail [STG1_00_01, dokan_2]
+set32 8042A868*+C 2
+set32 8042A884 24
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "hei_00"
+unless32 804219D0 3 1800
+wait 90
+zone hei_01 The Flip-Bridge [STG1_01, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 25
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "hei_01"
+unless32 804219D0 3 1800
+wait 90
+zone hei_02 etat : The Flip-Bridge [STG1_01, w_bero]
+set32 80344BA4 0x802CC08C
+set32 80344BA8 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 25
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80344BA4 0x802F3DA0
+set32 80344BA8 0x802F3A44
+untils 80422810*+12C "hei_02"
+unless32 804219D0 3 1800
+wait 90
+zone hei_03 Bald Cleft [STG1_04, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 29
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "hei_03"
+unless32 804219D0 3 1800
+wait 90
+zone hei_04 etat : Bald Cleft [STG1_04, w_bero]
+set32 80344C24 0x802CC09C
+set32 80344C28 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 29
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80344C24 0x802F3E6C
+set32 80344C28 0x802F3A44
+untils 80422810*+12C "hei_04"
+unless32 804219D0 3 1800
+wait 90
+zone hei_05 Bristle [STG1_05, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 30
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "hei_05"
+unless32 804219D0 3 1800
+wait 90
+zone hei_06 etat : Bristle [STG1_05, w_bero]
+set32 80344C44 0x802CC0AC
+set32 80344C48 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 30
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80344C44 0x802F3E94
+set32 80344C48 0x802F3A44
+untils 80422810*+12C "hei_06"
+unless32 804219D0 3 1800
+wait 90
+zone hei_07 Quiz [STG1_06, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 31
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "hei_07"
+unless32 804219D0 3 1800
+wait 90
+zone hei_08 etat : Quiz [STG1_06, e_bero]
+set32 80344C64 0x802CC0BC
+set32 80344C68 0x802F3C00
+set32 8042A868*+C 2
+set32 8042A884 31
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80344C64 0x802F3EAC
+set32 80344C68 0x802F3A44
+untils 80422810*+12C "hei_08"
+unless32 804219D0 3 1800
+wait 90
+zone hei_09 etat : Gold Fuzzy [STG1_06_01, w_bero]
+set32 80344C84 0x802CC0C4
+set32 80344C88 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 32
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80344C84 0x802F3EE0
+set32 80344C88 0x802F3A44
+untils 80422810*+12C "hei_09"
+unless32 804219D0 3 1800
+wait 90
+zone hei_10 Gold Fuzzy [STG1_06_01, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 32
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "hei_10"
+unless32 804219D0 3 1800
+wait 90
+zone hei_11 etat : Gold Fuzzy [STG1_06_01, w_bero]
+set32 80344C84 0x802CC0D4
+set32 80344C88 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 32
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80344C84 0x802F3EE0
+set32 80344C88 0x802F3A44
+untils 80422810*+12C "hei_11"
+unless32 804219D0 3 1800
+wait 90
+zone hei_12 etat : Gold Fuzzy [STG1_06_01, w_bero]
+set32 80344C84 0x802CC0DC
+set32 80344C88 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 32
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80344C84 0x802F3EE0
+set32 80344C88 0x802F3A44
+untils 80422810*+12C "hei_12"
+unless32 804219D0 3 1800
+wait 90
+zone hei_13 etat : Gold Fuzzy [STG1_06_01, w_bero]
+set32 80344C84 0x802CC0E4
+set32 80344C88 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 32
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80344C84 0x802F3EE0
+set32 80344C88 0x802F3A44
+untils 80422810*+12C "hei_13"
+unless32 804219D0 3 1800
+wait 90
+zone nok_00 Petalburg (1st Time) [STG1_01a, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 26
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "nok_00"
+unless32 804219D0 3 1800
+wait 90
+zone nok_01 Talking with Kroop [STG1_02, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 27
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "nok_01"
+unless32 804219D0 3 1800
+wait 90
+zone win_00 A Siren Argument [STG2_01, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 72
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "win_00"
+unless32 804219D0 3 1800
+wait 90
+zone win_01 To The Great Tree [STG2_02, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 73
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "win_01"
+unless32 804219D0 3 1800
+wait 90
+zone win_02 Extending Plane Panel [STG2_04, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 80
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "win_02"
+unless32 804219D0 3 1800
+wait 90
+zone win_03 The Trail [STG2_04, w_bero]
+set32 80345344 0x802F47B8
+set32 80345348 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 80
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80345344 0x802F4870
+set32 80345348 0x802F3A44
+untils 80422810*+12C "win_03"
+unless32 804219D0 3 1800
+wait 90
+zone win_04 A Shy Flurrie [STG2_05, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 81
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "win_04"
+unless32 804219D0 3 1800
+wait 90
+zone win_05 etat : A Shy Flurrie [STG2_05, w_bero]
+set32 80345384 0x802CC364
+set32 80345388 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 81
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80345384 0x802F48B8
+set32 80345388 0x802F3A44
+untils 80422810*+12C "win_05"
+unless32 804219D0 3 1800
+wait 90
+zone win_06 etat : A Shy Flurrie [STG2_05, e_bero]
+set32 80345384 0x802CC36C
+set32 80345388 0x802F3C00
+set32 8042A868*+C 2
+set32 8042A884 81
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80345384 0x802F48B8
+set32 80345388 0x802F3A44
+untils 80422810*+12C "win_06"
+unless32 804219D0 3 1800
+wait 90
+zone mri_00 The Great Tree [STG2_03, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 74
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "mri_00"
+unless32 804219D0 3 1800
+wait 90
+zone mri_01 X-Naut Battle [STG2_11, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 89
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "mri_01"
+unless32 804219D0 3 1800
+wait 90
+zone mri_02 Puni Switch [STG2_16, dokan1]
+set32 80345564 0x802F4BAC
+set32 80345568 0x802F4BB4
+set32 8042A868*+C 2
+set32 8042A884 96
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80345564 0x802F4A58
+set32 80345568 0x802F3A44
+untils 80422810*+12C "mri_02"
+unless32 804219D0 3 1800
+wait 90
+zone mri_03 Puni Elder Imprisoned [STG2_12_02, dokan]
+set32 8042A868*+C 2
+set32 8042A884 92
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "mri_03"
+unless32 804219D0 3 1800
+wait 90
+zone mri_04 Ms. Mowz [STG2_13, e_bero]
+set32 8042A868*+C 2
+set32 8042A884 93
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "mri_04"
+unless32 804219D0 3 1800
+wait 90
+zone mri_05 Bubbles [STG2_17, dokan3]
+set32 8042A868*+C 2
+set32 8042A884 97
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "mri_05"
+unless32 804219D0 3 1800
+wait 90
+zone mri_06 Jabbi Encounter [STG2_17, dokan1]
+set32 803455A4 0x802F4C28
+set32 803455A8 0x802F4BB4
+set32 8042A868*+C 2
+set32 8042A884 97
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 803455A4 0x802F4BD8
+set32 803455A8 0x802F4BE0
+untils 80422810*+12C "mri_06"
+unless32 804219D0 3 1800
+wait 90
+zone mri_07 Jabble [STG2_18, e_bero]
+set32 8042A868*+C 2
+set32 8042A884 98
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "mri_07"
+unless32 804219D0 3 1800
+wait 90
+zone mri_08 Punies vs. Jabbies [STG2_18, w_bero]
+set32 80345604 0x802F4C7C
+set32 80345608 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 98
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80345604 0x802F4C4C
+set32 80345608 0x802F3C00
+untils 80422810*+12C "mri_08"
+unless32 804219D0 3 1800
+wait 90
+zone mri_09 Matching the Patterns [STG2_21_02, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 104
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "mri_09"
+unless32 804219D0 3 1800
+wait 90
+zone mri_10 Super Boots [STG2_21_03, s_bero]
+set32 8042A868*+C 2
+set32 8042A884 105
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "mri_10"
+unless32 804219D0 3 1800
+wait 90
+zone mri_11 Punies vs. Jabbies 2 [STG2_21, e_bero]
+set32 803456C4 0x802F4D88
+set32 803456C8 0x802F3C00
+set32 8042A868*+C 2
+set32 8042A884 102
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 803456C4 0x802F4BD8
+set32 803456C8 0x802F4BE0
+untils 80422810*+12C "mri_11"
+unless32 804219D0 3 1800
+wait 90
+zone mri_12 etat : Super Boots [STG2_21_03, e_bero]
+set32 80345764 0x802CC3D4
+set32 80345768 0x802F3C00
+set32 8042A868*+C 2
+set32 8042A884 105
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80345764 0x802F4E30
+set32 80345768 0x802F3A08
+untils 80422810*+12C "mri_12"
+unless32 804219D0 3 1800
+wait 90
+zone mri_13 The 101 Puni Switch [STG2_21_06, dokan]
+set32 803457A4 0x802F4EB8
+set32 803457A8 0x8042E834
+set32 8042A868*+C 2
+set32 8042A884 107
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 803457A4 0x802F4E80
+set32 803457A8 0x802F4E88
+untils 80422810*+12C "mri_13"
+unless32 804219D0 3 1800
+wait 90
+zone mri_14 Time Bomb Activated [STG2_23, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 109
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "mri_14"
+unless32 804219D0 3 1800
+wait 90
+zone mri_15 X-Naut Battle [STG2_23_01, dokan]
+set32 8042A868*+C 2
+set32 8042A884 110
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "mri_15"
+unless32 804219D0 3 1800
+wait 90
+zone mri_16 Water Switch [STG2_21_06, dokan2]
+set32 8042A868*+C 2
+set32 8042A884 107
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "mri_16"
+unless32 804219D0 3 1800
+wait 90
+zone mri_17 Mystery Pillar [STG2_21_01, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 103
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "mri_17"
+unless32 804219D0 3 1800
+wait 90
+zone mri_18 etat : Mystery Pillar [STG2_21_01, dokan1]
+set32 80345724 0x802CC404
+set32 80345728 0x802F4BB4
+set32 8042A868*+C 2
+set32 8042A884 103
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80345724 0x802F4DA8
+set32 80345728 0x802F3A44
+untils 80422810*+12C "mri_18"
+unless32 804219D0 3 1800
+wait 90
+zone mri_19 By Plane? [STG2_17, dokan1]
+set32 803455A4 0x802F4C00
+set32 803455A8 0x802F4BB4
+set32 8042A868*+C 2
+set32 8042A884 97
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 803455A4 0x802F4BD8
+set32 803455A8 0x802F4BE0
+untils 80422810*+12C "mri_19"
+unless32 804219D0 3 1800
+wait 90
+zone mri_20 etat : Mystery Pillar [STG2_21_01, dokan1]
+set32 80345724 0x802CC414
+set32 80345728 0x802F4BB4
+set32 8042A868*+C 2
+set32 8042A884 103
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80345724 0x802F4DA8
+set32 80345728 0x802F3A44
+untils 80422810*+12C "mri_20"
+unless32 804219D0 3 1800
+wait 90
+zone tou_00 Bowser: Flying [STG4_15_06, cinematique]
+set32 803467E4 0x802F6648
+set32 803467E8 0x8042E830
+set32 8042A868*+C 2
+set32 8042A884 216
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 803467E4 0x802F52B0
+set32 803467E8 0x8042E830
+untils 80422810*+12C "tou_00"
+unless32 804219D0 3 1800
+wait 90
+zone tou_01 Minors - 5th Pl. (Egg) [STG3_10, a_door_mon]
+set32 8042A868*+C 2
+set32 8042A884 135
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "tou_01"
+unless32 804219D0 3 1800
+wait 90
+zone tou_02 The Guard Backs Off [STG3_02, s_bero]
+set32 8042A868*+C 2
+set32 8042A884 129
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "tou_02"
+unless32 804219D0 3 1800
+wait 90
+zone tou_03 Arena Intro (1F) [STG3_01, s_bero_1]
+set32 8042A868*+C 2
+set32 8042A884 128
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "tou_03"
+unless32 804219D0 3 1800
+wait 90
+zone tou_04 Back to the Minors [STG3_20_02, e_bero]
+set32 8042A868*+C 2
+set32 8042A884 141
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "tou_04"
+unless32 804219D0 3 1800
+wait 90
+zone tou_05 Grubba [STG3_03, n_bero]
+set32 8042A868*+C 2
+set32 8042A884 130
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "tou_05"
+unless32 804219D0 3 1800
+wait 90
+zone tou_06 Ms. Mowz [STG3_20_08, n_bero]
+set32 8042A868*+C 2
+set32 8042A884 148
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "tou_06"
+unless32 804219D0 3 1800
+wait 90
+zone tou_07 Air Duct Entrance [STG3_30_01, n_bero]
+set32 8042A868*+C 2
+set32 8042A884 159
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "tou_07"
+unless32 804219D0 3 1800
+wait 90
+zone tou_08 Majors - 10th Place [STG3_20, n_bero]
+set32 8042A868*+C 2
+set32 8042A884 138
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "tou_08"
+unless32 804219D0 3 1800
+wait 90
+zone tou_09 etat : Match [STG3_05, w_bero]
+set32 80345B64 0x802CC50C
+set32 80345B68 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 132
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80345B64 0x802F5420
+set32 80345B68 0x00000000
+untils 80422810*+12C "tou_09"
+unless32 804219D0 3 1800
+wait 90
+zone tou_10 Minors - 9th Pl. [STG3_07, n_bero]
+set32 8042A868*+C 2
+set32 8042A884 134
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "tou_10"
+unless32 804219D0 3 1800
+wait 90
+zone tou_11 etat : Match [STG3_05, e_bero]
+set32 80345B64 0x802CC51C
+set32 80345B68 0x802F3C00
+set32 8042A868*+C 2
+set32 8042A884 132
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80345B64 0x802F5420
+set32 80345B68 0x00000000
+untils 80422810*+12C "tou_11"
+unless32 804219D0 3 1800
+wait 90
+zone tou_12 Flattened [STG3_20_16, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 156
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "tou_12"
+unless32 804219D0 3 1800
+wait 90
+zone tou_13 Air Duct (1st Time) [STG3_30_02, e_bero_]
+set32 8042A868*+C 2
+set32 8042A884 160
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "tou_13"
+unless32 804219D0 3 1800
+wait 90
+zone tou_20 Welcome to Glitzville [STG3_00, start]
+set32 8042A868*+C 2
+set32 8042A884 127
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "tou_20"
+unless32 804219D0 3 1800
+wait 90
+zone usu_00 The Mayor's a Pig! [STG4_01, e_bero]
+set32 8042A868*+C 2
+set32 8042A884 180
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "usu_00"
+unless32 804219D0 3 1800
+wait 90
+zone usu_01 Gatekeeper Conversation [STG4_01_00, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 179
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "usu_01"
+unless32 804219D0 3 1800
+wait 90
+zone gra_00 Waiting Doopliss [STG4_11_02, e_bero]
+set32 8042A868*+C 2
+set32 8042A884 203
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "gra_00"
+unless32 804219D0 3 1800
+wait 90
+zone gra_01 etat : Shop Key [STG4_03, e_bero1]
+set32 803463E4 0x802CC434
+set32 803463E8 0x802F69E0
+set32 8042A868*+C 2
+set32 8042A884 184
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 803463E4 0x802F605C
+set32 803463E8 0x802F3CDC
+untils 80422810*+12C "gra_01"
+unless32 804219D0 3 1800
+wait 90
+zone gra_02 Shop Key [STG4_03, w_bero_1]
+set32 8042A868*+C 2
+set32 8042A884 184
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "gra_02"
+unless32 804219D0 3 1800
+wait 90
+zone gra_03 etat : Shop Key [STG4_03, w_bero]
+set32 803463E4 0x802CC444
+set32 803463E8 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 184
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 803463E4 0x802F605C
+set32 803463E8 0x802F3CDC
+untils 80422810*+12C "gra_03"
+unless32 804219D0 3 1800
+wait 90
+zone gra_04 Tree Trunk [STG4_06, e_bero]
+set32 8042A868*+C 2
+set32 8042A884 189
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "gra_04"
+unless32 804219D0 3 1800
+wait 90
+zone gra_05 Blow the Floor [STG4_06_01, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 190
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "gra_05"
+unless32 804219D0 3 1800
+wait 90
+zone gra_06 Steeple Demo (EXT.) [STG4_08, sw_bero]
+set32 8042A868*+C 2
+set32 8042A884 193
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "gra_06"
+unless32 804219D0 3 1800
+wait 90
+zone jin_00 Steeple Demo (INT.) [STG4_09, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 194
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "jin_00"
+unless32 804219D0 3 1800
+wait 90
+zone jin_01 etat : Steeple Demo (INT.) [STG4_09, s_bero_1]
+set32 80346504 0x802CC46C
+set32 80346508 0x802F5330
+set32 8042A868*+C 2
+set32 8042A884 194
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80346504 0x802F61E4
+set32 80346508 0x802F3A44
+untils 80422810*+12C "jin_01"
+unless32 804219D0 3 1800
+wait 90
+zone jin_02 etat : Steeple Demo (INT.) [STG4_09, n_bero_1]
+set32 80346504 0x802CC474
+set32 80346508 0x802F7990
+set32 8042A868*+C 2
+set32 8042A884 194
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80346504 0x802F61E4
+set32 80346508 0x802F3A44
+untils 80422810*+12C "jin_02"
+unless32 804219D0 3 1800
+wait 90
+zone jin_03 etat : Doopliss Battle [STG4_10, s_bero]
+set32 803465C4 0x802CC47C
+set32 803465C8 0x802F3A08
+set32 8042A868*+C 2
+set32 8042A884 200
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 803465C4 0x802F62BC
+set32 803465C8 0x802F3A08
+untils 80422810*+12C "jin_03"
+unless32 804219D0 3 1800
+wait 90
+zone jin_04 Doopliss Battle [STG4_10, s_bero]
+set32 8042A868*+C 2
+set32 8042A884 200
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "jin_04"
+unless32 804219D0 3 1800
+wait 90
+zone jin_05 etat : Doopliss Battle [STG4_10, s_bero]
+set32 803465C4 0x802CC48C
+set32 803465C8 0x802F3A08
+set32 8042A868*+C 2
+set32 8042A884 200
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 803465C4 0x802F62BC
+set32 803465C8 0x802F3A08
+untils 80422810*+12C "jin_05"
+unless32 804219D0 3 1800
+wait 90
+zone jin_06 etat : Boo Box [STG4_09_02, w_bero]
+set32 80346544 0x802CC494
+set32 80346548 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 196
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80346544 0x802F6234
+set32 80346548 0x802F3C00
+untils 80422810*+12C "jin_06"
+unless32 804219D0 3 1800
+wait 90
+zone jin_07 Boo Box [STG4_09_02, e_bero]
+set32 8042A868*+C 2
+set32 8042A884 196
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "jin_07"
+unless32 804219D0 3 1800
+wait 90
+zone jin_08 The Letter p [STG4_13_04, e_bero_2]
+set32 8042A868*+C 2
+set32 8042A884 209
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "jin_08"
+unless32 804219D0 3 1800
+wait 90
+zone jin_09 etat : The Letter p [STG4_13_04, e_bero]
+set32 803466E4 0x802CC4AC
+set32 803466E8 0x802F3C00
+set32 8042A868*+C 2
+set32 8042A884 209
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 803466E4 0x802F6478
+set32 803466E8 0x802F6480
+untils 80422810*+12C "jin_09"
+unless32 804219D0 3 1800
+wait 90
+zone jin_10 etat : Breaking the Floor [STG4_13_03, w_bero]
+set32 803466C4 0x802CC4B4
+set32 803466C8 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 208
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 803466C4 0x802F6444
+set32 803466C8 0x802F3A08
+untils 80422810*+12C "jin_10"
+unless32 804219D0 3 1800
+wait 90
+zone jin_11 Breaking the Floor [STG4_13_03, s_bero]
+set32 8042A868*+C 2
+set32 8042A884 208
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "jin_11"
+unless32 804219D0 3 1800
+wait 90
+zone muj_00 True Identity [STG5_40, n_bero_02]
+set32 8042A868*+C 2
+set32 8042A884 257
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "muj_00"
+unless32 804219D0 3 1800
+wait 90
+zone muj_01 Flavio & Pa-Patch [STG5_12, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 233
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "muj_01"
+unless32 804219D0 3 1800
+wait 90
+zone muj_02 Lost Wedding Ring [STG5_64, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 275
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "muj_02"
+unless32 804219D0 3 1800
+wait 90
+zone muj_03 Runaway Sailors [STG5_15, e_bero]
+set32 8042A868*+C 2
+set32 8042A884 235
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "muj_03"
+unless32 804219D0 3 1800
+wait 90
+zone muj_04 Bobbery & the Bridge [STG5_13, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 234
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "muj_04"
+unless32 804219D0 3 1800
+wait 90
+zone muj_05 Bobbery Rescue 2 [STG5_18, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 238
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "muj_05"
+unless32 804219D0 3 1800
+wait 90
+zone muj_10 Four-Eyes [STG5_31, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 251
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "muj_10"
+unless32 804219D0 3 1800
+wait 90
+zone muj_11 Cortez's Warning [STG5_32, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 252
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "muj_11"
+unless32 804219D0 3 1800
+wait 90
+zone muj_12 Cortez and the Treasure [STG5_33, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 253
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "muj_12"
+unless32 804219D0 3 1800
+wait 90
+zone muj_20 Haunted [STG5_10, cinematique]
+set32 8042A868*+C 2
+set32 8042A884 231
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "muj_20"
+unless32 804219D0 3 1800
+wait 90
+zone muj_21 Sail Away [STG9_00, cinematique]
+set32 803483C4 0x802F8C94
+set32 803483C8 0x00000000
+set32 8042A868*+C 2
+set32 8042A884 403
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 803483C4 0x802F8C74
+set32 803483C8 0x00000000
+untils 80422810*+12C "muj_21"
+unless32 804219D0 3 1800
+wait 90
+zone dou_00 Entering the Grotto [STG5_19_01, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 243
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "dou_00"
+unless32 804219D0 3 1800
+wait 90
+zone dou_01 The Call of Cortez [STG5_19_02, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 244
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "dou_01"
+unless32 804219D0 3 1800
+wait 90
+zone dou_02 Floodgate Handle [STG5_22, e_bero_1]
+set32 8042A868*+C 2
+set32 8042A884 248
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "dou_02"
+unless32 804219D0 3 1800
+wait 90
+zone dou_03 Floodgate [STG5_22, w_bero_2]
+set32 80346D24 0x802F6D64
+set32 80346D28 0x802F6D6C
+set32 8042A868*+C 2
+set32 8042A884 248
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80346D24 0x802F6C20
+set32 80346D28 0x802F6288
+untils 80422810*+12C "dou_03"
+unless32 804219D0 3 1800
+wait 90
+zone dou_04 Grotto Key [STG5_21, e_bero]
+set32 8042A868*+C 2
+set32 8042A884 246
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "dou_04"
+unless32 804219D0 3 1800
+wait 90
+zone dou_05 The Blue Block [STG5_20, w_bero_1]
+set32 8042A868*+C 2
+set32 8042A884 245
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "dou_05"
+unless32 804219D0 3 1800
+wait 90
+zone dou_06 etat : The Blue Block [STG5_20, w_bero]
+set32 80346C64 0x802CC180
+set32 80346C68 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 245
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80346C64 0x802F6C54
+set32 80346C68 0x802F3CDC
+untils 80422810*+12C "dou_06"
+unless32 804219D0 3 1800
+wait 90
+zone dou_07 Boat Mod Obtained [STG5_21_01, s_bero]
+set32 8042A868*+C 2
+set32 8042A884 247
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "dou_07"
+unless32 804219D0 3 1800
+wait 90
+zone dou_08 etat : Boat Mod Obtained [STG5_21_01, e_bero]
+set32 80346D04 0x802CC190
+set32 80346D08 0x802F3C00
+set32 8042A868*+C 2
+set32 8042A884 247
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80346D04 0x802F6CE8
+set32 80346D08 0x802F3A08
+untils 80422810*+12C "dou_08"
+unless32 804219D0 3 1800
+wait 90
+zone dou_09 Ship Hole [STG5_21, e_bero_2]
+set32 80346C84 0x802F6CC4
+set32 80346C88 0x802F6480
+set32 8042A868*+C 2
+set32 8042A884 246
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80346C84 0x802F6C80
+set32 80346C88 0x802F3C00
+untils 80422810*+12C "dou_09"
+unless32 804219D0 3 1800
+wait 90
+zone dou_10 Wave-dodging [STG5_29, w_bero_1]
+set32 8042A868*+C 2
+set32 8042A884 249
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "dou_10"
+unless32 804219D0 3 1800
+wait 90
+zone dou_11 Shipwrecked Sailors [STG5_30, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 250
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "dou_11"
+unless32 804219D0 3 1800
+wait 90
+zone dou_12 etat : Shipwrecked Sailors [STG5_30, w_bero_1]
+set32 80346D84 0x802CC1B0
+set32 80346D88 0x802F3CDC
+set32 8042A868*+C 2
+set32 8042A884 250
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80346D84 0x802F6DD8
+set32 80346D88 0x802F3A44
+untils 80422810*+12C "dou_12"
+unless32 804219D0 3 1800
+wait 90
+zone dou_13 etat : Shipwrecked Sailors [STG5_30, w_bero]
+set32 80346D84 0x802CC1B8
+set32 80346D88 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 250
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80346D84 0x802F6DD8
+set32 80346D88 0x802F3A44
+untils 80422810*+12C "dou_13"
+unless32 804219D0 3 1800
+wait 90
+zone pik_00 Goldbob [STG7_03, se_bero]
+set32 8042A868*+C 2
+set32 8042A884 355
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "pik_00"
+unless32 804219D0 3 1800
+wait 90
+zone pik_01 The Sanctum Manager [STG6_50, nw_bero]
+set32 8042A868*+C 2
+set32 8042A884 335
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "pik_01"
+unless32 804219D0 3 1800
+wait 90
+zone pik_02 3 Surprise Guests [STG6_51, s_bero]
+set32 8042A868*+C 2
+set32 8042A884 336
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "pik_02"
+unless32 804219D0 3 1800
+wait 90
+zone pik_03 The Real Garnet Star [STG6_53, s_bero]
+set32 8042A868*+C 2
+set32 8042A884 338
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "pik_03"
+unless32 804219D0 3 1800
+wait 90
+zone pik_04 X-Nauts [STG9_00, cinematique]
+set32 803483C4 0x802F8D2C
+set32 803483C8 0x00000000
+set32 8042A868*+C 2
+set32 8042A884 403
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 803483C4 0x802F8C74
+set32 803483C8 0x00000000
+untils 80422810*+12C "pik_04"
+unless32 804219D0 3 1800
+wait 90
+zone rsh_00_a Engineer [STG6_46, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 329
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "rsh_00_a"
+unless32 804219D0 3 1800
+wait 90
+zone rsh_00_b Obtain Autograph [STG6_11, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 293
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "rsh_00_b"
+unless32 804219D0 3 1800
+wait 90
+zone rsh_00_c etat : Obtain Autograph [STG6_11, w_bero]
+set32 80347384 0x802CC1D8
+set32 80347388 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 293
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80347384 0x802F767C
+set32 80347388 0x802F3A44
+untils 80422810*+12C "rsh_00_c"
+unless32 804219D0 3 1800
+wait 90
+zone rsh_01_a Vital Paper [STG6_23, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 305
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "rsh_01_a"
+unless32 804219D0 3 1800
+wait 90
+zone rsh_01_b etat : Vital Paper [STG6_23, w_bero]
+set32 80347504 0x802CC1F0
+set32 80347508 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 305
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80347504 0x802F7864
+set32 80347508 0x802F3A44
+untils 80422810*+12C "rsh_01_b"
+unless32 804219D0 3 1800
+wait 90
+zone rsh_01_c etat : Vital Paper [STG6_23, w_bero]
+set32 80347504 0x802CC1FC
+set32 80347508 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 305
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80347504 0x802F7864
+set32 80347508 0x802F3A44
+untils 80422810*+12C "rsh_01_c"
+unless32 804219D0 3 1800
+wait 90
+zone rsh_02_a Grilling Heff T. [STG6_04, e_bero]
+set32 8042A868*+C 2
+set32 8042A884 286
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "rsh_02_a"
+unless32 804219D0 3 1800
+wait 90
+zone rsh_02_b etat : Grilling Heff T. [STG6_04, w_bero]
+set32 803472A4 0x802CC214
+set32 803472A8 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 286
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 803472A4 0x802F7538
+set32 803472A8 0x802F3C00
+untils 80422810*+12C "rsh_02_b"
+unless32 804219D0 3 1800
+wait 90
+zone rsh_02_c Ghost T. [STG6_14, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 296
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "rsh_02_c"
+unless32 804219D0 3 1800
+wait 90
+zone rsh_03_a A Case of Lost Stew [STG6_02, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 284
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "rsh_03_a"
+unless32 804219D0 3 1800
+wait 90
+zone rsh_03_b etat : A Case of Lost Stew [STG6_02, w_bero]
+set32 80347264 0x802CC238
+set32 80347268 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 284
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80347264 0x802F74D8
+set32 80347268 0x802F3A44
+untils 80422810*+12C "rsh_03_b"
+unless32 804219D0 3 1800
+wait 90
+zone rsh_03_c etat : A Case of Lost Stew [STG6_02, w_bero]
+set32 80347264 0x802CC244
+set32 80347268 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 284
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80347264 0x802F74D8
+set32 80347268 0x802F3A44
+untils 80422810*+12C "rsh_03_c"
+unless32 804219D0 3 1800
+wait 90
+zone rsh_04_a The Conductor [STG6_01, e_bero]
+set32 8042A868*+C 2
+set32 8042A884 283
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "rsh_04_a"
+unless32 804219D0 3 1800
+wait 90
+zone rsh_04_b Sylvia [STG6_07, e_bero]
+set32 8042A868*+C 2
+set32 8042A884 289
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "rsh_04_b"
+unless32 804219D0 3 1800
+wait 90
+zone rsh_04_c Talk to the Conductor [STG6_13, e_bero]
+set32 8042A868*+C 2
+set32 8042A884 295
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "rsh_04_c"
+unless32 804219D0 3 1800
+wait 90
+zone rsh_05_a Ghost Diary [STG6_17, e_bero]
+set32 8042A868*+C 2
+set32 8042A884 299
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "rsh_05_a"
+unless32 804219D0 3 1800
+wait 90
+zone rsh_06_a Smorg Miasma [STG6_48, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 332
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "rsh_06_a"
+unless32 804219D0 3 1800
+wait 90
+zone rsh_07_a etat : Smorg Miasma [STG6_48, e_bero]
+set32 80347864 0x802CC28C
+set32 80347868 0x802F3C00
+set32 8042A868*+C 2
+set32 8042A884 332
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80347864 0x802F7D08
+set32 80347868 0x802F3A44
+untils 80422810*+12C "rsh_07_a"
+unless32 804219D0 3 1800
+wait 90
+zone rsh_07_b etat : Smorg Miasma [STG6_48, w_bero]
+set32 80347864 0x802CC298
+set32 80347868 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 332
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80347864 0x802F7D08
+set32 80347868 0x802F3A44
+untils 80422810*+12C "rsh_07_b"
+unless32 804219D0 3 1800
+wait 90
+zone rsh_07_c etat : Smorg Miasma [STG6_48, w_bero]
+set32 80347864 0x802CC2A4
+set32 80347868 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 332
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80347864 0x802F7D08
+set32 80347868 0x802F3A44
+untils 80422810*+12C "rsh_07_c"
+unless32 804219D0 3 1800
+wait 90
+zone rsh_08_a etat : Smorg Miasma [STG6_48, w_bero]
+set32 80347864 0x802CC2B0
+set32 80347868 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 332
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80347864 0x802F7D08
+set32 80347868 0x802F3A44
+untils 80422810*+12C "rsh_08_a"
+unless32 804219D0 3 1800
+wait 90
+zone hom_00 Station Key Obtained [STG6_28, n_bero_1]
+set32 8042A868*+C 2
+set32 8042A884 311
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "hom_00"
+unless32 804219D0 3 1800
+wait 90
+zone hom_10 etat : Riverside Station [STG6_27, (aucune entree)]
+set32 803475A4 0x802CC2EC
+set32 803475A8 0x00000000
+set32 8042A868*+C 2
+set32 8042A884 310
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 803475A4 0x802F7948
+set32 803475A8 0x802F7950
+untils 80422810*+12C "hom_10"
+unless32 804219D0 3 1800
+wait 90
+zone hom_11 etat : Riverside Station [STG6_27, (aucune entree)]
+set32 803475A4 0x802CC2F4
+set32 803475A8 0x00000000
+set32 8042A868*+C 2
+set32 8042A884 310
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 803475A4 0x802F7948
+set32 803475A8 0x802F7950
+untils 80422810*+12C "hom_11"
+unless32 804219D0 3 1800
+wait 90
+zone hom_12 etat : Riverside Station [STG6_27, (aucune entree)]
+set32 803475A4 0x802CC2FC
+set32 803475A8 0x00000000
+set32 8042A868*+C 2
+set32 8042A884 310
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 803475A4 0x802F7948
+set32 803475A8 0x802F7950
+untils 80422810*+12C "hom_12"
+unless32 804219D0 3 1800
+wait 90
+zone eki_00 Ride the Elevator [STG6_38, e_bero]
+set32 8042A868*+C 2
+set32 8042A884 321
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "eki_00"
+unless32 804219D0 3 1800
+wait 90
+zone eki_01 Origami Stairs [STG6_30, w_dero]
+set32 8042A868*+C 2
+set32 8042A884 313
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "eki_01"
+unless32 804219D0 3 1800
+wait 90
+zone eki_02 Key [STG6_31, s_bero]
+set32 8042A868*+C 2
+set32 8042A884 314
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "eki_02"
+unless32 804219D0 3 1800
+wait 90
+zone eki_03 Blow the Poster [STG6_33, w_bero_1]
+set32 8042A868*+C 2
+set32 8042A884 316
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "eki_03"
+unless32 804219D0 3 1800
+wait 90
+zone eki_04 etat : Blow the Poster [STG6_33, e_bero]
+set32 80347664 0x802CC324
+set32 80347668 0x802F3C00
+set32 8042A868*+C 2
+set32 8042A884 316
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80347664 0x802F7A60
+set32 80347668 0x802F3CDC
+untils 80422810*+12C "eki_04"
+unless32 804219D0 3 1800
+wait 90
+zone eki_05 Spring Jump [STG6_36, w_bero_1]
+set32 8042A868*+C 2
+set32 8042A884 319
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "eki_05"
+unless32 804219D0 3 1800
+wait 90
+zone eki_06 3 Blue Blocks [STG6_34, e_bero_1]
+set32 8042A868*+C 2
+set32 8042A884 317
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "eki_06"
+unless32 804219D0 3 1800
+wait 90
+zone bom_00 etat : Fahr Outpost (1st Visit) [STG7_01, e_bero]
+set32 80347B24 0x802CBEE8
+set32 80347B28 0x802F3C00
+set32 8042A868*+C 2
+set32 8042A884 353
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80347B24 0x802F811C
+set32 80347B28 0x802F3A44
+untils 80422810*+12C "bom_00"
+unless32 804219D0 3 1800
+wait 90
+zone bom_01 Fahr Outpost (1st Visit) [STG7_01, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 353
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "bom_01"
+unless32 804219D0 3 1800
+wait 90
+zone bom_02 Mayor Bob [STG7_02, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 354
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "bom_02"
+unless32 804219D0 3 1800
+wait 90
+zone bom_03 etat : Mayor Bob [STG7_02, w_bero]
+set32 80347B44 0x802CBF00
+set32 80347B48 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 354
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80347B44 0x802F8144
+set32 80347B48 0x802F3A44
+untils 80422810*+12C "bom_03"
+unless32 804219D0 3 1800
+wait 90
+zone bom_04 etat : Mayor Bob [STG7_02, (aucune entree)]
+set32 80347B44 0x802CBF08
+set32 80347B48 0x00000000
+set32 8042A868*+C 2
+set32 8042A884 354
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80347B44 0x802F8144
+set32 80347B48 0x802F3A44
+untils 80422810*+12C "bom_04"
+unless32 804219D0 3 1800
+wait 90
+zone moo_00 To the Moon [STG7_06, cinematique]
+set32 8042A868*+C 2
+set32 8042A884 358
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "moo_00"
+unless32 804219D0 3 1800
+wait 90
+zone moo_01 etat : To the Moon [STG7_06, w_bero]
+set32 80347C84 0x802CBF18
+set32 80347C88 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 358
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80347C84 0x802F831C
+set32 80347C88 0x00000000
+untils 80422810*+12C "moo_01"
+unless32 804219D0 3 1800
+wait 90
+zone moo_02 A Pipe Appears [STG7_07, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 359
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "moo_02"
+unless32 804219D0 3 1800
+wait 90
+zone moo_03 etat : A Pipe Appears [STG7_07, (aucune entree)]
+set32 80347CA4 0x802CBF28
+set32 80347CA8 0x00000000
+set32 8042A868*+C 2
+set32 8042A884 359
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80347CA4 0x802F833C
+set32 80347CA8 0x802F3A44
+untils 80422810*+12C "moo_03"
+unless32 804219D0 3 1800
+wait 90
+zone moo_04 etat : A Pipe Appears [STG7_07, (aucune entree)]
+set32 80347CA4 0x802CBF30
+set32 80347CA8 0x00000000
+set32 8042A868*+C 2
+set32 8042A884 359
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80347CA4 0x802F833C
+set32 80347CA8 0x802F3A44
+untils 80422810*+12C "moo_04"
+unless32 804219D0 3 1800
+wait 90
+zone moo_05 etat : A Pipe Appears [STG7_07, w_bero]
+set32 80347CA4 0x802CBF38
+set32 80347CA8 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 359
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80347CA4 0x802F833C
+set32 80347CA8 0x802F3A44
+untils 80422810*+12C "moo_05"
+unless32 804219D0 3 1800
+wait 90
+zone moo_06 etat : A Pipe Appears [STG7_07, w_bero]
+set32 80347CA4 0x802CBF40
+set32 80347CA8 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 359
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80347CA4 0x802F833C
+set32 80347CA8 0x802F3A44
+untils 80422810*+12C "moo_06"
+unless32 804219D0 3 1800
+wait 90
+zone moo_07 etat : A Pipe Appears [STG7_07, w_bero]
+set32 80347CA4 0x802CBF48
+set32 80347CA8 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 359
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80347CA4 0x802F833C
+set32 80347CA8 0x802F3A44
+untils 80422810*+12C "moo_07"
+unless32 804219D0 3 1800
+wait 90
+zone aji_00 Elite X-Nauts [STG7_08, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 361
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "aji_00"
+unless32 804219D0 3 1800
+wait 90
+zone aji_01 Elevator Activated [STG7_10, e_bero_1]
+set32 8042A868*+C 2
+set32 8042A884 363
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "aji_01"
+unless32 804219D0 3 1800
+wait 90
+zone aji_02 Elevator Key A(Lit Floor) [STG7_09, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 362
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "aji_02"
+unless32 804219D0 3 1800
+wait 90
+zone aji_03 etat : Elevator Key A(Lit Floor) [STG7_09, e_bero]
+set32 80347D04 0x802CBF68
+set32 80347D08 0x802F3C00
+set32 8042A868*+C 2
+set32 8042A884 362
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80347D04 0x802F83E4
+set32 80347D08 0x802F3A44
+untils 80422810*+12C "aji_03"
+unless32 804219D0 3 1800
+wait 90
+zone aji_04 Quiz Cleared [STG7_13, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 366
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "aji_04"
+unless32 804219D0 3 1800
+wait 90
+zone aji_05 Room Key A [STG7_15, e_bero]
+set32 80347DC4 0x802F8520
+set32 80347DC8 0x802F3C00
+set32 8042A868*+C 2
+set32 8042A884 368
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80347DC4 0x802F8418
+set32 80347DC8 0x802F5A64
+untils 80422810*+12C "aji_05"
+unless32 804219D0 3 1800
+wait 90
+zone aji_06 Peach: Potion Puzzle [STG5_45, s_bero]
+set32 8042A868*+C 2
+set32 8042A884 263
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "aji_06"
+unless32 804219D0 3 1800
+wait 90
+zone aji_07 The Hideout Explodes [STG7_26, s_bero]
+set32 8042A868*+C 2
+set32 8042A884 377
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "aji_07"
+unless32 804219D0 3 1800
+wait 90
+zone aji_08 etat : Peach: Incognito [STG3_33_02, s_bero_1]
+set32 803461A4 0x802CBF90
+set32 803461A8 0x802F5330
+set32 8042A868*+C 2
+set32 8042A884 167
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 803461A4 0x802F5D14
+set32 803461A8 0x802F3A08
+untils 80422810*+12C "aji_08"
+unless32 804219D0 3 1800
+wait 90
+zone aji_09 Peach: Incognito [STG3_33_02, s_bero]
+set32 8042A868*+C 2
+set32 8042A884 167
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "aji_09"
+unless32 804219D0 3 1800
+wait 90
+zone aji_10 Peach: Grodus [STG3_33_03, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 168
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "aji_10"
+unless32 804219D0 3 1800
+wait 90
+zone aji_11 Peach: Disk Search [STG5_46, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 264
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "aji_11"
+unless32 804219D0 3 1800
+wait 90
+zone aji_12 Room Key B [STG7_15, e_bero]
+set32 80347DC4 0x802F8544
+set32 80347DC8 0x802F3C00
+set32 8042A868*+C 2
+set32 8042A884 368
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80347DC4 0x802F8418
+set32 80347DC8 0x802F5A64
+untils 80422810*+12C "aji_12"
+unless32 804219D0 3 1800
+wait 90
+zone aji_13 Conveyor Belt [STG7_17, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 370
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "aji_13"
+unless32 804219D0 3 1800
+wait 90
+zone aji_14 Lord Crump Defeated [STG7_20, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 373
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "aji_14"
+unless32 804219D0 3 1800
+wait 90
+zone aji_15 etat : Peach: An Open Door [STG1_18_01, e_bero]
+set32 80345004 0x802CBFC8
+set32 80345008 0x802F3C00
+set32 8042A868*+C 2
+set32 8042A884 58
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80345004 0x802F4338
+set32 80345008 0x00000000
+untils 80422810*+12C "aji_15"
+unless32 804219D0 3 1800
+wait 90
+zone aji_16 Peach: An Open Door [STG1_18_01, cinematique]
+set32 8042A868*+C 2
+set32 8042A884 58
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "aji_16"
+unless32 804219D0 3 1800
+wait 90
+zone aji_17 Peach: TEC [STG1_19, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 59
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "aji_17"
+unless32 804219D0 3 1800
+wait 90
+zone aji_18 Factory Door [STG7_16, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 369
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "aji_18"
+unless32 804219D0 3 1800
+wait 90
+zone aji_19 Inside the Building [STG7_07_01, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 360
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "aji_19"
+unless32 804219D0 3 1800
+wait 90
+zone las_00 etat : 1000 Dry Bones [STG8_01, w_bero]
+set32 80348024 0x802CC53C
+set32 80348028 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 383
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80348024 0x802F8828
+set32 80348028 0x802F3A44
+untils 80422810*+12C "las_00"
+unless32 804219D0 3 1800
+wait 90
+zone las_01 etat : 1000 Dry Bones [STG8_01, w_bero]
+set32 80348024 0x802CC544
+set32 80348028 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 383
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80348024 0x802F8828
+set32 80348028 0x802F3A44
+untils 80422810*+12C "las_01"
+unless32 804219D0 3 1800
+wait 90
+zone las_02 etat : 1000 Dry Bones [STG8_01, w_bero]
+set32 80348024 0x802CC54C
+set32 80348028 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 383
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80348024 0x802F8828
+set32 80348028 0x802F3A44
+untils 80422810*+12C "las_02"
+unless32 804219D0 3 1800
+wait 90
+zone las_03 etat : 1000 Dry Bones [STG8_01, w_bero]
+set32 80348024 0x802CC554
+set32 80348028 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 383
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80348024 0x802F8828
+set32 80348028 0x802F3A44
+untils 80422810*+12C "las_03"
+unless32 804219D0 3 1800
+wait 90
+zone las_04 etat : 1000 Dry Bones [STG8_01, w_bero]
+set32 80348024 0x802CC55C
+set32 80348028 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 383
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80348024 0x802F8828
+set32 80348028 0x802F3A44
+untils 80422810*+12C "las_04"
+unless32 804219D0 3 1800
+wait 90
+zone las_05 1000 Dry Bones [STG8_01, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 383
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "las_05"
+unless32 804219D0 3 1800
+wait 90
+zone las_06 etat : 1000 Dry Bones [STG8_01, w_bero]
+set32 80348024 0x802CC56C
+set32 80348028 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 383
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80348024 0x802F8828
+set32 80348028 0x802F3A44
+untils 80422810*+12C "las_06"
+unless32 804219D0 3 1800
+wait 90
+zone las_07 etat : Follow the Lit Torches [STG8_02, w_bero_1]
+set32 80348084 0x802CC574
+set32 80348088 0x802F3CDC
+set32 8042A868*+C 2
+set32 8042A884 386
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80348084 0x802F8874
+set32 80348088 0x802F3CDC
+untils 80422810*+12C "las_07"
+unless32 804219D0 3 1800
+wait 90
+zone las_08 Follow the Lit Torches [STG8_02, w_bero_1]
+set32 8042A868*+C 2
+set32 8042A884 386
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "las_08"
+unless32 804219D0 3 1800
+wait 90
+zone las_09 The Palace Garden [STG8_03, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 387
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "las_09"
+unless32 804219D0 3 1800
+wait 90
+zone las_10 Star Key Slot [STG8_05, s_bero]
+set32 8042A868*+C 2
+set32 8042A884 389
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "las_10"
+unless32 804219D0 3 1800
+wait 90
+zone las_11 etat : Star Key Slot [STG8_05, w_bero_1]
+set32 803480E4 0x802CC594
+set32 803480E8 0x802F3CDC
+set32 8042A868*+C 2
+set32 8042A884 389
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 803480E4 0x802F88F8
+set32 803480E8 0x802F3A08
+untils 80422810*+12C "las_11"
+unless32 804219D0 3 1800
+wait 90
+zone las_12 etat : Star Key Slot [STG8_05, w_bero_1]
+set32 803480E4 0x802CC59C
+set32 803480E8 0x802F3CDC
+set32 8042A868*+C 2
+set32 8042A884 389
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 803480E4 0x802F88F8
+set32 803480E8 0x802F3A08
+untils 80422810*+12C "las_12"
+unless32 804219D0 3 1800
+wait 90
+zone las_13 etat : Star Key Slot [STG8_05, w_bero_1]
+set32 803480E4 0x802CC5A4
+set32 803480E8 0x802F3CDC
+set32 8042A868*+C 2
+set32 8042A884 389
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 803480E4 0x802F88F8
+set32 803480E8 0x802F3A08
+untils 80422810*+12C "las_13"
+unless32 804219D0 3 1800
+wait 90
+zone las_14 etat : Star Key Slot [STG8_05, w_bero_1]
+set32 803480E4 0x802CC5AC
+set32 803480E8 0x802F3CDC
+set32 8042A868*+C 2
+set32 8042A884 389
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 803480E4 0x802F88F8
+set32 803480E8 0x802F3A08
+untils 80422810*+12C "las_14"
+unless32 804219D0 3 1800
+wait 90
+zone las_15 etat : The New Path [STG8_08, w_bero_1]
+set32 80348144 0x802CC5B4
+set32 80348148 0x802F3CDC
+set32 8042A868*+C 2
+set32 8042A884 392
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80348144 0x802F899C
+set32 80348148 0x802F3A44
+untils 80422810*+12C "las_15"
+unless32 804219D0 3 1800
+wait 90
+zone las_16 etat : The New Path [STG8_08, w_bero_1]
+set32 80348144 0x802CC5BC
+set32 80348148 0x802F3CDC
+set32 8042A868*+C 2
+set32 8042A884 392
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80348144 0x802F899C
+set32 80348148 0x802F3A44
+untils 80422810*+12C "las_16"
+unless32 804219D0 3 1800
+wait 90
+zone las_17 etat : The New Path [STG8_08, w_bero_1]
+set32 80348144 0x802CC5C4
+set32 80348148 0x802F3CDC
+set32 8042A868*+C 2
+set32 8042A884 392
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80348144 0x802F899C
+set32 80348148 0x802F3A44
+untils 80422810*+12C "las_17"
+unless32 804219D0 3 1800
+wait 90
+zone las_18 etat : The New Path [STG8_08, w_bero_1]
+set32 80348144 0x802CC5CC
+set32 80348148 0x802F3CDC
+set32 8042A868*+C 2
+set32 8042A884 392
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80348144 0x802F899C
+set32 80348148 0x802F3A44
+untils 80422810*+12C "las_18"
+unless32 804219D0 3 1800
+wait 90
+zone las_19 The New Path [STG8_08, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 392
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "las_19"
+unless32 804219D0 3 1800
+wait 90
+zone las_20 Star Puzzle [STG8_11, e_bero]
+set32 8042A868*+C 2
+set32 8042A884 395
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "las_20"
+unless32 804219D0 3 1800
+wait 90
+zone las_21 etat : Key [STG8_09, w_bero]
+set32 80348164 0x802CC5E4
+set32 80348168 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 393
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80348164 0x802F89AC
+set32 80348168 0x802F3A08
+untils 80422810*+12C "las_21"
+unless32 804219D0 3 1800
+wait 90
+zone las_22 Key [STG8_09, s_bero]
+set32 8042A868*+C 2
+set32 8042A884 393
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "las_22"
+unless32 804219D0 3 1800
+wait 90
+zone las_23 etat : Key [STG8_09, w_bero]
+set32 80348164 0x802CC5F4
+set32 80348168 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 393
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80348164 0x802F89AC
+set32 80348168 0x802F3A08
+untils 80422810*+12C "las_23"
+unless32 804219D0 3 1800
+wait 90
+zone las_24 Large Stone Block [STG8_12, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 396
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "las_24"
+unless32 804219D0 3 1800
+wait 90
+zone las_25 Lock [STG8_14, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 398
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "las_25"
+unless32 804219D0 3 1800
+wait 90
+zone las_26 Gloomtail [STG8_04, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 388
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "las_26"
+unless32 804219D0 3 1800
+wait 90
+zone las_27 etat : Gloomtail [STG8_04, w_bero]
+set32 803480C4 0x802CC614
+set32 803480C8 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 388
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 803480C4 0x802F88CC
+set32 803480C8 0x802F3A44
+untils 80422810*+12C "las_27"
+unless32 804219D0 3 1800
+wait 90
+zone las_28 Queen's Chamber [STG8_14_01, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 399
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "las_28"
+unless32 804219D0 3 1800
+wait 90
+zone las_29 The Return of the Queen [STG8_16, w_bero]
+set32 8042A868*+C 2
+set32 8042A884 401
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "las_29"
+unless32 804219D0 3 1800
+wait 90
+zone las_30 etat : The Return of the Queen [STG8_16, w_bero]
+set32 80348284 0x802CC62C
+set32 80348288 0x802F3A44
+set32 8042A868*+C 2
+set32 8042A884 401
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80348284 0x802F8AC0
+set32 80348288 0x802F3A44
+untils 80422810*+12C "las_30"
+unless32 804219D0 3 1800
+wait 90
+zone kpa_00 Bowser: Bowser Castle [STG1_19_01, cinematique]
+set32 8042A868*+C 2
+set32 8042A884 60
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "kpa_00"
+unless32 804219D0 3 1800
+wait 90
+zone kpa_01 Bowser: Castle INT. [STG1_19_02, player]
+set32 8042A868*+C 2
+set32 8042A884 61
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "kpa_01"
+unless32 804219D0 3 1800
+wait 90
+zone kpa_02 Bowser: Action Stage [STG2_25_04, cinematique]
+set32 8042A868*+C 2
+set32 8042A884 116
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "kpa_02"
+unless32 804219D0 3 1800
+wait 90
+zone kpa_03 Bowser: Action Stage [STG4_15_07, cinematique]
+set32 8042A868*+C 2
+set32 8042A884 217
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "kpa_03"
+unless32 804219D0 3 1800
+wait 90
+zone kpa_04 etat : Bowser: Action Stage [STG4_15_07, (aucune entree)]
+set32 80346824 0x802CC654
+set32 80346828 0x00000000
+set32 8042A868*+C 2
+set32 8042A884 217
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80346824 0x802F667C
+set32 80346828 0x8042E830
+untils 80422810*+12C "kpa_04"
+unless32 804219D0 3 1800
+wait 90
+zone kpa_05 Bowser: Action Stage [STG6_55_03, cinematique]
+set32 8042A868*+C 2
+set32 8042A884 343
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "kpa_05"
+unless32 804219D0 3 1800
+wait 90
+zone kpa_06 etat : Bowser: Action Stage [STG6_55_03, (aucune entree)]
+set32 803479A4 0x802CC664
+set32 803479A8 0x00000000
+set32 8042A868*+C 2
+set32 8042A884 343
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 803479A4 0x802F7F24
+set32 803479A8 0x8042E830
+untils 80422810*+12C "kpa_06"
+unless32 804219D0 3 1800
+wait 90
+zone kpa_07 Bowser: Rawk Hawk [STG6_55_04, cinematique]
+set32 8042A868*+C 2
+set32 8042A884 344
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "kpa_07"
+unless32 804219D0 3 1800
+wait 90
+zone jon_00 etat : To the Last Dungeon [STG7_END, dokan_2]
+set32 80347FE4 0x802CC674
+set32 80347FE8 0x802F3B08
+set32 8042A868*+C 2
+set32 8042A884 381
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80347FE4 0x802F3BF8
+set32 80347FE8 0x802F3C00
+untils 80422810*+12C "jon_00"
+unless32 804219D0 3 1800
+wait 90
+zone jon_01 etat : To the Last Dungeon [STG7_END, dokan_2]
+set32 80347FE4 0x802CC67C
+set32 80347FE8 0x802F3B08
+set32 8042A868*+C 2
+set32 8042A884 381
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80347FE4 0x802F3BF8
+set32 80347FE8 0x802F3C00
+untils 80422810*+12C "jon_01"
+unless32 804219D0 3 1800
+wait 90
+zone jon_02 etat : To the Last Dungeon [STG7_END, dokan_2]
+set32 80347FE4 0x802CC684
+set32 80347FE8 0x802F3B08
+set32 8042A868*+C 2
+set32 8042A884 381
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80347FE4 0x802F3BF8
+set32 80347FE8 0x802F3C00
+untils 80422810*+12C "jon_02"
+unless32 804219D0 3 1800
+wait 90
+zone jon_03 etat : To the Last Dungeon [STG7_END, dokan_2]
+set32 80347FE4 0x802CC68C
+set32 80347FE8 0x802F3B08
+set32 8042A868*+C 2
+set32 8042A884 381
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80347FE4 0x802F3BF8
+set32 80347FE8 0x802F3C00
+untils 80422810*+12C "jon_03"
+unless32 804219D0 3 1800
+wait 90
+zone jon_04 etat : To the Last Dungeon [STG7_END, dokan_2]
+set32 80347FE4 0x802CC694
+set32 80347FE8 0x802F3B08
+set32 8042A868*+C 2
+set32 8042A884 381
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80347FE4 0x802F3BF8
+set32 80347FE8 0x802F3C00
+untils 80422810*+12C "jon_04"
+unless32 804219D0 3 1800
+wait 90
+zone jon_05 etat : To the Last Dungeon [STG7_END, dokan_2]
+set32 80347FE4 0x802CC69C
+set32 80347FE8 0x802F3B08
+set32 8042A868*+C 2
+set32 8042A884 381
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80347FE4 0x802F3BF8
+set32 80347FE8 0x802F3C00
+untils 80422810*+12C "jon_05"
+unless32 804219D0 3 1800
+wait 90
+zone jon_06 etat : To the Last Dungeon [STG7_END, dokan]
+set32 80347FE4 0x802CC6A4
+set32 80347FE8 0x8042E834
+set32 8042A868*+C 2
+set32 8042A884 381
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 80347FE4 0x802F3BF8
+set32 80347FE8 0x802F3C00
+untils 80422810*+12C "jon_06"
+unless32 804219D0 3 1800
+wait 90
+zone yuu_00 etat : Rogueport [STG9_END, (aucune entree)]
+set32 803485E4 0x802CC6AC
+set32 803485E8 0x00000000
+set32 8042A868*+C 2
+set32 8042A884 406
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 803485E4 0x802F3924
+set32 803485E8 0x802F4838
+untils 80422810*+12C "yuu_00"
+unless32 804219D0 3 1800
+wait 90
+zone yuu_01 etat : Rogueport [STG9_END, (aucune entree)]
+set32 803485E4 0x802CC6B4
+set32 803485E8 0x00000000
+set32 8042A868*+C 2
+set32 8042A884 406
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 803485E4 0x802F3924
+set32 803485E8 0x802F4838
+untils 80422810*+12C "yuu_01"
+unless32 804219D0 3 1800
+wait 90
+zone yuu_02 etat : Rogueport [STG9_END, (aucune entree)]
+set32 803485E4 0x802CC6BC
+set32 803485E8 0x00000000
+set32 8042A868*+C 2
+set32 8042A884 406
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 803485E4 0x802F3924
+set32 803485E8 0x802F4838
+untils 80422810*+12C "yuu_02"
+unless32 804219D0 3 1800
+wait 90
+zone yuu_03 etat : Rogueport [STG9_END, (aucune entree)]
+set32 803485E4 0x802CC6C4
+set32 803485E8 0x00000000
+set32 8042A868*+C 2
+set32 8042A884 406
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 803485E4 0x802F3924
+set32 803485E8 0x802F4838
+untils 80422810*+12C "yuu_03"
+unless32 804219D0 3 1800
+wait 90
+zone sys_00 etat : To Rogueport [STG0_03, (aucune entree)]
+set32 803448A4 0x802CC6D4
+set32 803448A8 0x00000000
+set32 8042A868*+C 2
+set32 8042A884 3
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+set32 803448A4 0x802F38F4
+set32 803448A8 0x802F3890
+untils 80422810*+12C "sys_00"
+unless32 804219D0 3 1800
+wait 90
+zone sys_01 Petal Meadows [STG1_00, stg_1]
+set32 8042A868*+C 2
+set32 8042A884 23
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "sys_01"
+unless32 804219D0 3 1800
+wait 90
+zone end_00 End Credits [STG9_01, cinematique]
+set32 8042A868*+C 2
+set32 8042A884 404
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "end_00"
+unless32 804219D0 3 1800
+wait 90
+zone menu pause (gor_00, fin du jeu)
+set32 8042A868*+C 2
+set32 8042A884 406
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "gor_00"
+until32 804219D0 2
+wait 400
+press start 10
+wait 90
+zone combat : 1000 X-Nauts (Before) [STG0_05] (A TROUVER EN JEU : le combat part-il seul ?)
+set32 8042A868*+C 2
+set32 8042A884 5
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "gor_00"
+until32 804219D0 2
+mash32 804219D0 4 40 a 6/a 6/a+sright 30
+wait 240
+zone combat : Blooper Battle [STG0_19] (A TROUVER EN JEU : le combat part-il seul ?)
+set32 8042A868*+C 2
+set32 8042A884 21
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "tik_02"
+until32 804219D0 2
+mash32 804219D0 4 40 a 6/a 6/a+sright 30
+wait 240
+zone combat : Hooktail [STG1_16] (A TROUVER EN JEU : le combat part-il seul ?)
+set32 8042A868*+C 2
+set32 8042A884 55
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "gon_11"
+until32 804219D0 2
+mash32 804219D0 4 40 a 6/a 6/a+sright 30
+wait 240
+zone combat : Boss Battle [STG2_24] (A TROUVER EN JEU : le combat part-il seul ?)
+set32 8042A868*+C 2
+set32 8042A884 111
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "mri_01"
+until32 804219D0 2
+mash32 804219D0 4 40 a 6/a 6/a+sright 30
+wait 240
+zone combat : 1st Match [STG3_06] (A TROUVER EN JEU : le combat part-il seul ?)
+set32 8042A868*+C 2
+set32 8042A884 133
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "tou_03"
+until32 804219D0 2
+mash32 804219D0 4 40 a 6/a 6/a+sright 30
+wait 240
+zone combat : Doopliss Battle [STG4_10] (A TROUVER EN JEU : le combat part-il seul ?)
+set32 8042A868*+C 2
+set32 8042A884 200
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "jin_04"
+until32 804219D0 2
+mash32 804219D0 4 40 a 6/a 6/a+sright 30
+wait 240
+zone combat : Pirates vs. X-Nauts [STG5_42] (A TROUVER EN JEU : le combat part-il seul ?)
+set32 8042A868*+C 2
+set32 8042A884 260
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "muj_00"
+until32 804219D0 2
+mash32 804219D0 4 40 a 6/a 6/a+sright 30
+wait 240
+zone combat : Smorg Miasma [STG6_48] (A TROUVER EN JEU : le combat part-il seul ?)
+set32 8042A868*+C 2
+set32 8042A884 332
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "rsh_06_a"
+until32 804219D0 2
+mash32 804219D0 4 40 a 6/a 6/a+sright 30
+wait 240
+zone combat : The Door to Lord Crump [STG7_19] (A TROUVER EN JEU : le combat part-il seul ?)
+set32 8042A868*+C 2
+set32 8042A884 372
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "aji_13"
+until32 804219D0 2
+mash32 804219D0 4 40 a 6/a 6/a+sright 30
+wait 240
+zone combat : Gloomtail [STG8_04] (A TROUVER EN JEU : le combat part-il seul ?)
+set32 8042A868*+C 2
+set32 8042A884 388
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "las_26"
+until32 804219D0 2
+mash32 804219D0 4 40 a 6/a 6/a+sright 30
+wait 240
+zone combat : Grodus [STG8_15] (A TROUVER EN JEU : le combat part-il seul ?)
+set32 8042A868*+C 2
+set32 8042A884 400
+set32 8042A888 102
+call seq_e3Main 0x8042A884
+until32 804219D0 3 300
+untils 80422810*+12C "las_28"
+until32 804219D0 2
+mash32 804219D0 4 40 a 6/a 6/a+sright 30
+wait 240
+zone partie perdue
+call seqSetSeq 5 0 0
+until32 804219D0 5 600
+wait 120

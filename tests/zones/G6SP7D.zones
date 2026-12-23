@@ -1,0 +1,331 @@
+# The Legend of Spyro A New Beginning (G6SP7D) ; voir agents/prep/plateforme/G6SP7D.md. Joue le 23 decembre.
+# comme le menu de choix de niveau cache (Update__17LevelSelectScreenFv 800A04D8) : SwitchTo__5LevelFP9ChunkInfo
+# etat du jeu 803E5D10+1C* : 5 menus, 6 chargement, 7 en jeu ; morceau i = r13-66A0*+(i+1)*0x64
+mash32 803E5D10+1C* 5 60 a 6/start 6
+wait 200
+zone menu_Title
+call 801A197C r13-664C* "Title"
+untils r13-664C*+8C*+4* "Title" 600
+zone menu_MainMenu
+call 801A197C r13-664C* "MainMenu"
+untils r13-664C*+8C*+4* "MainMenu" 600
+zone menu_LevelScreen
+call 801A197C r13-664C* "LevelScreen"
+untils r13-664C*+8C*+4* "LevelScreen" 600
+zone menu_ExtrasScreen
+call 801A197C r13-664C* "ExtrasScreen"
+untils r13-664C*+8C*+4* "ExtrasScreen" 600
+zone menu_CreditsScreen
+call 801A197C r13-664C* "CreditsScreen"
+untils r13-664C*+8C*+4* "CreditsScreen" 600
+zone swamp_01
+# si les menus viennent d etre visites : le generique resterait par-dessus le niveau
+call 801A197C r13-664C* "MainMenu"
+wait 120
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+C8
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "swamp_01"
+zone swamp_02
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+12C
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "swamp_02"
+zone swamp_03
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+190
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "swamp_03"
+zone swamp_04
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+1F4
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "swamp_04"
+zone swamp_05
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+258
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "swamp_05"
+zone swamp_06
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+2BC
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "swamp_06"
+zone swamp_07
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+320
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "swamp_07"
+zone ice_01
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+3E8
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "ice_01"
+zone ice_02
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+44C
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "ice_02"
+zone ice_03
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+4B0
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "ice_03"
+zone ice_04
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+514
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "ice_04"
+zone ice_05
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+578
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "ice_05"
+zone ice_06
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+5DC
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "ice_06"
+zone ice_07
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+640
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "ice_07"
+zone earth_01
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+708
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "earth_01"
+zone earth_02
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+76C
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "earth_02"
+zone earth_03
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+7D0
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "earth_03"
+zone earth_04
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+834
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "earth_04"
+zone earth_05
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+898
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "earth_05"
+zone earth_06
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+8FC
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "earth_06"
+zone earth_07
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+960
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "earth_07"
+zone fire_01
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+A28
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "fire_01"
+zone fire_02
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+A8C
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "fire_02"
+zone fire_03
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+AF0
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "fire_03"
+zone fire_04
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+B54
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "fire_04"
+zone fire_05
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+BB8
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "fire_05"
+zone fire_06
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+C1C
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "fire_06"
+zone fire_07
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+C80
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "fire_07"
+zone fire_08
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+CE4
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "fire_08"
+zone fire_09
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+D48
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "fire_09"
+zone elec_01
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+E10
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "elec_01"
+zone elec_02
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+E74
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "elec_02"
+zone elec_03
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+ED8
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "elec_03"
+zone elec_04
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+F3C
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "elec_04"
+zone elec_05
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+FA0
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "elec_05"
+zone elec_06
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+1004
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "elec_06"
+zone convex_01
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+10CC
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "convex_01"
+zone speedway1_01
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+1194
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "speedway1_01"
+zone speedway1_02
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+11F8
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "speedway1_02"
+zone speedway1_03
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+125C
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "speedway1_03"
+zone speedway1_04
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+12C0
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "speedway1_04"
+zone speedway2_01
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+1388
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "speedway2_01"
+zone speedway2_02
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+13EC
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "speedway2_02"
+zone speedway2_03
+set8 803E5BB4 1
+call 800236B0 0x803E5D80
+call 8001D4E4 803E5BAC* r13-66A0*+1450
+until32 803E5D10+1C* 6 600
+until32 803E5D10+1C* 7 3600
+untils 803E5BAC*+24** "speedway2_03"

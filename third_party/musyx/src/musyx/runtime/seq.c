@@ -1021,7 +1021,9 @@ void seqSpeed(u32 seqId, u16 speed) {
   u32 i; // r30
 
   seqId = seqGetPrivateId(seqId);
-  MUSY_ASSERT_MSG(seqId != SND_SEQ_ERROR_ID, "Sequencer ID is not valid.");
+  if (seqId == SND_SEQ_ERROR_ID) { // dolnative: it ended meanwhile (Panel de Pon); the console wrote beside the table
+    return;
+  }
 
   if ((seqId & SND_SEQ_CROSSFADE_ID) == 0) {
     for (i = 0; i < 16; ++i) {
@@ -1038,7 +1040,9 @@ void seqContinue(u32 seqId) {
   struct SEQ_INSTANCE* si; // r31
 
   seqId = seqGetPrivateId(seqId);
-  MUSY_ASSERT_MSG(seqId != SND_SEQ_ERROR_ID, "Sequencer ID is not valid.");
+  if (seqId == SND_SEQ_ERROR_ID) { // dolnative: it ended meanwhile
+    return;
+  }
 
   if ((seqId & SND_SEQ_CROSSFADE_ID) == 0) {
     si = &seqInstance[seqId];
@@ -1132,9 +1136,10 @@ void seqCrossFade(SND_CROSSFADE* ci, u32* new_seqId, bool8 irq_call) {
   u16 time;        // r27
 
   seqId = seqGetPrivateId(ci->seqId1);
-  MUSY_ASSERT_MSG(seqId != SND_SEQ_ERROR_ID, "Sequencer ID is not valid.");
 
-  if ((ci->flags & SND_CROSSFADE_SYNC) != 0) {
+  // dolnative: with nothing left to wait for, the new one starts now
+  if ((ci->flags & SND_CROSSFADE_SYNC) != 0 && seqId != SND_SEQ_ERROR_ID) {
+    seqId &= ~SND_SEQ_CROSSFADE_ID; // (on the console the index times an even size dropped it)
     seqInstance[seqId].syncCrossInfo = *ci;
     seqInstance[seqId].syncActive = TRUE;
     seqInstance[seqId].syncSeqIdPtr = new_seqId;

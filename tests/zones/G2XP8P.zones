@@ -1,0 +1,318 @@
+# Sonic Gems Collection (G2XP8P) : BROUILLON ecrit par lecture du code, JAMAIS joue.
+# Objet application : 802B9968*. Scene en cours +544, etat +550 (1 = en marche). Entre deux jeux on repasse par la scene 6 :
+# une scene deja en cours n'est pas rechargee (fn_80012514 compare demandee et en cours).
+mash32 802B9968*+544 7 60 start/a
+wait 60
+
+zone titre
+call 8001250C 802B9968*+578* 1
+until32 802B9968*+544 1
+until32 802B9968*+550 1
+
+zone film-titre
+call 8001250C 802B9968*+578* 2
+until32 802B9968*+544 2
+until32 802B9968*+550 1
+
+zone menu-principal
+call 8001250C 802B9968*+578* 7
+until32 802B9968*+544 7
+until32 802B9968*+550 1
+
+zone choix-du-jeu
+call 8001250C 802B9968*+578* 6
+until32 802B9968*+544 6
+until32 802B9968*+550 1
+
+zone manuels
+call 8001250C 802B9968*+578* 11
+until32 802B9968*+544 11
+until32 802B9968*+550 1
+
+zone options
+call 8001250C 802B9968*+578* 12
+until32 802B9968*+544 12
+until32 802B9968*+550 1
+
+zone musee
+call 8001250C 802B9968*+578* 21
+until32 802B9968*+544 21
+until32 802B9968*+550 1
+
+zone carte-memoire
+call 8001250C 802B9968*+578* 8
+until32 802B9968*+544 8
+until32 802B9968*+550 1
+
+zone generique
+call 8001250C 802B9968*+578* 16
+until32 802B9968*+544 16
+until32 802B9968*+550 1
+
+zone game-gear-sonic2
+call 8001250C 802B9968*+578* 6
+until32 802B9968*+544 6
+until32 802B9968*+550 1
+wait 60
+set8 802B9968*+5FF4 0
+set32 802B9968*+57C 0
+call 8001250C 802B9968*+578* 4
+until32 802B9968*+544 4
+until32 802B9968*+550 1
+
+zone game-gear-spinball
+call 8001250C 802B9968*+578* 6
+until32 802B9968*+544 6
+until32 802B9968*+550 1
+wait 60
+set8 802B9968*+5FF4 0
+set32 802B9968*+57C 1
+call 8001250C 802B9968*+578* 4
+until32 802B9968*+544 4
+until32 802B9968*+550 1
+
+zone game-gear-tails-s_tail2
+call 8001250C 802B9968*+578* 6
+until32 802B9968*+544 6
+until32 802B9968*+550 1
+wait 60
+set8 802B9968*+5FF4 0
+set32 802B9968*+57C 2
+call 8001250C 802B9968*+578* 4
+until32 802B9968*+544 4
+until32 802B9968*+550 1
+
+zone game-gear-drift2
+call 8001250C 802B9968*+578* 6
+until32 802B9968*+544 6
+until32 802B9968*+550 1
+wait 60
+set8 802B9968*+5FF4 0
+set32 802B9968*+57C 3
+call 8001250C 802B9968*+578* 4
+until32 802B9968*+544 4
+until32 802B9968*+550 1
+
+zone game-gear-skypatrol
+call 8001250C 802B9968*+578* 6
+until32 802B9968*+544 6
+until32 802B9968*+550 1
+wait 60
+set8 802B9968*+5FF4 0
+set32 802B9968*+57C 4
+call 8001250C 802B9968*+578* 4
+until32 802B9968*+544 4
+until32 802B9968*+550 1
+
+zone game-gear-tails-adventures
+call 8001250C 802B9968*+578* 6
+until32 802B9968*+544 6
+until32 802B9968*+550 1
+wait 60
+set8 802B9968*+5FF4 0
+set32 802B9968*+57C 5
+call 8001250C 802B9968*+578* 4
+until32 802B9968*+544 4
+until32 802B9968*+550 1
+
+zone mega-drive-vectorman1
+call 8001250C 802B9968*+578* 6
+until32 802B9968*+544 6
+until32 802B9968*+550 1
+wait 60
+set8 802B9968*+5FF4 0
+set32 802B9968*+57C 0
+call 8001250C 802B9968*+578* 3
+until32 802B9968*+544 3
+until32 802B9968*+550 1
+
+zone mega-drive-vectorman2
+call 8001250C 802B9968*+578* 6
+until32 802B9968*+544 6
+until32 802B9968*+550 1
+wait 60
+set8 802B9968*+5FF4 0
+set32 802B9968*+57C 1
+call 8001250C 802B9968*+578* 3
+until32 802B9968*+544 3
+until32 802B9968*+550 1
+
+zone musee-mega-drive-01
+call 8001250C 802B9968*+578* 6
+until32 802B9968*+544 6
+until32 802B9968*+550 1
+wait 60
+set8 802B9968*+5FF4 1
+set32 802B9968*+580 0
+call 8001250C 802B9968*+578* 3
+until32 802B9968*+544 3
+until32 802B9968*+550 1
+
+zone musee-mega-drive-02
+call 8001250C 802B9968*+578* 6
+until32 802B9968*+544 6
+until32 802B9968*+550 1
+wait 60
+set8 802B9968*+5FF4 1
+set32 802B9968*+580 1
+call 8001250C 802B9968*+578* 3
+until32 802B9968*+544 3
+until32 802B9968*+550 1
+
+zone musee-mega-drive-03
+call 8001250C 802B9968*+578* 6
+until32 802B9968*+544 6
+until32 802B9968*+550 1
+wait 60
+set8 802B9968*+5FF4 1
+set32 802B9968*+580 2
+call 8001250C 802B9968*+578* 3
+until32 802B9968*+544 3
+until32 802B9968*+550 1
+
+zone musee-mega-drive-04
+call 8001250C 802B9968*+578* 6
+until32 802B9968*+544 6
+until32 802B9968*+550 1
+wait 60
+set8 802B9968*+5FF4 1
+set32 802B9968*+580 3
+call 8001250C 802B9968*+578* 3
+until32 802B9968*+544 3
+until32 802B9968*+550 1
+
+zone musee-mega-drive-05
+call 8001250C 802B9968*+578* 6
+until32 802B9968*+544 6
+until32 802B9968*+550 1
+wait 60
+set8 802B9968*+5FF4 1
+set32 802B9968*+580 4
+call 8001250C 802B9968*+578* 3
+until32 802B9968*+544 3
+until32 802B9968*+550 1
+
+zone musee-mega-drive-06
+call 8001250C 802B9968*+578* 6
+until32 802B9968*+544 6
+until32 802B9968*+550 1
+wait 60
+set8 802B9968*+5FF4 1
+set32 802B9968*+580 5
+call 8001250C 802B9968*+578* 3
+until32 802B9968*+544 3
+until32 802B9968*+550 1
+
+zone musee-mega-drive-07
+call 8001250C 802B9968*+578* 6
+until32 802B9968*+544 6
+until32 802B9968*+550 1
+wait 60
+set8 802B9968*+5FF4 1
+set32 802B9968*+580 6
+call 8001250C 802B9968*+578* 3
+until32 802B9968*+544 3
+until32 802B9968*+550 1
+
+zone musee-mega-drive-08
+call 8001250C 802B9968*+578* 6
+until32 802B9968*+544 6
+until32 802B9968*+550 1
+wait 60
+set8 802B9968*+5FF4 1
+set32 802B9968*+580 7
+call 8001250C 802B9968*+578* 3
+until32 802B9968*+544 3
+until32 802B9968*+550 1
+
+zone musee-mega-drive-09
+call 8001250C 802B9968*+578* 6
+until32 802B9968*+544 6
+until32 802B9968*+550 1
+wait 60
+set8 802B9968*+5FF4 1
+set32 802B9968*+580 8
+call 8001250C 802B9968*+578* 3
+until32 802B9968*+544 3
+until32 802B9968*+550 1
+
+zone musee-mega-drive-10
+call 8001250C 802B9968*+578* 6
+until32 802B9968*+544 6
+until32 802B9968*+550 1
+wait 60
+set8 802B9968*+5FF4 1
+set32 802B9968*+580 9
+call 8001250C 802B9968*+578* 3
+until32 802B9968*+544 3
+until32 802B9968*+550 1
+
+zone musee-game-gear-01
+call 8001250C 802B9968*+578* 6
+until32 802B9968*+544 6
+until32 802B9968*+550 1
+wait 60
+set8 802B9968*+5FF4 1
+set32 802B9968*+580 0
+call 8001250C 802B9968*+578* 4
+until32 802B9968*+544 4
+until32 802B9968*+550 1
+
+zone musee-game-gear-02
+call 8001250C 802B9968*+578* 6
+until32 802B9968*+544 6
+until32 802B9968*+550 1
+wait 60
+set8 802B9968*+5FF4 1
+set32 802B9968*+580 1
+call 8001250C 802B9968*+578* 4
+until32 802B9968*+544 4
+until32 802B9968*+550 1
+
+zone musee-game-gear-03
+call 8001250C 802B9968*+578* 6
+until32 802B9968*+544 6
+until32 802B9968*+550 1
+wait 60
+set8 802B9968*+5FF4 1
+set32 802B9968*+580 2
+call 8001250C 802B9968*+578* 4
+until32 802B9968*+544 4
+until32 802B9968*+550 1
+
+zone musee-game-gear-04
+call 8001250C 802B9968*+578* 6
+until32 802B9968*+544 6
+until32 802B9968*+550 1
+wait 60
+set8 802B9968*+5FF4 1
+set32 802B9968*+580 3
+call 8001250C 802B9968*+578* 4
+until32 802B9968*+544 4
+until32 802B9968*+550 1
+
+zone musee-game-gear-05
+call 8001250C 802B9968*+578* 6
+until32 802B9968*+544 6
+until32 802B9968*+550 1
+wait 60
+set8 802B9968*+5FF4 1
+set32 802B9968*+580 4
+call 8001250C 802B9968*+578* 4
+until32 802B9968*+544 4
+until32 802B9968*+550 1
+
+zone musee-game-gear-06
+call 8001250C 802B9968*+578* 6
+until32 802B9968*+544 6
+until32 802B9968*+550 1
+wait 60
+set8 802B9968*+5FF4 1
+set32 802B9968*+580 5
+call 8001250C 802B9968*+578* 4
+until32 802B9968*+544 4
+until32 802B9968*+550 1
+
+# Sonic the Fighters (STF.DOL), Sonic CD (SONICCD.DOL) et Sonic R (SONICR.DOL) : trois AUTRES executables, lances par fn_8001BF30.
+# Je n'ai trouve aucune prise en charge d'un autre DOL : pas de zone ecrite, a traiter a part.
+# Scenes 9, 10, 17, 19, 22 a 27 (carte memoire et autres) : a trouver en jeu.

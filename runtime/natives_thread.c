@@ -34,6 +34,7 @@ typedef struct Thread {
     uint32_t wait_queue; /* guest OSThreadQueue it sleeps on */
     uint32_t func, param;
     LONGLONG wake_at;    /* timed wait (the retrace), in QueryPerformanceCounter ticks; 0 = none */
+    int disc;           /* that wait is for the disc: over as soon as no other thread works */
 } Thread;
 
 static Thread* threads[256];
@@ -164,6 +165,19 @@ static LONGLONG wake_timers(void) {
     return next;
 }
 
+/* The threads waiting for the disc go on: the others all wait */
+static int disc_ready(void) {
+    int any = 0;
+    for (int i = 0; i < nthreads; i++) {
+        Thread* t = threads[i];
+        if (!t->disc || !t->wake_at || t->state != WAITING) continue;
+        t->disc = 0, t->wake_at = 0, t->state = READY;
+        sync(t);
+        any = 1;
+    }
+    return any;
+}
+
 /* The current thread can no longer run: give the CPU to another one; with none ready, wait for a timer or
    a callback, as the console idles until its next interrupt. */
 /* Every thread, where it waits (lr: the caller of the wait; then one frame further up). */
@@ -191,7 +205,20 @@ void thread_idle_report(void) {
     idle_sleeps = idle_signals = idle_failures = 0;
 }
 
+volatile LONGLONG host_skipped;
+int host_skips_idle(void) {
+    static int on = -1;
+    if (on < 0) on = getenv("DOLN_SKIP_IDLE") != NULL;
+    return on;
+}
+
 static void idle_wait(LONGLONG ticks, LONGLONG freq, HANDLE event) {
+    if (host_skips_idle()) { /* 4 ms at most, as below: a file or a sound the host works on may be ready */
+        LONGLONG most = freq / 250;
+        if (ticks > 0) host_skipped += ticks < most ? ticks : most;
+        if (ppc_guest_waiting()) SwitchToThread(); /* else never: on a busy PC the turn comes back 30 ms later */
+        return;
+    }
     static HANDLE timer;
     static int tried;
     if (!tried) {
@@ -230,6 +257,7 @@ static void block(void) {
             switch_to(t);
             return;
         }
+        if (disc_ready()) continue;
         if (!cpu_idle) {
             cpu_idle = 1;
             call_switch_cb(cur->ctx, cur->guest, 0);
@@ -288,6 +316,13 @@ void thread_sleep_until(LONGLONG deadline) {
     waited();
 }
 
+/* an interrupt woke a thread that the console would run before the next interrupt: any one when all were waiting,
+   else one above the interrupted thread */
+int thread_due(void) {
+    Thread* t = cur ? pick(NULL) : NULL;
+    return t && (cpu_idle || (t->prio < cur->prio && sched_disabled <= inside)); /* inside: interrupts() holds the scheduler once itself */
+}
+
 /* The game spins on memory that only an interrupt changes (recomp.py, is_spin): the interrupts that are due run, then
    any thread they woke; with none, a short sleep. The registers are the game's again after, as after an interrupt. */
 static int inside;
@@ -311,29 +346,65 @@ static LONGLONG interrupts(PPCContext* c, Thread* me) {
 }
 
 /* a read from the disc takes time: the threads below run meanwhile (Luigi's Mansion fills in, after it asked its loading
-   thread for a file, the callback that this thread calls once the file is there) */
+   thread for a file, the callback that this thread calls once the file is there; it crashed when Windows held it up for
+   more than the 1 ms given then). The console takes tens of milliseconds: here until they all wait, 20 ms at most. */
 void thread_disc_wait(PPCContext* c) {
     if (inside || !cur || c != cur->ctx || sched_disabled || !(c->msr & 0x8000)) return;
     LARGE_INTEGER now, freq;
     QueryPerformanceFrequency(&freq);
     QueryPerformanceCounter(&now);
-    thread_sleep_until(now.QuadPart + freq.QuadPart / 1000);
+    cur->disc = 1;
+    thread_sleep_until(now.QuadPart + freq.QuadPart / 50);
+    cur->disc = 0;
 }
 
 /* Interrupts normally come at the game's own wait points (block, ppc_spin). A game that stays away from them for
    100 ms is loading, or polling in a loop something that only an interrupt will change: they then come at its loops. */
 volatile int ppc_late;
-enum { AUDIO_POLL = 2 };
+enum { SOON = 1, AUDIO_POLL = 2, DUE = 4, SPUN = 8 }; /* SOON: also written 1 by the other files */
 static volatile LONGLONG last_wait;
+static Thread* volatile drawer; /* the thread that copied the last picture */
+void thread_draws(void) { drawer = cur; }
+/* The retrace a higher thread sleeps for has come: the console switches to it at once, whatever the thread below does
+   (Pac-Man World 2's and Puzzle Collection's idle threads loop for ever: 10 images/s, one per 100 ms). Not while the
+   thread that draws is the one running: a retrace shows the last copy, and would cut the picture begun after it. */
+static int overtaken(LONGLONG now) {
+    Thread* me = cur;
+    if (!me || cpu_idle || me == drawer) return 0;
+    for (int i = 0; i < nthreads; i++) {
+        Thread* t = threads[i];
+        LONGLONG at = t->wake_at;
+        if (at && now >= at && t->state == WAITING && t->prio < me->prio) return 1;
+    }
+    return 0;
+}
+/* No native called and no wait since this was last asked, 1 ms ago or more: the game reads memory in a loop until an
+   interrupt writes it (Soul Calibur 2 waits so for its draw done, then for the retrace, shuffling random numbers). */
+static int polling(void) {
+    static char mark[64];
+    static LONGLONG wait;
+    if (ppc_last_native == mark && wait == last_wait) return 1;
+    if (ppc_last_native != mark) snprintf(mark, sizeof mark, "%s", ppc_last_native), ppc_last_native = mark;
+    wait = last_wait;
+    return 0;
+}
 static DWORD WINAPI late_watch(void* arg) {
     LARGE_INTEGER now, freq;
     QueryPerformanceFrequency(&freq);
     for (;;) {
-        Sleep(4);
+        Sleep(1);
         QueryPerformanceCounter(&now);
-        if (now.QuadPart - last_wait > freq.QuadPart / 10) ppc_late = 1;
+        /* or a sound block is 40 ms late: a loading loop that waits for the sound (Luigi's Mansion prepares a stream) */
+        extern volatile LONGLONG ai_due;
+        LONGLONG due = ai_due;
+        extern LONGLONG vi_next_field(void);
+        LONGLONG field = vi_next_field();
+        if (now.QuadPart - last_wait > freq.QuadPart / 10 || (due && now.QuadPart - due > freq.QuadPart / 25)
+            || overtaken(now.QuadPart)) ppc_late = SPUN;
         else if (ppc_guest_waiting())
             InterlockedCompareExchange((volatile LONG*)&ppc_late, AUDIO_POLL, 0);
+        else if (ppc_deferred_pending() || (field && now.QuadPart >= field))
+            InterlockedCompareExchange((volatile LONG*)&ppc_late, DUE, 0);
     }
     return arg != NULL;
 }
@@ -345,11 +416,33 @@ static void waited(void) {
     ppc_late = 0;
 }
 
+/* The interrupt of an ARAM transfer just asked: soon, a loop may be polling for it, but not at once, 32 KB take hundreds of
+   microseconds on the console. Mario Baseball asks, loops back and suspends its thread for the callback to resume: come
+   before that, the callback was lost and the thread slept for good. Counted in passes, not only in time: Windows may
+   stop the thread in between. */
+static int soon_passes;
+static LONGLONG soon_asked;
+void ppc_soon(PPCContext* c) {
+    if (!(c->msr & 0x8000)) return;
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    soon_asked = now.QuadPart, soon_passes = 64;
+    ppc_late = SOON;
+}
+
 void ppc_interrupt(PPCContext* c) {
     extern int vi_in_retrace(void);
+    if (ppc_late == SOON && soon_passes > 0) {
+        if (--soon_passes) return;
+        LARGE_INTEGER now, freq;
+        QueryPerformanceCounter(&now);
+        QueryPerformanceFrequency(&freq);
+        if (now.QuadPart - soon_asked < freq.QuadPart / 50000) { soon_passes = 16; return; }
+    }
     LONG reason = InterlockedExchange((volatile LONG*)&ppc_late, 0);
     extern _Bool aurora_gx_in_primitive(void);
     if (inside || vi_in_retrace() || !cur || c != cur->ctx || !(c->msr & 0x8000)) return;
+    if (reason == DUE && !polling()) return; /* it works: the interrupts wait for its next wait point */
     /* not between a GXBegin and its last vertex: a callback's GX call would cut the draw (Wind Waker's particles) */
     if (aurora_gx_in_primitive()) { ppc_late = reason; return; }
     // During a long load the mixer may need a guest callback well before
@@ -360,9 +453,23 @@ void ppc_interrupt(PPCContext* c) {
         ppc_unpark();
     }
     if (reason == AUDIO_POLL) return;
-    interrupts(c, cur);
-    Thread* t = sched_disabled ? NULL : pick(cur);
-    if (t && t != cur && t->prio < cur->prio) switch_to(t);
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    extern int ppc_hold_disc;
+    extern long long ppc_disc_asked;
+    LARGE_INTEGER freq;
+    QueryPerformanceFrequency(&freq);
+    /* no drive answers within a millisecond: the thread that asked is still on its way to wait for it */
+    int hold = reason == SOON || now.QuadPart - ppc_disc_asked < freq.QuadPart / 1000;
+    for (;;) {
+        ppc_hold_disc = hold; /* through all of it: the retrace runs the queue again */
+        LONGLONG next = interrupts(c, cur);
+        ppc_hold_disc = 0;
+        Thread* t = sched_disabled ? NULL : pick(cur);
+        if (!t || t == cur || t->prio >= cur->prio) return;
+        switch_to(t);
+        if (!next || next > now.QuadPart) return; /* else a retrace was held back for that thread: it is still due */
+    }
 }
 
 /* A loop that stores and calls nothing (Baten Kaitos's idle thread on its empty job queue) ends when an interrupt or
@@ -370,20 +477,42 @@ void ppc_interrupt(PPCContext* c) {
    in, and a higher thread run, without sleeping (a long search loop loses nothing). seen: the last wait, passes since. */
 void ppc_loop(PPCContext* c, long long* seen) {
     if (seen[0] != last_wait) seen[0] = last_wait, seen[1] = 0;
-    else if (++seen[1] > 4096 && !(seen[1] & 63)) { ppc_late = 1; ppc_interrupt(c); }
+    else if (++seen[1] > 4096 && !(seen[1] & 63)) { ppc_late = SPUN; ppc_interrupt(c); }
 }
 
 /* A thread's endless loop: a short pass (Sonic Mega Collection's task loop) without a wait in it polls for what only
    an interrupt changes, so it waits for one; a pass that waited (VIWaitForRetrace) or worked long goes on as it is.
-   seen[0]: the last wait at the previous pass, seen[1]: when that pass ended. */
+   So does one that took a message: more may be queued, and the interrupts let in here would pile up behind it (Twilight
+   Princess's audio thread: its queue of 16 overflowed, a DSP message was lost and the sound never came back).
+   seen[0]: the last wait and the messages taken at the previous pass, seen[1]: when that pass ended. */
+static LONGLONG messages_taken; /* by OSReceiveMessage, any thread */
 void ppc_idle(PPCContext* c, long long* seen) {
     LARGE_INTEGER now, freq;
     QueryPerformanceCounter(&now);
     QueryPerformanceFrequency(&freq);
-    if (seen[0] == last_wait && now.QuadPart - seen[1] < freq.QuadPart / 5000) ppc_spin(c);
+    if (seen[0] == last_wait + messages_taken && now.QuadPart - seen[1] < freq.QuadPart / 5000) ppc_spin(c);
     else PPC_POLL(c);
     QueryPerformanceCounter(&now);
-    seen[0] = last_wait, seen[1] = now.QuadPart;
+    seen[0] = last_wait + messages_taken, seen[1] = now.QuadPart;
+}
+
+/* A read of the retrace count waits only when the game comes back to it exactly as it was: same place, same stack, same
+   r14-r31. Otherwise it works between two reads (Spider-Man reads it for each letter it draws: taken for a wait, its
+   loading screens ran at 5 images a second). seen[2]: the state at the last read; seen[3], [4]: ppc_loop's. */
+void ppc_ask(PPCContext* c, long long* seen) {
+    unsigned long long state = (unsigned long long)c->r[1] << 32 | c->lr;
+    for (int i = 14; i < 32; i++) state = (state ^ c->r[i]) * 1099511628211ull;
+    if ((long long)state == seen[2]) ppc_idle(c, seen);
+    else seen[2] = (long long)state, ppc_loop(c, seen + 3);
+}
+
+/* Asked 64 times without a wait anywhere, it is a loop waiting for an interrupt; fewer is ordinary work (JAudio's stream
+   callback asks for the drive's status three times a DSP subframe, 21 in a frame, from its audio thread). */
+void ppc_poll_wait(PPCContext* c, long long* seen) {
+    if (seen[0] != last_wait) seen[0] = last_wait, seen[1] = 0;
+    if (++seen[1] < 64) return;
+    ppc_spin(c);
+    seen[0] = last_wait, seen[1] = 0;
 }
 
 void ppc_spin(PPCContext* c) {
@@ -392,6 +521,7 @@ void ppc_spin(PPCContext* c) {
     if (!me) return;
     LONGLONG next = interrupts(c, me);
     waited();
+    disc_ready();
     Thread* t = sched_disabled ? NULL : pick(me);
     if (t && t != me && t->prio <= me->prio) {
         switch_to(t);
@@ -515,6 +645,9 @@ PPC_NATIVE(OSSleepThread) {
 }
 
 PPC_NATIVE(OSWakeupThread) {
+    static uint32_t receive = 1; /* OSReceiveMessage (translated, 0xDC bytes) wakes the senders once it took a message */
+    if (receive == 1) receive = ppc_func_addr("OSReceiveMessage");
+    if (receive && c->lr - receive < 0xDC) messages_taken++;
     for (int i = 0; i < nthreads; i++) {
         Thread* t = threads[i];
         if (t->state == WAITING && t->wait_queue == c->r[3]) {

@@ -1,0 +1,4570 @@
+# Melee europeen : ecrit par agents/melee/gen.py (dolnative-data). Teleportation : runtime/games/melee_warp.c (call gm_801A4014 mode etat).
+# r13-77A8* : donnees de sauvegarde (+598 reglages du combat a plusieurs, +5AE terrain, +600 joueurs de 24 octets hexa) ;
+# 80422E1C : fichiers a charger d avance ; 8048F7D8 : terrain charge ; 8046AB38 : mode, 8046AB3B : etat ; 8046AB60 : images de la scene
+mash8 8046AB38 24 60 a 6
+wait 200
+zone Film d ouverture
+call gm_801A4014 24 0 0
+wait 60
+until8 8046AB38 24 1200
+wait 200
+zone Ecran titre
+call gm_801A4014 0 0 0
+wait 60
+until8 8046AB38 0 1200
+wait 200
+zone Menu principal
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+call gm_801A4014 1 0 0
+wait 60
+until8 8046AB38 1 1200
+wait 150
+zone Menu 1 joueur
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+call gm_801A4014 1 0 0
+wait 60
+until8 8046AB38 1 1200
+wait 150
+press a 5
+wait 60
+zone Menu Melee normal
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+call gm_801A4014 1 0 0
+wait 60
+until8 8046AB38 1 1200
+wait 150
+press a 5
+wait 60
+press a 5
+wait 60
+zone Menu Stadium
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+call gm_801A4014 1 0 0
+wait 60
+until8 8046AB38 1 1200
+wait 150
+press a 5
+wait 60
+press down 5
+wait 16
+press down 5
+wait 16
+press a 5
+wait 60
+zone Menu VS
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+call gm_801A4014 1 0 0
+wait 60
+until8 8046AB38 1 1200
+wait 150
+press down 5
+wait 16
+press a 5
+wait 60
+zone Menu Melee special
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+call gm_801A4014 1 0 0
+wait 60
+until8 8046AB38 1 1200
+wait 150
+press down 5
+wait 16
+press a 5
+wait 60
+press down 5
+wait 16
+press down 5
+wait 16
+press a 5
+wait 60
+zone Menu Reglement
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+call gm_801A4014 1 0 0
+wait 60
+until8 8046AB38 1 1200
+wait 150
+press down 5
+wait 16
+press a 5
+wait 60
+press down 5
+wait 16
+press down 5
+wait 16
+press down 5
+wait 16
+press a 5
+wait 60
+zone Menu Noms
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+call gm_801A4014 1 0 0
+wait 60
+until8 8046AB38 1 1200
+wait 150
+press down 5
+wait 16
+press a 5
+wait 60
+press down 5
+wait 16
+press down 5
+wait 16
+press down 5
+wait 16
+press down 5
+wait 16
+press a 5
+wait 60
+zone Menu Trophees
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+call gm_801A4014 1 0 0
+wait 60
+until8 8046AB38 1 1200
+wait 150
+press down 5
+wait 16
+press down 5
+wait 16
+press a 5
+wait 60
+zone Menu Options
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+call gm_801A4014 1 0 0
+wait 60
+until8 8046AB38 1 1200
+wait 150
+press down 5
+wait 16
+press down 5
+wait 16
+press down 5
+wait 16
+press a 5
+wait 60
+zone Option 1
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+call gm_801A4014 1 0 0
+wait 60
+until8 8046AB38 1 1200
+wait 150
+press down 5
+wait 16
+press down 5
+wait 16
+press down 5
+wait 16
+press a 5
+wait 60
+press a 5
+wait 60
+zone Option 2
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+call gm_801A4014 1 0 0
+wait 60
+until8 8046AB38 1 1200
+wait 150
+press down 5
+wait 16
+press down 5
+wait 16
+press down 5
+wait 16
+press a 5
+wait 60
+press down 5
+wait 16
+press a 5
+wait 60
+zone Option 3
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+call gm_801A4014 1 0 0
+wait 60
+until8 8046AB38 1 1200
+wait 150
+press down 5
+wait 16
+press down 5
+wait 16
+press down 5
+wait 16
+press a 5
+wait 60
+press down 5
+wait 16
+press down 5
+wait 16
+press a 5
+wait 60
+zone Option 4
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+call gm_801A4014 1 0 0
+wait 60
+until8 8046AB38 1 1200
+wait 150
+press down 5
+wait 16
+press down 5
+wait 16
+press down 5
+wait 16
+press a 5
+wait 60
+press down 5
+wait 16
+press down 5
+wait 16
+press down 5
+wait 16
+press a 5
+wait 60
+zone Option 5
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+call gm_801A4014 1 0 0
+wait 60
+until8 8046AB38 1 1200
+wait 150
+press down 5
+wait 16
+press down 5
+wait 16
+press down 5
+wait 16
+press a 5
+wait 60
+press down 5
+wait 16
+press down 5
+wait 16
+press down 5
+wait 16
+press down 5
+wait 16
+press a 5
+wait 60
+zone Menu Donnees
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+call gm_801A4014 1 0 0
+wait 60
+until8 8046AB38 1 1200
+wait 150
+press down 5
+wait 16
+press down 5
+wait 16
+press down 5
+wait 16
+press down 5
+wait 16
+press a 5
+wait 60
+zone Donnees 1
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+call gm_801A4014 1 0 0
+wait 60
+until8 8046AB38 1 1200
+wait 150
+press down 5
+wait 16
+press down 5
+wait 16
+press down 5
+wait 16
+press down 5
+wait 16
+press a 5
+wait 60
+press a 5
+wait 60
+zone Donnees 2
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+call gm_801A4014 1 0 0
+wait 60
+until8 8046AB38 1 1200
+wait 150
+press down 5
+wait 16
+press down 5
+wait 16
+press down 5
+wait 16
+press down 5
+wait 16
+press a 5
+wait 60
+press down 5
+wait 16
+press a 5
+wait 60
+zone Donnees 3
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+call gm_801A4014 1 0 0
+wait 60
+until8 8046AB38 1 1200
+wait 150
+press down 5
+wait 16
+press down 5
+wait 16
+press down 5
+wait 16
+press down 5
+wait 16
+press a 5
+wait 60
+press down 5
+wait 16
+press down 5
+wait 16
+press a 5
+wait 60
+zone Donnees 4
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+call gm_801A4014 1 0 0
+wait 60
+until8 8046AB38 1 1200
+wait 150
+press down 5
+wait 16
+press down 5
+wait 16
+press down 5
+wait 16
+press down 5
+wait 16
+press a 5
+wait 60
+press down 5
+wait 16
+press down 5
+wait 16
+press down 5
+wait 16
+press a 5
+wait 60
+zone Selection des personnages VS
+call gm_801A4014 2 0 0
+wait 60
+until8 8046AB38 2 1200
+wait 300
+zone Selection du terrain
+call gm_801A4014 2 1 0
+wait 60
+until8 8046AB38 2 1200
+wait 300
+zone Selection Classique
+call gm_801A4014 3 112 0x80463AB8 8 0x801B48C0 0x803DE990
+wait 60
+until8 8046AB38 3 1200
+wait 300
+zone Selection Aventure
+call gm_801A4014 4 112 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 300
+zone Selection All-Star
+call gm_801A4014 5 112 0x80464820 8 0
+wait 60
+until8 8046AB38 5 1200
+wait 300
+zone Selection Casse-cibles
+call gm_801A4014 15 0 0
+wait 60
+until8 8046AB38 15 1200
+wait 300
+zone Selection Home-Run
+call gm_801A4014 35 0 0
+wait 60
+until8 8046AB38 35 1200
+wait 300
+zone Selection Multi-Man
+call gm_801A4014 36 0 0
+wait 60
+until8 8046AB38 36 1200
+wait 300
+zone Selection Entrainement
+call gm_801A4014 31 0 0
+wait 60
+until8 8046AB38 31 1200
+wait 300
+zone Selection Evenement
+call gm_801A4014 46 0 0
+wait 60
+until8 8046AB38 46 1200
+wait 300
+zone Tournoi
+call gm_801A4014 30 0 0
+wait 60
+until8 8046AB38 30 1200
+wait 300
+zone Mode Photo
+call gm_801A4014 10 0 0
+wait 60
+until8 8046AB38 10 1200
+wait 300
+zone Galerie des trophees
+call gm_801A4014 11 0 0
+wait 60
+until8 8046AB38 11 1200
+wait 300
+zone Loterie des trophees
+call gm_801A4014 12 0 0
+wait 60
+until8 8046AB38 12 1200
+wait 300
+zone Collection des trophees
+call gm_801A4014 13 0 0
+wait 60
+until8 8046AB38 13 1200
+wait 300
+zone Nouveau trophee
+call gm_801A4014 6 3 0
+wait 60
+until8 8046AB38 6 1200
+wait 300
+zone Challenger
+call gm_801A4014 6 10 0
+wait 60
+until8 8046AB38 6 1200
+wait 300
+zone Continuer Classique
+call gm_801A4014 3 104 0x80463AB8 8 0x801B48C0 0x803DE990
+wait 60
+until8 8046AB38 3 1200
+wait 300
+zone Game over Classique
+call gm_801A4014 3 105 0x80463AB8 8 0x801B48C0 0x803DE990
+wait 60
+until8 8046AB38 3 1200
+wait 300
+zone Fin Classique
+call gm_801A4014 21 0 0
+wait 60
+until8 8046AB38 21 1200
+wait 300
+zone Felicitations
+call gm_801A4014 25 11 0
+wait 60
+until8 8046AB38 25 1200
+wait 300
+zone Comment jouer
+call gm_801A4014 24 4 0
+wait 60
+until8 8046AB38 24 1200
+wait 300
+zone Bande-annonce
+call gm_801A4014 24 5 0
+wait 60
+until8 8046AB38 24 1200
+wait 300
+zone Reglement des objets
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+call gm_801A4014 1 0 0
+wait 60
+until8 8046AB38 1 1200
+wait 150
+press down 5
+wait 16
+press a 5
+wait 60
+press down 5
+wait 16
+press down 5
+wait 16
+press down 5
+wait 16
+press a 5
+wait 60
+press down 5
+wait 16
+press down 5
+wait 16
+press down 5
+wait 16
+press down 5
+wait 16
+press down 5
+wait 16
+press a 5
+wait 60
+zone Mode 60 Hz 2
+call gm_801A4014 29 0 0
+wait 60
+until8 8046AB38 29 1200
+wait 300
+zone Message special
+call gm_801A4014 42 0 0
+wait 60
+until8 8046AB38 42 1200
+wait 300
+zone Fontaine des reves
+set8 r13-77A8*+600 0
+set8 r13-77A8*+601 1
+set8 r13-77A8*+603 0
+set8 r13-77A8*+60F 9
+set8 r13-77A8*+624 1
+set8 r13-77A8*+625 1
+set8 r13-77A8*+627 0
+set8 r13-77A8*+633 9
+set8 r13-77A8*+648 2
+set8 r13-77A8*+649 1
+set8 r13-77A8*+64B 0
+set8 r13-77A8*+657 9
+set8 r13-77A8*+66C 3
+set8 r13-77A8*+66D 1
+set8 r13-77A8*+66F 0
+set8 r13-77A8*+67B 9
+set8 r13-77A8*+690 33
+set8 r13-77A8*+691 3
+set8 r13-77A8*+6B4 33
+set8 r13-77A8*+6B5 3
+set16 r13-77A8*+5AE 2
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 2
+set32 80422E2C 0
+set8 80422E30 0
+set32 80422E34 1
+set8 80422E38 0
+set32 80422E3C 2
+set8 80422E40 0
+set32 80422E44 3
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 2 2 0
+until32 8048F7D8 12 1500
+wait 300
+zone Stade Pokemon
+set8 r13-77A8*+600 4
+set8 r13-77A8*+601 1
+set8 r13-77A8*+603 0
+set8 r13-77A8*+60F 9
+set8 r13-77A8*+624 5
+set8 r13-77A8*+625 1
+set8 r13-77A8*+627 0
+set8 r13-77A8*+633 9
+set8 r13-77A8*+648 6
+set8 r13-77A8*+649 1
+set8 r13-77A8*+64B 0
+set8 r13-77A8*+657 9
+set8 r13-77A8*+66C 7
+set8 r13-77A8*+66D 1
+set8 r13-77A8*+66F 0
+set8 r13-77A8*+67B 9
+set8 r13-77A8*+690 33
+set8 r13-77A8*+691 3
+set8 r13-77A8*+6B4 33
+set8 r13-77A8*+6B5 3
+set16 r13-77A8*+5AE 3
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 3
+set32 80422E2C 4
+set8 80422E30 0
+set32 80422E34 5
+set8 80422E38 0
+set32 80422E3C 6
+set8 80422E40 0
+set32 80422E44 7
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 2 2 0
+until32 8048F7D8 16 1500
+wait 300
+zone Chateau de Peach
+set8 r13-77A8*+600 8
+set8 r13-77A8*+601 1
+set8 r13-77A8*+603 0
+set8 r13-77A8*+60F 9
+set8 r13-77A8*+624 9
+set8 r13-77A8*+625 1
+set8 r13-77A8*+627 0
+set8 r13-77A8*+633 9
+set8 r13-77A8*+648 10
+set8 r13-77A8*+649 1
+set8 r13-77A8*+64B 0
+set8 r13-77A8*+657 9
+set8 r13-77A8*+66C 33
+set8 r13-77A8*+66D 3
+set8 r13-77A8*+690 33
+set8 r13-77A8*+691 3
+set8 r13-77A8*+6B4 33
+set8 r13-77A8*+6B5 3
+set16 r13-77A8*+5AE 4
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 4
+set32 80422E2C 8
+set8 80422E30 0
+set32 80422E34 9
+set8 80422E38 0
+set32 80422E3C 10
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 2 2 0
+until32 8048F7D8 2 1500
+wait 300
+zone Kongo Jungle
+set8 r13-77A8*+600 11
+set8 r13-77A8*+601 1
+set8 r13-77A8*+603 0
+set8 r13-77A8*+60F 9
+set8 r13-77A8*+624 12
+set8 r13-77A8*+625 1
+set8 r13-77A8*+627 0
+set8 r13-77A8*+633 9
+set8 r13-77A8*+648 33
+set8 r13-77A8*+649 3
+set8 r13-77A8*+66C 33
+set8 r13-77A8*+66D 3
+set8 r13-77A8*+690 33
+set8 r13-77A8*+691 3
+set8 r13-77A8*+6B4 33
+set8 r13-77A8*+6B5 3
+set16 r13-77A8*+5AE 5
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 5
+set32 80422E2C 11
+set8 80422E30 0
+set32 80422E34 12
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 2 2 0
+until32 8048F7D8 4 1500
+wait 300
+zone Brinstar
+set8 r13-77A8*+600 13
+set8 r13-77A8*+601 1
+set8 r13-77A8*+603 0
+set8 r13-77A8*+60F 9
+set8 r13-77A8*+624 14
+set8 r13-77A8*+625 1
+set8 r13-77A8*+627 0
+set8 r13-77A8*+633 9
+set8 r13-77A8*+648 15
+set8 r13-77A8*+649 1
+set8 r13-77A8*+64B 0
+set8 r13-77A8*+657 9
+set8 r13-77A8*+66C 16
+set8 r13-77A8*+66D 1
+set8 r13-77A8*+66F 0
+set8 r13-77A8*+67B 9
+set8 r13-77A8*+690 33
+set8 r13-77A8*+691 3
+set8 r13-77A8*+6B4 33
+set8 r13-77A8*+6B5 3
+set16 r13-77A8*+5AE 6
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 6
+set32 80422E2C 13
+set8 80422E30 0
+set32 80422E34 14
+set8 80422E38 0
+set32 80422E3C 15
+set8 80422E40 0
+set32 80422E44 16
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 2 2 0
+until32 8048F7D8 8 1500
+wait 300
+zone Corneria
+set8 r13-77A8*+600 17
+set8 r13-77A8*+601 1
+set8 r13-77A8*+603 0
+set8 r13-77A8*+60F 9
+set8 r13-77A8*+624 18
+set8 r13-77A8*+625 1
+set8 r13-77A8*+627 0
+set8 r13-77A8*+633 9
+set8 r13-77A8*+648 19
+set8 r13-77A8*+649 1
+set8 r13-77A8*+64B 0
+set8 r13-77A8*+657 9
+set8 r13-77A8*+66C 20
+set8 r13-77A8*+66D 1
+set8 r13-77A8*+66F 0
+set8 r13-77A8*+67B 9
+set8 r13-77A8*+690 33
+set8 r13-77A8*+691 3
+set8 r13-77A8*+6B4 33
+set8 r13-77A8*+6B5 3
+set16 r13-77A8*+5AE 7
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 7
+set32 80422E2C 17
+set8 80422E30 0
+set32 80422E34 18
+set8 80422E38 0
+set32 80422E3C 19
+set8 80422E40 0
+set32 80422E44 20
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 2 2 0
+until32 8048F7D8 14 1500
+wait 300
+zone Yoshi s Story
+set8 r13-77A8*+600 21
+set8 r13-77A8*+601 1
+set8 r13-77A8*+603 0
+set8 r13-77A8*+60F 9
+set8 r13-77A8*+624 22
+set8 r13-77A8*+625 1
+set8 r13-77A8*+627 0
+set8 r13-77A8*+633 9
+set8 r13-77A8*+648 23
+set8 r13-77A8*+649 1
+set8 r13-77A8*+64B 0
+set8 r13-77A8*+657 9
+set8 r13-77A8*+66C 33
+set8 r13-77A8*+66D 3
+set8 r13-77A8*+690 33
+set8 r13-77A8*+691 3
+set8 r13-77A8*+6B4 33
+set8 r13-77A8*+6B5 3
+set16 r13-77A8*+5AE 8
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 8
+set32 80422E2C 21
+set8 80422E30 0
+set32 80422E34 22
+set8 80422E38 0
+set32 80422E3C 23
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 2 2 0
+until32 8048F7D8 10 1500
+wait 300
+zone Onett
+set8 r13-77A8*+600 24
+set8 r13-77A8*+601 1
+set8 r13-77A8*+603 0
+set8 r13-77A8*+60F 9
+set8 r13-77A8*+624 25
+set8 r13-77A8*+625 1
+set8 r13-77A8*+627 0
+set8 r13-77A8*+633 9
+set8 r13-77A8*+648 33
+set8 r13-77A8*+649 3
+set8 r13-77A8*+66C 33
+set8 r13-77A8*+66D 3
+set8 r13-77A8*+690 33
+set8 r13-77A8*+691 3
+set8 r13-77A8*+6B4 33
+set8 r13-77A8*+6B5 3
+set16 r13-77A8*+5AE 9
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 9
+set32 80422E2C 24
+set8 80422E30 0
+set32 80422E34 25
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 2 2 0
+until32 8048F7D8 20 1500
+wait 300
+zone Mute City
+set8 r13-77A8*+600 0
+set8 r13-77A8*+601 1
+set8 r13-77A8*+603 0
+set8 r13-77A8*+60F 9
+set8 r13-77A8*+624 1
+set8 r13-77A8*+625 1
+set8 r13-77A8*+627 0
+set8 r13-77A8*+633 9
+set8 r13-77A8*+648 2
+set8 r13-77A8*+649 1
+set8 r13-77A8*+64B 0
+set8 r13-77A8*+657 9
+set8 r13-77A8*+66C 3
+set8 r13-77A8*+66D 1
+set8 r13-77A8*+66F 0
+set8 r13-77A8*+67B 9
+set8 r13-77A8*+690 33
+set8 r13-77A8*+691 3
+set8 r13-77A8*+6B4 33
+set8 r13-77A8*+6B5 3
+set16 r13-77A8*+5AE 10
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 10
+set32 80422E2C 0
+set8 80422E30 0
+set32 80422E34 1
+set8 80422E38 0
+set32 80422E3C 2
+set8 80422E40 0
+set32 80422E44 3
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 2 2 0
+until32 8048F7D8 18 1500
+wait 300
+zone Rainbow Cruise
+set8 r13-77A8*+600 4
+set8 r13-77A8*+601 1
+set8 r13-77A8*+603 0
+set8 r13-77A8*+60F 9
+set8 r13-77A8*+624 5
+set8 r13-77A8*+625 1
+set8 r13-77A8*+627 0
+set8 r13-77A8*+633 9
+set8 r13-77A8*+648 6
+set8 r13-77A8*+649 1
+set8 r13-77A8*+64B 0
+set8 r13-77A8*+657 9
+set8 r13-77A8*+66C 7
+set8 r13-77A8*+66D 1
+set8 r13-77A8*+66F 0
+set8 r13-77A8*+67B 9
+set8 r13-77A8*+690 33
+set8 r13-77A8*+691 3
+set8 r13-77A8*+6B4 33
+set8 r13-77A8*+6B5 3
+set16 r13-77A8*+5AE 11
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 11
+set32 80422E2C 4
+set8 80422E30 0
+set32 80422E34 5
+set8 80422E38 0
+set32 80422E3C 6
+set8 80422E40 0
+set32 80422E44 7
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 2 2 0
+until32 8048F7D8 3 1500
+wait 300
+zone Jungle Japes
+set8 r13-77A8*+600 8
+set8 r13-77A8*+601 1
+set8 r13-77A8*+603 0
+set8 r13-77A8*+60F 9
+set8 r13-77A8*+624 9
+set8 r13-77A8*+625 1
+set8 r13-77A8*+627 0
+set8 r13-77A8*+633 9
+set8 r13-77A8*+648 10
+set8 r13-77A8*+649 1
+set8 r13-77A8*+64B 0
+set8 r13-77A8*+657 9
+set8 r13-77A8*+66C 33
+set8 r13-77A8*+66D 3
+set8 r13-77A8*+690 33
+set8 r13-77A8*+691 3
+set8 r13-77A8*+6B4 33
+set8 r13-77A8*+6B5 3
+set16 r13-77A8*+5AE 12
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 12
+set32 80422E2C 8
+set8 80422E30 0
+set32 80422E34 9
+set8 80422E38 0
+set32 80422E3C 10
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 2 2 0
+until32 8048F7D8 5 1500
+wait 300
+zone Great Bay
+set8 r13-77A8*+600 11
+set8 r13-77A8*+601 1
+set8 r13-77A8*+603 0
+set8 r13-77A8*+60F 9
+set8 r13-77A8*+624 12
+set8 r13-77A8*+625 1
+set8 r13-77A8*+627 0
+set8 r13-77A8*+633 9
+set8 r13-77A8*+648 33
+set8 r13-77A8*+649 3
+set8 r13-77A8*+66C 33
+set8 r13-77A8*+66D 3
+set8 r13-77A8*+690 33
+set8 r13-77A8*+691 3
+set8 r13-77A8*+6B4 33
+set8 r13-77A8*+6B5 3
+set16 r13-77A8*+5AE 13
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 13
+set32 80422E2C 11
+set8 80422E30 0
+set32 80422E34 12
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 2 2 0
+until32 8048F7D8 6 1500
+wait 300
+zone Temple
+set8 r13-77A8*+600 13
+set8 r13-77A8*+601 1
+set8 r13-77A8*+603 0
+set8 r13-77A8*+60F 9
+set8 r13-77A8*+624 14
+set8 r13-77A8*+625 1
+set8 r13-77A8*+627 0
+set8 r13-77A8*+633 9
+set8 r13-77A8*+648 15
+set8 r13-77A8*+649 1
+set8 r13-77A8*+64B 0
+set8 r13-77A8*+657 9
+set8 r13-77A8*+66C 16
+set8 r13-77A8*+66D 1
+set8 r13-77A8*+66F 0
+set8 r13-77A8*+67B 9
+set8 r13-77A8*+690 33
+set8 r13-77A8*+691 3
+set8 r13-77A8*+6B4 33
+set8 r13-77A8*+6B5 3
+set16 r13-77A8*+5AE 14
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 14
+set32 80422E2C 13
+set8 80422E30 0
+set32 80422E34 14
+set8 80422E38 0
+set32 80422E3C 15
+set8 80422E40 0
+set32 80422E44 16
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 2 2 0
+until32 8048F7D8 7 1500
+wait 300
+zone Brinstar Depths
+set8 r13-77A8*+600 17
+set8 r13-77A8*+601 1
+set8 r13-77A8*+603 0
+set8 r13-77A8*+60F 9
+set8 r13-77A8*+624 18
+set8 r13-77A8*+625 1
+set8 r13-77A8*+627 0
+set8 r13-77A8*+633 9
+set8 r13-77A8*+648 19
+set8 r13-77A8*+649 1
+set8 r13-77A8*+64B 0
+set8 r13-77A8*+657 9
+set8 r13-77A8*+66C 20
+set8 r13-77A8*+66D 1
+set8 r13-77A8*+66F 0
+set8 r13-77A8*+67B 9
+set8 r13-77A8*+690 33
+set8 r13-77A8*+691 3
+set8 r13-77A8*+6B4 33
+set8 r13-77A8*+6B5 3
+set16 r13-77A8*+5AE 15
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 15
+set32 80422E2C 17
+set8 80422E30 0
+set32 80422E34 18
+set8 80422E38 0
+set32 80422E3C 19
+set8 80422E40 0
+set32 80422E44 20
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 2 2 0
+until32 8048F7D8 9 1500
+wait 300
+zone Yoshi s Island
+set8 r13-77A8*+600 21
+set8 r13-77A8*+601 1
+set8 r13-77A8*+603 0
+set8 r13-77A8*+60F 9
+set8 r13-77A8*+624 22
+set8 r13-77A8*+625 1
+set8 r13-77A8*+627 0
+set8 r13-77A8*+633 9
+set8 r13-77A8*+648 23
+set8 r13-77A8*+649 1
+set8 r13-77A8*+64B 0
+set8 r13-77A8*+657 9
+set8 r13-77A8*+66C 33
+set8 r13-77A8*+66D 3
+set8 r13-77A8*+690 33
+set8 r13-77A8*+691 3
+set8 r13-77A8*+6B4 33
+set8 r13-77A8*+6B5 3
+set16 r13-77A8*+5AE 16
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 16
+set32 80422E2C 21
+set8 80422E30 0
+set32 80422E34 22
+set8 80422E38 0
+set32 80422E3C 23
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 2 2 0
+until32 8048F7D8 11 1500
+wait 300
+zone Green Greens
+set8 r13-77A8*+600 24
+set8 r13-77A8*+601 1
+set8 r13-77A8*+603 0
+set8 r13-77A8*+60F 9
+set8 r13-77A8*+624 25
+set8 r13-77A8*+625 1
+set8 r13-77A8*+627 0
+set8 r13-77A8*+633 9
+set8 r13-77A8*+648 33
+set8 r13-77A8*+649 3
+set8 r13-77A8*+66C 33
+set8 r13-77A8*+66D 3
+set8 r13-77A8*+690 33
+set8 r13-77A8*+691 3
+set8 r13-77A8*+6B4 33
+set8 r13-77A8*+6B5 3
+set16 r13-77A8*+5AE 17
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 17
+set32 80422E2C 24
+set8 80422E30 0
+set32 80422E34 25
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 2 2 0
+until32 8048F7D8 13 1500
+wait 300
+zone Fourside
+set8 r13-77A8*+600 0
+set8 r13-77A8*+601 1
+set8 r13-77A8*+603 0
+set8 r13-77A8*+60F 9
+set8 r13-77A8*+624 1
+set8 r13-77A8*+625 1
+set8 r13-77A8*+627 0
+set8 r13-77A8*+633 9
+set8 r13-77A8*+648 2
+set8 r13-77A8*+649 1
+set8 r13-77A8*+64B 0
+set8 r13-77A8*+657 9
+set8 r13-77A8*+66C 3
+set8 r13-77A8*+66D 1
+set8 r13-77A8*+66F 0
+set8 r13-77A8*+67B 9
+set8 r13-77A8*+690 33
+set8 r13-77A8*+691 3
+set8 r13-77A8*+6B4 33
+set8 r13-77A8*+6B5 3
+set16 r13-77A8*+5AE 18
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 18
+set32 80422E2C 0
+set8 80422E30 0
+set32 80422E34 1
+set8 80422E38 0
+set32 80422E3C 2
+set8 80422E40 0
+set32 80422E44 3
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 2 2 0
+until32 8048F7D8 21 1500
+wait 300
+zone Royaume Champignon
+set8 r13-77A8*+600 4
+set8 r13-77A8*+601 1
+set8 r13-77A8*+603 0
+set8 r13-77A8*+60F 9
+set8 r13-77A8*+624 5
+set8 r13-77A8*+625 1
+set8 r13-77A8*+627 0
+set8 r13-77A8*+633 9
+set8 r13-77A8*+648 6
+set8 r13-77A8*+649 1
+set8 r13-77A8*+64B 0
+set8 r13-77A8*+657 9
+set8 r13-77A8*+66C 7
+set8 r13-77A8*+66D 1
+set8 r13-77A8*+66F 0
+set8 r13-77A8*+67B 9
+set8 r13-77A8*+690 33
+set8 r13-77A8*+691 3
+set8 r13-77A8*+6B4 33
+set8 r13-77A8*+6B5 3
+set16 r13-77A8*+5AE 19
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 19
+set32 80422E2C 4
+set8 80422E30 0
+set32 80422E34 5
+set8 80422E38 0
+set32 80422E3C 6
+set8 80422E40 0
+set32 80422E44 7
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 2 2 0
+until32 8048F7D8 24 1500
+wait 300
+zone Royaume Champignon 2
+set8 r13-77A8*+600 8
+set8 r13-77A8*+601 1
+set8 r13-77A8*+603 0
+set8 r13-77A8*+60F 9
+set8 r13-77A8*+624 9
+set8 r13-77A8*+625 1
+set8 r13-77A8*+627 0
+set8 r13-77A8*+633 9
+set8 r13-77A8*+648 10
+set8 r13-77A8*+649 1
+set8 r13-77A8*+64B 0
+set8 r13-77A8*+657 9
+set8 r13-77A8*+66C 33
+set8 r13-77A8*+66D 3
+set8 r13-77A8*+690 33
+set8 r13-77A8*+691 3
+set8 r13-77A8*+6B4 33
+set8 r13-77A8*+6B5 3
+set16 r13-77A8*+5AE 20
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 20
+set32 80422E2C 8
+set8 80422E30 0
+set32 80422E34 9
+set8 80422E38 0
+set32 80422E3C 10
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 2 2 0
+until32 8048F7D8 25 1500
+wait 300
+zone Venom
+set8 r13-77A8*+600 11
+set8 r13-77A8*+601 1
+set8 r13-77A8*+603 0
+set8 r13-77A8*+60F 9
+set8 r13-77A8*+624 12
+set8 r13-77A8*+625 1
+set8 r13-77A8*+627 0
+set8 r13-77A8*+633 9
+set8 r13-77A8*+648 33
+set8 r13-77A8*+649 3
+set8 r13-77A8*+66C 33
+set8 r13-77A8*+66D 3
+set8 r13-77A8*+690 33
+set8 r13-77A8*+691 3
+set8 r13-77A8*+6B4 33
+set8 r13-77A8*+6B5 3
+set16 r13-77A8*+5AE 22
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 22
+set32 80422E2C 11
+set8 80422E30 0
+set32 80422E34 12
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 2 2 0
+until32 8048F7D8 15 1500
+wait 300
+zone Poke Floats
+set8 r13-77A8*+600 13
+set8 r13-77A8*+601 1
+set8 r13-77A8*+603 0
+set8 r13-77A8*+60F 9
+set8 r13-77A8*+624 14
+set8 r13-77A8*+625 1
+set8 r13-77A8*+627 0
+set8 r13-77A8*+633 9
+set8 r13-77A8*+648 15
+set8 r13-77A8*+649 1
+set8 r13-77A8*+64B 0
+set8 r13-77A8*+657 9
+set8 r13-77A8*+66C 16
+set8 r13-77A8*+66D 1
+set8 r13-77A8*+66F 0
+set8 r13-77A8*+67B 9
+set8 r13-77A8*+690 33
+set8 r13-77A8*+691 3
+set8 r13-77A8*+6B4 33
+set8 r13-77A8*+6B5 3
+set16 r13-77A8*+5AE 23
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 23
+set32 80422E2C 13
+set8 80422E30 0
+set32 80422E34 14
+set8 80422E38 0
+set32 80422E3C 15
+set8 80422E40 0
+set32 80422E44 16
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 2 2 0
+until32 8048F7D8 17 1500
+wait 300
+zone Big Blue
+set8 r13-77A8*+600 17
+set8 r13-77A8*+601 1
+set8 r13-77A8*+603 0
+set8 r13-77A8*+60F 9
+set8 r13-77A8*+624 18
+set8 r13-77A8*+625 1
+set8 r13-77A8*+627 0
+set8 r13-77A8*+633 9
+set8 r13-77A8*+648 19
+set8 r13-77A8*+649 1
+set8 r13-77A8*+64B 0
+set8 r13-77A8*+657 9
+set8 r13-77A8*+66C 20
+set8 r13-77A8*+66D 1
+set8 r13-77A8*+66F 0
+set8 r13-77A8*+67B 9
+set8 r13-77A8*+690 33
+set8 r13-77A8*+691 3
+set8 r13-77A8*+6B4 33
+set8 r13-77A8*+6B5 3
+set16 r13-77A8*+5AE 24
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 24
+set32 80422E2C 17
+set8 80422E30 0
+set32 80422E34 18
+set8 80422E38 0
+set32 80422E3C 19
+set8 80422E40 0
+set32 80422E44 20
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 2 2 0
+until32 8048F7D8 19 1500
+wait 300
+zone Icicle Mountain
+set8 r13-77A8*+600 21
+set8 r13-77A8*+601 1
+set8 r13-77A8*+603 0
+set8 r13-77A8*+60F 9
+set8 r13-77A8*+624 22
+set8 r13-77A8*+625 1
+set8 r13-77A8*+627 0
+set8 r13-77A8*+633 9
+set8 r13-77A8*+648 23
+set8 r13-77A8*+649 1
+set8 r13-77A8*+64B 0
+set8 r13-77A8*+657 9
+set8 r13-77A8*+66C 33
+set8 r13-77A8*+66D 3
+set8 r13-77A8*+690 33
+set8 r13-77A8*+691 3
+set8 r13-77A8*+6B4 33
+set8 r13-77A8*+6B5 3
+set16 r13-77A8*+5AE 25
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 25
+set32 80422E2C 21
+set8 80422E30 0
+set32 80422E34 22
+set8 80422E38 0
+set32 80422E3C 23
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 2 2 0
+until32 8048F7D8 22 1500
+wait 300
+zone Flat Zone
+set8 r13-77A8*+600 24
+set8 r13-77A8*+601 1
+set8 r13-77A8*+603 0
+set8 r13-77A8*+60F 9
+set8 r13-77A8*+624 25
+set8 r13-77A8*+625 1
+set8 r13-77A8*+627 0
+set8 r13-77A8*+633 9
+set8 r13-77A8*+648 33
+set8 r13-77A8*+649 3
+set8 r13-77A8*+66C 33
+set8 r13-77A8*+66D 3
+set8 r13-77A8*+690 33
+set8 r13-77A8*+691 3
+set8 r13-77A8*+6B4 33
+set8 r13-77A8*+6B5 3
+set16 r13-77A8*+5AE 27
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 27
+set32 80422E2C 24
+set8 80422E30 0
+set32 80422E34 25
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 2 2 0
+until32 8048F7D8 27 1500
+wait 300
+zone Dream Land N64
+set8 r13-77A8*+600 0
+set8 r13-77A8*+601 1
+set8 r13-77A8*+603 0
+set8 r13-77A8*+60F 9
+set8 r13-77A8*+624 1
+set8 r13-77A8*+625 1
+set8 r13-77A8*+627 0
+set8 r13-77A8*+633 9
+set8 r13-77A8*+648 2
+set8 r13-77A8*+649 1
+set8 r13-77A8*+64B 0
+set8 r13-77A8*+657 9
+set8 r13-77A8*+66C 3
+set8 r13-77A8*+66D 1
+set8 r13-77A8*+66F 0
+set8 r13-77A8*+67B 9
+set8 r13-77A8*+690 33
+set8 r13-77A8*+691 3
+set8 r13-77A8*+6B4 33
+set8 r13-77A8*+6B5 3
+set16 r13-77A8*+5AE 28
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 28
+set32 80422E2C 0
+set8 80422E30 0
+set32 80422E34 1
+set8 80422E38 0
+set32 80422E3C 2
+set8 80422E40 0
+set32 80422E44 3
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 2 2 0
+until32 8048F7D8 28 1500
+wait 300
+zone Yoshi s Island N64
+set8 r13-77A8*+600 4
+set8 r13-77A8*+601 1
+set8 r13-77A8*+603 0
+set8 r13-77A8*+60F 9
+set8 r13-77A8*+624 5
+set8 r13-77A8*+625 1
+set8 r13-77A8*+627 0
+set8 r13-77A8*+633 9
+set8 r13-77A8*+648 6
+set8 r13-77A8*+649 1
+set8 r13-77A8*+64B 0
+set8 r13-77A8*+657 9
+set8 r13-77A8*+66C 7
+set8 r13-77A8*+66D 1
+set8 r13-77A8*+66F 0
+set8 r13-77A8*+67B 9
+set8 r13-77A8*+690 33
+set8 r13-77A8*+691 3
+set8 r13-77A8*+6B4 33
+set8 r13-77A8*+6B5 3
+set16 r13-77A8*+5AE 29
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 29
+set32 80422E2C 4
+set8 80422E30 0
+set32 80422E34 5
+set8 80422E38 0
+set32 80422E3C 6
+set8 80422E40 0
+set32 80422E44 7
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 2 2 0
+until32 8048F7D8 29 1500
+wait 300
+zone Kongo Jungle N64
+set8 r13-77A8*+600 8
+set8 r13-77A8*+601 1
+set8 r13-77A8*+603 0
+set8 r13-77A8*+60F 9
+set8 r13-77A8*+624 9
+set8 r13-77A8*+625 1
+set8 r13-77A8*+627 0
+set8 r13-77A8*+633 9
+set8 r13-77A8*+648 10
+set8 r13-77A8*+649 1
+set8 r13-77A8*+64B 0
+set8 r13-77A8*+657 9
+set8 r13-77A8*+66C 33
+set8 r13-77A8*+66D 3
+set8 r13-77A8*+690 33
+set8 r13-77A8*+691 3
+set8 r13-77A8*+6B4 33
+set8 r13-77A8*+6B5 3
+set16 r13-77A8*+5AE 30
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 30
+set32 80422E2C 8
+set8 80422E30 0
+set32 80422E34 9
+set8 80422E38 0
+set32 80422E3C 10
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 2 2 0
+until32 8048F7D8 30 1500
+wait 300
+zone Champ de bataille
+set8 r13-77A8*+600 11
+set8 r13-77A8*+601 1
+set8 r13-77A8*+603 0
+set8 r13-77A8*+60F 9
+set8 r13-77A8*+624 12
+set8 r13-77A8*+625 1
+set8 r13-77A8*+627 0
+set8 r13-77A8*+633 9
+set8 r13-77A8*+648 33
+set8 r13-77A8*+649 3
+set8 r13-77A8*+66C 33
+set8 r13-77A8*+66D 3
+set8 r13-77A8*+690 33
+set8 r13-77A8*+691 3
+set8 r13-77A8*+6B4 33
+set8 r13-77A8*+6B5 3
+set16 r13-77A8*+5AE 31
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 31
+set32 80422E2C 11
+set8 80422E30 0
+set32 80422E34 12
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 2 2 0
+until32 8048F7D8 36 1500
+wait 300
+zone Destination finale
+set8 r13-77A8*+600 13
+set8 r13-77A8*+601 1
+set8 r13-77A8*+603 0
+set8 r13-77A8*+60F 9
+set8 r13-77A8*+624 14
+set8 r13-77A8*+625 1
+set8 r13-77A8*+627 0
+set8 r13-77A8*+633 9
+set8 r13-77A8*+648 15
+set8 r13-77A8*+649 1
+set8 r13-77A8*+64B 0
+set8 r13-77A8*+657 9
+set8 r13-77A8*+66C 16
+set8 r13-77A8*+66D 1
+set8 r13-77A8*+66F 0
+set8 r13-77A8*+67B 9
+set8 r13-77A8*+690 33
+set8 r13-77A8*+691 3
+set8 r13-77A8*+6B4 33
+set8 r13-77A8*+6B5 3
+set16 r13-77A8*+5AE 32
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 32
+set32 80422E2C 13
+set8 80422E30 0
+set32 80422E34 14
+set8 80422E38 0
+set32 80422E3C 15
+set8 80422E40 0
+set32 80422E44 16
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 2 2 0
+until32 8048F7D8 37 1500
+wait 300
+zone Reglement supplementaire
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+call gm_801A4014 1 0 0
+wait 60
+until8 8046AB38 1 1200
+wait 150
+press down 5
+wait 16
+press a 5
+wait 60
+press down 5
+wait 16
+press down 5
+wait 16
+press down 5
+wait 16
+press a 5
+wait 60
+press down 5
+wait 16
+press down 5
+wait 16
+press down 5
+wait 16
+press down 5
+wait 16
+press down 5
+wait 16
+press down 5
+wait 16
+press a 5
+wait 60
+zone Casse-cibles Mario
+set8 r13-77A8*+588 8
+set8 r13-77A8*+589 0
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 33
+set32 80422E2C 8
+set8 80422E30 0
+set32 80422E34 33
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_SetupRulesDefaults 0x80481A00
+call gm_801A4014 15 1 0
+until32 8048F7D8 40 1500
+wait 300
+zone Casse-cibles CFalcon
+set8 r13-77A8*+588 0
+set8 r13-77A8*+589 0
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 34
+set32 80422E2C 0
+set8 80422E30 0
+set32 80422E34 33
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_SetupRulesDefaults 0x80481A00
+call gm_801A4014 15 1 0
+until32 8048F7D8 41 1500
+wait 300
+zone Casse-cibles YoungLink
+set8 r13-77A8*+588 21
+set8 r13-77A8*+589 0
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 35
+set32 80422E2C 21
+set8 80422E30 0
+set32 80422E34 33
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_SetupRulesDefaults 0x80481A00
+call gm_801A4014 15 1 0
+until32 8048F7D8 42 1500
+wait 300
+zone Casse-cibles DK
+set8 r13-77A8*+588 1
+set8 r13-77A8*+589 0
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 36
+set32 80422E2C 1
+set8 80422E30 0
+set32 80422E34 33
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_SetupRulesDefaults 0x80481A00
+call gm_801A4014 15 1 0
+until32 8048F7D8 43 1500
+wait 300
+zone Casse-cibles DrMario
+set8 r13-77A8*+588 22
+set8 r13-77A8*+589 0
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 37
+set32 80422E2C 22
+set8 80422E30 0
+set32 80422E34 33
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_SetupRulesDefaults 0x80481A00
+call gm_801A4014 15 1 0
+until32 8048F7D8 44 1500
+wait 300
+zone Casse-cibles Falco
+set8 r13-77A8*+588 20
+set8 r13-77A8*+589 0
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 38
+set32 80422E2C 20
+set8 80422E30 0
+set32 80422E34 33
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_SetupRulesDefaults 0x80481A00
+call gm_801A4014 15 1 0
+until32 8048F7D8 45 1500
+wait 300
+zone Casse-cibles Fox
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+588 2
+set8 r13-77A8*+589 0
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 39
+set32 80422E2C 2
+set8 80422E30 0
+set32 80422E34 33
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_SetupRulesDefaults 0x80481A00
+call gm_801A4014 15 1 0
+until32 8048F7D8 46 1500
+wait 300
+zone Casse-cibles IceClimbers
+set8 r13-77A8*+588 14
+set8 r13-77A8*+589 0
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 40
+set32 80422E2C 14
+set8 80422E30 0
+set32 80422E34 33
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_SetupRulesDefaults 0x80481A00
+call gm_801A4014 15 1 0
+until32 8048F7D8 47 1500
+wait 300
+zone Casse-cibles Kirby
+set8 r13-77A8*+588 4
+set8 r13-77A8*+589 0
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 41
+set32 80422E2C 4
+set8 80422E30 0
+set32 80422E34 33
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_SetupRulesDefaults 0x80481A00
+call gm_801A4014 15 1 0
+until32 8048F7D8 48 1500
+wait 300
+zone Casse-cibles Bowser
+set8 r13-77A8*+588 5
+set8 r13-77A8*+589 0
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 42
+set32 80422E2C 5
+set8 80422E30 0
+set32 80422E34 33
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_SetupRulesDefaults 0x80481A00
+call gm_801A4014 15 1 0
+until32 8048F7D8 49 1500
+wait 300
+zone Casse-cibles Link
+set8 r13-77A8*+588 6
+set8 r13-77A8*+589 0
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 43
+set32 80422E2C 6
+set8 80422E30 0
+set32 80422E34 33
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_SetupRulesDefaults 0x80481A00
+call gm_801A4014 15 1 0
+until32 8048F7D8 50 1500
+wait 300
+zone Casse-cibles Luigi
+set8 r13-77A8*+588 7
+set8 r13-77A8*+589 0
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 44
+set32 80422E2C 7
+set8 80422E30 0
+set32 80422E34 33
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_SetupRulesDefaults 0x80481A00
+call gm_801A4014 15 1 0
+until32 8048F7D8 51 1500
+wait 300
+zone Casse-cibles Marth
+set8 r13-77A8*+588 9
+set8 r13-77A8*+589 0
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 45
+set32 80422E2C 9
+set8 80422E30 0
+set32 80422E34 33
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_SetupRulesDefaults 0x80481A00
+call gm_801A4014 15 1 0
+until32 8048F7D8 52 1500
+wait 300
+zone Casse-cibles Mewtwo
+set8 r13-77A8*+588 10
+set8 r13-77A8*+589 0
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 46
+set32 80422E2C 10
+set8 80422E30 0
+set32 80422E34 33
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_SetupRulesDefaults 0x80481A00
+call gm_801A4014 15 1 0
+until32 8048F7D8 53 1500
+wait 300
+zone Casse-cibles Ness
+set8 r13-77A8*+588 11
+set8 r13-77A8*+589 0
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 47
+set32 80422E2C 11
+set8 80422E30 0
+set32 80422E34 33
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_SetupRulesDefaults 0x80481A00
+call gm_801A4014 15 1 0
+until32 8048F7D8 54 1500
+wait 300
+zone Casse-cibles Peach
+set8 r13-77A8*+588 12
+set8 r13-77A8*+589 0
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 48
+set32 80422E2C 12
+set8 80422E30 0
+set32 80422E34 33
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_SetupRulesDefaults 0x80481A00
+call gm_801A4014 15 1 0
+until32 8048F7D8 55 1500
+wait 300
+zone Casse-cibles Pichu
+set8 r13-77A8*+588 24
+set8 r13-77A8*+589 0
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 49
+set32 80422E2C 24
+set8 80422E30 0
+set32 80422E34 33
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_SetupRulesDefaults 0x80481A00
+call gm_801A4014 15 1 0
+until32 8048F7D8 56 1500
+wait 300
+zone Casse-cibles Pikachu
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+588 13
+set8 r13-77A8*+589 0
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 50
+set32 80422E2C 13
+set8 80422E30 0
+set32 80422E34 33
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_SetupRulesDefaults 0x80481A00
+call gm_801A4014 15 1 0
+until32 8048F7D8 57 1500
+wait 300
+zone Casse-cibles Jigglypuff
+set8 r13-77A8*+588 15
+set8 r13-77A8*+589 0
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 51
+set32 80422E2C 15
+set8 80422E30 0
+set32 80422E34 33
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_SetupRulesDefaults 0x80481A00
+call gm_801A4014 15 1 0
+until32 8048F7D8 58 1500
+wait 300
+zone Casse-cibles Samus
+set8 r13-77A8*+588 16
+set8 r13-77A8*+589 0
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 52
+set32 80422E2C 16
+set8 80422E30 0
+set32 80422E34 33
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_SetupRulesDefaults 0x80481A00
+call gm_801A4014 15 1 0
+until32 8048F7D8 59 1500
+wait 300
+zone Casse-cibles Sheik
+set8 r13-77A8*+588 19
+set8 r13-77A8*+589 0
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 53
+set32 80422E2C 19
+set8 80422E30 0
+set32 80422E34 33
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_SetupRulesDefaults 0x80481A00
+call gm_801A4014 15 1 0
+until32 8048F7D8 60 1500
+wait 300
+zone Casse-cibles Yoshi
+set8 r13-77A8*+588 17
+set8 r13-77A8*+589 0
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 54
+set32 80422E2C 17
+set8 80422E30 0
+set32 80422E34 33
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_SetupRulesDefaults 0x80481A00
+call gm_801A4014 15 1 0
+until32 8048F7D8 61 1500
+wait 300
+zone Casse-cibles Zelda
+set8 r13-77A8*+588 18
+set8 r13-77A8*+589 0
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 55
+set32 80422E2C 18
+set8 80422E30 0
+set32 80422E34 33
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_SetupRulesDefaults 0x80481A00
+call gm_801A4014 15 1 0
+until32 8048F7D8 62 1500
+wait 300
+zone Casse-cibles GnW
+set8 r13-77A8*+588 3
+set8 r13-77A8*+589 0
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 56
+set32 80422E2C 3
+set8 80422E30 0
+set32 80422E34 33
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_SetupRulesDefaults 0x80481A00
+call gm_801A4014 15 1 0
+until32 8048F7D8 63 1500
+wait 300
+zone Casse-cibles Roy
+set8 r13-77A8*+588 23
+set8 r13-77A8*+589 0
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 57
+set32 80422E2C 23
+set8 80422E30 0
+set32 80422E34 33
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_SetupRulesDefaults 0x80481A00
+call gm_801A4014 15 1 0
+until32 8048F7D8 64 1500
+wait 300
+zone Casse-cibles Ganondorf
+set8 r13-77A8*+588 25
+set8 r13-77A8*+589 0
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 58
+set32 80422E2C 25
+set8 80422E30 0
+set32 80422E34 33
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_SetupRulesDefaults 0x80481A00
+call gm_801A4014 15 1 0
+until32 8048F7D8 65 1500
+wait 300
+zone Classique etat 1
+call gm_801A4014 3 0 0x80463AB8 8 0x801B48C0 0x803DE990
+wait 60
+until8 8046AB38 3 1200
+until8 8046AB3B 1 1500
+wait 300
+zone Classique etat 9
+call gm_801A4014 3 8 0x80463AB8 8 0x801B48C0 0x803DE990
+wait 60
+until8 8046AB38 3 1200
+until8 8046AB3B 9 1500
+wait 300
+zone Classique etat 17
+call gm_801A4014 3 16 0x80463AB8 8 0x801B48C0 0x803DE990
+wait 60
+until8 8046AB38 3 1200
+until8 8046AB3B 17 1500
+wait 300
+zone Classique etat 25
+call gm_801A4014 3 24 0x80463AB8 8 0x801B48C0 0x803DE990
+wait 60
+until8 8046AB38 3 1200
+until8 8046AB3B 25 1500
+wait 300
+zone Classique etat 33
+call gm_801A4014 3 32 0x80463AB8 8 0x801B48C0 0x803DE990
+wait 60
+until8 8046AB38 3 1200
+until8 8046AB3B 33 1500
+wait 300
+zone Classique etat 41
+call gm_801A4014 3 40 0x80463AB8 8 0x801B48C0 0x803DE990
+wait 60
+until8 8046AB38 3 1200
+until8 8046AB3B 41 1500
+wait 300
+zone Classique etat 49
+call gm_801A4014 3 48 0x80463AB8 8 0x801B48C0 0x803DE990
+wait 60
+until8 8046AB38 3 1200
+until8 8046AB3B 49 1500
+wait 300
+zone Classique etat 57
+call gm_801A4014 3 56 0x80463AB8 8 0x801B48C0 0x803DE990
+wait 60
+until8 8046AB38 3 1200
+until8 8046AB3B 57 1500
+wait 300
+zone Classique etat 65
+call gm_801A4014 3 64 0x80463AB8 8 0x801B48C0 0x803DE990
+wait 60
+until8 8046AB38 3 1200
+until8 8046AB3B 65 1500
+wait 300
+zone Classique etat 73
+call gm_801A4014 3 72 0x80463AB8 8 0x801B48C0 0x803DE990
+wait 60
+until8 8046AB38 3 1200
+until8 8046AB3B 73 1500
+wait 300
+zone Classique etat 81
+call gm_801A4014 3 80 0x80463AB8 8 0x801B48C0 0x803DE990
+wait 60
+until8 8046AB38 3 1200
+until8 8046AB3B 81 1500
+wait 300
+zone Classique etat 0
+call gm_801A4014 3 0 0x80463AB8 8 0x801B48C0 0x803DE990
+wait 60
+until8 8046AB38 3 1200
+wait 100
+zone Classique etat 16
+call gm_801A4014 3 16 0x80463AB8 8 0x801B48C0 0x803DE990
+wait 60
+until8 8046AB38 3 1200
+wait 100
+zone Classique etat 40
+call gm_801A4014 3 40 0x80463AB8 8 0x801B48C0 0x803DE990
+wait 60
+until8 8046AB38 3 1200
+wait 100
+zone Classique etat 64
+call gm_801A4014 3 64 0x80463AB8 8 0x801B48C0 0x803DE990
+wait 60
+until8 8046AB38 3 1200
+wait 100
+zone Aventure etat 1
+call gm_801A4014 4 1 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 300
+zone Aventure etat 3
+call gm_801A4014 4 3 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 300
+zone Aventure etat 9
+call gm_801A4014 4 9 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 300
+zone Aventure etat 10
+call gm_801A4014 4 10 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 300
+zone Aventure etat 17
+call gm_801A4014 4 17 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 300
+zone Aventure etat 18
+call gm_801A4014 4 18 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 300
+zone Aventure etat 25
+call gm_801A4014 4 25 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 300
+zone Aventure etat 27
+call gm_801A4014 4 27 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 300
+zone Aventure etat 33
+call gm_801A4014 4 33 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 300
+zone Aventure etat 35
+call gm_801A4014 4 35 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 300
+zone Aventure etat 37
+call gm_801A4014 4 37 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 300
+zone Aventure etat 41
+call gm_801A4014 4 41 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 300
+zone Aventure etat 43
+call gm_801A4014 4 43 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 300
+zone Aventure etat 49
+call gm_801A4014 4 49 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 300
+zone Aventure etat 58
+call gm_801A4014 4 58 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 300
+zone Aventure etat 59
+call gm_801A4014 4 59 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 300
+zone Aventure etat 65
+call gm_801A4014 4 65 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 300
+zone Aventure etat 73
+call gm_801A4014 4 73 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 300
+zone Aventure etat 81
+call gm_801A4014 4 81 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 300
+zone Aventure etat 83
+call gm_801A4014 4 83 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 300
+zone Aventure etat 89
+call gm_801A4014 4 89 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 300
+zone Aventure etat 92
+call gm_801A4014 4 92 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 300
+zone Aventure etat 2
+call gm_801A4014 4 2 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 200
+zone Aventure etat 26
+call gm_801A4014 4 26 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 200
+zone Aventure etat 28
+call gm_801A4014 4 28 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 200
+zone Aventure etat 34
+call gm_801A4014 4 34 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 200
+zone Aventure etat 36
+call gm_801A4014 4 36 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 200
+zone Aventure etat 42
+call gm_801A4014 4 42 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 200
+zone Aventure etat 56
+call gm_801A4014 4 56 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 200
+zone Aventure etat 82
+call gm_801A4014 4 82 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 200
+zone Aventure etat 90
+call gm_801A4014 4 90 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 200
+zone Aventure etat 91
+call gm_801A4014 4 91 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 200
+zone Aventure etat 93
+call gm_801A4014 4 93 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 200
+zone Aventure etat 0
+call gm_801A4014 4 0 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 100
+zone Aventure etat 8
+call gm_801A4014 4 8 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 100
+zone Aventure etat 16
+call gm_801A4014 4 16 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 100
+zone Aventure etat 24
+call gm_801A4014 4 24 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 100
+zone Aventure etat 32
+call gm_801A4014 4 32 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 100
+zone Aventure etat 40
+call gm_801A4014 4 40 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 100
+zone Aventure etat 48
+call gm_801A4014 4 48 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 100
+zone Aventure etat 57
+call gm_801A4014 4 57 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 100
+zone Aventure etat 64
+call gm_801A4014 4 64 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 100
+zone Aventure etat 72
+call gm_801A4014 4 72 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 100
+zone Aventure etat 80
+call gm_801A4014 4 80 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 100
+zone Aventure etat 88
+call gm_801A4014 4 88 0x80463A38 8 0
+wait 60
+until8 8046AB38 4 1200
+wait 100
+zone All-Star etat 0
+call gm_801A4014 5 0 0x80464820 8 0x801B6E90 0x80464820 0
+wait 60
+until8 8046AB38 5 1200
+wait 300
+zone All-Star etat 8
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+call gm_801A4014 5 8 0x80464820 8 0x801B6E90 0x80464820 1
+wait 60
+until8 8046AB38 5 1200
+wait 300
+zone All-Star etat 16
+call gm_801A4014 5 16 0x80464820 8 0x801B6E90 0x80464820 2
+wait 60
+until8 8046AB38 5 1200
+wait 300
+zone All-Star etat 24
+call gm_801A4014 5 24 0x80464820 8 0x801B6E90 0x80464820 3
+wait 60
+until8 8046AB38 5 1200
+wait 300
+zone All-Star etat 32
+call gm_801A4014 5 32 0x80464820 8 0x801B6E90 0x80464820 4
+wait 60
+until8 8046AB38 5 1200
+wait 300
+zone All-Star etat 40
+call gm_801A4014 5 40 0x80464820 8 0x801B6E90 0x80464820 5
+wait 60
+until8 8046AB38 5 1200
+wait 300
+zone All-Star etat 48
+call gm_801A4014 5 48 0x80464820 8 0x801B6E90 0x80464820 6
+wait 60
+until8 8046AB38 5 1200
+wait 300
+zone All-Star etat 56
+call gm_801A4014 5 56 0x80464820 8 0x801B6E90 0x80464820 7
+wait 60
+until8 8046AB38 5 1200
+wait 300
+zone All-Star etat 64
+call gm_801A4014 5 64 0x80464820 8 0x801B6E90 0x80464820 8
+wait 60
+until8 8046AB38 5 1200
+wait 300
+zone All-Star etat 72
+call gm_801A4014 5 72 0x80464820 8 0x801B6E90 0x80464820 9
+wait 60
+until8 8046AB38 5 1200
+wait 300
+zone All-Star etat 80
+call gm_801A4014 5 80 0x80464820 8 0x801B6E90 0x80464820 10
+wait 60
+until8 8046AB38 5 1200
+wait 300
+zone All-Star etat 88
+call gm_801A4014 5 88 0x80464820 8 0x801B6E90 0x80464820 11
+wait 60
+until8 8046AB38 5 1200
+wait 300
+zone All-Star etat 96
+call gm_801A4014 5 96 0x80464820 8 0x801B6E90 0x80464820 12
+wait 60
+until8 8046AB38 5 1200
+wait 300
+zone All-Star etat 1
+call gm_801A4014 5 1 0x80464820 8 0x801B6E90 0x80464820 0
+wait 60
+until8 8046AB38 5 1200
+wait 300
+zone All-Star etat 41
+call gm_801A4014 5 41 0x80464820 8 0x801B6E90 0x80464820 5
+wait 60
+until8 8046AB38 5 1200
+wait 300
+zone Special Mort subite super
+set8 r13-77A8*+740 8
+set8 r13-77A8*+741 1
+set8 r13-77A8*+743 0
+set8 r13-77A8*+74F 9
+set8 r13-77A8*+764 2
+set8 r13-77A8*+765 1
+set8 r13-77A8*+767 0
+set8 r13-77A8*+773 9
+set8 r13-77A8*+788 13
+set8 r13-77A8*+789 1
+set8 r13-77A8*+78B 0
+set8 r13-77A8*+797 9
+set8 r13-77A8*+7AC 5
+set8 r13-77A8*+7AD 1
+set8 r13-77A8*+7AF 0
+set8 r13-77A8*+7BB 9
+set8 r13-77A8*+7D0 33
+set8 r13-77A8*+7D1 3
+set8 r13-77A8*+7F4 33
+set8 r13-77A8*+7F5 3
+set16 r13-77A8*+6EE 31
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 31
+set32 80422E2C 8
+set8 80422E30 0
+set32 80422E34 2
+set8 80422E38 0
+set32 80422E3C 13
+set8 80422E40 0
+set32 80422E44 5
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 16 2 0
+until32 8048F7D8 36 1500
+wait 300
+zone Special Invisible
+set8 r13-77A8*+880 8
+set8 r13-77A8*+881 1
+set8 r13-77A8*+883 0
+set8 r13-77A8*+88F 9
+set8 r13-77A8*+8A4 2
+set8 r13-77A8*+8A5 1
+set8 r13-77A8*+8A7 0
+set8 r13-77A8*+8B3 9
+set8 r13-77A8*+8C8 13
+set8 r13-77A8*+8C9 1
+set8 r13-77A8*+8CB 0
+set8 r13-77A8*+8D7 9
+set8 r13-77A8*+8EC 5
+set8 r13-77A8*+8ED 1
+set8 r13-77A8*+8EF 0
+set8 r13-77A8*+8FB 9
+set8 r13-77A8*+910 33
+set8 r13-77A8*+911 3
+set8 r13-77A8*+934 33
+set8 r13-77A8*+935 3
+set16 r13-77A8*+82E 31
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 31
+set32 80422E2C 8
+set8 80422E30 0
+set32 80422E34 2
+set8 80422E38 0
+set32 80422E3C 13
+set8 80422E40 0
+set32 80422E44 5
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 17 2 0
+until32 8048F7D8 36 1500
+wait 300
+zone Special Ralenti
+set8 r13-77A8*+1280 8
+set8 r13-77A8*+1281 1
+set8 r13-77A8*+1283 0
+set8 r13-77A8*+128F 9
+set8 r13-77A8*+12A4 2
+set8 r13-77A8*+12A5 1
+set8 r13-77A8*+12A7 0
+set8 r13-77A8*+12B3 9
+set8 r13-77A8*+12C8 13
+set8 r13-77A8*+12C9 1
+set8 r13-77A8*+12CB 0
+set8 r13-77A8*+12D7 9
+set8 r13-77A8*+12EC 5
+set8 r13-77A8*+12ED 1
+set8 r13-77A8*+12EF 0
+set8 r13-77A8*+12FB 9
+set8 r13-77A8*+1310 33
+set8 r13-77A8*+1311 3
+set8 r13-77A8*+1334 33
+set8 r13-77A8*+1335 3
+set16 r13-77A8*+122E 31
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 31
+set32 80422E2C 8
+set8 80422E30 0
+set32 80422E34 2
+set8 80422E38 0
+set32 80422E3C 13
+set8 80422E40 0
+set32 80422E44 5
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 18 2 0
+until32 8048F7D8 36 1500
+wait 300
+zone Special Eclair
+set8 r13-77A8*+13C0 8
+set8 r13-77A8*+13C1 1
+set8 r13-77A8*+13C3 0
+set8 r13-77A8*+13CF 9
+set8 r13-77A8*+13E4 2
+set8 r13-77A8*+13E5 1
+set8 r13-77A8*+13E7 0
+set8 r13-77A8*+13F3 9
+set8 r13-77A8*+1408 13
+set8 r13-77A8*+1409 1
+set8 r13-77A8*+140B 0
+set8 r13-77A8*+1417 9
+set8 r13-77A8*+142C 5
+set8 r13-77A8*+142D 1
+set8 r13-77A8*+142F 0
+set8 r13-77A8*+143B 9
+set8 r13-77A8*+1450 33
+set8 r13-77A8*+1451 3
+set8 r13-77A8*+1474 33
+set8 r13-77A8*+1475 3
+set16 r13-77A8*+136E 31
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 31
+set32 80422E2C 8
+set8 80422E30 0
+set32 80422E34 2
+set8 80422E38 0
+set32 80422E3C 13
+set8 80422E40 0
+set32 80422E44 5
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 19 2 0
+until32 8048F7D8 36 1500
+wait 300
+zone Special Mini
+set8 r13-77A8*+EC0 8
+set8 r13-77A8*+EC1 1
+set8 r13-77A8*+EC3 0
+set8 r13-77A8*+ECF 9
+set8 r13-77A8*+EE4 2
+set8 r13-77A8*+EE5 1
+set8 r13-77A8*+EE7 0
+set8 r13-77A8*+EF3 9
+set8 r13-77A8*+F08 13
+set8 r13-77A8*+F09 1
+set8 r13-77A8*+F0B 0
+set8 r13-77A8*+F17 9
+set8 r13-77A8*+F2C 5
+set8 r13-77A8*+F2D 1
+set8 r13-77A8*+F2F 0
+set8 r13-77A8*+F3B 9
+set8 r13-77A8*+F50 33
+set8 r13-77A8*+F51 3
+set8 r13-77A8*+F74 33
+set8 r13-77A8*+F75 3
+set16 r13-77A8*+E6E 31
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 31
+set32 80422E2C 8
+set8 80422E30 0
+set32 80422E34 2
+set8 80422E38 0
+set32 80422E3C 13
+set8 80422E40 0
+set32 80422E44 5
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 32 2 0
+until32 8048F7D8 36 1500
+wait 300
+zone Special Geant
+set8 r13-77A8*+1000 8
+set8 r13-77A8*+1001 1
+set8 r13-77A8*+1003 0
+set8 r13-77A8*+100F 9
+set8 r13-77A8*+1024 2
+set8 r13-77A8*+1025 1
+set8 r13-77A8*+1027 0
+set8 r13-77A8*+1033 9
+set8 r13-77A8*+1048 13
+set8 r13-77A8*+1049 1
+set8 r13-77A8*+104B 0
+set8 r13-77A8*+1057 9
+set8 r13-77A8*+106C 5
+set8 r13-77A8*+106D 1
+set8 r13-77A8*+106F 0
+set8 r13-77A8*+107B 9
+set8 r13-77A8*+1090 33
+set8 r13-77A8*+1091 3
+set8 r13-77A8*+10B4 33
+set8 r13-77A8*+10B5 3
+set16 r13-77A8*+FAE 31
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 31
+set32 80422E2C 8
+set8 80422E30 0
+set32 80422E34 2
+set8 80422E38 0
+set32 80422E3C 13
+set8 80422E40 0
+set32 80422E44 5
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 33 2 0
+until32 8048F7D8 36 1500
+wait 300
+zone Special Endurance
+set8 r13-77A8*+1140 8
+set8 r13-77A8*+1141 1
+set8 r13-77A8*+1143 0
+set8 r13-77A8*+114F 9
+set8 r13-77A8*+1164 2
+set8 r13-77A8*+1165 1
+set8 r13-77A8*+1167 0
+set8 r13-77A8*+1173 9
+set8 r13-77A8*+1188 13
+set8 r13-77A8*+1189 1
+set8 r13-77A8*+118B 0
+set8 r13-77A8*+1197 9
+set8 r13-77A8*+11AC 5
+set8 r13-77A8*+11AD 1
+set8 r13-77A8*+11AF 0
+set8 r13-77A8*+11BB 9
+set8 r13-77A8*+11D0 33
+set8 r13-77A8*+11D1 3
+set8 r13-77A8*+11F4 33
+set8 r13-77A8*+11F5 3
+set16 r13-77A8*+10EE 31
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 31
+set32 80422E2C 8
+set8 80422E30 0
+set32 80422E34 2
+set8 80422E38 0
+set32 80422E3C 13
+set8 80422E40 0
+set32 80422E44 5
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 34 2 0
+until32 8048F7D8 36 1500
+wait 300
+zone Special Camera fixe
+set8 r13-77A8*+B00 8
+set8 r13-77A8*+B01 1
+set8 r13-77A8*+B03 0
+set8 r13-77A8*+B0F 9
+set8 r13-77A8*+B24 2
+set8 r13-77A8*+B25 1
+set8 r13-77A8*+B27 0
+set8 r13-77A8*+B33 9
+set8 r13-77A8*+B48 13
+set8 r13-77A8*+B49 1
+set8 r13-77A8*+B4B 0
+set8 r13-77A8*+B57 9
+set8 r13-77A8*+B6C 5
+set8 r13-77A8*+B6D 1
+set8 r13-77A8*+B6F 0
+set8 r13-77A8*+B7B 9
+set8 r13-77A8*+B90 33
+set8 r13-77A8*+B91 3
+set8 r13-77A8*+BB4 33
+set8 r13-77A8*+BB5 3
+set16 r13-77A8*+AAE 31
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 31
+set32 80422E2C 8
+set8 80422E30 0
+set32 80422E34 2
+set8 80422E38 0
+set32 80422E3C 13
+set8 80422E40 0
+set32 80422E44 5
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 45 2 0
+until32 8048F7D8 36 1500
+wait 300
+zone Special Un bouton
+set8 r13-77A8*+C40 8
+set8 r13-77A8*+C41 1
+set8 r13-77A8*+C43 0
+set8 r13-77A8*+C4F 9
+set8 r13-77A8*+C64 2
+set8 r13-77A8*+C65 1
+set8 r13-77A8*+C67 0
+set8 r13-77A8*+C73 9
+set8 r13-77A8*+C88 13
+set8 r13-77A8*+C89 1
+set8 r13-77A8*+C8B 0
+set8 r13-77A8*+C97 9
+set8 r13-77A8*+CAC 5
+set8 r13-77A8*+CAD 1
+set8 r13-77A8*+CAF 0
+set8 r13-77A8*+CBB 9
+set8 r13-77A8*+CD0 33
+set8 r13-77A8*+CD1 3
+set8 r13-77A8*+CF4 33
+set8 r13-77A8*+CF5 3
+set16 r13-77A8*+BEE 31
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 31
+set32 80422E2C 8
+set8 80422E30 0
+set32 80422E34 2
+set8 80422E38 0
+set32 80422E3C 13
+set8 80422E40 0
+set32 80422E44 5
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 47 2 0
+until32 8048F7D8 36 1500
+wait 300
+zone Home-Run
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+call gm_SetupRulesDefaults 0x804886B0
+call gm_SetupAllPlayerDefaults 0x80488710
+set8 80488710 8
+set8 80488711 0
+set8 80488734 31
+set8 80488735 1
+set8 80488736 1
+set8 8048873D 1
+set8 80488742 15
+set32 80488750 1065353216
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 84
+set32 80422E2C 8
+set8 80422E30 0
+set32 80422E34 31
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 35 1 0
+until32 8048F7D8 67 1500
+wait 300
+zone Multi-Man 10
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+call gm_SetupAllPlayerDefaults r13-77A8*+1500
+set8 r13-77A8*+1500 8
+set8 r13-77A8*+1501 0
+set8 r13-77A8*+1503 0
+set8 r13-77A8*+150F 9
+set8 r13-77A8*+1524 33
+set8 r13-77A8*+1525 3
+set8 r13-77A8*+1548 33
+set8 r13-77A8*+1549 3
+set8 r13-77A8*+156C 33
+set8 r13-77A8*+156D 3
+set8 r13-77A8*+1590 33
+set8 r13-77A8*+1591 3
+set8 r13-77A8*+15B4 33
+set8 r13-77A8*+15B5 3
+set32 8048F7D8 0
+call gm_SetupRulesDefaults r13-77A8*+14A0
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 31
+set32 80422E2C 8
+set8 80422E30 0
+set32 80422E34 27
+set8 80422E38 0
+set32 80422E3C 28
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 36 1 0
+until32 8048F7D8 36 1500
+wait 400
+zone Multi-Man 100
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+call gm_SetupAllPlayerDefaults r13-77A8*+1500
+set8 r13-77A8*+1500 8
+set8 r13-77A8*+1501 0
+set8 r13-77A8*+1503 0
+set8 r13-77A8*+150F 9
+set8 r13-77A8*+1524 33
+set8 r13-77A8*+1525 3
+set8 r13-77A8*+1548 33
+set8 r13-77A8*+1549 3
+set8 r13-77A8*+156C 33
+set8 r13-77A8*+156D 3
+set8 r13-77A8*+1590 33
+set8 r13-77A8*+1591 3
+set8 r13-77A8*+15B4 33
+set8 r13-77A8*+15B5 3
+set32 8048F7D8 0
+call gm_SetupRulesDefaults r13-77A8*+14A0
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 31
+set32 80422E2C 8
+set8 80422E30 0
+set32 80422E34 27
+set8 80422E38 0
+set32 80422E3C 28
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 37 1 0
+until32 8048F7D8 36 1500
+wait 400
+zone Multi-Man 3 minutes
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+call gm_SetupAllPlayerDefaults r13-77A8*+1500
+set8 r13-77A8*+1500 8
+set8 r13-77A8*+1501 0
+set8 r13-77A8*+1503 0
+set8 r13-77A8*+150F 9
+set8 r13-77A8*+1524 33
+set8 r13-77A8*+1525 3
+set8 r13-77A8*+1548 33
+set8 r13-77A8*+1549 3
+set8 r13-77A8*+156C 33
+set8 r13-77A8*+156D 3
+set8 r13-77A8*+1590 33
+set8 r13-77A8*+1591 3
+set8 r13-77A8*+15B4 33
+set8 r13-77A8*+15B5 3
+set32 8048F7D8 0
+call gm_SetupRulesDefaults r13-77A8*+14A0
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 31
+set32 80422E2C 8
+set8 80422E30 0
+set32 80422E34 27
+set8 80422E38 0
+set32 80422E3C 28
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 38 1 0
+until32 8048F7D8 36 1500
+wait 400
+zone Multi-Man 15 minutes
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+call gm_SetupAllPlayerDefaults r13-77A8*+1500
+set8 r13-77A8*+1500 8
+set8 r13-77A8*+1501 0
+set8 r13-77A8*+1503 0
+set8 r13-77A8*+150F 9
+set8 r13-77A8*+1524 33
+set8 r13-77A8*+1525 3
+set8 r13-77A8*+1548 33
+set8 r13-77A8*+1549 3
+set8 r13-77A8*+156C 33
+set8 r13-77A8*+156D 3
+set8 r13-77A8*+1590 33
+set8 r13-77A8*+1591 3
+set8 r13-77A8*+15B4 33
+set8 r13-77A8*+15B5 3
+set32 8048F7D8 0
+call gm_SetupRulesDefaults r13-77A8*+14A0
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 31
+set32 80422E2C 8
+set8 80422E30 0
+set32 80422E34 27
+set8 80422E38 0
+set32 80422E3C 28
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 39 1 0
+until32 8048F7D8 36 1500
+wait 400
+zone Multi-Man Infini
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+call gm_SetupAllPlayerDefaults r13-77A8*+1500
+set8 r13-77A8*+1500 8
+set8 r13-77A8*+1501 0
+set8 r13-77A8*+1503 0
+set8 r13-77A8*+150F 9
+set8 r13-77A8*+1524 33
+set8 r13-77A8*+1525 3
+set8 r13-77A8*+1548 33
+set8 r13-77A8*+1549 3
+set8 r13-77A8*+156C 33
+set8 r13-77A8*+156D 3
+set8 r13-77A8*+1590 33
+set8 r13-77A8*+1591 3
+set8 r13-77A8*+15B4 33
+set8 r13-77A8*+15B5 3
+set32 8048F7D8 0
+call gm_SetupRulesDefaults r13-77A8*+14A0
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 31
+set32 80422E2C 8
+set8 80422E30 0
+set32 80422E34 27
+set8 80422E38 0
+set32 80422E3C 28
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 40 1 0
+until32 8048F7D8 36 1500
+wait 400
+zone Multi-Man Cruel
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+call gm_SetupAllPlayerDefaults r13-77A8*+1500
+set8 r13-77A8*+1500 8
+set8 r13-77A8*+1501 0
+set8 r13-77A8*+1503 0
+set8 r13-77A8*+150F 9
+set8 r13-77A8*+1524 33
+set8 r13-77A8*+1525 3
+set8 r13-77A8*+1548 33
+set8 r13-77A8*+1549 3
+set8 r13-77A8*+156C 33
+set8 r13-77A8*+156D 3
+set8 r13-77A8*+1590 33
+set8 r13-77A8*+1591 3
+set8 r13-77A8*+15B4 33
+set8 r13-77A8*+15B5 3
+set32 8048F7D8 0
+call gm_SetupRulesDefaults r13-77A8*+14A0
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 31
+set32 80422E2C 8
+set8 80422E30 0
+set32 80422E34 27
+set8 80422E38 0
+set32 80422E3C 28
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 41 1 0
+until32 8048F7D8 36 1500
+wait 400
+zone Entrainement
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+call gm_SetupAllPlayerDefaults r13-77A8*+D80
+set8 r13-77A8*+D80 8
+set8 r13-77A8*+D81 0
+set8 r13-77A8*+D83 0
+set8 r13-77A8*+D8F 9
+set8 r13-77A8*+DA4 2
+set8 r13-77A8*+DA5 1
+set8 r13-77A8*+DA7 0
+set8 r13-77A8*+DB3 9
+set8 r13-77A8*+DC8 33
+set8 r13-77A8*+DC9 3
+set8 r13-77A8*+DEC 33
+set8 r13-77A8*+DED 3
+set8 r13-77A8*+E10 33
+set8 r13-77A8*+E11 3
+set8 r13-77A8*+E34 33
+set8 r13-77A8*+E35 3
+call gm_SetupRulesDefaults r13-77A8*+D20
+set16 r13-77A8*+D2E 31
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 31
+set32 80422E2C 8
+set8 80422E30 0
+set32 80422E34 2
+set8 80422E38 0
+set32 80422E3C 33
+set8 80422E40 0
+set32 80422E44 33
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+call gm_801A4014 31 2 0
+until32 8048F7D8 36 1500
+wait 300
+zone Evenement 1
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 0
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 2
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 1
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 3
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 2
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 4
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 3
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 5
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 4
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 6
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 5
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 7
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 6
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 8
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 7
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 9
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 8
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 10
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 9
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 11
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 10
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 12
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 11
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 13
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 12
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 14
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 13
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+until32 8048F7D8 68 1500
+wait 400
+zone Evenement 15
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 14
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 16
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 15
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 17
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 16
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 18
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 17
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 19
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 18
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 20
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 19
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 21
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 20
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 22
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 21
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 23
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 22
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 24
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 23
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 25
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 24
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 26
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 25
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+until32 8048F7D8 69 1500
+wait 400
+zone Evenement 27
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 26
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 28
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 27
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 29
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 28
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 30
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 29
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 31
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 30
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 32
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 31
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 33
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 32
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 34
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 33
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 35
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 34
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 36
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 35
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 37
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 36
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 38
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 37
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 39
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 38
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 40
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 39
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 41
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 40
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 42
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 41
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 43
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 42
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 44
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 43
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 45
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 44
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 46
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 45
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 47
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 46
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+until32 8048F7D8 70 1500
+wait 400
+zone Evenement 48
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 47
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 49
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 48
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 50
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 49
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Evenement 51
+call gm_801A4014 0 0 0
+wait 90
+until8 8046AB38 0 1200
+wait 60
+set8 r13-77A8*+539 50
+set8 r13-77A8*+536 8
+set8 r13-77A8*+537 0
+set8 r13-77A8*+538 120
+set8 r13-77A8*+53C 255
+set8 r13-77A8*+53D 255
+set8 r13-77A8*+53E 255
+set32 8048F7D8 0
+call gm_801A4014 46 1 0
+wait 60
+until8 8046AB38 46 1200
+wait 400
+zone Combat d une minute
+set8 r13-77A8*+600 8
+set8 r13-77A8*+601 1
+set8 r13-77A8*+603 0
+set8 r13-77A8*+60F 9
+set8 r13-77A8*+624 2
+set8 r13-77A8*+625 1
+set8 r13-77A8*+627 0
+set8 r13-77A8*+633 9
+set8 r13-77A8*+648 13
+set8 r13-77A8*+649 1
+set8 r13-77A8*+64B 0
+set8 r13-77A8*+657 9
+set8 r13-77A8*+66C 5
+set8 r13-77A8*+66D 1
+set8 r13-77A8*+66F 0
+set8 r13-77A8*+67B 9
+set8 r13-77A8*+690 33
+set8 r13-77A8*+691 3
+set8 r13-77A8*+6B4 33
+set8 r13-77A8*+6B5 3
+set16 r13-77A8*+5AE 31
+set32 80422E1C 1
+set32 80422E20 1
+set32 80422E28 31
+set32 80422E2C 8
+set8 80422E30 0
+set32 80422E34 2
+set8 80422E38 0
+set32 80422E3C 13
+set8 80422E40 0
+set32 80422E44 5
+set8 80422E48 0
+set32 80422E4C 33
+set8 80422E50 0
+set32 80422E54 33
+set8 80422E58 0
+set32 80422E5C 33
+set8 80422E60 0
+set32 80422E64 33
+set8 80422E68 0
+set8 r13-77A8*+185A 0
+set8 r13-77A8*+185B 1
+call gm_801A4014 2 2 0
+until32 8048F7D8 36 1500
+wait 3700
+zone Resultats
+until8 8046AB3B 4 3000
+wait 600
+zone Resultats, detail
+press a
+wait 200
+set8 r13-77A8*+185B 2

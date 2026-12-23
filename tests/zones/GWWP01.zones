@@ -1,0 +1,930 @@
+# Wario World PAL: the game's own scene change, fn_8003053C(scene), as its debug LAUNCHER (scene 0) calls it with START.
+# 802081BC: the scene that runs (0-42, 2 while loading): the proof. 802081B4 for a scene R: what the trapdoor
+# of the level gives, 0xRRKKSS: point to come back to, kind (2 closed room, 1 open sky; 0 loads no floor: Wario falls for
+# ever in the dark), room 0-7. The 64 values are read in the levels F in memory. 801DA5C0: the room loaded, the proof.
+# 801D00D0: Wario's life kept from a scene to the next (8 half hearts), 801D00C0*+D8 the player's own: held, or he dies
+# in F22 and GAME OVER covers every zone after it.
+# F level, R sub-levels (8 rooms), B boss of the level, P where Wario falls; the third F of a world is its boss.
+until32 802081BC 3 7200
+wait 300
+zone TITLE
+wait 60
+zone LAUNCHER (debug, resets the save data)
+call fn_8003053C 0
+until32 802081BC 0 1800
+wait 60
+zone PLATFORM
+set32 802081B4 0
+set32 801D00D0 8
+call fn_8003053C 6
+until32 802081BC 2 900
+until32 802081BC 6 3000
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone F11 - Excitement Central
+set32 802081B4 0
+set32 801D00D0 8
+call fn_8003053C 7
+until32 802081BC 2 900
+until32 802081BC 7 3000
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R11 room 0 - Excitement Central
+set32 802081B4 0x20200
+set32 801D00D0 8
+call fn_8003053C 8
+until32 802081BC 2 900
+until32 802081BC 8 3000
+until32 801DA5C0 0 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R11 room 1 - Excitement Central
+set32 802081B4 0x40201
+set32 801D00D0 8
+call fn_8003053C 8
+until32 802081BC 2 900
+until32 802081BC 8 3000
+until32 801DA5C0 1 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R11 room 2 - Excitement Central
+set32 802081B4 0x60202
+set32 801D00D0 8
+call fn_8003053C 8
+until32 802081BC 2 900
+until32 802081BC 8 3000
+until32 801DA5C0 2 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R11 room 3 - Excitement Central
+set32 802081B4 0x80203
+set32 801D00D0 8
+call fn_8003053C 8
+until32 802081BC 2 900
+until32 802081BC 8 3000
+until32 801DA5C0 3 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R11 room 4 - Excitement Central
+set32 802081B4 0xA0204
+set32 801D00D0 8
+call fn_8003053C 8
+until32 802081BC 2 900
+until32 802081BC 8 3000
+until32 801DA5C0 4 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R11 room 5 - Excitement Central
+set32 802081B4 0xC0205
+set32 801D00D0 8
+call fn_8003053C 8
+until32 802081BC 2 900
+until32 802081BC 8 3000
+until32 801DA5C0 5 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R11 room 6 - Excitement Central
+set32 802081B4 0xE0206
+set32 801D00D0 8
+call fn_8003053C 8
+until32 802081BC 2 900
+until32 802081BC 8 3000
+until32 801DA5C0 6 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R11 room 7 - Excitement Central
+set32 802081B4 0x100207
+set32 801D00D0 8
+call fn_8003053C 8
+until32 802081BC 2 900
+until32 802081BC 8 3000
+until32 801DA5C0 7 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone B11 - Excitement Central
+set32 802081B4 0
+set32 801D00D0 8
+call fn_8003053C 9
+until32 802081BC 2 900
+until32 802081BC 9 3000
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone P11 - Excitement Central
+set32 802081B4 0
+set32 801D00D0 8
+call fn_8003053C 10
+until32 802081BC 2 900
+until32 802081BC 10 3000
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone F12 - Excitement Central
+set32 802081B4 0
+set32 801D00D0 8
+call fn_8003053C 11
+until32 802081BC 2 900
+until32 802081BC 11 3000
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R12 room 0 - Excitement Central
+set32 802081B4 0x20100
+set32 801D00D0 8
+call fn_8003053C 12
+until32 802081BC 2 900
+until32 802081BC 12 3000
+until32 801DA5C0 0 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R12 room 1 - Excitement Central
+set32 802081B4 0x40201
+set32 801D00D0 8
+call fn_8003053C 12
+until32 802081BC 2 900
+until32 802081BC 12 3000
+until32 801DA5C0 1 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R12 room 2 - Excitement Central
+set32 802081B4 0x60102
+set32 801D00D0 8
+call fn_8003053C 12
+until32 802081BC 2 900
+until32 802081BC 12 3000
+until32 801DA5C0 2 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R12 room 3 - Excitement Central
+set32 802081B4 0x80203
+set32 801D00D0 8
+call fn_8003053C 12
+until32 802081BC 2 900
+until32 802081BC 12 3000
+until32 801DA5C0 3 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R12 room 4 - Excitement Central
+set32 802081B4 0xB0104
+set32 801D00D0 8
+call fn_8003053C 12
+until32 802081BC 2 900
+until32 802081BC 12 3000
+until32 801DA5C0 4 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R12 room 5 - Excitement Central
+set32 802081B4 0xD0105
+set32 801D00D0 8
+call fn_8003053C 12
+until32 802081BC 2 900
+until32 802081BC 12 3000
+until32 801DA5C0 5 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R12 room 6 - Excitement Central
+set32 802081B4 0xF0206
+set32 801D00D0 8
+call fn_8003053C 12
+until32 802081BC 2 900
+until32 802081BC 12 3000
+until32 801DA5C0 6 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R12 room 7 - Excitement Central
+set32 802081B4 0x110207
+set32 801D00D0 8
+call fn_8003053C 12
+until32 802081BC 2 900
+until32 802081BC 12 3000
+until32 801DA5C0 7 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone B12 - Excitement Central
+set32 802081B4 0
+set32 801D00D0 8
+call fn_8003053C 13
+until32 802081BC 2 900
+until32 802081BC 13 3000
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone P12 - Excitement Central
+set32 802081B4 0
+set32 801D00D0 8
+call fn_8003053C 14
+until32 802081BC 2 900
+until32 802081BC 14 3000
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone F13 - Excitement Central
+set32 802081B4 0
+set32 801D00D0 8
+call fn_8003053C 15
+until32 802081BC 2 900
+until32 802081BC 15 3000
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone F21 - Spooktastic World
+set32 802081B4 0
+set32 801D00D0 8
+call fn_8003053C 16
+until32 802081BC 2 900
+until32 802081BC 16 3000
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R21 room 0 - Spooktastic World
+set32 802081B4 0x20200
+set32 801D00D0 8
+call fn_8003053C 17
+until32 802081BC 2 900
+until32 802081BC 17 3000
+until32 801DA5C0 0 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R21 room 1 - Spooktastic World
+set32 802081B4 0x40201
+set32 801D00D0 8
+call fn_8003053C 17
+until32 802081BC 2 900
+until32 802081BC 17 3000
+until32 801DA5C0 1 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R21 room 2 - Spooktastic World
+set32 802081B4 0x60102
+set32 801D00D0 8
+call fn_8003053C 17
+until32 802081BC 2 900
+until32 802081BC 17 3000
+until32 801DA5C0 2 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R21 room 3 - Spooktastic World
+set32 802081B4 0x80103
+set32 801D00D0 8
+call fn_8003053C 17
+until32 802081BC 2 900
+until32 802081BC 17 3000
+until32 801DA5C0 3 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R21 room 4 - Spooktastic World
+set32 802081B4 0xA0204
+set32 801D00D0 8
+call fn_8003053C 17
+until32 802081BC 2 900
+until32 802081BC 17 3000
+until32 801DA5C0 4 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R21 room 5 - Spooktastic World
+set32 802081B4 0xC0205
+set32 801D00D0 8
+call fn_8003053C 17
+until32 802081BC 2 900
+until32 802081BC 17 3000
+until32 801DA5C0 5 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R21 room 6 - Spooktastic World
+set32 802081B4 0xE0106
+set32 801D00D0 8
+call fn_8003053C 17
+until32 802081BC 2 900
+until32 802081BC 17 3000
+until32 801DA5C0 6 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R21 room 7 - Spooktastic World
+set32 802081B4 0x100107
+set32 801D00D0 8
+call fn_8003053C 17
+until32 802081BC 2 900
+until32 802081BC 17 3000
+until32 801DA5C0 7 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone B21 - Spooktastic World
+set32 802081B4 0
+set32 801D00D0 8
+call fn_8003053C 18
+until32 802081BC 2 900
+until32 802081BC 18 3000
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone P21 - Spooktastic World
+set32 802081B4 0
+set32 801D00D0 8
+call fn_8003053C 19
+until32 802081BC 2 900
+until32 802081BC 19 3000
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone F22 - Spooktastic World
+set32 802081B4 0
+set32 801D00D0 8
+call fn_8003053C 20
+until32 802081BC 2 900
+until32 802081BC 20 3000
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R22 room 0 - Spooktastic World
+set32 802081B4 0x20200
+set32 801D00D0 8
+call fn_8003053C 21
+until32 802081BC 2 900
+until32 802081BC 21 3000
+until32 801DA5C0 0 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R22 room 1 - Spooktastic World
+set32 802081B4 0x40201
+set32 801D00D0 8
+call fn_8003053C 21
+until32 802081BC 2 900
+until32 802081BC 21 3000
+until32 801DA5C0 1 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R22 room 2 - Spooktastic World
+set32 802081B4 0x60102
+set32 801D00D0 8
+call fn_8003053C 21
+until32 802081BC 2 900
+until32 802081BC 21 3000
+until32 801DA5C0 2 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R22 room 3 - Spooktastic World
+set32 802081B4 0x70203
+set32 801D00D0 8
+call fn_8003053C 21
+until32 802081BC 2 900
+until32 802081BC 21 3000
+until32 801DA5C0 3 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R22 room 4 - Spooktastic World
+set32 802081B4 0x90104
+set32 801D00D0 8
+call fn_8003053C 21
+until32 802081BC 2 900
+until32 802081BC 21 3000
+until32 801DA5C0 4 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R22 room 5 - Spooktastic World
+set32 802081B4 0xA0105
+set32 801D00D0 8
+call fn_8003053C 21
+until32 802081BC 2 900
+until32 802081BC 21 3000
+until32 801DA5C0 5 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R22 room 6 - Spooktastic World
+set32 802081B4 0xB0206
+set32 801D00D0 8
+call fn_8003053C 21
+until32 802081BC 2 900
+until32 802081BC 21 3000
+until32 801DA5C0 6 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R22 room 7 - Spooktastic World
+set32 802081B4 0xD0107
+set32 801D00D0 8
+call fn_8003053C 21
+until32 802081BC 2 900
+until32 802081BC 21 3000
+until32 801DA5C0 7 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone B22 - Spooktastic World
+set32 802081B4 0
+set32 801D00D0 8
+call fn_8003053C 22
+until32 802081BC 2 900
+until32 802081BC 22 3000
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone P22 - Spooktastic World
+set32 802081B4 0
+set32 801D00D0 8
+call fn_8003053C 23
+until32 802081BC 2 900
+until32 802081BC 23 3000
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone F23 - Spooktastic World
+set32 802081B4 0
+set32 801D00D0 8
+call fn_8003053C 24
+until32 802081BC 2 900
+until32 802081BC 24 3000
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone F41 - Thrillsville
+set32 802081B4 0
+set32 801D00D0 8
+call fn_8003053C 25
+until32 802081BC 2 900
+until32 802081BC 25 3000
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R41 room 0 - Thrillsville
+set32 802081B4 0x20200
+set32 801D00D0 8
+call fn_8003053C 26
+until32 802081BC 2 900
+until32 802081BC 26 3000
+until32 801DA5C0 0 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R41 room 1 - Thrillsville
+set32 802081B4 0x40201
+set32 801D00D0 8
+call fn_8003053C 26
+until32 802081BC 2 900
+until32 802081BC 26 3000
+until32 801DA5C0 1 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R41 room 2 - Thrillsville
+set32 802081B4 0x60102
+set32 801D00D0 8
+call fn_8003053C 26
+until32 802081BC 2 900
+until32 802081BC 26 3000
+until32 801DA5C0 2 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R41 room 3 - Thrillsville
+set32 802081B4 0x80203
+set32 801D00D0 8
+call fn_8003053C 26
+until32 802081BC 2 900
+until32 802081BC 26 3000
+until32 801DA5C0 3 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R41 room 4 - Thrillsville
+set32 802081B4 0xA0104
+set32 801D00D0 8
+call fn_8003053C 26
+until32 802081BC 2 900
+until32 802081BC 26 3000
+until32 801DA5C0 4 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R41 room 5 - Thrillsville
+set32 802081B4 0xC0105
+set32 801D00D0 8
+call fn_8003053C 26
+until32 802081BC 2 900
+until32 802081BC 26 3000
+until32 801DA5C0 5 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R41 room 6 - Thrillsville
+set32 802081B4 0xE0206
+set32 801D00D0 8
+call fn_8003053C 26
+until32 802081BC 2 900
+until32 802081BC 26 3000
+until32 801DA5C0 6 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R41 room 7 - Thrillsville
+set32 802081B4 0x100107
+set32 801D00D0 8
+call fn_8003053C 26
+until32 802081BC 2 900
+until32 802081BC 26 3000
+until32 801DA5C0 7 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone B41 - Thrillsville
+set32 802081B4 0
+set32 801D00D0 8
+call fn_8003053C 27
+until32 802081BC 2 900
+until32 802081BC 27 3000
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone P41 - Thrillsville
+set32 802081B4 0
+set32 801D00D0 8
+call fn_8003053C 28
+until32 802081BC 2 900
+until32 802081BC 28 3000
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone F42 - Thrillsville
+set32 802081B4 0
+set32 801D00D0 8
+call fn_8003053C 29
+until32 802081BC 2 900
+until32 802081BC 29 3000
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R42 room 0 - Thrillsville
+set32 802081B4 0x20200
+set32 801D00D0 8
+call fn_8003053C 30
+until32 802081BC 2 900
+until32 802081BC 30 3000
+until32 801DA5C0 0 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R42 room 1 - Thrillsville
+set32 802081B4 0x40201
+set32 801D00D0 8
+call fn_8003053C 30
+until32 802081BC 2 900
+until32 802081BC 30 3000
+until32 801DA5C0 1 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R42 room 2 - Thrillsville
+set32 802081B4 0x60202
+set32 801D00D0 8
+call fn_8003053C 30
+until32 802081BC 2 900
+until32 802081BC 30 3000
+until32 801DA5C0 2 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R42 room 3 - Thrillsville
+set32 802081B4 0x80103
+set32 801D00D0 8
+call fn_8003053C 30
+until32 802081BC 2 900
+until32 802081BC 30 3000
+until32 801DA5C0 3 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R42 room 4 - Thrillsville
+set32 802081B4 0xA0104
+set32 801D00D0 8
+call fn_8003053C 30
+until32 802081BC 2 900
+until32 802081BC 30 3000
+until32 801DA5C0 4 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R42 room 5 - Thrillsville
+set32 802081B4 0xC0105
+set32 801D00D0 8
+call fn_8003053C 30
+until32 802081BC 2 900
+until32 802081BC 30 3000
+until32 801DA5C0 5 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R42 room 6 - Thrillsville
+set32 802081B4 0xE0106
+set32 801D00D0 8
+call fn_8003053C 30
+until32 802081BC 2 900
+until32 802081BC 30 3000
+until32 801DA5C0 6 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R42 room 7 - Thrillsville
+set32 802081B4 0x100207
+set32 801D00D0 8
+call fn_8003053C 30
+until32 802081BC 2 900
+until32 802081BC 30 3000
+until32 801DA5C0 7 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone B42 - Thrillsville
+set32 802081B4 0
+set32 801D00D0 8
+call fn_8003053C 31
+until32 802081BC 2 900
+until32 802081BC 31 3000
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone P42 - Thrillsville
+set32 802081B4 0
+set32 801D00D0 8
+call fn_8003053C 32
+until32 802081BC 2 900
+until32 802081BC 32 3000
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone F43 - Thrillsville
+set32 802081B4 0
+set32 801D00D0 8
+call fn_8003053C 33
+until32 802081BC 2 900
+until32 802081BC 33 3000
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone F51 - Sparkle Land
+set32 802081B4 0
+set32 801D00D0 8
+call fn_8003053C 34
+until32 802081BC 2 900
+until32 802081BC 34 3000
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R51 room 0 - Sparkle Land
+set32 802081B4 0x20200
+set32 801D00D0 8
+call fn_8003053C 35
+until32 802081BC 2 900
+until32 802081BC 35 3000
+until32 801DA5C0 0 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R51 room 1 - Sparkle Land
+set32 802081B4 0x40101
+set32 801D00D0 8
+call fn_8003053C 35
+until32 802081BC 2 900
+until32 802081BC 35 3000
+until32 801DA5C0 1 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R51 room 2 - Sparkle Land
+set32 802081B4 0x60102
+set32 801D00D0 8
+call fn_8003053C 35
+until32 802081BC 2 900
+until32 802081BC 35 3000
+until32 801DA5C0 2 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R51 room 3 - Sparkle Land
+set32 802081B4 0x80203
+set32 801D00D0 8
+call fn_8003053C 35
+until32 802081BC 2 900
+until32 802081BC 35 3000
+until32 801DA5C0 3 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R51 room 4 - Sparkle Land
+set32 802081B4 0xA0104
+set32 801D00D0 8
+call fn_8003053C 35
+until32 802081BC 2 900
+until32 802081BC 35 3000
+until32 801DA5C0 4 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R51 room 5 - Sparkle Land
+set32 802081B4 0xC0205
+set32 801D00D0 8
+call fn_8003053C 35
+until32 802081BC 2 900
+until32 802081BC 35 3000
+until32 801DA5C0 5 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R51 room 6 - Sparkle Land
+set32 802081B4 0xE0106
+set32 801D00D0 8
+call fn_8003053C 35
+until32 802081BC 2 900
+until32 802081BC 35 3000
+until32 801DA5C0 6 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R51 room 7 - Sparkle Land
+set32 802081B4 0x100207
+set32 801D00D0 8
+call fn_8003053C 35
+until32 802081BC 2 900
+until32 802081BC 35 3000
+until32 801DA5C0 7 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone B51 - Sparkle Land
+set32 802081B4 0
+set32 801D00D0 8
+call fn_8003053C 36
+until32 802081BC 2 900
+until32 802081BC 36 3000
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone P51 - Sparkle Land
+set32 802081B4 0
+set32 801D00D0 8
+call fn_8003053C 37
+until32 802081BC 2 900
+until32 802081BC 37 3000
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone F52 - Sparkle Land
+set32 802081B4 0
+set32 801D00D0 8
+call fn_8003053C 38
+until32 802081BC 2 900
+until32 802081BC 38 3000
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R52 room 0 - Sparkle Land
+set32 802081B4 0x20100
+set32 801D00D0 8
+call fn_8003053C 39
+until32 802081BC 2 900
+until32 802081BC 39 3000
+until32 801DA5C0 0 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R52 room 1 - Sparkle Land
+set32 802081B4 0x40201
+set32 801D00D0 8
+call fn_8003053C 39
+until32 802081BC 2 900
+until32 802081BC 39 3000
+until32 801DA5C0 1 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R52 room 2 - Sparkle Land
+set32 802081B4 0x60102
+set32 801D00D0 8
+call fn_8003053C 39
+until32 802081BC 2 900
+until32 802081BC 39 3000
+until32 801DA5C0 2 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R52 room 3 - Sparkle Land
+set32 802081B4 0x80103
+set32 801D00D0 8
+call fn_8003053C 39
+until32 802081BC 2 900
+until32 802081BC 39 3000
+until32 801DA5C0 3 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R52 room 4 - Sparkle Land
+set32 802081B4 0xA0204
+set32 801D00D0 8
+call fn_8003053C 39
+until32 802081BC 2 900
+until32 802081BC 39 3000
+until32 801DA5C0 4 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R52 room 5 - Sparkle Land
+set32 802081B4 0xC0105
+set32 801D00D0 8
+call fn_8003053C 39
+until32 802081BC 2 900
+until32 802081BC 39 3000
+until32 801DA5C0 5 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R52 room 6 - Sparkle Land
+set32 802081B4 0xE0206
+set32 801D00D0 8
+call fn_8003053C 39
+until32 802081BC 2 900
+until32 802081BC 39 3000
+until32 801DA5C0 6 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone R52 room 7 - Sparkle Land
+set32 802081B4 0x100207
+set32 801D00D0 8
+call fn_8003053C 39
+until32 802081BC 2 900
+until32 802081BC 39 3000
+until32 801DA5C0 7 600
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone B52 - Sparkle Land
+set32 802081B4 0
+set32 801D00D0 8
+call fn_8003053C 40
+until32 802081BC 2 900
+until32 802081BC 40 3000
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone P52 - Sparkle Land
+set32 802081B4 0
+set32 801D00D0 8
+call fn_8003053C 41
+until32 802081BC 2 900
+until32 802081BC 41 3000
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+zone F53 - Sparkle Land
+set32 802081B4 0
+set32 801D00D0 8
+call fn_8003053C 42
+until32 802081BC 2 900
+until32 802081BC 42 3000
+wait 200
+hold32 801D00C0*+D8 8
+until32 801D00D0 8 300
+# F53 may be in its own fade (Wario fell off the ship): a scene asked for during it never comes
+zone OPENING
+wait 400
+set32 802081B4 0
+call fn_8003053C 4
+until32 802081BC 2 900
+until32 802081BC 4 3000
+wait 200
+zone ENDING
+set32 802081B4 0
+call fn_8003053C 5
+until32 802081BC 2 900
+until32 802081BC 5 3000
+wait 200

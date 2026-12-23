@@ -1,0 +1,4976 @@
+# WarioWare, Inc.: Mega Party Game$! (GZWP01, Europe) - BROUILLON, jamais lance. Voir GZWP01.md
+# files/balloon.elf du disque est le main.dol au bit pres, avec tous ses noms : les noms ci-dessous en viennent.
+# 80233D18 menuSong_ID : -1 hors du menu, autre chose dans le menu. 80263520 = cPause+4 : 3 = "quitter le jeu" choisi.
+# call 9046B964 r29 <mode> <argument> : la fonction du menu qui lance un mode ; r29 = l'objet du menu, valable seulement
+# quand c'est la boucle du menu (9047ADE4) qui lit la manette : toujours attendre le menu avant.
+# Amorcage (langue, 50/60 Hz, carte memoire, titre) : a la manette, a regler en jeu.
+press start 4
+wait 150
+press a 4
+wait 150
+press start 4
+wait 150
+press a 4
+wait 150
+press start 4
+wait 150
+press a 4
+wait 150
+press start 4
+wait 150
+press a 4
+wait 150
+press start 4
+wait 150
+press a 4
+wait 150
+press start 4
+wait 150
+press a 4
+wait 150
+unless32 80233D18 0xFFFFFFFF 6000
+press b 4
+wait 60
+press b 4
+wait 120
+
+zone menu_principal
+unless32 80233D18 0xFFFFFFFF
+
+zone stage_clear_0_Intro
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+call 9046B964 r29 1 0
+press a 4
+wait 75
+press a 4
+wait 75
+press a 4
+wait 75
+until32 800030C8*+10*+30*+2340*+0 0
+until32 800030C8*+10*+30*+2340*+90 0
+
+zone stage_clear_1_Sports
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+call 9046B964 r29 1 1
+press a 4
+wait 75
+press a 4
+wait 75
+press a 4
+wait 75
+until32 800030C8*+10*+30*+2340*+0 0
+until32 800030C8*+10*+30*+2340*+90 1
+
+zone stage_clear_2_SF
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+call 9046B964 r29 1 2
+press a 4
+wait 75
+press a 4
+wait 75
+press a 4
+wait 75
+until32 800030C8*+10*+30*+2340*+0 0
+until32 800030C8*+10*+30*+2340*+90 2
+
+zone stage_clear_3_Bizarre
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+call 9046B964 r29 1 3
+press a 4
+wait 75
+press a 4
+wait 75
+press a 4
+wait 75
+until32 800030C8*+10*+30*+2340*+0 0
+until32 800030C8*+10*+30*+2340*+90 3
+
+zone stage_clear_4_Nintendo
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+call 9046B964 r29 1 4
+press a 4
+wait 75
+press a 4
+wait 75
+press a 4
+wait 75
+until32 800030C8*+10*+30*+2340*+0 0
+until32 800030C8*+10*+30*+2340*+90 4
+
+zone stage_clear_5_QI
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+call 9046B964 r29 1 5
+press a 4
+wait 75
+press a 4
+wait 75
+press a 4
+wait 75
+until32 800030C8*+10*+30*+2340*+0 0
+until32 800030C8*+10*+30*+2340*+90 5
+
+zone stage_clear_6_Realite
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+call 9046B964 r29 1 6
+press a 4
+wait 75
+press a 4
+wait 75
+press a 4
+wait 75
+until32 800030C8*+10*+30*+2340*+0 0
+until32 800030C8*+10*+30*+2340*+90 6
+
+zone stage_clear_7_Nature
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+call 9046B964 r29 1 7
+press a 4
+wait 75
+press a 4
+wait 75
+press a 4
+wait 75
+until32 800030C8*+10*+30*+2340*+0 0
+until32 800030C8*+10*+30*+2340*+90 7
+
+zone stage_clear_8_Melange
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+call 9046B964 r29 1 8
+press a 4
+wait 75
+press a 4
+wait 75
+press a 4
+wait 75
+until32 800030C8*+10*+30*+2340*+0 0
+until32 800030C8*+10*+30*+2340*+90 8
+
+zone time_attack_1
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+call 9046B964 r29 6 0
+press a 4
+wait 75
+press a 4
+wait 75
+press a 4
+wait 75
+until32 800030C8*+10*+30*+2340*+0 3
+until32 800030C8*+10*+30*+2340*+B8 0
+
+zone time_attack_2
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+call 9046B964 r29 6 1
+press a 4
+wait 75
+press a 4
+wait 75
+press a 4
+wait 75
+until32 800030C8*+10*+30*+2340*+0 3
+until32 800030C8*+10*+30*+2340*+B8 1
+
+zone time_attack_3
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+call 9046B964 r29 6 2
+press a 4
+wait 75
+press a 4
+wait 75
+press a 4
+wait 75
+until32 800030C8*+10*+30*+2340*+0 3
+until32 800030C8*+10*+30*+2340*+B8 2
+
+zone master_mode
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+call 9046B964 r29 7 -1
+press a 4
+wait 75
+press a 4
+wait 75
+press a 4
+wait 75
+until32 800030C8*+10*+30*+2340*+0 1
+
+zone all_mixed_up
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+call 9046B964 r29 3 -1
+press a 4
+wait 75
+press a 4
+wait 75
+press a 4
+wait 75
+until32 800030C8*+10*+30*+2340*+0 2
+
+zone hard
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+call 9046B964 r29 4 -1
+press a 4
+wait 75
+press a 4
+wait 75
+press a 4
+wait 75
+until32 800030C8*+10*+30*+2340*+0 4
+
+zone thrilling
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+call 9046B964 r29 5 -1
+press a 4
+wait 75
+press a 4
+wait 75
+press a 4
+wait 75
+until32 800030C8*+10*+30*+2340*+0 5
+
+zone micro_000_Crazy_Cars
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 0
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 0 60 a 3
+
+zone micro_001_Repellion
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 1
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 1 60 a 3
+
+zone micro_002_Wario_Whirled
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 2
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 2 60 a 3
+
+zone micro_003_Log_Chop
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 3
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 3 60 a 3
+
+zone micro_004_Space_Escape
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 4
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 4 60 a 3
+
+zone micro_005_Jumpin_Rope
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 5
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 5 60 a 3
+
+zone micro_006_Fruit_Fall
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 6
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 6 60 a 3
+
+zone micro_008_Hare_Scare
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 8
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 8 60 a 3
+
+zone micro_009_Munch_a_Bunch
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 9
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 9 60 a 3
+
+zone micro_010_Space_Fighter
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 10
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 10 60 a 3
+
+zone micro_011_Dodge_Balls
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 11
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 11 60 a 3
+
+zone micro_012_Saving_Face
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 12
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 12 60 a 3
+
+zone micro_013_Arrow_Space
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 13
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 13 60 a 3
+
+zone micro_014_Bam_Fu
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 14
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 14 60 a 3
+
+zone micro_015_Sloppy_Salon
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 15
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 15 60 a 3
+
+zone micro_016_Zero_to_Hero
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 16
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 16 60 a 3
+
+zone micro_017_Lickety_Split
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 17
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 17 60 a 3
+
+zone micro_018_Manic_Mechanic
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 18
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 18 60 a 3
+
+zone micro_019_Heads_Up
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 19
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 19 60 a 3
+
+zone micro_020_Diamond_Dig
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 20
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 20 60 a 3
+
+zone micro_021_Terminal_Velocity
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 21
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 21 60 a 3
+
+zone micro_022_Bad_Man_Bash
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 22
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 22 60 a 3
+
+zone micro_023_Flower_Shower
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 23
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 23 60 a 3
+
+zone micro_024_Dry_Eye
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 24
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 24 60 a 3
+
+zone micro_025_Go_Fer_the_Tater
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 25
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 25 60 a 3
+
+zone micro_027_Picture_Perfect
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 27
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 27 60 a 3
+
+zone micro_028_Hover_for_Cover
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 28
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 28 60 a 3
+
+zone micro_029_Right_in_the_Eye
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 29
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 29 60 a 3
+
+zone micro_031_Paper_Plane
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 31
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 31 60 a 3
+
+zone micro_032_Fruit_Shoot
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 32
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 32 60 a 3
+
+zone micro_033_I_Spy
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 33
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 33 60 a 3
+
+zone micro_035_Boing
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 35
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 35 60 a 3
+
+zone micro_036_Crash_Test_Dummy
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 36
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 36 60 a 3
+
+zone micro_037_Helmet
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 37
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 37 60 a 3
+
+zone micro_038_Page_Panic
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 38
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 38 60 a 3
+
+zone micro_039_Hectic_Highway
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 39
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 39 60 a 3
+
+zone micro_040_Batter_Up
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 40
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 40 60 a 3
+
+zone micro_041_Balancing_Act
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 41
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 41 60 a 3
+
+zone micro_042_Parking_Prowess
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 42
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 42 60 a 3
+
+zone micro_043_Spare_Me
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 43
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 43 60 a 3
+
+zone micro_044_Mountain_Mountin
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 44
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 44 60 a 3
+
+zone micro_045_Pro_Curling
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 45
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 45 60 a 3
+
+zone micro_046_Hammer_Toss
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 46
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 46 60 a 3
+
+zone micro_048_Veggie_Might
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 48
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 48 60 a 3
+
+zone micro_049_Ring_My_Bell
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 49
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 49 60 a 3
+
+zone micro_050_Hurry_Hurdles
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 50
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 50 60 a 3
+
+zone micro_051_Hoppin_Mad
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 51
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 51 60 a 3
+
+zone micro_053_Guy_Scraper
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 53
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 53 60 a 3
+
+zone micro_054_UFO_Assist
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 54
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 54 60 a 3
+
+zone micro_055_Super_Wario_Bros
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 55
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 55 60 a 3
+
+zone micro_056_Bug_Bite
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 56
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 56 60 a 3
+
+zone micro_057_Baseline_Bash
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 57
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 57 60 a 3
+
+zone micro_058_High_Hoops
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 58
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 58 60 a 3
+
+zone micro_059_Gifted_Goalie
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 59
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 59 60 a 3
+
+zone micro_060_Chiritorie
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 60
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 60 60 a 3
+
+zone micro_062_Lift_Shout
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 62
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 62 60 a 3
+
+zone micro_063_Ski_Jump
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 63
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 63 60 a 3
+
+zone micro_064_The_Maze_That_Pays
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 64
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 64 60 a 3
+
+zone micro_066_Butterfingers
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 66
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 66 60 a 3
+
+zone micro_067_Classic_Clash_I
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 67
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 67 60 a 3
+
+zone micro_068_Mouse_Trap
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 68
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 68 60 a 3
+
+zone micro_069_Alien_Ambush
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 69
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 69 60 a 3
+
+zone micro_070_LazerBlazer
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 70
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 70 60 a 3
+
+zone micro_071_Putt_For_Dough
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 71
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 71 60 a 3
+
+zone micro_072_Bubble_Trouble
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 72
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 72 60 a 3
+
+zone micro_073_Laser_Outlaw
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 73
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 73 60 a 3
+
+zone micro_074_Hogan_s_Alley
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 74
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 74 60 a 3
+
+zone micro_075_Mug_Shot
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 75
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 75 60 a 3
+
+zone micro_076_Mars_Ball_Destroy
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 76
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 76 60 a 3
+
+zone micro_077_Wild_Gunman
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 77
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 77 60 a 3
+
+zone micro_078_Duck_Hunt
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 78
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 78 60 a 3
+
+zone micro_079_Classic_Clash_II
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 79
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 79 60 a 3
+
+zone micro_080_Pompeii_Back
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 80
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 80 60 a 3
+
+zone micro_081_Balloon_Fight
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 81
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 81 60 a 3
+
+zone micro_082_Coconut_Catapult
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 82
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 82 60 a 3
+
+zone micro_084_Sunny_Side_Up
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 84
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 84 60 a 3
+
+zone micro_085_Classic_Clash_III
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 85
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 85 60 a 3
+
+zone micro_086_Gold_Digger
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 86
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 86 60 a 3
+
+zone micro_087_Stack_Up
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 87
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 87 60 a 3
+
+zone micro_088_Scooter_Commuter
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 88
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 88 60 a 3
+
+zone micro_089_Air_Supplies
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 89
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 89 60 a 3
+
+zone micro_090_Donkey_Kong
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 90
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 90 60 a 3
+
+zone micro_091_Scoot_or_Die
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 91
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 91 60 a 3
+
+zone micro_092_Tilt_n_Tumble
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 92
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 92 60 a 3
+
+zone micro_093_Urban_Champion
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 93
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 93 60 a 3
+
+zone micro_095_Family_Basic
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 95
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 95 60 a 3
+
+zone micro_096_Tidal_Cave
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 96
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 96 60 a 3
+
+zone micro_097_I_Came_I_Saw
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 97
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 97 60 a 3
+
+zone micro_098_Slick_Wheelie
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 98
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 98 60 a 3
+
+zone micro_099_Mario_Clash
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 99
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 99 60 a 3
+
+zone micro_100_Chicken_Pinch
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 100
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 100 60 a 3
+
+zone micro_101_Mario_Paint_Fly_Swatter
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 101
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 101 60 a 3
+
+zone micro_103_Mars_Jars
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 103
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 103 60 a 3
+
+zone micro_104_Super_Fly
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 104
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 104 60 a 3
+
+zone micro_105_Noodle_Rama
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 105
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 105 60 a 3
+
+zone micro_106_Racing_112
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 106
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 106 60 a 3
+
+zone micro_107_Word_Up
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 107
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 107 60 a 3
+
+zone micro_108_Metroid
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 108
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 108 60 a 3
+
+zone micro_109_Fries_With_That
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 109
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 109 60 a 3
+
+zone micro_110_Dr_Mario
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 110
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 110 60 a 3
+
+zone micro_111_Disc_O_Dog
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 111
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 111 60 a 3
+
+zone micro_112_Wario_Wear
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 112
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 112 60 a 3
+
+zone micro_113_Ninja_Pipe_Cleaner
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 113
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 113 60 a 3
+
+zone micro_114_Sheriff
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 114
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 114 60 a 3
+
+zone micro_115_The_Legend_of_Zelda
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 115
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 115 60 a 3
+
+zone micro_116_Douse_the_House
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 116
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 116 60 a 3
+
+zone micro_117_Sole_Man
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 117
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 117 60 a 3
+
+zone micro_118_Mirror_Mirror
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 118
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 118 60 a 3
+
+zone micro_119_Banana_Munch
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 119
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 119 60 a 3
+
+zone micro_120_Worm_Squirm
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 120
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 120 60 a 3
+
+zone micro_121_Super_Mario_Bros
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 121
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 121 60 a 3
+
+zone micro_122_Kitty_Cover
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 122
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 122 60 a 3
+
+zone micro_123_The_Claw
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 123
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 123 60 a 3
+
+zone micro_124_Nighttime_Allergies
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 124
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 124 60 a 3
+
+zone micro_125_Hard_Core
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 125
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 125 60 a 3
+
+zone micro_126_The_Brush_Off
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 126
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 126 60 a 3
+
+zone micro_127_Penguin_Shuffle
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 127
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 127 60 a 3
+
+zone micro_128_Wrong_Way_Highway
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 128
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 128 60 a 3
+
+zone micro_129_Boom_Box
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 129
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 129 60 a 3
+
+zone micro_130_Ninja_Vision
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 130
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 130 60 a 3
+
+zone micro_131_Spunky_Monkey
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 131
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 131 60 a 3
+
+zone micro_132_Toast_the_Ghosts
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 132
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 132 60 a 3
+
+zone micro_133_Ultra_Hand
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 133
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 133 60 a 3
+
+zone micro_134_Set_n_Spike
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 134
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 134 60 a 3
+
+zone micro_135_City_Surfer
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 135
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 135 60 a 3
+
+zone micro_136_Crack_Down
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 136
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 136 60 a 3
+
+zone micro_137_Butterfly_Stroke
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 137
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 137 60 a 3
+
+zone micro_138_Snowboard_Slalom
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 138
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 138 60 a 3
+
+zone micro_139_Whoop_De_Doodle
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 139
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 139 60 a 3
+
+zone micro_140_Raging_Rhino
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 140
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 140 60 a 3
+
+zone micro_141_Cymbalism
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 141
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 141 60 a 3
+
+zone micro_142_Mashin_Martians
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 142
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 142 60 a 3
+
+zone micro_143_Raaaarrrrggghh
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 143
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 143 60 a 3
+
+zone micro_144_Quickie_Quiz
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 144
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 144 60 a 3
+
+zone micro_145_Veg_Out
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 145
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 145 60 a 3
+
+zone micro_146_Body_Block
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 146
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 146 60 a 3
+
+zone micro_147_Berry_Berry_Good
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 147
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 147 60 a 3
+
+zone micro_148_Funky_Fountain
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 148
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 148 60 a 3
+
+zone micro_149_Stick_Move
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 149
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 149 60 a 3
+
+zone micro_150_Cheeky_Monkey
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 150
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 150 60 a 3
+
+zone micro_151_Cat_Nap
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 151
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 151 60 a 3
+
+zone micro_152_Assembly_Line
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 152
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 152 60 a 3
+
+zone micro_153_Crane_Game
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 153
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 153 60 a 3
+
+zone micro_154_What_s_Your_Beef
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 154
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 154 60 a 3
+
+zone micro_155_Wario_Bros
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 155
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 155 60 a 3
+
+zone micro_156_Pod_Pinch
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 156
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 156 60 a 3
+
+zone micro_157_Blow_Hole_Bridge
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 157
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 157 60 a 3
+
+zone micro_158_Hot_Dog_Hog
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 158
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 158 60 a 3
+
+zone micro_159_Two_Birds_Big_Rocks
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 159
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 159 60 a 3
+
+zone micro_160_Shingle_Smasher
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 160
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 160 60 a 3
+
+zone micro_161_Wario_Pinball
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 161
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 161 60 a 3
+
+zone micro_162_Down_Outie
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 162
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 162 60 a 3
+
+zone micro_163_Laser_Vision
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 163
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 163 60 a 3
+
+zone micro_164_Thumb_Wrestling
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 164
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 164 60 a 3
+
+zone micro_165_Hasty_Pastry
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 165
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 165 60 a 3
+
+zone micro_166_Wario_Facial
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 166
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 166 60 a 3
+
+zone micro_167_Grow_Wario_Grow
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 167
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 167 60 a 3
+
+zone micro_168_Shake
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 168
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 168 60 a 3
+
+zone micro_169_Wario_Windsock
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 169
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 169 60 a 3
+
+zone micro_170_Loot_Scoot
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 170
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 170 60 a 3
+
+zone micro_171_Float_Your_Boat
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 171
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 171 60 a 3
+
+zone micro_172_Vermin
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 172
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 172 60 a 3
+
+zone micro_173_Mix_Match
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 173
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 173 60 a 3
+
+zone micro_174_Bug_Birdie
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 174
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 174 60 a 3
+
+zone micro_175_Apple_Shrapnel
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 175
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 175 60 a 3
+
+zone micro_176_Airpain
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 176
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 176 60 a 3
+
+zone micro_177_Unexcite_Bike
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 177
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 177 60 a 3
+
+zone micro_178_Rock_Paper_Scissors
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 178
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 178 60 a 3
+
+zone micro_179_Spoon_Spectacular
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 179
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 179 60 a 3
+
+zone micro_180_High_Treeson
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 180
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 180 60 a 3
+
+zone micro_181_Leafy_Greens
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 181
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 181 60 a 3
+
+zone micro_182_Rough_Puff
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 182
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 182 60 a 3
+
+zone micro_183_Make_My_Clay
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 183
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 183 60 a 3
+
+zone micro_184_Wario_Kendo
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 184
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 184 60 a 3
+
+zone micro_185_Sinking_Feeling
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 185
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 185 60 a 3
+
+zone micro_186_Kettle_Mettle
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 186
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 186 60 a 3
+
+zone micro_187_Ice_Climber
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 187
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 187 60 a 3
+
+zone micro_188_Game_Boy
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 188
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 188 60 a 3
+
+zone micro_189_Produce_Pandemonium
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 189
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 189 60 a 3
+
+zone micro_190_F_Zero
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 190
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 190 60 a 3
+
+zone micro_191_Noodle_Cup
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 191
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 191 60 a 3
+
+zone micro_192_Odd_Man_Out
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 192
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 192 60 a 3
+
+zone micro_193_Petri_Panic
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 193
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 193 60 a 3
+
+zone micro_194_Electric_Groove_Fish
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 194
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 194 60 a 3
+
+zone micro_195_Identity_Crisis
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 195
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 195 60 a 3
+
+zone micro_196_Sphinx_Hijinks
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 196
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 196 60 a 3
+
+zone micro_197_Strength_In_Numbers
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 197
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 197 60 a 3
+
+zone micro_198_Maze_Daze
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 198
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 198 60 a 3
+
+zone micro_199_Button_Masher
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 199
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 199 60 a 3
+
+zone micro_200_Gear_Head_Fred
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 200
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 200 60 a 3
+
+zone micro_201_The_Great_Cover_Cup
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 201
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 201 60 a 3
+
+zone micro_202_Getcha_Groove_On
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 202
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 202 60 a 3
+
+zone micro_203_Catterwall
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 203
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 203 60 a 3
+
+zone micro_204_What_s_the_Toadal
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 204
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 204 60 a 3
+
+zone micro_205_Tip_the_Scale
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 205
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 205 60 a 3
+
+zone micro_206_Four_Leaf_Hover
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 206
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 206 60 a 3
+
+zone micro_207_Find_My_Behind
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 207
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 207 60 a 3
+
+zone micro_208_Focus_Pocus
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 208
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 208 60 a 3
+
+zone micro_209_Cavity_Calamity
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 209
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 209 60 a 3
+
+zone micro_210_The_Real_McCoy
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 210
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 210 60 a 3
+
+zone micro_211_Matchboxes
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 211
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 211 60 a 3
+
+zone micro_212_Praise_or_Haze_II
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 212
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 212 60 a 3
+
+zone micro_213_Code_Buster
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 213
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 213 60 a 3
+
+zone micro_214_Garage_Rock
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 214
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 214 60 a 3
+
+zone micro_215_Ultra_Machine
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 215
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 215 60 a 3
+
+zone micro_217_Punch_Out
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 217
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 217 60 a 3
+
+zone micro_218_Nail_Call
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 218
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 218 60 a 3
+
+zone micro_219_Galaxy_2003
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 219
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 219 60 a 3
+
+zone micro_220_Sparring_Wario
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 220
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 220 60 a 3
+
+zone micro_221_Dungeon_Dilemma
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 221
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 221 60 a 3
+
+zone micro_223_The_Frog_Flap
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 223
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 223 60 a 3
+
+zone micro_224_Alien_Laser_Hero
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 224
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 224 60 a 3
+
+zone micro_225_Wario_s_Adventure
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+hold32 80235A64 1
+hold16 80235A68 225
+call 9046B964 r29 3 -1
+wait 60
+mash32 800030C8*+10*+30*+2340*+50 225 60 a 3
+
+zone multi_Survival_Fever
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+call 9046B964 r29 9 -1
+until32 80233D18 0xFFFFFFFF
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+
+zone multi_Wobbly_Bobbly
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+call 9046B964 r29 10 -1
+until32 80233D18 0xFFFFFFFF
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+
+zone multi_Milky_Way_Delirium
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+call 9046B964 r29 11 -1
+until32 80233D18 0xFFFFFFFF
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+
+zone multi_Balloon_Bang
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+call 9046B964 r29 12 -1
+until32 80233D18 0xFFFFFFFF
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+
+zone multi_Outta_My_Way
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+call 9046B964 r29 13 -1
+until32 80233D18 0xFFFFFFFF
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+
+zone multi_Listen_to_the_Doctor
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+call 9046B964 r29 14 -1
+until32 80233D18 0xFFFFFFFF
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+
+zone multi_Card_e_Cards
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+call 9046B964 r29 15 -1
+until32 80233D18 0xFFFFFFFF
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+
+zone multi_All_For_One
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+call 9046B964 r29 16 -1
+until32 80233D18 0xFFFFFFFF
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+
+zone generique
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+call 9046B964 r29 2 -1
+until32 80233D18 0xFFFFFFFF
+
+zone salle_des_sons
+press b 4
+wait 120
+press b 4
+wait 120
+unless32 80233D18 0xFFFFFFFF 9000
+wait 120
+call 9046B964 r29 22 -1
+
+zone titre
+press b 4
+wait 120
+press b 4
+wait 120
+press start 4
+wait 300
+unless32 80233D18 0xFFFFFFFF 9000
+wait 120
+call 9046B964 r29 0 0
+
+zone album
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+unless32 80233D18 0xFFFFFFFF 3600
+free
+wait 90
+call 9046B964 r29 8 -1
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+
+zone Survie_1_manette
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press b 4
+wait 90
+press b 4
+wait 90
+press b 4
+wait 90
+press b 4
+wait 90
+free
+wait 600
+call 9046B964 r29 17 -1
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+
+zone Jump_Forever_1_manette
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press b 4
+wait 90
+press b 4
+wait 90
+press b 4
+wait 90
+press b 4
+wait 90
+free
+wait 600
+call 9046B964 r29 18 -1
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+
+zone Jump_Forever
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press b 4
+wait 90
+press b 4
+wait 90
+press b 4
+wait 90
+press b 4
+wait 90
+free
+wait 600
+call 9046B964 r29 19 -1
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+
+zone Paper_Plane
+hold32 80263520 3
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press start 4
+wait 60
+press b 4
+wait 90
+press b 4
+wait 90
+press b 4
+wait 90
+press b 4
+wait 90
+free
+wait 600
+call 9046B964 r29 20 -1
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90
+press a 4
+wait 90

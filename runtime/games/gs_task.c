@@ -8,13 +8,15 @@
    GSTaskResume's own code. */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <stdlib.h>
 #include <string.h>
 #include "../runtime.h"
 
 void thread_set_fiber(void* f);
 
 typedef struct { uint32_t t, sp, pc; void *fiber, *back; } Task;
-static Task tasks[64];
+static Task* tasks;
+static int task_n;
 static int32_t off_main, off_task, off_cur, off_fp;
 static PPCContext* task_c;
 static void* dead_fiber;
@@ -62,21 +64,40 @@ static void WINAPI task_start(void* p) {
 
 static void keep(PPCContext* to, const PPCContext* from) { uint32_t msr = to->msr; *to = *from; to->msr = msr; }
 
+static int remade(const Task* k) { return k->sp != ld32(k->t + 4) || k->pc != ld32(k->t + 128); }
+
+static void drop(Task* k) {
+    if (k->fiber && k->fiber == GetCurrentFiber()) dead_fiber = k->fiber; else if (k->fiber) DeleteFiber(k->fiber);
+    k->fiber = NULL;
+}
+
+/* The game never says that a task is over, it only frees its structure: the places of those written over since are
+   given back, else the table grows (Pokémon XD: 64 filled after some 40 rooms). */
+static Task* make_room(PPCContext* c, uint32_t t) {
+    Task* room = NULL;
+    for (int i = 0; i < task_n; i++)
+        if (tasks[i].fiber != GetCurrentFiber() && remade(&tasks[i])) drop(&tasks[i]), tasks[i].t = 0, room = &tasks[i];
+    if (room) return room;
+    Task* more = realloc(tasks, (task_n + 64) * sizeof *tasks);
+    if (!more) ppc_fatal(c, t, "no memory for another Genius Sonority task");
+    tasks = more;
+    memset(tasks + task_n, 0, 64 * sizeof *tasks);
+    room = tasks + task_n;
+    task_n += 64;
+    return room;
+}
+
 PPC_NATIVE(GSTaskResume) {
     find_offsets();
     uint32_t t = ld32(c->r[13] + off_task);
     Task *k = NULL, *room = NULL;
-    for (int i = 0; i < 64; i++) {
+    for (int i = 0; i < task_n; i++) {
         if (tasks[i].t == t) k = &tasks[i];
         if (!tasks[i].t && !room) room = &tasks[i];
     }
-    if (k && (k->sp != ld32(t + 4) || k->pc != ld32(t + 128))) { /* re-created by the game */
-        if (k->fiber == GetCurrentFiber()) dead_fiber = k->fiber; else DeleteFiber(k->fiber);
-        k->fiber = NULL;
-    }
+    if (k && remade(k)) drop(k); /* re-created by the game */
     if (!k) {
-        if (!room) ppc_fatal(c, t, "too many Genius Sonority tasks");
-        k = room;
+        k = room ? room : make_room(c, t);
         k->t = t, k->fiber = NULL;
     }
     PPCContext mine = *c;
@@ -96,7 +117,7 @@ PPC_NATIVE(GSTaskYield) {
     find_offsets();
     uint32_t t = ld32(c->r[13] + off_task);
     Task* k = NULL;
-    for (int i = 0; i < 64 && !k; i++) if (tasks[i].t == t && tasks[i].fiber == GetCurrentFiber()) k = &tasks[i];
+    for (int i = 0; i < task_n && !k; i++) if (tasks[i].t == t && tasks[i].fiber == GetCurrentFiber()) k = &tasks[i];
     if (!k) ppc_fatal(c, t, "GSTaskYield outside a task");
     /* the structure as the game's own save leaves it */
     for (int i = 0; i < 32; i++) if (i != 1) st32(t + 4 * i, c->r[i]);

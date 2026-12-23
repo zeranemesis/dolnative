@@ -1,11 +1,10 @@
 /* Runtime pieces the generated code calls. */
 #include <stdio.h>
 #include <stdlib.h>
-#include "runtime.h"
-
 #ifdef _WIN32
 #include <windows.h>
 #endif
+#include "runtime.h"
 
 uint8_t* ppc_mem;
 PPCContext* ppc_current; /* the guest thread running now (one at a time) */
@@ -73,6 +72,10 @@ void ppc_call_indirect(PPCContext* ctx, uint32_t addr) {
         return;
     }
     const PPCFuncEntry* f = find_func(addr);
+    extern int ppc_made_call(PPCContext* ctx, uint32_t addr); /* a routine the game wrote itself, known by its mark */
+    if (!f && addr - 0x80000000u < 0x01800000u && ppc_made_call(ctx, addr)) return;
+    extern int ea_sound_call(PPCContext* ctx, uint32_t addr); /* the routine of a sound, in an EA sound bank */
+    if (!f && addr - 0x80000000u < 0x01800000u && ea_sound_call(ctx, addr)) return;
     if (!f && addr < 0x90000000u) {
         uint32_t v = ppc_rel_virtual(addr); /* code of a REL, where the game loaded it */
         if (v) f = find_func(v);
@@ -101,7 +104,13 @@ void ppc_call_indirect(PPCContext* ctx, uint32_t addr) {
     f->fn(ctx);
 }
 
-uint64_t ppc_timebase(PPCContext* ctx) { (void)ctx; return ppc_clock(); }
+uint64_t ppc_timebase(PPCContext* ctx) {
+    /* read over and over with no wait anywhere, it times what only an interrupt brings: that one must come well before
+       the game gives up (F-Zero GX gives AX's callback 100 ms, then drops its sound pack) */
+    static long long seen[2];
+    ppc_loop(ctx, seen);
+    return ppc_clock();
+}
 
 static CRITICAL_SECTION guest_lock;
 static DWORD game_thread;
@@ -134,7 +143,7 @@ void ppc_idle_signal(void) {
     if (idle_event && SetEvent(idle_event)) idle_event = NULL;
 }
 
-typedef struct { uint32_t fn, a0, a1; } Deferred;
+typedef struct { uint32_t fn, a0, a1, disc; } Deferred;
 static Deferred deferred_first[256], *deferred = deferred_first;
 static unsigned deferred_size = 256, deferred_head, deferred_tail;
 
@@ -153,8 +162,21 @@ void ppc_defer(uint32_t fn, uint32_t a0, uint32_t a1) {
         deferred_size *= 2;
         fprintf(stderr, "dolnative: deferred callbacks grown to %u (0x%08X, 0x%08X queued first)\n", deferred_size, d[0].fn, d[deferred_tail - 1].fn);
     }
-    deferred[deferred_tail++ % deferred_size] = (Deferred){fn, a0, a1};
+    deferred[deferred_tail++ % deferred_size] = (Deferred){fn, a0, a1, 0};
     ppc_idle_signal();
+}
+
+/* The end of a disc read, milliseconds later on the console: an ARAM transfer's interrupt, let in at once, must not bring
+   it too. Mario Baseball reads, then suspends its thread for the callback to resume: run in between, it slept for good. */
+int ppc_hold_disc;
+long long ppc_disc_asked; /* the last read */
+void ppc_defer_disc(uint32_t fn, uint32_t a0, uint32_t a1) {
+    if (!fn) return;
+    ppc_defer(fn, a0, a1);
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    ppc_disc_asked = now.QuadPart;
+    deferred[(deferred_tail - 1) % deferred_size].disc = 1;
 }
 
 /* a callback queued and not run yet that will not come any more (a FIFO breakpoint disabled before the GPU met it) */
@@ -167,7 +189,16 @@ unsigned ppc_deferred_pending(void) { return deferred_tail - deferred_head; } /*
 
 void ppc_run_deferred(PPCContext* c) {
     uint32_t r3 = c->r[3], r4 = c->r[4], lr = c->lr;
-    while (deferred_head != deferred_tail) {
+    int hold = ppc_hold_disc;
+    for (unsigned n = hold ? deferred_tail - deferred_head : 0; n && deferred_head != deferred_tail; n--) { /* the disc's to the back, in their order */
+        Deferred d = deferred[deferred_head++ % deferred_size];
+        if (!d.fn) continue;
+        if (d.disc) { deferred[deferred_tail++ % deferred_size] = d; continue; }
+        c->r[3] = d.a0;
+        c->r[4] = d.a1;
+        ppc_call_indirect(c, d.fn);
+    }
+    while (!hold && deferred_head != deferred_tail) {
         Deferred d = deferred[deferred_head++ % deferred_size];
         if (!d.fn) continue;
         c->r[3] = d.a0;

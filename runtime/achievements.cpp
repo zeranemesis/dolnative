@@ -23,6 +23,8 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include "texts.hpp"
+using texts::T;
 
 extern "C" uint8_t* ppc_mem;
 
@@ -144,18 +146,18 @@ static void on_indicator(const rc_client_event_t* e);
 static void RC_CCONV on_event(const rc_client_event_t* e, rc_client_t*) {
   switch (e->type) {
   case RC_CLIENT_EVENT_ACHIEVEMENT_TRIGGERED:
-    popup("Succès débloqué (" + std::to_string(e->achievement->points) + " pts)", std::string(e->achievement->title) + " — " +
+    popup(T("Succès débloqué ({0} pts)", e->achievement->points), std::string(e->achievement->title) + " — " +
           e->achievement->description);
     break;
-  case RC_CLIENT_EVENT_GAME_COMPLETED: popup("Jeu terminé à 100 %", "Tous les succès sont débloqués."); break;
-  case RC_CLIENT_EVENT_LEADERBOARD_STARTED: popup("Classement commencé", e->leaderboard->title); break;
-  case RC_CLIENT_EVENT_LEADERBOARD_FAILED: popup("Classement manqué", e->leaderboard->title); break;
+  case RC_CLIENT_EVENT_GAME_COMPLETED: popup(T("Jeu terminé à 100 %"), T("Tous les succès sont débloqués.")); break;
+  case RC_CLIENT_EVENT_LEADERBOARD_STARTED: popup(T("Classement commencé"), e->leaderboard->title); break;
+  case RC_CLIENT_EVENT_LEADERBOARD_FAILED: popup(T("Classement manqué"), e->leaderboard->title); break;
   case RC_CLIENT_EVENT_LEADERBOARD_SUBMITTED:
-    popup("Classement envoyé", std::string(e->leaderboard->title) + " : " + e->leaderboard->tracker_value);
+    popup(T("Classement envoyé"), T("{0} : {1}", e->leaderboard->title, e->leaderboard->tracker_value));
     break;
-  case RC_CLIENT_EVENT_SERVER_ERROR: popup("RetroAchievements : erreur du serveur", e->server_error->error_message); break;
-  case RC_CLIENT_EVENT_DISCONNECTED: popup("RetroAchievements", "Hors ligne : les succès seront envoyés plus tard."); break;
-  case RC_CLIENT_EVENT_RECONNECTED: popup("RetroAchievements", "Reconnecté : les succès en attente sont envoyés."); break;
+  case RC_CLIENT_EVENT_SERVER_ERROR: popup(T("RetroAchievements : erreur du serveur"), e->server_error->error_message); break;
+  case RC_CLIENT_EVENT_DISCONNECTED: popup("RetroAchievements", T("Hors ligne : les succès seront envoyés plus tard.")); break;
+  case RC_CLIENT_EVENT_RECONNECTED: popup("RetroAchievements", T("Reconnecté : les succès en attente sont envoyés.")); break;
   default: on_indicator(e); break;
   }
 }
@@ -169,7 +171,7 @@ static void on_indicator(const rc_client_event_t* e) {
   case RC_CLIENT_EVENT_ACHIEVEMENT_CHALLENGE_INDICATOR_HIDE: g_challenges.erase(e->achievement->id); break;
   case RC_CLIENT_EVENT_ACHIEVEMENT_PROGRESS_INDICATOR_SHOW:
   case RC_CLIENT_EVENT_ACHIEVEMENT_PROGRESS_INDICATOR_UPDATE:
-    g_progress = std::string(e->achievement->title) + " : " + e->achievement->measured_progress;
+    g_progress = T("{0} : {1}", e->achievement->title, e->achievement->measured_progress);
     break;
   case RC_CLIENT_EVENT_ACHIEVEMENT_PROGRESS_INDICATOR_HIDE: g_progress.clear(); break;
   case RC_CLIENT_EVENT_LEADERBOARD_TRACKER_SHOW:
@@ -186,8 +188,8 @@ static void load_game();
 static void RC_CCONV game_loaded(int result, const char* error, rc_client_t* client, void*) {
   g_loading = false;
   if (result != RC_OK) {
-    g_error = result == RC_NO_GAME_LOADED ? "ce disque n'est pas reconnu par retroachievements.org"
-              : error ? error : "jeu non chargé";
+    g_error = result == RC_NO_GAME_LOADED ? T("ce disque n'est pas reconnu par retroachievements.org")
+              : error ? error : T("jeu non chargé");
     popup("RetroAchievements", g_error);
     std::fprintf(stderr, "dolnative: RetroAchievements: %s\n", g_error.c_str());
     return;
@@ -197,8 +199,8 @@ static void RC_CCONV game_loaded(int result, const char* error, rc_client_t* cli
   rc_client_get_user_game_summary(client, &s);
   std::fprintf(stderr, "dolnative: RetroAchievements: %s, %u/%u achievements\n", game ? game->title : "?",
                s.num_unlocked_achievements, s.num_core_achievements);
-  popup(game ? game->title : "RetroAchievements", std::to_string(s.num_unlocked_achievements) + " succès sur " +
-        std::to_string(s.num_core_achievements) + (rc_client_get_hardcore_enabled(client) ? " (hardcore)" : ""));
+  popup(game ? game->title : "RetroAchievements", T("{0} succès sur {1}", s.num_unlocked_achievements, s.num_core_achievements) +
+        (rc_client_get_hardcore_enabled(client) ? " (hardcore)" : ""));
 }
 static void load_game() {
   if (g_disc.empty() || g_loading || rc_client_is_game_loaded(g_client)) return;
@@ -208,7 +210,7 @@ static void load_game() {
 static void RC_CCONV logged_in(int result, const char* error, rc_client_t* client, void*) {
   g_logging_in = false;
   if (result != RC_OK) {
-    g_error = error ? error : "connexion refusée";
+    g_error = error ? error : T("connexion refusée");
     popup("RetroAchievements", g_error);
     if (result == RC_INVALID_CREDENTIALS || result == RC_EXPIRED_TOKEN) save_login(nullptr, nullptr);
     return;
@@ -259,7 +261,7 @@ extern "C" void ra_idle(void) {
 extern "C" void ra_draw_popups(void) {
   if (g_ask_login) {
     g_ask_login = false;
-    popup("RetroAchievements", "F1 pour vous connecter à votre compte.");
+    popup("RetroAchievements", T("F1 pour vous connecter à votre compte."));
   }
   const double now = ImGui::GetTime();
   while (!g_popups.empty() && g_popups.front().until < now) g_popups.pop_front();
@@ -285,27 +287,40 @@ extern "C" void ra_draw_popups(void) {
   ImGui::Begin("##ra_now", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
   for (const auto& t : g_trackers) ImGui::TextUnformatted(t.second.c_str());
-  for (const auto& c : g_challenges) ImGui::Text("Défi : %s", c.second.c_str());
+  for (const auto& c : g_challenges) ImGui::TextUnformatted(T("Défi : {0}", c.second).c_str());
   if (!g_progress.empty()) ImGui::TextUnformatted(g_progress.c_str());
   ImGui::End();
+}
+
+static const char* bucket_name(const rc_client_achievement_bucket_t& b) {
+  switch (b.bucket_type) {
+  case RC_CLIENT_ACHIEVEMENT_BUCKET_LOCKED: return "Verrouillés";
+  case RC_CLIENT_ACHIEVEMENT_BUCKET_UNLOCKED: return "Débloqués";
+  case RC_CLIENT_ACHIEVEMENT_BUCKET_UNSUPPORTED: return "Non pris en charge";
+  case RC_CLIENT_ACHIEVEMENT_BUCKET_RECENTLY_UNLOCKED: return "Débloqués récemment";
+  case RC_CLIENT_ACHIEVEMENT_BUCKET_ACTIVE_CHALLENGE: return "Défis en cours";
+  case RC_CLIENT_ACHIEVEMENT_BUCKET_ALMOST_THERE: return "Presque débloqués";
+  case RC_CLIENT_ACHIEVEMENT_BUCKET_UNSYNCED: return "Pas encore envoyés";
+  default: return b.label;
+  }
 }
 
 // the RetroAchievements part of the in-game menu
 extern "C" void ra_draw_menu(void (*save_setting)(const char*, const char*)) {
   ImGui::SeparatorText("RetroAchievements");
   if (!g_client) {
-    ImGui::TextDisabled("Désactivés (DOLN_RA=0).");
+    ImGui::TextDisabled("%s", T("Désactivés (DOLN_RA=0).").c_str());
     return;
   }
   const rc_client_user_t* user = rc_client_get_user_info(g_client);
   if (!user) {
-    ImGui::TextWrapped("Connectez-vous avec votre compte retroachievements.org.");
+    ImGui::TextWrapped("%s", T("Connectez-vous avec votre compte retroachievements.org.").c_str());
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 13);
-    ImGui::InputText("Identifiant", g_name, sizeof g_name);
+    ImGui::InputText(T("Identifiant").c_str(), g_name, sizeof g_name);
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 13);
-    ImGui::InputText("Mot de passe", g_password, sizeof g_password, ImGuiInputTextFlags_Password);
+    ImGui::InputText(T("Mot de passe").c_str(), g_password, sizeof g_password, ImGuiInputTextFlags_Password);
     ImGui::BeginDisabled(g_logging_in || !g_name[0] || !g_password[0]);
-    if (ImGui::Button(g_logging_in ? "Connexion…" : "Se connecter")) {
+    if (ImGui::Button(T(g_logging_in ? "Connexion…" : "Se connecter").c_str())) {
       g_logging_in = true;
       g_error.clear();
       rc_client_begin_login_with_password(g_client, g_name, g_password, logged_in, nullptr);
@@ -315,38 +330,38 @@ extern "C" void ra_draw_menu(void (*save_setting)(const char*, const char*)) {
     if (!g_error.empty()) ImGui::TextColored(ImVec4(1, 0.45f, 0.45f, 1), "%s", g_error.c_str());
     return;
   }
-  ImGui::Text("Connecté : %s (%u points)", user->display_name, g_hardcore ? user->score : user->score_softcore);
+  ImGui::TextUnformatted(T("Connecté : {0} ({1} points)", user->display_name, g_hardcore ? user->score : user->score_softcore).c_str());
   ImGui::SameLine();
-  if (ImGui::SmallButton("Se déconnecter")) {
+  if (ImGui::SmallButton(T("Se déconnecter").c_str())) {
     rc_client_logout(g_client);
     save_login(nullptr, nullptr);
     return;
   }
   bool hardcore = rc_client_get_hardcore_enabled(g_client) != 0;
-  if (ImGui::Checkbox("Mode hardcore", &hardcore)) {
-    if (hardcore) popup("Mode hardcore", "Au prochain lancement du jeu."); // turned on now, it would want a reset
+  if (ImGui::Checkbox(T("Mode hardcore").c_str(), &hardcore)) {
+    if (hardcore) popup(T("Mode hardcore"), T("Au prochain lancement du jeu.")); // turned on now, it would want a reset
     else rc_client_set_hardcore_enabled(g_client, 0), g_hardcore = false;
     save_setting("ra_hardcore", hardcore ? "1" : "0");
   }
   if (ImGui::IsItemHovered())
-    ImGui::SetTooltip("Les succès comptent double sur le site. dolnative n'étant pas un émulateur reconnu par\n"
-                      "RetroAchievements, le serveur peut refuser les succès hardcore.");
+    ImGui::SetTooltip("%s", T("Les succès comptent double sur le site. dolnative n'étant pas un émulateur reconnu par\n"
+                                    "RetroAchievements, le serveur peut refuser les succès hardcore.").c_str());
   if (!rc_client_is_game_loaded(g_client)) {
-    ImGui::TextDisabled("%s", g_loading ? "Recherche du jeu…" : g_error.empty() ? "Aucun jeu chargé." : g_error.c_str());
+    ImGui::TextDisabled("%s", (g_loading ? T("Recherche du jeu…") : g_error.empty() ? T("Aucun jeu chargé.") : g_error).c_str());
     return;
   }
   const rc_client_game_t* game = rc_client_get_game_info(g_client);
   rc_client_user_game_summary_t s{};
   rc_client_get_user_game_summary(g_client, &s);
-  ImGui::Text("%s : %u/%u succès, %u/%u points", game->title, s.num_unlocked_achievements, s.num_core_achievements,
-              s.points_unlocked, s.points_core);
+  ImGui::TextUnformatted(T("{0} : {1}/{2} succès, {3}/{4} points", game->title, s.num_unlocked_achievements,
+                           s.num_core_achievements, s.points_unlocked, s.points_core).c_str());
   if (!s.num_core_achievements) return;
   rc_client_achievement_list_t* list = rc_client_create_achievement_list(
       g_client, RC_CLIENT_ACHIEVEMENT_CATEGORY_CORE, RC_CLIENT_ACHIEVEMENT_LIST_GROUPING_PROGRESS);
   ImGui::BeginChild("##achievements", ImVec2(ImGui::GetFontSize() * 28, ImGui::GetFontSize() * 12), ImGuiChildFlags_Borders);
   for (uint32_t b = 0; list && b < list->num_buckets; ++b) {
     const rc_client_achievement_bucket_t& bucket = list->buckets[b];
-    ImGui::TextDisabled("%s", bucket.label);
+    ImGui::TextDisabled("%s", T(bucket_name(bucket)).c_str());
     for (uint32_t i = 0; i < bucket.num_achievements; ++i) {
       const rc_client_achievement_t* a = bucket.achievements[i];
       const ImVec4 color = a->unlocked ? ImVec4(0.55f, 0.9f, 0.55f, 1) : ImVec4(1, 1, 1, 1);

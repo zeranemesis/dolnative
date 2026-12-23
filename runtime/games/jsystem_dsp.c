@@ -24,7 +24,6 @@ static uint32_t request_cb;   /* DspBoot's argument: JASAudioThread::DSPCallback
 static uint32_t channel_table, channel_count;
 
 /* ---- the native mixer */
-extern uint8_t aram[];
 #define ARAM_BYTES 0x01000000u
 enum { SUBFRAME = 80, CH_SIZE = 0x180, BUS_LEFT = 0x0D00, BUS_RIGHT = 0x0D60 };
 /* TChannel fields (byte offsets) */

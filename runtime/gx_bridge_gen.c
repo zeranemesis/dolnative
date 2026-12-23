@@ -26,11 +26,15 @@ PPC_NATIVE(GXDrawOctahedron) {  GXDrawOctahedron(); }
 PPC_NATIVE(GXDrawIcosahedron) {  GXDrawIcosahedron(); }
 PPC_NATIVE(GXDrawSphere1) {  GXDrawSphere1((u8)c->r[3]); }
 PPC_NATIVE(GXColor4f32) {  GXColor4f32((float)c->f[1].d, (float)c->f[2].d, (float)c->f[3].d, (float)c->f[4].d); }
-PPC_NATIVE(GXSetCopyClear) { GXColor col0; memcpy(&col0, ppc_host(c->r[3]), 4); GXSetCopyClear(col0, (u32)c->r[4]); }
+PPC_NATIVE(GXSetCopyClear) { extern int vi_wide(void); GXColor col0; memcpy(&col0, ppc_host(c->r[3]), 4);
+    /* Paper Mario clears to plain green, which its rooms cover in 4:3 but not always past it */
+    if (col0.g == 255 && !col0.r && !col0.b && vi_wide() && !memcmp(ppc_host(0x80000000), "G8M", 3)) col0.g = 0;
+    GXSetCopyClear(col0, (u32)c->r[4]); }
 PPC_NATIVE(GXSetDispCopyGamma) {  GXSetDispCopyGamma((GXGamma)c->r[3]); }
 PPC_NATIVE(GXSetDispCopySrc) { extern uint32_t gx_disp_src_h; gx_disp_src_h = (u16)c->r[6];   GXSetDispCopySrc((u16)c->r[3], (u16)c->r[4], (u16)c->r[5], (u16)c->r[6]); }
-PPC_NATIVE(GXSetDispCopyDst) {   GXSetDispCopyDst((u16)c->r[3], (u16)c->r[4]); }
-PPC_NATIVE(GXSetDispCopyYScale) {   extern uint32_t gx_xfb_lines(float); c->r[3] = gx_xfb_lines((f32)c->f[1].d); }
+PPC_NATIVE(GXSetDispCopyDst) { extern uint32_t gx_disp_dst_w; gx_disp_dst_w = (u16)c->r[3];   GXSetDispCopyDst((u16)c->r[3], (u16)c->r[4]); }
+PPC_NATIVE(GXSetDispCopyYScale) {   extern uint32_t gx_xfb_lines(float), gx_disp_src_h; extern void vi_disp_copy(uint32_t, float, uint32_t);
+    c->r[3] = gx_xfb_lines((f32)c->f[1].d); vi_disp_copy(gx_disp_src_h, (f32)c->f[1].d, c->r[3]); }
 PPC_NATIVE(GXSetPixelFmt) {  GXSetPixelFmt((GXPixelFmt)c->r[3], (GXZFmt16)c->r[4]); }
 PPC_NATIVE(GXSetTexCopySrc) {  GXSetTexCopySrc((u16)c->r[3], (u16)c->r[4], (u16)c->r[5], (u16)c->r[6]); }
 PPC_NATIVE(GXSetTexCopyDst) { extern void note_copy_size(uint32_t w, uint32_t h); note_copy_size((u16)c->r[3], (u16)c->r[4]); GXSetTexCopyDst((u16)c->r[3], (u16)c->r[4], (GXTexFmt)c->r[5], (GXBool)c->r[6]); }
@@ -54,7 +58,7 @@ PPC_NATIVE(GXTexModeSync) {  GXTexModeSync(); }
 PPC_NATIVE(GXSetFog) { GXColor col0; memcpy(&col0, ppc_host(c->r[4]), 4); GXSetFog((GXFogType)c->r[3], (f32)c->f[1].d, (f32)c->f[2].d, (f32)c->f[3].d, (f32)c->f[4].d, col0); }
 PPC_NATIVE(GXSetFogColor) { GXColor col0; memcpy(&col0, ppc_host(c->r[3]), 4); GXSetFogColor(col0); }
 PPC_NATIVE(GXSetBlendMode) {  GXSetBlendMode((GXBlendMode)c->r[3], (GXBlendFactor)c->r[4], (GXBlendFactor)c->r[5], (GXLogicOp)c->r[6]); }
-PPC_NATIVE(GXSetColorUpdate) {  GXSetColorUpdate((GXBool)c->r[3]); }
+PPC_NATIVE(GXSetColorUpdate) { extern int gx_color_update; gx_color_update = (int)c->r[3];  GXSetColorUpdate((GXBool)c->r[3]); }
 PPC_NATIVE(GXSetAlphaUpdate) {  GXSetAlphaUpdate((GXBool)c->r[3]); }
 PPC_NATIVE(GXSetZMode) {  GXSetZMode((GXBool)c->r[3], (GXCompare)c->r[4], (GXBool)c->r[5]); }
 PPC_NATIVE(GXSetZCompLoc) {  GXSetZCompLoc((GXBool)c->r[3]); }

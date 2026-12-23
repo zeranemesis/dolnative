@@ -1,0 +1,566 @@
+# DK Jungle Beat PAL: the game's own sequence. fn_8020E480(sequence, stage), fn_8020E198(sequence, scene), then its fade
+# fn_8022F558(seconds), as the game does everywhere (801DE984): without the fade the change never ends (state 803F442C).
+# 803F1EC0* is the sequence (fn_800CABD4): +94 scene, +B4 stage, +7C* its state, 803F4404 once the scene runs.
+# The button that leaves AttentionAndLoad also makes the save file; none is pressed after "Game" (Start would pause).
+until32 803F1EC0*+7C* 0x803F4404 7200
+mash32 803F1EC0*+94 0x47616D65 120 a/start
+until32 803F1EC0*+7C* 0x803F4404 3600
+wait 200
+zone MorningField
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "MorningField"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "MorningField" 60
+wait 120
+zone DeepJungle
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "DeepJungle"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "DeepJungle" 60
+wait 120
+zone DreadKong01
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "DreadKong01"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "DreadKong01" 60
+wait 120
+zone BigSnowMountain01
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "BigSnowMountain01"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "BigSnowMountain01" 60
+wait 120
+zone SkyGarden01
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "SkyGarden01"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "SkyGarden01" 60
+wait 120
+zone VsAkebono
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "VsAkebono"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "VsAkebono" 60
+wait 120
+zone TheNestOfHeliBird
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "TheNestOfHeliBird"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "TheNestOfHeliBird" 60
+wait 120
+zone FairyWood
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "FairyWood"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "FairyWood" 60
+wait 120
+zone VsKonfu
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "VsKonfu"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "VsKonfu" 60
+wait 120
+zone GoUpTheWaterFall
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "GoUpTheWaterFall"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "GoUpTheWaterFall" 60
+wait 120
+zone VolcanoBottom
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "VolcanoBottom"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "VolcanoBottom" 60
+wait 120
+zone VsMiyamoto
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "VsMiyamoto"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "VsMiyamoto" 60
+wait 120
+zone TropicalCoast
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "TropicalCoast"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "TropicalCoast" 60
+wait 120
+zone BigGodTree
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "BigGodTree"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "BigGodTree" 60
+wait 120
+zone VsGoroPig1
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "VsGoroPig1"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "VsGoroPig1" 60
+wait 120
+zone IceCave
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "IceCave"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "IceCave" 60
+wait 120
+zone SteepValley
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "SteepValley"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "SteepValley" 60
+wait 120
+zone VsGoroPig2
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "VsGoroPig2"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "VsGoroPig2" 60
+wait 120
+zone KikkiFestival
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "KikkiFestival"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "KikkiFestival" 60
+wait 120
+zone EscapeFromRelic
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "EscapeFromRelic"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "EscapeFromRelic" 60
+wait 120
+zone VsGoroPig3
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "VsGoroPig3"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "VsGoroPig3" 60
+wait 120
+zone SwimRace
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "SwimRace"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "SwimRace" 60
+wait 120
+zone IceTunnel
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "IceTunnel"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "IceTunnel" 60
+wait 120
+zone VsGoroPig4
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "VsGoroPig4"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "VsGoroPig4" 60
+wait 120
+zone BirdLand
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "BirdLand"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "BirdLand" 60
+wait 120
+zone DesertRelic
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "DesertRelic"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "DesertRelic" 60
+wait 120
+zone VsSlumpBird1
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "VsSlumpBird1"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "VsSlumpBird1" 60
+wait 120
+zone RelicOfJungle
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "RelicOfJungle"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "RelicOfJungle" 60
+wait 120
+zone CloudHeaven
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "CloudHeaven"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "CloudHeaven" 60
+wait 120
+zone VsSlumpBird2
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "VsSlumpBird2"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "VsSlumpBird2" 60
+wait 120
+zone GreatestRace
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "GreatestRace"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "GreatestRace" 60
+wait 120
+zone Iceberg
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "Iceberg"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "Iceberg" 60
+wait 120
+zone VsSlumpBird3
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "VsSlumpBird3"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "VsSlumpBird3" 60
+wait 120
+zone RoadToCastle
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "RoadToCastle"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "RoadToCastle" 60
+wait 120
+zone InTheCastle
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "InTheCastle"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "InTheCastle" 60
+wait 120
+zone VsSlumpBird4
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "VsSlumpBird4"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "VsSlumpBird4" 60
+wait 120
+zone FactoryRelic
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "FactoryRelic"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "FactoryRelic" 60
+wait 120
+zone DemonFireMarsh
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "DemonFireMarsh"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "DemonFireMarsh" 60
+wait 120
+zone VsElephantCannon1
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "VsElephantCannon1"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "VsElephantCannon1" 60
+wait 120
+zone KameosLair
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "KameosLair"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "KameosLair" 60
+wait 120
+zone LavaValley
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "LavaValley"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "LavaValley" 60
+wait 120
+zone VsElephantCannon2
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "VsElephantCannon2"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "VsElephantCannon2" 60
+wait 120
+zone AboveTheClouds
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "AboveTheClouds"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "AboveTheClouds" 60
+wait 120
+zone InfernalZoo
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "InfernalZoo"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "InfernalZoo" 60
+wait 120
+zone VsElephantCannon3
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "VsElephantCannon3"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "VsElephantCannon3" 60
+wait 120
+zone ClockTower
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "ClockTower"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "ClockTower" 60
+wait 120
+zone UnderGroundMaze
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "UnderGroundMaze"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "UnderGroundMaze" 60
+wait 120
+zone VsElephantCannon4
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "VsElephantCannon4"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "VsElephantCannon4" 60
+wait 120
+zone VsFinalKong
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "VsFinalKong"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "VsFinalKong" 60
+wait 120
+zone OpeningCeremony (title)
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "OpeningCeremony"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "OpeningCeremony" 60
+wait 120
+zone VsFinalKong2
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "VsFinalKong2"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "VsFinalKong2" 60
+wait 120
+zone CurtainCall
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "CurtainCall"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "CurtainCall" 60
+wait 120
+zone EndingCeremony
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "EndingCeremony"
+call fn_8020E198 803F1EC0* "Game"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Game" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "EndingCeremony" 60
+wait 120
+zone CourseSelect
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E198 803F1EC0* "CourseSelect"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "CourseSelect" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+wait 120
+press start 6
+wait 150
+zone Ending
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E480 803F1EC0* "EndingCeremony"
+call fn_8020E198 803F1EC0* "Ending"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "Ending" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+untils 803F1EC0*+B4 "EndingCeremony" 60
+wait 120
+zone Titre (CourseSelect avant START)
+until32 803F1EC0*+7C* 0x803F4404 3000
+call fn_8020E198 803F1EC0* "CourseSelect"
+call fn_8022F558 f:0.5
+wait 30
+untils 803F1EC0*+94 "CourseSelect" 60
+until32 803F1EC0*+7C* 0x803F4404 3000
+wait 120

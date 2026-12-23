@@ -11,8 +11,7 @@ typedef struct {
     uint32_t nread;
     bool (*fn)(const u8* list); /* false (before any call) when the vertex format gives another vertex size */
 } StaticDL;
-extern const StaticDL static_dls[];
-extern const unsigned static_dl_count;
+PPC_GAME_TABLE(StaticDL, static_dls, static_dl_count);
 
 void dolnative_draw_vertices(GXPrimitive prim, GXVtxFmt fmt, u32 nVerts, const u8* data, u32 size);
 u32 dolnative_vertex_size(GXVtxFmt fmt);

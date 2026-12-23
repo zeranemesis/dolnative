@@ -1,0 +1,260 @@
+# Pac-Man World 3 : chaque niveau et chaque labyrinthe par CMode_Game::SetPendingLevel(index de g_levelInfo), 801876A0
+# 8048E40C : CMode_Game* ; +19E0 etat (17 en jeu, 25 menu), +19F5 nom du niveau charge, +AD8 le joueur (+0 sante, +4 vies). Voir GP8EAF.md
+mash32 8048E40C*+19E0 25 60 a 6/start 6
+wait 120
+# les vies ne baissent pas : pas de fin de partie
+hold32 8048E40C*+ADC 3
+zone Erwins_Pit
+call 80188538 8048E40C*+AD8
+call 801876A0 8048E40C* 1
+untils 8048E40C*+19F5 "Erwins_Pit" 3600
+mash32 8048E40C*+19E0 17 60 start 6/a 6
+wait 60
+zone Outcasts_Outpost_1
+call 80188538 8048E40C*+AD8
+call 801876A0 8048E40C* 2
+untils 8048E40C*+19F5 "Outcasts_Outpost_1" 3600
+until32 8048E40C*+19E0 17 3600
+wait 60
+zone CutsceneTest2
+call 80188538 8048E40C*+AD8
+call 801876A0 8048E40C* 3
+untils 8048E40C*+19F5 "CutsceneTest2" 3600
+mash32 8048E40C*+19E0 17 60 start 6/a 6
+wait 60
+zone Spectral_Realm_1
+call 80188538 8048E40C*+AD8
+call 801876A0 8048E40C* 4
+untils 8048E40C*+19F5 "Spectral_Realm_1" 3600
+until32 8048E40C*+19E0 17 3600
+wait 60
+zone Gogekka_2
+call 80188538 8048E40C*+AD8
+call 801876A0 8048E40C* 5
+untils 8048E40C*+19F5 "Gogekka_2" 3600
+until32 8048E40C*+19E0 17 3600
+wait 60
+zone Spectral_Realm_2
+call 80188538 8048E40C*+AD8
+call 801876A0 8048E40C* 6
+untils 8048E40C*+19F5 "Spectral_Realm_2" 3600
+until32 8048E40C*+19E0 17 3600
+wait 60
+zone Mountains_1
+call 80188538 8048E40C*+AD8
+call 801876A0 8048E40C* 7
+untils 8048E40C*+19F5 "Mountains_1" 3600
+until32 8048E40C*+19E0 17 3600
+wait 60
+zone Mountains_2
+call 80188538 8048E40C*+AD8
+call 801876A0 8048E40C* 8
+untils 8048E40C*+19F5 "Mountains_2" 3600
+until32 8048E40C*+19E0 17 3600
+wait 60
+zone Gogekka_3
+call 80188538 8048E40C*+AD8
+call 801876A0 8048E40C* 9
+untils 8048E40C*+19F5 "Gogekka_3" 3600
+until32 8048E40C*+19E0 17 3600
+wait 60
+zone Outcasts_Outpost_2
+call 80188538 8048E40C*+AD8
+call 801876A0 8048E40C* 10
+untils 8048E40C*+19F5 "Outcasts_Outpost_2" 3600
+until32 8048E40C*+19E0 17 3600
+wait 60
+zone Outcasts_Tocman
+call 80188538 8048E40C*+AD8
+call 801876A0 8048E40C* 11
+untils 8048E40C*+19F5 "Outcasts_Tocman" 3600
+mash32 8048E40C*+19E0 17 60 start 6/a 6
+wait 60
+zone Mountains_3
+call 80188538 8048E40C*+AD8
+call 801876A0 8048E40C* 12
+untils 8048E40C*+19F5 "Mountains_3" 3600
+until32 8048E40C*+19E0 17 3600
+wait 60
+zone Goen_1
+call 80188538 8048E40C*+AD8
+call 801876A0 8048E40C* 13
+untils 8048E40C*+19F5 "Goen_1" 3600
+until32 8048E40C*+19E0 17 3600
+wait 60
+zone Goen_2
+call 80188538 8048E40C*+AD8
+call 801876A0 8048E40C* 14
+untils 8048E40C*+19F5 "Goen_2" 3600
+until32 8048E40C*+19E0 17 3600
+wait 60
+zone Spectral_Realm_3
+call 80188538 8048E40C*+AD8
+call 801876A0 8048E40C* 15
+untils 8048E40C*+19F5 "Spectral_Realm_3" 3600
+until32 8048E40C*+19E0 17 3600
+wait 60
+zone Ancient_Temple
+call 80188538 8048E40C*+AD8
+call 801876A0 8048E40C* 16
+untils 8048E40C*+19F5 "Ancient_Temple" 3600
+mash32 8048E40C*+19E0 17 60 start 6/a 6
+wait 60
+zone Museum
+call 80187A38 8048E40C*
+until32 8048E40C*+19E0 25 3600
+wait 120
+call 80188538 8048E40C*+AD8
+call 801876A0 8048E40C* 36
+untils 8048E40C*+19F5 "Museum" 3600
+until32 8048E40C*+19E0 17 3600
+wait 60
+# dans un labyrinthe, SetPendingLevel ne fait que le recommencer : on repasse par le menu (QuitGame, 80187A38)
+zone TestMaze29
+call 80187A38 8048E40C*
+until32 8048E40C*+19E0 25 3600
+wait 120
+call 801876A0 8048E40C* 18
+untils 8048E40C*+19F5 "TestMaze29" 3600
+until32 8048E40C*+19E0 17 3600
+wait 60
+zone TestMaze26
+call 80187A38 8048E40C*
+until32 8048E40C*+19E0 25 3600
+wait 120
+call 801876A0 8048E40C* 19
+untils 8048E40C*+19F5 "TestMaze26" 3600
+until32 8048E40C*+19E0 17 3600
+wait 60
+zone TestMaze32
+call 80187A38 8048E40C*
+until32 8048E40C*+19E0 25 3600
+wait 120
+call 801876A0 8048E40C* 20
+untils 8048E40C*+19F5 "TestMaze32" 3600
+until32 8048E40C*+19E0 17 3600
+wait 60
+zone TestMaze03
+call 80187A38 8048E40C*
+until32 8048E40C*+19E0 25 3600
+wait 120
+call 801876A0 8048E40C* 21
+untils 8048E40C*+19F5 "TestMaze03" 3600
+until32 8048E40C*+19E0 17 3600
+wait 60
+zone TestMaze06
+call 80187A38 8048E40C*
+until32 8048E40C*+19E0 25 3600
+wait 120
+call 801876A0 8048E40C* 22
+untils 8048E40C*+19F5 "TestMaze06" 3600
+until32 8048E40C*+19E0 17 3600
+wait 60
+zone TestMaze23
+call 80187A38 8048E40C*
+until32 8048E40C*+19E0 25 3600
+wait 120
+call 801876A0 8048E40C* 23
+untils 8048E40C*+19F5 "TestMaze23" 3600
+until32 8048E40C*+19E0 17 3600
+wait 60
+zone TestMaze09
+call 80187A38 8048E40C*
+until32 8048E40C*+19E0 25 3600
+wait 120
+call 801876A0 8048E40C* 24
+untils 8048E40C*+19F5 "TestMaze09" 3600
+until32 8048E40C*+19E0 17 3600
+wait 60
+zone TestMaze08
+call 80187A38 8048E40C*
+until32 8048E40C*+19E0 25 3600
+wait 120
+call 801876A0 8048E40C* 25
+untils 8048E40C*+19F5 "TestMaze08" 3600
+until32 8048E40C*+19E0 17 3600
+wait 60
+zone TestMaze12
+call 80187A38 8048E40C*
+until32 8048E40C*+19E0 25 3600
+wait 120
+call 801876A0 8048E40C* 26
+untils 8048E40C*+19F5 "TestMaze12" 3600
+until32 8048E40C*+19E0 17 3600
+wait 60
+zone TestMaze34
+call 80187A38 8048E40C*
+until32 8048E40C*+19E0 25 3600
+wait 120
+call 801876A0 8048E40C* 27
+untils 8048E40C*+19F5 "TestMaze34" 3600
+until32 8048E40C*+19E0 17 3600
+wait 60
+zone TestMaze13
+call 80187A38 8048E40C*
+until32 8048E40C*+19E0 25 3600
+wait 120
+call 801876A0 8048E40C* 28
+untils 8048E40C*+19F5 "TestMaze13" 3600
+until32 8048E40C*+19E0 17 3600
+wait 60
+zone TestMaze28
+call 80187A38 8048E40C*
+until32 8048E40C*+19E0 25 3600
+wait 120
+call 801876A0 8048E40C* 29
+untils 8048E40C*+19F5 "TestMaze28" 3600
+until32 8048E40C*+19E0 17 3600
+wait 60
+zone TestMaze27
+call 80187A38 8048E40C*
+until32 8048E40C*+19E0 25 3600
+wait 120
+call 801876A0 8048E40C* 30
+untils 8048E40C*+19F5 "TestMaze27" 3600
+until32 8048E40C*+19E0 17 3600
+wait 60
+zone TestMaze22
+call 80187A38 8048E40C*
+until32 8048E40C*+19E0 25 3600
+wait 120
+call 801876A0 8048E40C* 31
+untils 8048E40C*+19F5 "TestMaze22" 3600
+until32 8048E40C*+19E0 17 3600
+wait 60
+zone TestMaze16
+call 80187A38 8048E40C*
+until32 8048E40C*+19E0 25 3600
+wait 120
+call 801876A0 8048E40C* 32
+untils 8048E40C*+19F5 "TestMaze16" 3600
+until32 8048E40C*+19E0 17 3600
+wait 60
+zone TestMaze17
+call 80187A38 8048E40C*
+until32 8048E40C*+19E0 25 3600
+wait 120
+call 801876A0 8048E40C* 33
+untils 8048E40C*+19F5 "TestMaze17" 3600
+until32 8048E40C*+19E0 17 3600
+wait 60
+zone TestMaze33
+call 80187A38 8048E40C*
+until32 8048E40C*+19E0 25 3600
+wait 120
+call 801876A0 8048E40C* 34
+untils 8048E40C*+19F5 "TestMaze33" 3600
+until32 8048E40C*+19E0 17 3600
+wait 60
+zone TestMaze04
+call 80187A38 8048E40C*
+until32 8048E40C*+19E0 25 3600
+wait 120
+call 801876A0 8048E40C* 35
+untils 8048E40C*+19F5 "TestMaze04" 3600
+until32 8048E40C*+19E0 17 3600
+wait 60
+zone menu principal
+call 80187A38 8048E40C*
+until32 8048E40C*+19E0 25 3600
+wait 120
