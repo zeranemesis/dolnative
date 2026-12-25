@@ -13,6 +13,7 @@ until16 800030C8*+10*+28*+1E9AC 1 2400
 mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
 free
 press a 150
+play a 300/a+sleft 25/a 300/a+sright 25
 wait 60
 zone Ruby Casino Palace Split Oval
 hold8 800030C8*+10*+30*+3CF6 1
@@ -23,6 +24,7 @@ until16 800030C8*+10*+28*+1E9AC 16 2400
 mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
 free
 press a 150
+play a 300/a+sleft 25/a 300/a+sright 25
 wait 60
 zone Ruby Sand Ocean Surface Slide
 hold8 800030C8*+10*+30*+3CF6 1
@@ -33,6 +35,7 @@ until16 800030C8*+10*+28*+1E9AC 26 2400
 mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
 free
 press a 150
+play a 300/a+sleft 25/a 300/a+sright 25
 wait 60
 zone Ruby Lightning Loop Cross
 hold8 800030C8*+10*+30*+3CF6 1
@@ -43,6 +46,7 @@ until16 800030C8*+10*+28*+1E9AC 8 2400
 mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
 free
 press a 150
+play a 300/a+sleft 25/a 300/a+sright 25
 wait 60
 zone Ruby Aeropolis Multiplex
 hold8 800030C8*+10*+30*+3CF6 1
@@ -53,6 +57,7 @@ until16 800030C8*+10*+28*+1E9AC 5 2400
 mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
 free
 press a 150
+play a 300/a+sleft 25/a 300/a+sright 25
 wait 60
 zone Sapphire Big Blue Drift Highway
 hold8 800030C8*+10*+30*+3CF6 2
@@ -63,6 +68,7 @@ until16 800030C8*+10*+28*+1E9AC 14 2400
 mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
 free
 press a 150
+play a 300/a+sleft 25/a 300/a+sright 25
 wait 60
 zone Sapphire Port Town Aero Dive
 hold8 800030C8*+10*+30*+3CF6 2
@@ -73,6 +79,7 @@ until16 800030C8*+10*+28*+1E9AC 7 2400
 mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
 free
 press a 150
+play a 300/a+sleft 25/a 300/a+sright 25
 wait 60
 zone Sapphire Green Plant Mobius Ring
 hold8 800030C8*+10*+30*+3CF6 2
@@ -83,6 +90,7 @@ until16 800030C8*+10*+28*+1E9AC 11 2400
 mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
 free
 press a 150
+play a 300/a+sleft 25/a 300/a+sright 25
 wait 60
 zone Sapphire Port Town Long Pipe
 hold8 800030C8*+10*+30*+3CF6 2
@@ -93,6 +101,7 @@ until16 800030C8*+10*+28*+1E9AC 13 2400
 mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
 free
 press a 150
+play a 300/a+sleft 25/a 300/a+sright 25
 wait 60
 zone Sapphire Mute City Serial Gaps
 hold8 800030C8*+10*+30*+3CF6 2
@@ -103,6 +112,7 @@ until16 800030C8*+10*+28*+1E9AC 3 2400
 mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
 free
 press a 150
+play a 300/a+sleft 25/a 300/a+sright 25
 wait 60
 zone Emerald Fire Field Cylinder Knot
 hold8 800030C8*+10*+30*+3CF6 3
@@ -113,6 +123,7 @@ until16 800030C8*+10*+28*+1E9AC 15 2400
 mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
 free
 press a 150
+play a 300/a+sleft 25/a 300/a+sright 25
 wait 60
 zone Emerald Green Plant Intersection
 hold8 800030C8*+10*+30*+3CF6 3
@@ -123,6 +134,7 @@ until16 800030C8*+10*+28*+1E9AC 10 2400
 mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
 free
 press a 150
+play a 300/a+sleft 25/a 300/a+sright 25
 wait 60
 zone Emerald Casino Palace Double Branches
 hold8 800030C8*+10*+30*+3CF6 3
@@ -133,6 +145,7 @@ until16 800030C8*+10*+28*+1E9AC 29 2400
 mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
 free
 press a 150
+play a 300/a+sleft 25/a 300/a+sright 25
 wait 60
 zone Emerald Lightning Half Pipe
 hold8 800030C8*+10*+30*+3CF6 3
@@ -143,6 +156,7 @@ until16 800030C8*+10*+28*+1E9AC 9 2400
 mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
 free
 press a 150
+play a 300/a+sleft 25/a 300/a+sright 25
 wait 60
 zone Emerald Big Blue Ordeal
 hold8 800030C8*+10*+30*+3CF6 3
@@ -153,6 +167,7 @@ until16 800030C8*+10*+28*+1E9AC 27 2400
 mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
 free
 press a 150
+play a 300/a+sleft 25/a 300/a+sright 25
 wait 60
 zone Diamond Cosmo Terminal Trident
 hold8 800030C8*+10*+30*+3CF6 4
@@ -163,6 +178,7 @@ until16 800030C8*+10*+28*+1E9AC 24 2400
 mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
 free
 press a 150
+play a 300/a+sleft 25/a 300/a+sright 25
 wait 60
 zone Diamond Sand Ocean Lateral Shift
 hold8 800030C8*+10*+30*+3CF6 4
@@ -173,6 +189,7 @@ until16 800030C8*+10*+28*+1E9AC 25 2400
 mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
 free
 press a 150
+play a 300/a+sleft 25/a 300/a+sright 25
 wait 60
 zone Diamond Fire Field Undulation
 hold8 800030C8*+10*+30*+3CF6 4
@@ -183,6 +200,7 @@ until16 800030C8*+10*+28*+1E9AC 17 2400
 mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
 free
 press a 150
+play a 300/a+sleft 25/a 300/a+sright 25
 wait 60
 zone Diamond Aeropolis Dragon Slope
 hold8 800030C8*+10*+30*+3CF6 4
@@ -193,6 +211,7 @@ until16 800030C8*+10*+28*+1E9AC 21 2400
 mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
 free
 press a 150
+play a 300/a+sleft 25/a 300/a+sright 25
 wait 60
 zone Diamond Phantom Road Slim-Line Slits
 hold8 800030C8*+10*+30*+3CF6 4
@@ -203,6 +222,7 @@ until16 800030C8*+10*+28*+1E9AC 28 2400
 mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
 free
 press a 150
+play a 300/a+sleft 25/a 300/a+sright 25
 wait 60
 zone AX Aeropolis Screw Drive
 hold8 800030C8*+10*+30*+3CF6 5
@@ -213,6 +233,7 @@ until16 800030C8*+10*+28*+1E9AC 31 2400
 mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
 free
 press a 150
+play a 300/a+sleft 25/a 300/a+sright 25
 wait 60
 zone AX Outer Space Meteor Stream
 hold8 800030C8*+10*+30*+3CF6 5
@@ -223,6 +244,7 @@ until16 800030C8*+10*+28*+1E9AC 32 2400
 mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
 free
 press a 150
+play a 300/a+sleft 25/a 300/a+sright 25
 wait 60
 zone AX Port Town Cylinder Wave
 hold8 800030C8*+10*+30*+3CF6 5
@@ -233,6 +255,7 @@ until16 800030C8*+10*+28*+1E9AC 33 2400
 mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
 free
 press a 150
+play a 300/a+sleft 25/a 300/a+sright 25
 wait 60
 zone AX Lightning Thunder Road
 hold8 800030C8*+10*+30*+3CF6 5
@@ -243,6 +266,7 @@ until16 800030C8*+10*+28*+1E9AC 34 2400
 mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
 free
 press a 150
+play a 300/a+sleft 25/a 300/a+sright 25
 wait 60
 zone AX Green Plant Spiral
 hold8 800030C8*+10*+30*+3CF6 5
@@ -253,6 +277,7 @@ until16 800030C8*+10*+28*+1E9AC 35 2400
 mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
 free
 press a 150
+play a 300/a+sleft 25/a 300/a+sright 25
 wait 60
 zone AX Mute City Sonic Oval
 hold8 800030C8*+10*+30*+3CF6 5
@@ -263,6 +288,7 @@ until16 800030C8*+10*+28*+1E9AC 36 2400
 mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
 free
 press a 150
+play a 300/a+sleft 25/a 300/a+sright 25
 wait 60
 zone Ecran partage 2 joueurs Mute City Twist Road
 set16 800030C8*+10*+30*+970 3
@@ -290,6 +316,7 @@ until16 800030C8*+10*+28*+1E9AC 1 2400
 mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
 free
 press a 150
+play a 300/a+sleft 25/a 300/a+sright 25
 wait 60
 zone Ecran partage 3 joueurs Mute City Twist Road
 set16 800030C8*+10*+30*+970 3
@@ -317,6 +344,7 @@ until16 800030C8*+10*+28*+1E9AC 1 2400
 mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
 free
 press a 150
+play a 300/a+sleft 25/a 300/a+sright 25
 wait 60
 zone Ecran partage 4 joueurs Mute City Twist Road
 set16 800030C8*+10*+30*+970 3
@@ -344,6 +372,7 @@ until16 800030C8*+10*+28*+1E9AC 1 2400
 mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
 free
 press a 150
+play a 300/a+sleft 25/a 300/a+sright 25
 wait 60
 zone Ecran partage 2 joueurs Sand Ocean Surface Slide
 set16 800030C8*+10*+30*+970 3
@@ -371,6 +400,7 @@ until16 800030C8*+10*+28*+1E9AC 26 2400
 mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
 free
 press a 150
+play a 300/a+sleft 25/a 300/a+sright 25
 wait 60
 zone Ecran partage 4 joueurs Sand Ocean Surface Slide
 set16 800030C8*+10*+30*+970 3
@@ -398,6 +428,7 @@ until16 800030C8*+10*+28*+1E9AC 26 2400
 mash16 800030C8*+10*+30*+3C52 0x4000 60 a 6
 free
 press a 150
+play a 300/a+sleft 25/a 300/a+sright 25
 wait 60
 zone Histoire Prologue
 set16 800030C8*+10*+30*+970 9

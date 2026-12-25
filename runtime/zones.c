@@ -10,6 +10,8 @@
      hold8|hold16|hold32|holdf <where> <value>    written again at every retrace, until the next zone or "free"; before
                                  the first zone: during the whole tour (hearts, so that nobody dies in the visit)
      free
+     play <step>/<step>...       these steps over and over once the zone is ready, until the next one: a car that drives, a
+                                 character that walks
      call <function> <arg>...    from the game's own thread, at its next pad read; args: numbers, f:1.5, "text"; several
                                  in a row, the game doing nothing in between: call <f> <arg>... ; <g> <arg>...
      callirq <function> <arg>... from the retrace interrupt
@@ -28,6 +30,8 @@
 #include "runtime.h"
 
 extern void pad_script(const char* step); /* natives_pad.c */
+extern int pad_script_idle(void);
+extern void pad_script_drop(void);
 extern uint32_t ppc_watch_eval(PPCContext* c, const char** s);
 
 static char* text;
@@ -38,6 +42,7 @@ static int until_on, leaving;
 static struct { char where[96]; char size; uint32_t value; } holds[32];
 static int nholds, kept; /* kept: those of the preparation */
 static char pending_call[384];
+static const char *play, *play_at; /* the steps, and the next one */
 
 static void load(void) {
     static int done;
@@ -199,6 +204,13 @@ void zones_tick(PPCContext* c, uint32_t retrace) {
     static const char* next;
     if (!next && !(next = getenv("DOLN_ZONES_NEXT"))) next = "";
     if (leaving && *next && retrace < wait_until && !remove(next)) wait_until = retrace;
+    if (play && leaving && pad_script_idle()) {
+        char one[64];
+        size_t len = strcspn(play_at, "/");
+        snprintf(one, sizeof one, "%.*s", (int)len, play_at);
+        play_at = play_at[len] ? play_at + len + 1 : play;
+        pad_script(one);
+    }
     if (retrace < wait_until || pending_call[0]) return;
     for (int guard = 0; at < nlines && guard < 64; guard++) {
         const char* s = lines[at];
@@ -214,6 +226,7 @@ void zones_tick(PPCContext* c, uint32_t retrace) {
                 return;
             }
             leaving = 0;
+            if (play) pad_script_drop(), play = NULL;
             if (zone_no < 0) kept = nholds;
             nholds = kept;
             zone_no++;
@@ -224,6 +237,7 @@ void zones_tick(PPCContext* c, uint32_t retrace) {
         }
         if (is(s, "wait")) { at++; wait_until = retrace + (uint32_t)strtoul(s + 4, NULL, 0); return; }
         if (is(s, "press")) { pad_script(s + 6); at++; continue; }
+        if (is(s, "play")) { play = play_at = s + 4 + strspn(s + 4, " \t"); at++; continue; }
         if (is(s, "free")) { nholds = zone_no < 0 ? 0 : kept; at++; continue; }
         if (is(s, "call")) { snprintf(pending_call, sizeof pending_call, "%s", s + 5); at++; return; }
         if (is(s, "callirq")) { at++; call_now(c, s + 8); return; }

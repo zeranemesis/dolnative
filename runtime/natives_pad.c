@@ -58,6 +58,12 @@ void pad_script(const char* step) { /* zones.c */
     snprintf(line, sizeof line, "%s", step);
     if ((q_tail + 1) % 256 != q_head) add_step(line);
 }
+int pad_script_idle(void) { return q_head == q_tail; } /* zones.c, "play" */
+void pad_script_drop(void) { /* what is pressed is let go, what was to come forgotten */
+    q_head = q_tail;
+    step_left = 0;
+    gap_left = 8;
+}
 static void read_input_file(void) {
     static const char* path;
     static int checked;
