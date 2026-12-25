@@ -31,7 +31,7 @@ jobs:
       - name: Lanceur
         run: |
           . ./tools/env.ps1
-          cmake -S menu -B ../lanceur -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang-cl -DDOLN_ROOT=.
+          cmake -S menu -B ../lanceur -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DDOLN_ROOT=.
           if ($LASTEXITCODE) { exit 1 }
           cmake --build ../lanceur
       - name: Paquet
