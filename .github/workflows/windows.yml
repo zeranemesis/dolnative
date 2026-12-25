@@ -9,7 +9,7 @@ concurrency:
 defaults: { run: { shell: pwsh } }
 jobs:
   tests:
-    runs-on: windows-latest
+    runs-on: windows-2022 # its LLVM and Visual Studio go together
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -20,8 +20,9 @@ jobs:
       - run: git apply ../../patches/aurora.patch
         working-directory: extern/aurora
       - run: ./tests/run_tests.ps1
+        env: { DOLN_LANG: fr } # the messages the tests expect
   paquet:
-    runs-on: windows-latest
+    runs-on: windows-2022 # its LLVM and Visual Studio go together
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
