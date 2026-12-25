@@ -36,6 +36,12 @@ jobs:
           cmake --build ../lanceur
       - name: Paquet
         run: python tools/package.py "${{ runner.temp }}/paquet/dolnative" ../moteur ../lanceur essai-${{ github.run_number }}
+      - name: Contenu
+        run: |
+          $files = Get-ChildItem -Recurse -File "${{ runner.temp }}/paquet"
+          $files | Sort-Object Length -Descending | Select-Object -First 60 Length, FullName | Format-Table -AutoSize | Out-String -Width 220
+          $games = $files | Where-Object Extension -in ".iso", ".gcm", ".rvz", ".gcz", ".dol", ".raw", ".pdb"
+          if ($games) { $games.FullName; exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: dolnative-windows
