@@ -1,5 +1,6 @@
 /* Native video interface: the retrace is a host clock at the console's field rate, and a frame that the
    game copied out (GXCopyDisp) is presented by Aurora at the retrace that follows, like the VI shows it. */
+#include <math.h>
 #include <windows.h>
 #include <aurora/aurora.h>
 #include <aurora/event.h>
@@ -138,12 +139,15 @@ void overlay_imgui_init(const AuroraWindowSize* size);
 void overlay_start(SDL_Window* window);
 int overlay_event(const SDL_Event* e);
 int overlay_is_open(void);
+void overlay_close(void);
+extern uint64_t card_written; /* natives_card.c */
 void overlay_draw(void);
 void ra_start(const char* disc_path); /* achievements.cpp */
 void ra_frame(uint32_t retraces);
 void ra_idle(void);
 
 static void window_events(void) {
+    static uint64_t leaving; /* when the player asked to close */
     static int trace = -1;
     if (trace < 0) trace = getenv("DOLN_TRACE_EVENTS") != NULL;
     LARGE_INTEGER before, polled, done;
@@ -154,15 +158,20 @@ static void window_events(void) {
     for (const AuroraEvent* e = events; e && e->type != AURORA_NONE; e++) {
         ++count;
         if (e->type == AURORA_EXIT) {
-            aurora_shutdown();
-#ifdef DOLN_TRAIN
-            /* ExitProcess bypasses the profiler's atexit handler. */
-            extern int __llvm_profile_write_file(void);
-            (void)__llvm_profile_write_file();
-#endif
-            ExitProcess(0);
+            if (!leaving) leaving = GetTickCount64(), fprintf(stderr, "dolnative: the window was closed\n");
+            if (overlay_is_open()) overlay_close(), card_written = leaving; /* paused: it may have been saving */
         }
         if (e->type == AURORA_SDL_EVENT) overlay_event(&e->sdl);
+    }
+    /* not between two writes of a save: a second after the last one, ten at most */
+    if (leaving && (GetTickCount64() - card_written > 1000 || GetTickCount64() - leaving > 10000)) {
+        aurora_shutdown();
+#ifdef DOLN_TRAIN
+        /* ExitProcess bypasses the profiler's atexit handler. */
+        extern int __llvm_profile_write_file(void);
+        (void)__llvm_profile_write_file();
+#endif
+        ExitProcess(0);
     }
     if (trace && freq.QuadPart) {
         QueryPerformanceCounter(&done);
@@ -214,6 +223,13 @@ static void present(void) {
         last_present = retrace_count;
         overlay_draw();
         LONGLONG t0 = qpc();
+        if (console_mode) { /* at the first retrace that finds it handed over (VISetNextFrameBuffer), not as soon as it is drawn */
+            extern void aurora_show_at(int64_t when);
+            extern uint32_t vi_last_copy;
+            extern int vi_in_retrace(void);
+            int handed = vi_in_retrace() && (!next_fb || !((next_fb ^ vi_last_copy) & 0x3FFFFFFF));
+            aurora_show_at(field_time(retrace_count + !handed));
+        }
         aurora_end_frame();
         LONGLONG submitted = qpc();
         vi_profile_present = submitted;
@@ -322,6 +338,7 @@ static void efb_snapshot(int clear) {
 }
 /* Optional QPC trace of the last GX copy before each field, including empty fields. */
 static int trace_fields = -1;
+int vi_own_show; /* redraw.c says when the image copied is shown */
 static LONGLONG copy_ticks;
 static int at_copy; /* retraces left with images shown as soon as they are whole: the game begins the next one before the retrace */
 static int hsd_presented; /* An immediate present consumes gx_frame_copied before the retrace. */
@@ -338,13 +355,15 @@ void vi_copied_disp(void) {
     if (!gx_color_update && !aurora_drawn_since_copy()) return;
     if (trace_fields != 0) copy_ticks = qpc();
     extern void thread_draws(void);
-    thread_draws();
+    extern int vi_in_retrace(void);
+    if (!vi_in_retrace()) thread_draws(); /* Yoshi's Cookie copies in its retrace callback: the thread cut there was its idle one */
     gx_frame_copied = 1;
     /* HAL's library (Melee) goes on to its next image after the copy, or waits for a retrace before it with an image
        already drawn: shown at a retrace, some were incomplete or empty (a flicker). */
     static int hsd = -1;
-    if (hsd < 0) hsd = ppc_func_addr("HSD_VICopyXFBAsync") != 0;
     extern void aurora_mark_copy(void);
+    if (vi_own_show) { aurora_mark_copy(); return; }
+    if (hsd < 0) hsd = ppc_func_addr("HSD_VICopyXFBAsync") != 0;
     if (hsd || at_copy) { hsd_presented = 1; present(); aurora_mark_copy(); return; }
     aurora_mark_copy();
     if (!aurora_frame_nearly_full()) return;
@@ -378,6 +397,14 @@ static void show_again(void) { /* the last image shown, again; what is being dra
     aurora_carry_efb();
     aurora_keep_frame(false);
     aurora_wait_copy_readbacks();
+}
+
+/* The picture as drawn so far, to the CPU (gx_bridge.c, GXPeekARGB) */
+int vi_read_efb(void) {
+    extern int aurora_read_efb(void);
+    if (!aurora_read_efb()) return 0;
+    show_again();
+    return 1;
 }
 
 /* The in-game menu (overlay.cpp) is open: the game waits here, the menu drawn over its last image, and the
@@ -465,6 +492,12 @@ float vi_wide_k(void) {
 void vi_hud_centre(void) { hud_centre = 2; } /* the image being drawn and the next */
 static void widescreen_update(void) {
     uint32_t w = 0, h = 0;
+    if (!memcmp(ppc_host(0x80000000), "GPZ", 3)) { /* Dr. Mario: its title alone has a decor past the 4:3 edges; the menus' wood, the story's frame end there */
+        const uint32_t m = ld32(0x800030C8), s = m >= 0x80000000u && m < 0x817C0000u && ld32(m) == 2 ? ld32(m + 0x10) : 0;
+        const uint32_t bss = s >= 0x80000000u && s < 0x817C0000u ? ld32(s + 0x30) : 0;
+        if (bss >= 0x80000000u && bss < 0x817C0000u) rel_43 = ld32(bss + 0xB164) != 3;
+    }
+    if (!memcmp(ppc_host(0x80000000), "GSNP8P", 6)) rel_43 = ld32(0x801CC448) == 14; /* Sonic Adventure 2: its title and menus are 4:3 pictures, their bubbles alone go past */
     if (aspect_mode) AuroraGetRenderSize(&w, &h);
     AuroraSetViewportPolicy(aspect_mode && !rel_43); /* the window filled, its render as wide as it */
     aurora_set_widescreen(aspect_mode && !rel_43 && w && h ? 4.f * (float)h / (3.f * (float)w) : 1.f, !rel_hud_3d && !hud_centre);
@@ -479,6 +512,11 @@ static void widescreen_update(void) {
     if (!memcmp(ppc_host(0x80000000), "GMS", 3)) aurora_set_widescreen_apart(1);
     if (!memcmp(ppc_host(0x80000000), "GVJ", 3) || !memcmp(ppc_host(0x80000000), "G2V", 3)) aurora_set_widescreen_apart(2);
     if (!memcmp(ppc_host(0x80000000), "GZE", 3)) aurora_set_widescreen_apart(3);
+    if (!memcmp(ppc_host(0x80000000), "GZL", 3)) aurora_set_widescreen_apart(5);
+    if (!memcmp(ppc_host(0x80000000), "G2M", 3)) aurora_set_widescreen_apart(6);
+    if (!memcmp(ppc_host(0x80000000), "GFZ", 3)) aurora_set_widescreen_apart(7);
+    if (!memcmp(ppc_host(0x80000000), "GSA", 3)) aurora_set_widescreen_apart(8);
+    if (!memcmp(ppc_host(0x80000000), "GF7", 3)) aurora_set_widescreen_apart(9);
     extern void aurora_set_widescreen_corners(int on);
     if (!memcmp(ppc_host(0x80000000), "GM4", 3)) aurora_set_widescreen_corners(1);
     if (!memcmp(ppc_host(0x80000000), "GAL", 3)) aurora_set_widescreen_backdrops(-1);
@@ -488,10 +526,12 @@ static void widescreen_update(void) {
     extern void aurora_set_widescreen_strip(int width, int height, int holes); /* Viewtiful Joe's film, its holes above and below the scene */
     if (!memcmp(ppc_host(0x80000000), "GVJ", 3) || !memcmp(ppc_host(0x80000000), "G2V", 3)) aurora_set_widescreen_strip(256, 40, 8);
     if (!memcmp(ppc_host(0x80000000), "GOM", 3)) aurora_set_widescreen_pictures(1);
+    /* its 2D is 400 before the eye: on a court, the scores and counters go to the edges; its menus are 4:3 pages */
+    if (!memcmp(ppc_host(0x80000000), "GOMP01", 6)) aurora_set_widescreen_hud_3d(ld32(0x8053BD58) >> 31 ? 400 : 0); /* a pointer there; 1 in the menus */
     extern void aurora_set_widescreen_pieces(float gap, int run, float word);
     if (!memcmp(ppc_host(0x80000000), "G5S", 3) || !memcmp(ppc_host(0x80000000), "G6S", 3)) aurora_set_widescreen_pieces(0.1f, 8, 0.12f);
-    if (!memcmp(ppc_host(0x80000000), "GVC", 3)) aurora_set_widescreen_pieces(0.03f, 32, 0.03f);
-    if (!memcmp(ppc_host(0x80000000), "GSN", 3)) aurora_set_widescreen_hud_3d(1);
+    if (!memcmp(ppc_host(0x80000000), "GVC", 3)) aurora_set_widescreen_pieces(0.03f, 32, 0.03f), aurora_set_widescreen_apart(4);
+    if (!memcmp(ppc_host(0x80000000), "GSN", 3)) aurora_set_widescreen_hud_3d(1), aurora_set_widescreen_pieces(0.05f, 8, 0.12f); /* the karts' "sec." by its digits */
     if (!memcmp(ppc_host(0x80000000), "G9S", 3)) aurora_set_widescreen_hud_3d(-1);
     if (!memcmp(ppc_host(0x80000000), "GYQ", 3)) {
         extern void aurora_set_widescreen_page(int on);
@@ -520,6 +560,18 @@ static void mp7_board_camera(void) {
     memcpy(&zoom, &u, 4);
     int out = zoom > 4000.f; /* not "far": a Windows macro */
     if (out != mp7_far) aurora_set_widescreen_crop_3d((float)(mp7_far = out));
+}
+/* Luigi's Mansion: the rooms modelled only a little past the 4:3 picture, black beyond: cropped just as much as it takes */
+static void luigi_room(void) {
+    static const struct { uint8_t room; float k; } crop[] = {{17, .82f}, {27, .81f}, {40, .82f}, {42, .82f}, {44, .78f}, {62, .82f}};
+    if (!aspect_mode || memcmp(ppc_host(0x80000000), "GLMP01", 6)) return;
+    uint32_t p = ld32(0x804C5850); /* r13+560: the room being drawn */
+    unsigned room = p >= 0x80000000u && p < 0x81800000u ? ld32(p + 12) >> 24 : 255;
+    float k = 0;
+    for (unsigned i = 0; i < sizeof crop / sizeof *crop; i++)
+        if (crop[i].room == room) k = crop[i].k;
+    static float set;
+    if (k != set) aurora_set_widescreen_crop_3d(set = k);
 }
 void vi_rel_linked(const char* name) {
     extern void hudson_warp_linked(const char* name);
@@ -568,6 +620,8 @@ void vi_rel_linked(const char* name) {
     int ntiles = tiles ? 3 : 0;
     rel_43 = (mp5 && name_in(name, bars, sizeof bars / sizeof *bars)) ||
              (mp4 && name_in(name, bars4, sizeof bars4 / sizeof *bars4)) ||
+             /* Panel de Pon, Yoshi's Cookie: all 2D, blocks and counters lie on a board drawn in the backdrop */
+             (!memcmp(ppc_host(0x80000000), "GPZ", 3) && (!_strnicmp(name, "panepon", 7) || !_strnicmp(name, "ycookie", 7))) ||
              /* the rules page: its film, drawn in the corner then covered by a 4:3 page, showed beside it */
              ((mp6 || mp7) && !_strnicmp(name, "inst", 4)) ||
              /* m603: four views in a drawn frame, made for 4:3; m759's walls and m738's table end at the corners or
@@ -599,6 +653,8 @@ static void apply_enhancements(void) {
     vi_set_aspect(aspect && (!strcmp(aspect, "wide-hud") || !strcmp(aspect, "wide")));
     extern void aurora_set_side_fill(int on); /* DOLN_SIDES=black: a 4:3 scene's sides left black, else drawn from its edges */
     aurora_set_side_fill(!getenv("DOLN_SIDES") || strcmp(getenv("DOLN_SIDES"), "black"));
+    extern void aurora_set_side_holes(int on); /* Smash Bros. Melee: the void around its stages is black */
+    aurora_set_side_holes(memcmp(ppc_host(0x80000000), "GAL", 3) != 0);
 }
 
 /* DOLN_SHADERS=1 (tools/dolnative.py --shaders): compiles the shaders the game is known to use (the list merged
@@ -650,7 +706,7 @@ static void compile_shaders(void) {
 
 void vi_start(void) {
     AuroraConfig config = {0};
-    config.msaa = (uint32_t)env_int("DOLN_MSAA", 1);
+    config.msaa = env_int("DOLN_MSAA", 1) > 1 ? 4 : 1; /* WebGPU has no other: 2 and 8 stopped the game with Vulkan */
     config.maxTextureAnisotropy = (uint16_t)env_int("DOLN_ANISOTROPY", 1); /* Aurora's own default would be 16 */
     config.startFullscreen = env_int("DOLN_FULLSCREEN", 0) != 0;
     config.imGuiInitCallback = overlay_imgui_init;
@@ -876,7 +932,10 @@ static void retrace(PPCContext* c) {
     else if (at_copy) at_copy--;
     if (gx_frame_copied && !vi_high_fps_active && !begun) present();
     mp7_board_camera();
+    luigi_room();
     uint32_t r3 = c->r[3];
+    extern void pads_poll(void);
+    if (console_mode) pads_poll();
     extern uint32_t pad_sampling_cb;
     if (pad_sampling_cb) ppc_call_indirect(c, pad_sampling_cb);
     if (pre_cb) { c->r[3] = retrace_count; ppc_call_indirect(c, pre_cb); }
@@ -943,6 +1002,46 @@ PPC_NATIVE(VIWaitForRetrace) {
         retrace(c);
         if (retrace_count >= target && now.QuadPart < field_time(retrace_count + 1)) break;
     }
+}
+
+/* The images added between two steps (redraw.c): the image just drawn and copied is kept aside (the frame ends, unshown) */
+LONGLONG vi_field_time(uint32_t retrace) { return field_time(retrace); }
+extern void aurora_hold_frame(int what);
+void vi_hold_image(void) {
+    extern void aurora_wait_copy_readbacks(void);
+    gx_frame_copied = 0;
+    aurora_hold_frame(1);
+    aurora_end_frame();
+    while (!aurora_begin_frame()) window_events();
+    aurora_wait_copy_readbacks();
+}
+extern void aurora_show_at(int64_t when);
+/* the one drawn since goes to the render thread, which shows it at `when` */
+void vi_show_added(LONGLONG when) {
+    aurora_show_at(when);
+    aurora_hold_frame(3); /* an added one, for the pictures taken in tests */
+    gx_frame_copied = 1;
+    present();
+}
+/* and the game's own after it: the one kept, or the one just copied when none was added */
+void vi_show_own(int held, LONGLONG when) {
+    aurora_show_at(when);
+    if (held) aurora_hold_frame(2);
+    gx_frame_copied = 1;
+    present();
+    hsd_presented = 1; /* the retrace has nothing to show */
+}
+
+/* How much of the game's step one image shows, for the games drawn faster than they run (runtime/games/*_fps.c): the time
+   really gone by, or the whole game slows down when the PC or the screen does not reach the rate chosen. Once an image. */
+double vi_sim_step(double sim_hz, double target_fps) {
+    static LONGLONG last;
+    clock_init();
+    LONGLONG now = qpc();
+    double dt = last ? (double)(now - last) / (double)freq.QuadPart : 0.0;
+    last = now;
+    if (fabs(dt * target_fps - 1.0) < 0.03) dt = 1.0 / target_fps; /* on time: an even step */
+    return dt * sim_hz > 1.0 ? 1.0 : dt * sim_hz; /* one step an image at most, as on the console */
 }
 
 /* High-refresh-rate presentation clock (e.g. DOLN_SMS_FPS=144): presents rendered frames at `target_fps`

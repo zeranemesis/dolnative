@@ -103,7 +103,7 @@ static Brought bring(const Gathered& g, int side, bool replace) {
       now = g.whole;
       done = mine.size();
     } else {
-      if (!now) now = card::Card::blank();
+      if (!now) now = card::Card::blank(128, region == 2);
       for (const card::Save* s : mine) {
         card::Card tried = *now;
         const int had = tried.find(*s);
@@ -210,7 +210,7 @@ struct CardsPage {
     return false;
   }
   void format(int which) {
-    const bool ok = card::write_file(card_path(region, which), card::Card::blank().image(), true);
+    const bool ok = card::write_file(card_path(region, which), card::Card::blank(128, region == 2).image(), true);
     ok ? say(T(L"Carte vierge prête dans la fente {0}.", which ? L"B" : L"A"))
        : say(T(L"La carte n'a pas pu être écrite."), false);
     read();
@@ -222,9 +222,15 @@ struct CardsPage {
       return i >= 0;
     });
   }
-  void copy(const card::Save& save, bool move, bool replace) {
+  void copy(card::Save save, bool move, bool replace) {
     const int from = side, to = 1 - side;
     const std::wstring name = to ? L"B" : L"A";
+    // as it is now: a game started from another menu may have saved since the page was read
+    const auto source = card::Card::load(card_path(region, from));
+    const int slot = source ? source->find(save) : -1;
+    if (slot < 0) return say(T(L"La sauvegarde n'a pas pu être copiée."), false), read();
+    for (auto& [i, s] : source->saves())
+      if (i == slot) save = s;
     if (!slots[to].there) {
       confirm(T(L"Il n'y a pas de carte dans la fente {0}. En mettre une vierge\u00A0?", name), [=, this] { format(to), copy(save, move, replace); });
       return;

@@ -170,7 +170,48 @@ def entries_of(data):
     return walk(0, name(nodes[0][1]) + "/")
 
 
+def prs(data, limit=1 << 30):
+    """SEGA's PRS compression, its first `limit` bytes; raises ValueError or IndexError on what is not PRS."""
+    out, p, bits = bytearray(), 0, 1
+
+    def bit():
+        nonlocal p, bits
+        if bits == 1:
+            bits = data[p] | 0x100
+            p += 1
+        b = bits & 1
+        bits >>= 1
+        return b
+
+    while len(out) < limit:
+        if bit():
+            out.append(data[p])
+            p += 1
+            continue
+        if bit():
+            w = data[p] | data[p + 1] << 8
+            p += 2
+            if not w:
+                break
+            back, n = 0x2000 - (w >> 3), (w & 7) + 2
+            if n == 2:
+                n = data[p] + 1
+                p += 1
+        else:
+            n = bit() << 1
+            n += bit() + 2
+            back = 0x100 - data[p]
+            p += 1
+        if back > len(out):
+            raise ValueError("not PRS")
+        for _ in range(n):  # copies may overlap their own output
+            out.append(out[-back])
+    return bytes(out)
+
+
 def _selftest():
+    # "ab", four bytes from two back, the end
+    assert prs(b"\x93ab\xfe\x00\x00") == b"ababab"
     assert yaz0(b"Yaz0" + struct.pack(">I", 6) + bytes(8) + b"\xff" + b"abcdef") == b"abcdef"
     # "ab" then a back-reference of 4 bytes at distance 2: "ababab"
     assert yaz0(b"Yaz0" + struct.pack(">I", 6) + bytes(8) + b"\xc0ab\x20\x01") == b"ababab"

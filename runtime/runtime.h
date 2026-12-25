@@ -32,7 +32,10 @@ static inline uint32_t ppc_call1(PPCContext* c, const char* name, uint32_t a0) {
    next point where the game waits (vertical blank, status polling), on the running guest thread. */
 void ppc_defer(uint32_t fn, uint32_t a0, uint32_t a1);
 void ppc_defer_cancel(uint32_t fn);
-void ppc_defer_disc(uint32_t fn, uint32_t a0, uint32_t a1);
+void ppc_defer_disc(uint32_t fn, uint32_t a0, uint32_t a1, long long due); /* due: host time the drive is done, 0 at once */
+void ppc_disc_now(uint32_t block); /* the reads under way for this command block (0: all) end now */
+int ppc_disc_busy(void);
+extern int console_mode; /* host.c */
 void ppc_run_deferred(PPCContext* c);
 void ppc_soon(PPCContext* c);
 unsigned ppc_deferred_pending(void);

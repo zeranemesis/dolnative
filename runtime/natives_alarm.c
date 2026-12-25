@@ -40,6 +40,10 @@ PPC_NATIVE(OSSetAlarm) { set(c->r[3], ppc_clock() + arg64(c, 5), 0, c->r[7]); }
 PPC_NATIVE(OSSetAbsAlarm) { set(c->r[3], arg64(c, 5), 0, c->r[7]); }
 /* OSSetPeriodicAlarm(alarm, OSTime start, OSTime period, handler) */
 PPC_NATIVE(OSSetPeriodicAlarm) {
+    /* Metroid Prime 1 and 2 restart the console after 10 s without a picture ("INFINITE LOOP"): on a slow or busy PC a
+       mere loading takes that long, and the player would lose the game */
+    if ((c->r[9] == 0x800079B8u && !memcmp(ppc_host(0x80000000), "GM8P01", 6)) ||
+        (c->r[9] == 0x80008244u && !memcmp(ppc_host(0x80000000), "G2MP01", 6))) return;
     uint64_t start = arg64(c, 5), period = arg64(c, 7), now = ppc_clock(), fire = start;
     if (period && fire < now) fire += (now - fire + period - 1) / period * period; /* next tick from now */
     set(c->r[3], fire, period, c->r[9]);
@@ -61,6 +65,10 @@ LONGLONG alarm_poll(PPCContext* c, uint32_t thread_context) {
             Alarm a = alarms[i];
             if (a.period) {
                 alarms[i].fire += a.period;
+                /* as the console's InsertAlarm, the ticks a long stall missed (shaders, a sleeping PC) are not played back:
+                   Metroid Prime 2 counts them and restarts the console at 10 s without a picture. A quarter of a second
+                   is still caught up, the sound's short alarms being checked only once a retrace */
+                if (alarms[i].fire + 40500000 / 4 < now) alarms[i].fire += ((now - alarms[i].fire) / a.period + 1) * a.period;
                 st64(a.alarm + 0x08, alarms[i].fire);
             } else {
                 alarms[i] = alarms[--nalarms];

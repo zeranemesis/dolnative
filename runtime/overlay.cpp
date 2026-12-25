@@ -28,9 +28,10 @@ void VISetFrameBufferScale(float scale);
 void vi_set_aspect(int mode); // natives_vi.c: 4:3, or widescreen with the HUD at the edges
 void vi_set_target_fps(double fps); // natives_vi.c: live FPS selector (0=native, 60/120/144/240)
 void aurora_enable_vsync(bool enabled);
+extern int console_mode; // host.c: the original console, nothing to choose for its picture
 }
 
-static bool g_open, g_was_open, g_fps, g_fullscreen, g_vsync;
+static bool g_open, g_was_open, g_fps, g_fullscreen, g_vsync, g_console;
 static SDL_Window* g_window;
 static int g_scale, g_aspect, g_msaa, g_aniso, g_target_fps; // indexes into the lists below
 
@@ -40,8 +41,8 @@ static const char* kAspectNames[] = {"fit", "wide-hud"};
 static const char* kAspectShown[] = {"4:3 (console)", "16:9 adaptatif"};
 static const char* kTargetFpsNames[] = {"0", "60", "120", "144", "240"};
 static const char* kTargetFpsShown[] = {"Natif (console)", "60 i/s", "120 i/s", "144 i/s", "240 i/s"};
-static const char* kMsaaNames[] = {"1", "2", "4", "8"};
-static const char* kMsaaShown[] = {"Désactivé", "2×", "4×", "8×"};
+static const char* kMsaaNames[] = {"1", "4"};
+static const char* kMsaaShown[] = {"Désactivé", "4×"};
 static const char* kAnisoNames[] = {"1", "2", "4", "8", "16"};
 static const char* kAnisoShown[] = {"Désactivé", "2×", "4×", "8×", "16×"};
 
@@ -123,6 +124,7 @@ extern "C" void overlay_start(SDL_Window* window) {
     std::wstringstream folders(list);
     for (std::wstring folder; std::getline(folders, folder, L';');) aurora::texture::load_replacement_directory(folder);
   }
+  g_console = console_mode != 0;
   g_scale = index_of(kScaleNames, std::getenv("DOLN_SCALE"));
   const char* aspect = std::getenv("DOLN_ASPECT");
   g_aspect = aspect && !std::strcmp(aspect, "wide") ? 1 : index_of(kAspectNames, aspect); // "wide": the old HUD-centred one
@@ -145,6 +147,7 @@ extern "C" int overlay_event(const SDL_Event* e) {
   return was != g_open;
 }
 extern "C" int overlay_is_open(void) { return g_open; }
+extern "C" void overlay_close(void) { g_open = false; }
 
 // a choice among N: a slider showing the value's name, changed with ←→ (keyboard, gamepad) or the mouse
 template <size_t N>
@@ -224,6 +227,9 @@ extern "C" void overlay_draw(void) {
   if (!g_was_open) ImGui::SetKeyboardFocusHere(); // the first button chosen, for the keyboard and the gamepad
   if (ImGui::Button(T("Reprendre la partie (F1)").c_str(), ImVec2(ImGui::GetContentRegionAvail().x, 0))) g_open = false;
   ImGui::SeparatorText(T("Affichage").c_str());
+  if (console_mode) {
+    ImGui::TextDisabled("%s", T("Console d'origine : image, cadence, chargements et manettes comme sur GameCube.").c_str());
+  } else {
   if (ImGui::Button(T("Éco (2×)").c_str())) {
     g_scale = 1; g_msaa = 0; g_aniso = 2; apply_scale();
     save_setting("scale", kScaleNames[g_scale]); save_setting("msaa", kMsaaNames[g_msaa]); save_setting("anisotropy", kAnisoNames[g_aniso]);
@@ -243,6 +249,7 @@ extern "C" void overlay_draw(void) {
     vi_set_aspect(g_aspect), save_setting("aspect", kAspectNames[g_aspect]);
   if (combo(T("Fréquence d'images"), g_target_fps, kTargetFpsShown))
     vi_set_target_fps(std::atof(kTargetFpsNames[g_target_fps])), save_setting("target_fps", kTargetFpsNames[g_target_fps]);
+  }
   if (ImGui::Checkbox(T("Plein écran").c_str(), &g_fullscreen)) {
     if (g_window) SDL_SetWindowFullscreen(g_window, g_fullscreen);
     save_setting("fullscreen", g_fullscreen ? "1" : "0");
@@ -251,14 +258,16 @@ extern "C" void overlay_draw(void) {
     aurora_enable_vsync(g_vsync), save_setting("vsync", g_vsync ? "1" : "0");
   if (ImGui::Checkbox(T("Images par seconde").c_str(), &g_fps)) save_setting("fps", g_fps ? "1" : "0");
   ImGui::SeparatorText(T("Au prochain lancement").c_str());
-  if (combo(T("Anticrénelage (MSAA)"), g_msaa, kMsaaShown)) save_setting("msaa", kMsaaNames[g_msaa]);
-  if (combo(T("Filtrage anisotrope"), g_aniso, kAnisoShown)) save_setting("anisotropy", kAnisoNames[g_aniso]);
+  if (ImGui::Checkbox(T("Console d'origine").c_str(), &g_console)) save_setting("console", g_console ? "1" : "0");
+  if (!console_mode && combo(T("Anticrénelage (MSAA)"), g_msaa, kMsaaShown)) save_setting("msaa", kMsaaNames[g_msaa]);
+  if (!console_mode && combo(T("Filtrage anisotrope"), g_aniso, kAnisoShown)) save_setting("anisotropy", kAnisoNames[g_aniso]);
   ra_draw_menu(save_setting);
   ImGui::Separator();
   if (ImGui::Button(T("Quitter le jeu").c_str(), ImVec2(ImGui::GetContentRegionAvail().x, 0))) {
     std::fprintf(stderr, "dolnative: quit from the in-game menu\n");
-    std::fflush(nullptr);
-    std::_Exit(0); // as when the window is closed; the game menu, if it launched the game, comes back
+    SDL_Event quit{}; // as when the window is closed; the game menu, if it launched the game, comes back
+    quit.type = SDL_EVENT_QUIT;
+    SDL_PushEvent(&quit);
   }
   ImGui::TextDisabled("%s", T("F1 ou Échap : reprendre").c_str());
   ImGui::End();

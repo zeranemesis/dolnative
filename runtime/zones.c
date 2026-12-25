@@ -10,7 +10,8 @@
      hold8|hold16|hold32|holdf <where> <value>    written again at every retrace, until the next zone or "free"; before
                                  the first zone: during the whole tour (hearts, so that nobody dies in the visit)
      free
-     call <function> <arg>...    from the game's own thread, at its next pad read; args: numbers, f:1.5, "text"
+     call <function> <arg>...    from the game's own thread, at its next pad read; args: numbers, f:1.5, "text"; several
+                                 in a row, the game doing nothing in between: call <f> <arg>... ; <g> <arg>...
      callirq <function> <arg>... from the retrace interrupt
      until8|until16|until32 <where> <value> [<retraces>]    waits for it (1800 by default, then goes on and says so)
      unless8|unless16|unless32 <where> <value>    the same, waits for anything else
@@ -36,7 +37,7 @@ static uint32_t wait_until, stay, until_limit;
 static int until_on, leaving;
 static struct { char where[96]; char size; uint32_t value; } holds[32];
 static int nholds, kept; /* kept: those of the preparation */
-static char pending_call[256];
+static char pending_call[384];
 
 static void load(void) {
     static int done;
@@ -180,7 +181,10 @@ void zones_pad_tick(PPCContext* c) {
     char s[sizeof pending_call];
     memcpy(s, pending_call, sizeof s);
     pending_call[0] = 0;
-    call_now(c, s);
+    for (char *one = s, *end; one; one = end) {
+        if ((end = strstr(one, " ; "))) *end = 0, end += 3;
+        call_now(c, one);
+    }
 }
 
 static int is(const char* s, const char* word) {

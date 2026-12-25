@@ -83,6 +83,7 @@ def module(d):
     word = lambda x: struct.unpack_from(">I", o, x)[0]  # noqa: E731
     prologue = lambda x: word(x) >> 16 == 0x9421 or word(x) == 0x7C0802A6  # noqa: E731
     segs = []
+    pointed = {v for t, _, v in rel if t == 0}
     for k, (a, b, code) in enumerate(runs):
         if not code:
             continue
@@ -94,13 +95,21 @@ def module(d):
             start -= 4
         while start - 4 >= floor and word(start - 4) == 0x4E800020:
             q = next((x for x in range(start - 8, floor - 1, -4) if prologue(x)), None)
-            if q is None:
+            if q is None:  # leaves alone before it: those a table points at
+                start = min((x for x in pointed if max(floor, start - 64) <= x < start), default=start)
                 break
             start = q - 4 if q - 4 >= floor and word(q - 4) >> 16 == 0x9421 else q
         # on to the last blr before the next data relocation (floats such as 0x48000000 look like a b)
         limit = runs[k + 1][0] if k + 1 < len(runs) else len(o) & ~3
-        e = next((x for x in range(limit - 4, b - 1, -4) if word(x) == 0x4E800020), b)
-        segs.append([start, e + 4])
+        e = next((x for x in range(limit - 4, b - 1, -4) if word(x) == 0x4E800020), b) + 4
+        # and the leaves past it that end on a b back into the run, each pointed at by a table (Mario Classic's court:
+        # "return 1, 0xFFFF" through its caller's end)
+        while e in pointed and e < limit:
+            x = next((x for x in range(e, min(e + 64, limit), 4) if word(x) >> 26 == 18 and not word(x) & 3), None)
+            if x is None or not start <= x + ((word(x) & 0x03FFFFFC ^ 0x02000000) - 0x02000000) < x:
+                break
+            e = x + 4
+        segs.append([start, e])
     if segs:
         segs[0][0] = min(segs[0][0], 8)  # the entry point at +8
     while len(segs) > 30:  # recomp's sections per module: the closest runs merge, the data between them with them
@@ -170,8 +179,8 @@ def function_end(word, start, limit):
         w = word(a)
         if w is None:
             return a
-        if w == 0x4E800420:  # bctr: a switch, its cases further on (up to the next function)
-            return limit
+        if w == 0x4E800420:  # bctr: a switch, its cases further on (up to the next function, or the end of this code)
+            return next((x for x in range(a, limit, 4) if word(x) is None), limit)
         if w >> 26 in (16, 18) and not w & 2:
             off = w & (0xFFFC if w >> 26 == 16 else 0x03FFFFFC)
             off -= (0x10000 if w >> 26 == 16 else 0x04000000) if off & (0x8000 if w >> 26 == 16 else 0x02000000) else 0

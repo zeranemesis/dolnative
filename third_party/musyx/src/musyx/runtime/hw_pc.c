@@ -1,6 +1,7 @@
 #include "musyx/platform.h"
 
 #include <SDL3/SDL_audio.h>
+#include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_mutex.h>
 #include <SDL3/SDL_timer.h>
@@ -1844,16 +1845,19 @@ bool salInitAi(SND_SOME_CALLBACK callback, u32 flags, u32* outFreq) {
   depopRenderOffset = -1;
   initResampleTables();
 
-  if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
-    return false;
-  }
-
   SDL_AudioSpec spec = {
       .format = SDL_AUDIO_S16,
       .channels = 2,
       .freq = *outFreq,
   };
-  salAudioStream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
+  salAudioStream = SDL_InitSubSystem(SDL_INIT_AUDIO)
+                       ? SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL) : NULL;
+  if (!salAudioStream) { /* no output on this PC: the games wait for the sound's clock all the same (Mario Party 4 stops) */
+    SDL_QuitSubSystem(SDL_INIT_AUDIO);
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    if (SDL_InitSubSystem(SDL_INIT_AUDIO))
+      salAudioStream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
+  }
   if (!salAudioStream || !SDL_GetAudioStreamFormat(salAudioStream, &spec, NULL)) {
     return false;
   }

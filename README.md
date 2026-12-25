@@ -31,19 +31,22 @@ seul PC. « Parcouru » veut dire : chaque zone, circuit ou mini-jeu de la liste
 regardé en 4:3 et en 16:9. Les défauts d'image connus restants sont entre parenthèses.
 
 - **Parcourus :** Mario Kart: Double Dash!!, Mario Party 4, 5, 6 et 7 (quelques décors de mini-jeux en 16:9),
-  Mario Smash Football, Super Mario Sunshine, The Wind Waker, Twilight Princess, Four Swords Adventures (côtés noirs
-  par endroits), Luigi's Mansion (côtés noirs de certaines pièces en 16:9), Viewtiful Joe 1, 2 et Red Hot Rumble,
-  Street Hoops, Sonic Riders, Sonic Mega Collection (son), Sonic Heroes (affichage en 16:9), Spyro: A Hero's Tail,
-  The Legend of Spyro: A New Beginning, Dragon Ball Z: Sagas, Pokémon Colosseum.
-- **Démarrent, pas encore parcourus en entier :** Kirby Air Ride, F-Zero GX, Metroid Prime 1 et 2, Super Smash Bros.
-  Melee, Paper Mario : La Porte millénaire, Donkey Konga 1 à 3, Donkey Kong Jungle Beat, Star Fox Adventures et Assault,
-  Sonic Adventure DX et 2 Battle, Super Monkey Ball 1, 2 et Adventure, Mario Power Tennis, Mario Superstar Baseball,
-  Crash Nitro Kart, Crazy Taxi, Soulcalibur II, SSX Tricky, 3 et On Tour, Spider-Man 1 et 2, Pac-Man World 2 et 3,
-  Puyo Pop Fever, Bomberman Generation, Jetters et Land 2, Wario World, Dragon Ball Z: Budokai 1 et 2, et d'autres.
-- **Ne marchent pas encore :** Super Mario Sunshine américain, Sonic Gems Collection (trois des jeux), The Legend of
-  Zelda: Collector's Edition, WarioWare (image abîmée).
+  Mario Smash Football, Super Mario Sunshine (européen), Paper Mario : La Porte millénaire, Luigi's Mansion (côtés noirs
+  de certaines pièces en 16:9), The Wind Waker, Twilight Princess, Four Swords Adventures (côtés noirs par endroits),
+  Metroid Prime 1 et 2, Star Fox Adventures, Star Fox: Assault (fondus incomplets en 16:9, quelques zones lentes),
+  F-Zero GX, Super Smash Bros. Melee, Kirby Air Ride, Donkey Kong Jungle Beat, Wario World, Pokémon Colosseum, Nintendo
+  Puzzle Collection, Sonic Adventure 2 Battle, Sonic Heroes (affichage en 16:9), Sonic Riders, Sonic Mega Collection
+  (son), Viewtiful Joe 1, 2 et Red Hot Rumble, Spyro: A Hero's Tail, The Legend of Spyro: A New Beginning, Dragon Ball Z:
+  Sagas, Crazy Taxi, Street Hoops, Street Racing Syndicate, Space Raiders, Ace Golf.
+- **En cours :** Mario Power Tennis (courts, jeux spéciaux et menus chargés ; lent sur certains courts).
+- **Démarrent, pas encore parcourus en entier :** Donkey Konga 1 à 3, Sonic Adventure DX, Super Monkey Ball 1, 2 et
+  Adventure, Mario Superstar Baseball, Crash Nitro Kart, Soulcalibur II, SSX Tricky, 3 et On Tour, Spider-Man 1 et 2,
+  Pac-Man World 2 et 3, Puyo Pop Fever, Bomberman Generation, Jetters et Land 2, Dragon Ball Z: Budokai 1 et 2, et d'autres.
+- **Ne marchent pas encore :** Mario Golf: Toadstool Tour, Super Mario Sunshine américain, Sonic Gems Collection (trois
+  des jeux), The Legend of Zelda: Collector's Edition, WarioWare (image abîmée).
 
 Les éditions essayées sont surtout européennes. Une autre édition du même jeu peut ne pas démarrer.
+Les jeux sur deux disques ne peuvent pas encore changer de disque pendant la partie.
 
 ## Construire depuis les sources
 
@@ -152,10 +155,11 @@ qu'il lit aussi lancé à la main :
 
 | Réglage | Variable | Valeurs |
 |---|---|---|
+| Console d'origine (640×480 en 4:3 avec son filtre, cadence, chargements et manettes comme sur GameCube ; passe avant les réglages d'image) | `DOLN_CONSOLE` | 0, 1 |
 | Résolution du rendu | `DOLN_SCALE` | 1 (console 640×480) à 4, `window` |
 | Format de l'image | `DOLN_ASPECT` | 4:3 (défaut), `wide-hud` (16:9 adaptatif : écran large, HUD aux bords, jamais étiré) |
 | Côtés des scènes restées en 4:3 (en 16:9) | `DOLN_SIDES` | bords de l'image prolongés (défaut), `black` (bandes noires) |
-| Anticrénelage | `DOLN_MSAA` | 1, 2, 4, 8 |
+| Anticrénelage | `DOLN_MSAA` | 1, 4 |
 | Interface graphique essayée en premier | `DOLN_BACKEND` | d3d12 (défaut), d3d11, vulkan |
 | Filtrage anisotrope | `DOLN_ANISOTROPY` | 1 à 16 |
 | Plein écran | `DOLN_FULLSCREEN` | 0, 1 |

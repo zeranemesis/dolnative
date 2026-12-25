@@ -12,6 +12,7 @@
 #include <optional>
 #include <string>
 #include <vector>
+#include <io.h>
 
 namespace card {
 namespace fs = std::filesystem;
@@ -124,6 +125,7 @@ inline bool write_file(const fs::path& path, const Bytes& bytes, bool keep = fal
   FILE* f = _wfopen(aside.c_str(), L"wb");
   if (!f) return false;
   bool ok = fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
+  ok = ok && fflush(f) == 0 && _commit(_fileno(f)) == 0; // on the disk before it takes the old one's place
   ok = fclose(f) == 0 && ok;
   if (ok && keep && fs::exists(path, e)) {
     fs::copy_file(path, path.wstring() + L".bak", fs::copy_options::overwrite_existing, e);
@@ -158,7 +160,7 @@ public:
   static std::optional<Card> load(const fs::path& path) { return parse(read_file(path)); }
 
   // a new card, formatted as the console does: its serial from the time
-  static Card blank(uint16_t megabits = 128, uint64_t now = uint64_t(::time(nullptr))) {
+  static Card blank(uint16_t megabits = 128, bool japanese = false, uint64_t now = uint64_t(::time(nullptr))) {
     Card c;
     c.m_image.assign(size_t(megabits) * 16 * kBlock, 0xFF);
     uint8_t* h = c.m_image.data();
@@ -167,6 +169,7 @@ public:
     for (int i = 0; i < 12; ++i) r = r * 6364136223846793005ull + 1442695040888963407ull, h[i] = uint8_t(r >> 40);
     for (int i = 0; i < 8; ++i) h[0x0C + i] = uint8_t(ticks >> 8 * (7 - i));
     put16(h + 0x22, megabits);
+    put16(h + 0x24, japanese);
     sums(h, 0x1FC, h + 0x1FC);
     for (size_t b = 1; b <= 2; ++b) put16(&c.m_image[b * kBlock + 0x1FFA], uint32_t(b - 1)), c.seal(b);
     for (size_t b = 3; b <= 4; ++b) {

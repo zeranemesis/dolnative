@@ -120,7 +120,13 @@ void ppc_guest_lock_init(void) {
     EnterCriticalSection(&guest_lock);
     game_thread = GetCurrentThreadId();
 }
-void ppc_park(void) { if (GetCurrentThreadId() == game_thread) LeaveCriticalSection(&guest_lock); }
+void ppc_park(void) {
+    if (GetCurrentThreadId() != game_thread) return;
+    extern int ppc_redrawing;
+    static int told;
+    if (ppc_redrawing && !told++) fprintf(stderr, "redraw: the game let go in the middle of an added image\n");
+    LeaveCriticalSection(&guest_lock);
+}
 void ppc_unpark(void) { if (GetCurrentThreadId() == game_thread) EnterCriticalSection(&guest_lock); }
 static volatile LONG guest_waiters;
 
@@ -143,12 +149,11 @@ void ppc_idle_signal(void) {
     if (idle_event && SetEvent(idle_event)) idle_event = NULL;
 }
 
-typedef struct { uint32_t fn, a0, a1, disc; } Deferred;
+typedef struct { uint32_t fn, a0, a1, disc; long long due; } Deferred;
 static Deferred deferred_first[256], *deferred = deferred_first;
 static unsigned deferred_size = 256, deferred_head, deferred_tail;
 
-void ppc_defer(uint32_t fn, uint32_t a0, uint32_t a1) {
-    if (!fn) return;
+static void defer(uint32_t fn, uint32_t a0, uint32_t a1, uint32_t disc, long long due) {
     /* a full queue grows: a guest thread ran far ahead of the next wait point (Sunshine's audio thread during some
        level loads), and a dropped callback (its syncDSP) left the game waiting for good */
     if (deferred_tail - deferred_head == deferred_size) {
@@ -162,21 +167,34 @@ void ppc_defer(uint32_t fn, uint32_t a0, uint32_t a1) {
         deferred_size *= 2;
         fprintf(stderr, "dolnative: deferred callbacks grown to %u (0x%08X, 0x%08X queued first)\n", deferred_size, d[0].fn, d[deferred_tail - 1].fn);
     }
-    deferred[deferred_tail++ % deferred_size] = (Deferred){fn, a0, a1, 0};
+    deferred[deferred_tail++ % deferred_size] = (Deferred){fn, a0, a1, disc, due};
     ppc_idle_signal();
+}
+void ppc_defer(uint32_t fn, uint32_t a0, uint32_t a1) {
+    if (fn) defer(fn, a0, a1, 0, 0);
 }
 
 /* The end of a disc read, milliseconds later on the console: an ARAM transfer's interrupt, let in at once, must not bring
    it too. Mario Baseball reads, then suspends its thread for the callback to resume: run in between, it slept for good. */
 int ppc_hold_disc;
 long long ppc_disc_asked; /* the last read */
-void ppc_defer_disc(uint32_t fn, uint32_t a0, uint32_t a1) {
-    if (!fn) return;
-    ppc_defer(fn, a0, a1);
+void ppc_defer_disc(uint32_t fn, uint32_t a0, uint32_t a1, long long due) {
+    if (!fn && !due) return;
+    defer(fn, a0, a1, 1, due);
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
     ppc_disc_asked = now.QuadPart;
-    deferred[(deferred_tail - 1) % deferred_size].disc = 1;
+}
+void ppc_disc_now(uint32_t block) {
+    for (unsigned k = deferred_head; k != deferred_tail; k++) {
+        Deferred* d = &deferred[k % deferred_size];
+        if (d->due && (!block || d->a1 == block)) st32(d->a1 + 0x0C, 0), d->due = 0;
+    }
+}
+int ppc_disc_busy(void) {
+    for (unsigned k = deferred_head; k != deferred_tail; k++)
+        if (deferred[k % deferred_size].due) return 1;
+    return 0;
 }
 
 /* a callback queued and not run yet that will not come any more (a FIFO breakpoint disabled before the GPU met it) */
@@ -188,17 +206,23 @@ void ppc_defer_cancel(uint32_t fn) {
 unsigned ppc_deferred_pending(void) { return deferred_tail - deferred_head; } /* watchdog */
 
 void ppc_run_deferred(PPCContext* c) {
+    extern int ppc_redrawing;
+    if (ppc_redrawing) return; /* an image being added: they wait for the game's own time */
     uint32_t r3 = c->r[3], r4 = c->r[4], lr = c->lr;
     int hold = ppc_hold_disc;
-    for (unsigned n = hold ? deferred_tail - deferred_head : 0; n && deferred_head != deferred_tail; n--) { /* the disc's to the back, in their order */
+    LARGE_INTEGER now = {0};
+    if (console_mode) QueryPerformanceCounter(&now);
+    for (unsigned n = hold || console_mode ? deferred_tail - deferred_head : 0; n && deferred_head != deferred_tail; n--) { /* the disc's to the back, in their order */
         Deferred d = deferred[deferred_head++ % deferred_size];
+        if (!d.fn && !d.due) continue;
+        if (d.disc && (hold || d.due > now.QuadPart)) { deferred[deferred_tail++ % deferred_size] = d; continue; }
+        if (d.due) st32(d.a1 + 0x0C, 0); /* DVD_STATE_END */
         if (!d.fn) continue;
-        if (d.disc) { deferred[deferred_tail++ % deferred_size] = d; continue; }
         c->r[3] = d.a0;
         c->r[4] = d.a1;
         ppc_call_indirect(c, d.fn);
     }
-    while (!hold && deferred_head != deferred_tail) {
+    while (!hold && !console_mode && deferred_head != deferred_tail) {
         Deferred d = deferred[deferred_head++ % deferred_size];
         if (!d.fn) continue;
         c->r[3] = d.a0;
@@ -210,18 +234,23 @@ void ppc_run_deferred(PPCContext* c) {
     c->lr = lr;
 }
 
+/* the guest call chain: each frame's back chain at 0(r1), its caller's lr saved at 4 */
+void ppc_print_callers(PPCContext* ctx) {
+    for (uint32_t sp = ctx->r[1], i = 0; sp && i < 12; i++) {
+        uint32_t next = ld32(sp);
+        if (!next || next <= sp || next >= 0x81800000u) break;
+        fprintf(stderr, "  called from %s (0x%08X)\n", ppc_func_name_at(ld32(next + 4)), ld32(next + 4));
+        sp = next;
+    }
+}
+
 void ppc_fatal(PPCContext* ctx, uint32_t addr, const char* what) {
     fprintf(stderr, "dolnative: %s at 0x%08X (lr 0x%08X in %s)\n", what, addr, ctx->lr, ppc_func_name_at(ctx->lr));
     fprintf(stderr, "dolnative: r3 0x%08X r4 0x%08X r5 0x%08X r6 0x%08X r1 0x%08X\n", ctx->r[3], ctx->r[4], ctx->r[5], ctx->r[6], ctx->r[1]);
     fprintf(stderr, "dolnative: r24-r31");
     for (int i = 24; i < 32; i++) fprintf(stderr, " %08X", ctx->r[i]);
     fprintf(stderr, "\n");
-    for (uint32_t sp = ctx->r[1], i = 0; sp && i < 12; i++) { /* the guest call chain, as for a hardware register */
-        uint32_t next = ld32(sp);
-        if (!next || next <= sp || next >= 0x81800000u) break;
-        fprintf(stderr, "  called from %s (0x%08X)\n", ppc_func_name_at(ld32(next + 4)), ld32(next + 4));
-        sp = next;
-    }
+    ppc_print_callers(ctx);
     /* DOLN_PEEK=addr[*],...: words to show when stopping; "*" also shows 64 bytes where that word points */
     for (const char* s = getenv("DOLN_PEEK"); s && *s;) {
         char* end;
@@ -288,14 +317,7 @@ void ppc_hardware_access(uint32_t addr) {
                     "that SDK function needs a native replacement\n",
             addr, c ? ppc_func_name_at(c->lr) : "?", c ? c->lr : 0);
     if (c) fprintf(stderr, "dolnative: r3 0x%08X r4 0x%08X r5 0x%08X r6 0x%08X\n", c->r[3], c->r[4], c->r[5], c->r[6]);
-    /* the guest call chain: each frame's back chain at 0(r1), its caller's lr saved at 4 */
-    for (uint32_t sp = c ? c->r[1] : 0, i = 0; sp && i < 12; i++) {
-        uint32_t next = ld32(sp);
-        if (!next || next <= sp) break;
-        uint32_t lr = ld32(next + 4);
-        fprintf(stderr, "  called from %s (0x%08X)\n", ppc_func_name_at(lr), lr);
-        sp = next;
-    }
+    if (c) ppc_print_callers(c);
     fflush(stderr);
     abort();
 }

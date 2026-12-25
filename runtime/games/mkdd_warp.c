@@ -85,8 +85,10 @@ PPC_NATIVE(draw__11SceneRecordFv) {
     g_draw__11SceneRecordFv_orig(c);
     records = 0;
 }
+extern void jsystem_screen(PPCContext* c); /* jsystem_redraw.c */
 ORIG(draw__9J2DScreenFffPC14J2DGrafContext)
 PPC_NATIVE(draw__9J2DScreenFffPC14J2DGrafContext) {
+    jsystem_screen(c);
     /* the characters' screens of SceneMenu, one for each number of players, and the OK over them (GM4P01's addresses) */
     static const uint32_t characters[] = {0x801584FCu, 0x80158514u, 0x8015852Cu, 0x80158544u, 0x8015884Cu};
     int page = records ? c->lr == 0x80132E2Cu ? 2 : 1 : 0; /* 2: the list of the records */

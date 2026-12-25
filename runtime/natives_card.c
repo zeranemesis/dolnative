@@ -74,6 +74,9 @@ static void stat_in(uint32_t g, CARDStat* s) {
     s->offsetData = ld32(g + 0x68);
 }
 
+/* when the game last changed a card: the window waits a little before closing (natives_vi.c), a save is often several calls */
+uint64_t card_written;
+
 static void done(uint32_t cb, uint32_t chan, s32 result) { ppc_defer(cb, chan, (uint32_t)result); }
 
 /* What CARDGetResultCode answers: the result of the last operation on the card, kept by every call below. Aurora's
@@ -101,6 +104,9 @@ static s32 keep(s32 chan, s32 r) { if (chan == 0 || chan == 1) last_result[chan]
 #define CARDRead(f, ...) keep((f)->chan, CARDRead(f, __VA_ARGS__))
 #define CARDWrite(f, ...) keep((f)->chan, CARDWrite(f, __VA_ARGS__))
 
+__declspec(dllimport) unsigned long long __stdcall GetTickCount64(void); /* windows.h clashes with the card headers */
+static void written(void) { card_written = GetTickCount64(); }
+
 static void card_init(void) {
     static int done;
     if (done++) return;
@@ -127,11 +133,13 @@ PPC_NATIVE(CARDProbeEx) {
     if (tracing()) fprintf(stderr, "card: probe memSize %d sectorSize %d\n", m, s);
     TRACE_RESULT("CARDProbeEx");
 }
-PPC_NATIVE(CARDMount) { c->r[3] = (uint32_t)CARDMount((s32)c->r[3], (c->r[4] ? ppc_host(c->r[4]) : NULL), NULL); TRACE_RESULT("CARDMount"); }
+PPC_NATIVE(CARDMount) { card_init(); c->r[3] = (uint32_t)CARDMount((s32)c->r[3], (c->r[4] ? ppc_host(c->r[4]) : NULL), NULL); TRACE_RESULT("CARDMount"); }
 /* CARDMountAsync(chan, workArea, detachCallback, attachCallback) */
 PPC_NATIVE(CARDMountAsync) {
+    card_init();
     s32 r = CARDMount((s32)c->r[3], NULL, NULL);
-    done(c->r[6], c->r[3], r);
+    /* no card: said at once, without the callback; anything else comes with it */
+    if (r != CARD_RESULT_NOCARD) done(c->r[6], c->r[3], r), r = CARD_RESULT_READY;
     c->r[3] = (uint32_t)r;
     TRACE_RESULT("CARDMountAsync");
 }
@@ -195,10 +203,6 @@ PPC_NATIVE(CARDFormatAsync) { s32 r = CARDFormat((s32)c->r[3]); done(c->r[4], c-
 PPC_NATIVE(CARDOpen) {
     CARDFileInfo* f = file_in(c->r[5]);
     s32 r = CARDOpen((s32)c->r[3], guest_name(c->r[4]), f);
-    /* Aurora (GCI folder) answers NOCARD for a missing file on a present card; the SDK says NOFILE,
-       which is what makes games create their save. */
-    s32 m, s;
-    if (r == CARD_RESULT_NOCARD && CARDProbeEx((s32)c->r[3], &m, &s) == CARD_RESULT_READY) r = keep((s32)c->r[3], CARD_RESULT_NOFILE);
     file_out(c->r[5], f);
     c->r[3] = (uint32_t)r;
     TRACE_RESULT("CARDOpen");
@@ -221,6 +225,7 @@ PPC_NATIVE(CARDClose) {
 static s32 create(PPCContext* c) {
     CARDFileInfo* f = file_in(c->r[6]);
     s32 r = CARDCreate((s32)c->r[3], guest_name(c->r[4]), c->r[5], f);
+    written();
     file_out(c->r[6], f);
     return r;
 }
@@ -231,6 +236,7 @@ static s32 rw(PPCContext* c, int write) {
     CARDFileInfo* f = file_in(c->r[3]);
     s32 r = write ? CARDWrite(f, ppc_host(c->r[4]), (s32)c->r[5], (s32)c->r[6])
                   : CARDRead(f, ppc_host(c->r[4]), (s32)c->r[5], (s32)c->r[6]);
+    if (write) written();
     file_out(c->r[3], f);
     return r;
 }
@@ -238,18 +244,20 @@ PPC_NATIVE(CARDRead) { c->r[3] = (uint32_t)rw(c, 0); TRACE_RESULT("CARDRead"); }
 PPC_NATIVE(CARDWrite) { c->r[3] = (uint32_t)rw(c, 1); TRACE_RESULT("CARDWrite"); }
 PPC_NATIVE(CARDReadAsync) { uint32_t cb = c->r[7], ch = ld32(c->r[3]); s32 r = rw(c, 0); done(cb, ch, r); c->r[3] = (uint32_t)r; TRACE_RESULT("CARDReadAsync"); }
 PPC_NATIVE(CARDWriteAsync) { uint32_t cb = c->r[7], ch = ld32(c->r[3]); s32 r = rw(c, 1); done(cb, ch, r); c->r[3] = (uint32_t)r; TRACE_RESULT("CARDWriteAsync"); }
-PPC_NATIVE(CARDDelete) { c->r[3] = (uint32_t)CARDDelete((s32)c->r[3], guest_name(c->r[4])); TRACE_RESULT("CARDDelete"); }
+PPC_NATIVE(CARDDelete) { written(); c->r[3] = (uint32_t)CARDDelete((s32)c->r[3], guest_name(c->r[4])); TRACE_RESULT("CARDDelete"); }
 PPC_NATIVE(CARDDeleteAsync) {
     s32 r = CARDDelete((s32)c->r[3], guest_name(c->r[4]));
+    written();
     done(c->r[5], c->r[3], r);
     c->r[3] = (uint32_t)r;
     TRACE_RESULT("CARDDeleteAsync");
 }
 /* CARDFastDelete(chan, fileNo): Bomberman Land 2 replaces its old save by number */
-PPC_NATIVE_LATE(CARDFastDelete) { c->r[3] = (uint32_t)CARDFastDelete((s32)c->r[3], (s32)c->r[4]); TRACE_RESULT("CARDFastDelete"); }
+PPC_NATIVE_LATE(CARDFastDelete) { written(); c->r[3] = (uint32_t)CARDFastDelete((s32)c->r[3], (s32)c->r[4]); TRACE_RESULT("CARDFastDelete"); }
 /* CARDFastDeleteAsync(chan, fileNo, callback): Crazy Taxi replaces its old save by number */
 PPC_NATIVE(CARDFastDeleteAsync) {
     s32 r = CARDFastDelete((s32)c->r[3], (s32)c->r[4]);
+    written();
     done(c->r[5], c->r[3], r);
     c->r[3] = (uint32_t)r;
     TRACE_RESULT("CARDFastDeleteAsync");
@@ -268,6 +276,7 @@ static s32 set_status(PPCContext* c) {
     CARDStat s;
     stat_in(c->r[5], &s);
     s32 r = CARDSetStatus((s32)c->r[3], (s32)c->r[4], &s);
+    written();
     memset(&s, 0, sizeof s);
     if (r >= 0 && CARDGetStatus((s32)c->r[3], (s32)c->r[4], &s) >= 0) stat_offsets_out(c->r[5], &s);
     return r;
@@ -297,9 +306,10 @@ PPC_NATIVE_LATE(CARDGetAttributes) {
     TRACE_RESULT("CARDGetAttributes");
 }
 /* CARDRename(chan, oldName, newName) [, callback]: Metroid Prime saves to a temporary file and renames it */
-PPC_NATIVE(CARDRename) { c->r[3] = (uint32_t)CARDRename((s32)c->r[3], guest_name(c->r[4]), guest_name(c->r[5])); TRACE_RESULT("CARDRename"); }
+PPC_NATIVE(CARDRename) { written(); c->r[3] = (uint32_t)CARDRename((s32)c->r[3], guest_name(c->r[4]), guest_name(c->r[5])); TRACE_RESULT("CARDRename"); }
 PPC_NATIVE(CARDRenameAsync) {
     s32 r = CARDRename((s32)c->r[3], guest_name(c->r[4]), guest_name(c->r[5]));
+    written();
     done(c->r[6], c->r[3], r);
     c->r[3] = (uint32_t)r;
     TRACE_RESULT("CARDRenameAsync");

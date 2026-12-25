@@ -748,20 +748,18 @@ def free_engine(folder):
 
 
 def compressed_original(name, folders):
-    """The file of the user that a disc of the cache was made from. An archive is known by the names in it."""
+    """The file of the user that a disc of the cache was made from: known by its name (dolnative.disc_name)."""
+    import dolnative
     stem = os.path.splitext(name)[0].lower()
     for folder in folders:
-        for n in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
-            low = n.lower()
-            if low.endswith((".rvz", ".wia", ".gcz")) and os.path.splitext(low)[0] == stem:
-                return n
-            if low.endswith(".zip"):
-                try:
-                    with zipfile.ZipFile(os.path.join(folder, n)) as z:
-                        if any(os.path.splitext(os.path.basename(i))[0].lower() == stem for i in z.namelist()):
-                            return n
-                except (OSError, zipfile.BadZipFile):
-                    pass
+        for base in [folder, *(e.path for e in os.scandir(folder) if e.is_dir())] if os.path.isdir(folder) else ():
+            try:
+                names = sorted(os.listdir(base))
+            except OSError:
+                continue
+            for n in names:
+                if n.lower().endswith((".rvz", ".wia", ".gcz", ".zip", ".7z")) and dolnative.disc_name(os.path.join(base, n)).lower() == stem:
+                    return n
     return None
 
 
@@ -776,9 +774,11 @@ def stored():
         again = again and ("from" not in p or os.path.isfile(p["from"]))
         about = " + ".join([T("disque {0}", size_text(disc_size)), *([T("compilation {0}", size_text(build))] if build else []),
                             *([T("mods {0}", size_text(files))] if files else [])])
-        about = (T("à refaire avec {0}", p["patch"]) if again else T("gardé : son patch ou son disque d'origine n'a pas été retrouvé")) \
+        local = any(i.startswith("local-") for i in installed(p["key"]))
+        about = (T("gardé : un mod installé depuis une archive de ce PC y est (la page des mods peut le retirer)") if local
+                 else T("à refaire avec {0}", p["patch"]) if again else T("gardé : son patch ou son disque d'origine n'a pas été retrouvé")) \
             + " · " + T("jeu patché : {0} · fait à partir de {1}", about, os.path.basename(p.get("from", "")) or p["base"])
-        out.append((p["key"], "", p["name"], disc_size + build + files, about, (lambda p=p: remove_patched(p)) if again else None))
+        out.append((p["key"], "", p["name"], disc_size + build + files, about, (lambda p=p: remove_patched(p)) if again and not local else None))
     for b in builds():
         name = os.path.basename(b)
         small = sum(tree(q) if os.path.isdir(q) else os.path.getsize(q) for n in os.listdir(b) if KEPT.fullmatch(n) for q in [os.path.join(b, n)])

@@ -348,8 +348,9 @@ static LONGLONG interrupts(PPCContext* c, Thread* me) {
 /* a read from the disc takes time: the threads below run meanwhile (Luigi's Mansion fills in, after it asked its loading
    thread for a file, the callback that this thread calls once the file is there; it crashed when Windows held it up for
    more than the 1 ms given then). The console takes tens of milliseconds: here until they all wait, 20 ms at most. */
-void thread_disc_wait(PPCContext* c) {
+void thread_disc_wait(PPCContext* c, LONGLONG due) {
     if (inside || !cur || c != cur->ctx || sched_disabled || !(c->msr & 0x8000)) return;
+    if (due) { thread_sleep_until(due); return; } /* the original console's drive */
     LARGE_INTEGER now, freq;
     QueryPerformanceFrequency(&freq);
     QueryPerformanceCounter(&now);
@@ -484,16 +485,19 @@ void ppc_loop(PPCContext* c, long long* seen) {
    an interrupt changes, so it waits for one; a pass that waited (VIWaitForRetrace) or worked long goes on as it is.
    So does one that took a message: more may be queued, and the interrupts let in here would pile up behind it (Twilight
    Princess's audio thread: its queue of 16 overflowed, a DSP message was lost and the sound never came back).
-   seen[0]: the last wait and the messages taken at the previous pass, seen[1]: when that pass ended. */
+   Nor do the many tasks a game runs in turn on stacks of their own through the same loop (Mario Party 4's particles:
+   each put to sleep, its swimming pool ran at 25 images a second): only a pass on the same stack counts.
+   seen[0]: the last wait, the messages taken and the stack at the previous pass, seen[1]: when that pass ended. */
 static LONGLONG messages_taken; /* by OSReceiveMessage, any thread */
 void ppc_idle(PPCContext* c, long long* seen) {
     LARGE_INTEGER now, freq;
     QueryPerformanceCounter(&now);
     QueryPerformanceFrequency(&freq);
-    if (seen[0] == last_wait + messages_taken && now.QuadPart - seen[1] < freq.QuadPart / 5000) ppc_spin(c);
+    LONGLONG stack = (LONGLONG)c->r[1] << 32;
+    if (seen[0] == ((last_wait + messages_taken) ^ stack) && now.QuadPart - seen[1] < freq.QuadPart / 5000) ppc_spin(c);
     else PPC_POLL(c);
     QueryPerformanceCounter(&now);
-    seen[0] = last_wait + messages_taken, seen[1] = now.QuadPart;
+    seen[0] = (last_wait + messages_taken) ^ stack, seen[1] = now.QuadPart;
 }
 
 /* A read of the retrace count waits only when the game comes back to it exactly as it was: same place, same stack, same

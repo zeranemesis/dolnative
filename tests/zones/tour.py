@@ -13,6 +13,7 @@ A zone is "ok" when it loaded, shows a picture that is not black in both shapes 
 the teleport did nothing; not asked of a list that checks the level in memory), and the game still runs at its end. The sheets must still be looked at."""
 import argparse
 import csv
+import ctypes
 import os
 import re
 import shutil
@@ -28,6 +29,19 @@ BAD = re.compile(r"not a function|abort in|host exception|fatal|OSPanic|heap cor
 
 def names(path):
     return [line.split(None, 1)[1].strip() for line in open(path, encoding="utf-8") if re.match(r"\s*zone\s+\S", line)]
+
+
+def resumed(path, n, copy):
+    """The list for a game started at zone n: the statements before its "#depart" line open the game (menus, save) and are
+    played again; without them the zones after a crash were visited in no game at all, and called ok."""
+    text = open(path, encoding="utf-8").read()
+    head, mark, rest = text.partition("\n#depart")
+    opening = re.findall(r"^\s*zone\s.*$", head, re.M)
+    if not mark or n < len(opening):
+        return os.path.abspath(path)
+    with open(copy, "w", encoding="utf-8", newline="\n") as f:  # its zones left empty, so that the others keep their numbers
+        f.write(re.sub(r"^\s*zone\s.*$", "", head, flags=re.M) + "\n" + "\n".join(opening) + "\n#" + rest)
+    return copy
 
 
 def shot(folder, picture, seconds=12, size=None):
@@ -96,6 +110,25 @@ class Frames:
         return self.rows[-1][0] if self.rows else 0
 
 
+def cpu(p):
+    """Processor seconds used so far by the game, thread by thread: what a slower PC would take too, however busy this one is."""
+    k, out, size = ctypes.windll.kernel32, {}, 28
+    k.CreateToolhelp32Snapshot.restype = k.OpenThread.restype = ctypes.c_void_p
+    snap = ctypes.c_void_p(k.CreateToolhelp32Snapshot(4, 0))  # the threads of all processes
+    entry = (ctypes.c_uint32 * (size // 4))(size)
+    more = k.Thread32First(snap, entry)
+    while more:
+        if entry[3] == p.pid:
+            h = ctypes.c_void_p(k.OpenThread(0x800, False, entry[2]))
+            t = (ctypes.c_uint64 * 4)()
+            if h and k.GetThreadTimes(h, ctypes.byref(t, 0), ctypes.byref(t, 8), ctypes.byref(t, 16), ctypes.byref(t, 24)):
+                out[entry[2]] = (t[2] + t[3]) / 1e7
+            k.CloseHandle(h)
+        more = k.Thread32Next(snap, entry)
+    k.CloseHandle(snap)
+    return out
+
+
 def sound(path, a, b):
     """share of the time with something to hear in dump[a:b] (16-bit stereo)"""
     try:
@@ -137,6 +170,10 @@ def flaws(fit, wide, burst=()):
     for name, c in (("gauche", 39), ("droite", 279)):  # where the 4:3 picture ends
         if not any(name in x for x in out) and step[c - 2:c + 3].max() > max(0.6, 2 * np.median(step[c - 12:c + 13])):
             out.append(f"COUTURE {name}")
+    def black(a, e): return max((a[8:-8, :e].max(axis=(1, 2)) < 4).mean(), (a[8:-8, -e:].max(axis=(1, 2)) < 4).mean())
+    b43 = np.asarray(Image.open(fit).convert("RGB").resize((480, 360)))
+    if black(np.asarray(Image.open(wide).convert("RGB").resize((640, 360))), 4) - black(b43, 4) > 0.035:
+        out.append("COIN NOIR")
     light = [float(np.asarray(Image.open(p).convert("L").resize((40, 30), Image.BOX), dtype=np.float32).mean()) for p in burst]
     if len(light) > 2 and any(max(light) - v > 25 and abs(light[i - 1] - light[i + 1]) < 8 and light[i - 1] - v > 25
                               for i, v in enumerate(light[1:-1], 1)):
@@ -188,6 +225,7 @@ def main():
     # zones whose statements wait for the level itself: two episodes of one place may look the same
     proved = [bool(re.search(r"^\s*(until|mash|party)", z, re.M))
               for z in re.split(r"^\s*zone\s", open(a.list, encoding="utf-8").read(), flags=re.M)[1:]]
+    fresh = ["\n#neuf" in z for z in re.split(r"^\s*zone\s", open(a.list, encoding="utf-8").read(), flags=re.M)[1:]]  # on a restarted game
     last = min(len(zones), a.to + 1 if a.to is not None else len(zones))
     try:
         from compare_wide import compare
@@ -214,11 +252,14 @@ def main():
             env.update(DOLN_SKIP_IDLE="1", DOLN_AWAY="1", DOLN_ZONES_NEXT=os.path.join(o, "next"), DOLN_ZONES_SECS="600")
         env.update(re.findall(r"^#env (\w+)=(\S+)", open(a.list, encoding="utf-8").read(), re.M))  # what the list needs
         env.update(e.split("=", 1) for e in a.env)
+        if "DOLN_AWAY" in env: env["SDL_WINDOW_ACTIVATE_WHEN_SHOWN"] = "0"  # it closed the menu the person was in
+        env["DOLN_ZONES"] = resumed(a.list, n, os.path.join(o, "list.zones"))
         log = os.path.join(o, "stderr.txt")
         with open(log, "wb") as err, open(os.path.join(o, "stdout.txt"), "wb") as std:
             p = subprocess.Popen([os.path.abspath(a.exe), os.path.abspath(a.iso)], cwd=os.path.dirname(os.path.abspath(a.exe)),
-                                 env=env, stdout=std, stderr=err)
-        frames, restart = Frames(os.path.join(o, "frames.csv")), False
+                                 env=env, stdout=std, stderr=err,
+                                 creationflags=int(os.environ.get("DOLN_TOUR_PRIORITY", "0"), 0))  # 0x8000 on a busy PC, or every zone looks slow; 0: as the tour itself
+        frames, restart, first = Frames(os.path.join(o, "frames.csv")), False, n
 
         def pause(secs):
             """That long on the game's own clock (one that shows nothing any more: on ours)."""
@@ -232,6 +273,7 @@ def main():
                     ready = True
                     break
                 time.sleep(0.25)
+            c0 = cpu(p)
             t0, s0 = frames.now(), os.path.getsize(dump) if os.path.exists(dump) else 0
             file = f"{n:03d}_" + re.sub(r"[^\w-]+", "_", zones[n])[:40]
             fit, wide = os.path.join(a.out, file + "_fit.png"), os.path.join(a.out, file + "_wide.png")
@@ -258,6 +300,7 @@ def main():
                 pause(a.secs * 0.15)
             if fast and ready:  # the next zone now: it loads while these pictures are looked at
                 open(os.path.join(o, "next"), "wb").close()
+            c1 = cpu(p)
             t1, s1 = frames.now(), os.path.getsize(dump) if os.path.exists(dump) else 0
             text = open(log, encoding="utf-8", errors="replace").read()
             begun = [m.start() for m in re.finditer(rf"^zone {n} (?!ready)", text, re.M)]  # its statements included
@@ -269,6 +312,8 @@ def main():
                 verdict, restart = "JAMAIS CHARGEE", True
             elif not bright or None in bright.values():
                 verdict, restart = "FIGE", True
+            elif not frames.speed(t0, t1)[0]:  # its last picture is still given, but it draws no other
+                verdict, restart = "FIGE", True
             elif min(bright.values()) < 2:
                 verdict, restart = "NOIR", True
             elif "zones: gave up on" in part:
@@ -278,6 +323,7 @@ def main():
             else:
                 verdict = "ok"
             img, vi, gap = frames.speed(t0, t1)
+            used = [1000 * (v - c0.get(i, 0)) / max(1, img * (t1 - t0)) for i, v in c1.items()] or [0]  # ms per image
             flaw = flaws(fit, wide, burst) if ready and all(map(os.path.exists, (fit, wide))) else ""
             if [p for p in old if os.path.exists(p) and not same_place(old[p], p)]:
                 flaw = ", ".join(filter(None, (flaw, "DIFFERENT DE LA DERNIERE VISITE")))
@@ -289,10 +335,15 @@ def main():
                 except Exception:  # a picture cut short
                     lost = ""
             rows.append({"n": n, "name": zones[n], "verdict": verdict, "img_s": round(img, 1), "retrace_s": round(vi, 1),
-                         "gap_ms": round(gap), "sound": sound(dump, s0, s1), "wide_lost": lost, "flaws": flaw, "why": why, "file": file, "run": run,
+                         "gap_ms": round(gap), "cpu_ms": round(sum(used), 1), "cpu_ms_thread": round(max(used), 1), "sound": sound(dump, s0, s1), "wide_lost": lost, "flaws": flaw, "why": why, "file": file, "run": run,
                          "fit": fit if os.path.exists(fit) else ""})
-            print(f"{n:3d} {zones[n][:34]:34} {verdict:20} {img:5.1f} img/s  son {rows[-1]['sound']}  large -{lost}%  {flaw}  {why}", flush=True)
-            n += 1
+            print(f"{n:3d} {zones[n][:34]:34} {verdict:20} {img:5.1f} img/s  son {rows[-1]['sound']}  large -{lost}%  cpu {sum(used):.1f} ms/img (fil {max(used):.1f})  {flaw}  {why}", flush=True)
+            if restart and n > first:  # after another zone: the game's fault, or the teleport's? Once more, first after a start
+                print(f"{n:3d} seule, sur un jeu relance :", flush=True)
+                rows.pop()
+            else:
+                n += 1
+                restart |= n < last and fresh[n]
         if p.poll() is None:
             p.kill()
             p.wait()

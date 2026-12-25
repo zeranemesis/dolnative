@@ -59,6 +59,7 @@ extern uint8_t* ppc_mem; /* (a game.dll has its own copy) */
 void ppc_call_indirect(PPCContext* ctx, uint32_t addr);
 #define PPC_NOP_FUNC 0x00000004u /* a guest function pointer the runtime hands out that does nothing */
 void ppc_fatal(PPCContext* ctx, uint32_t addr, const char* what);
+void ppc_print_callers(PPCContext* ctx);
 void ppc_hardware_access(uint32_t addr);
 uint64_t ppc_timebase(PPCContext* ctx);
 uint64_t ppc_clock(void);

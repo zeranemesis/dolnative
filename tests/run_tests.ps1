@@ -57,6 +57,10 @@ clang-cl /nologo /O2 "/I$root\runtime" "$root\tests\test_thread_context.c" "/Fe$
 if ($LASTEXITCODE) { exit 1 }
 & "$out\thread_context.exe"
 if ($LASTEXITCODE) { exit 1 }
+clang-cl /nologo /O2 -D_CRT_SECURE_NO_WARNINGS "/I$root\runtime" "$root\tests\test_rel_stale.c" "/Fe$out\rel_stale.exe" "/Fo$out\\"
+if ($LASTEXITCODE) { exit 1 }
+& "$out\rel_stale.exe"
+if ($LASTEXITCODE) { exit 1 }
 clang-cl /nologo /O2 "/I$root\runtime" "$root\tests\test_texture_flush.c" "/Fe$out\flush.exe" "/Fo$out\\"
 if ($LASTEXITCODE) { exit 1 }
 & "$out\flush.exe"
@@ -65,5 +69,16 @@ clang-cl /nologo /std:c++20 /EHsc /O2 /utf-8 -D_CRT_SECURE_NO_WARNINGS "$root\te
 if ($LASTEXITCODE) { exit 1 }
 & "$out\card.exe"
 if ($LASTEXITCODE) { exit 1 }
+# The games' own card code against the launcher's: needs the SDL3 and fmt that building a game downloads
+$deps = "$env:LOCALAPPDATA\dolnative\build\_deps"
+if (Test-Path "$deps\sdl3_prebuilt-src") {
+    $aurora = "$root\extern\aurora"
+    $card = "CardRawFile", "BlockAllocationTable", "Directory", "File", "FileIO", "SRAM", "Util" | ForEach-Object { "$aurora\lib\card\$_.cpp" }
+    clang-cl /nologo /std:c++20 /EHsc /O2 /MD /utf-8 -w -DFMT_HEADER_ONLY -D_CRT_SECURE_NO_WARNINGS -DTARGET_PC "/I$aurora\include" "/I$deps\sdl3_prebuilt-src\include" "/I$deps\fmt-src\include" "$root\tests\test_card_engine.cpp" @card "/Fe$out\card_engine.exe" "/Fo$out\\" "$deps\sdl3_prebuilt-src\lib\SDL3.lib"
+    if ($LASTEXITCODE) { exit 1 }
+    Copy-Item (Get-ChildItem "$deps\sdl3_prebuilt-src" -Recurse -Filter SDL3.dll | Select-Object -First 1).FullName $out
+    & "$out\card_engine.exe"
+    if ($LASTEXITCODE) { exit 1 }
+}
 & "$out\semantics.exe"
 exit $LASTEXITCODE

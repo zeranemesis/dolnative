@@ -512,10 +512,13 @@ size_t aramGetStreamBufferAddress(u8 id, size_t* len) {
 }
 
 void aramFreeStreamBuffer(unsigned char id) {
-  if (id >= 64) {
+  if (id >= 64 || aramStreamBuffers[id].data == NULL) {
     return;
   }
 
+  /* dolnative: sndStreamFree only asked the voice to stop, the mixer may still read it (Metroid Prime 2, a stream freed
+   * on entering a room): let go of it first, as hwRemoveSample does. The console's ARAM never goes away. */
+  salDetachVoicesFromSample(aramStreamBuffers[id].data, (u32)aramStreamBuffers[id].length);
   free(aramStreamBuffers[id].data);
   aramStreamBuffers[id].data = NULL;
   aramStreamBuffers[id].length = 0;

@@ -65,6 +65,18 @@ PPC_NATIVE(ARQPostRequest) {
     st32(req + 0x14, dst);
     st32(req + 0x18, len);
     st32(req + 0x1C, cb);
+    extern int ppc_redrawing;
+    if (ppc_redrawing) { /* a texture fetched as an image is added (Metroid Prime waits for it in a loop): nothing is deferred
+                            then. Audio memory is not put back: nothing is written there */
+        if (type) copy(0, dst, src, len);
+        if (cb) {
+            PPCContext saved = *c;
+            c->r[3] = req;
+            ppc_call_indirect(c, cb);
+            *c = saved;
+        }
+        return;
+    }
     /* The copy is over when this returns, its callback comes after it as the interrupt would: the game may note the
        transfer under way after the post (Viewtiful Joe's streams). Soon (ppc_late), not only at the next wait point:
        games poll what it changes in a loop (MP4: while (HuARDMACheck());). */

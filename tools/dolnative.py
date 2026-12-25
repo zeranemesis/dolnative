@@ -24,6 +24,7 @@ PACKAGED = os.path.isdir(ENGINE)  # the package for players: the engine and the 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import disc  # noqa: E402
 import port_symbols  # noqa: E402
+from texts import T  # noqa: E402
 
 
 def find_config(decomp, dol_sha1, iso):
@@ -143,12 +144,15 @@ def install(f, folder, name=None):
             os.remove(old)
         except OSError:
             pass  # still running
-    try:
-        shutil.copy2(f, to + ".part")  # whole or nothing: a full disk left half a program, kept as built
-        os.replace(to + ".part", to)
-    except PermissionError:
-        os.replace(to, f"{to}.old{time.time_ns()}")
-        os.replace(to + ".part", to)
+    shutil.copy2(f, to + ".part")  # whole or nothing: a full disk left half a program, kept as built
+    for wait in (0, 0, 1, 2, 4, 8):  # in use: set aside; then an antivirus may be reading the new file
+        time.sleep(wait)
+        try:
+            return os.replace(to + ".part", to)
+        except PermissionError:
+            if os.path.exists(to):
+                os.replace(to, f"{to}.old{time.time_ns()}")
+    os.replace(to + ".part", to)
 
 
 def dependencies_stamp():
@@ -199,26 +203,44 @@ def unlock_builds(f):
 DISC_EXTS = (".iso", ".gcm", ".rvz", ".wia", ".gcz")
 
 
+def fail(reason):
+    """Stops with a reason the player can do something about: the launcher shows it as it is (menu.cpp)."""
+    sys.exit("erreur\t" + reason)
+
+
+def disc_name(path):
+    """What the plain disc made from this file is called in the cache; menu.cpp, converted(), finds it by that name."""
+    path = os.path.abspath(path)
+    stem = os.path.splitext(os.path.basename(path))[0]
+    # the console's loaders name them all "game", each in the folder of its game
+    return f"{os.path.basename(os.path.dirname(path))} {stem}" if stem.lower() in ("game", "disc2") else stem
+
+
 def need(size):
     """Stops before a disc is written that the disk has no room for."""
     import mods
     try:
         mods.room(size)
     except ValueError as e:
-        sys.exit(str(e))
+        fail(str(e))
 
 
 def unpack(path, cache):
     """The disc image inside a .zip or .7z, extracted once into the cache (the archive is left as it is)."""
     out = os.path.join(cache, "discs")
     os.makedirs(out, exist_ok=True)
+
+    def dest_of(name):  # after the archive: two of them may both hold a "game.iso"
+        ext = os.path.splitext(name)[1].lower()
+        return os.path.join(out, disc_name(path) + (".iso" if ext == ".gcm" else ext))
+
     if path.lower().endswith(".zip"):
         import zipfile
         with zipfile.ZipFile(path) as z:
             names = [n for n in z.namelist() if n.lower().endswith(DISC_EXTS)]
             if not names:
-                sys.exit(f"no disc image in {path}")
-            dest = os.path.join(out, os.path.basename(names[0]))
+                fail(T("Aucune image de disque GameCube dans cette archive."))
+            dest = dest_of(names[0])
             if not os.path.exists(dest):
                 need(z.getinfo(names[0]).file_size)
                 print(f"extracting {names[0]}...", flush=True)
@@ -228,12 +250,13 @@ def unpack(path, cache):
             return dest
     seven = shutil.which("7z") or os.path.join(os.environ.get("ProgramFiles", ""), "7-Zip", "7z.exe")
     if not os.path.exists(seven):
-        sys.exit(f"{path}: 7-Zip is needed to open it")
-    listing = subprocess.run([seven, "l", "-slt", path], capture_output=True, text=True, check=True).stdout
+        fail(T("Il faut 7-Zip (7-zip.org) pour ouvrir une archive .7z. Installez-le, ou extrayez vous-même le disque, puis réessayez."))
+    listing = subprocess.run([seven, "l", "-slt", "-sccUTF-8", path], capture_output=True, encoding="utf-8", errors="replace",
+                             check=True).stdout
     names = [l[7:] for l in listing.splitlines() if l.startswith("Path = ") and l.lower().endswith(DISC_EXTS)]
     if not names:
-        sys.exit(f"no disc image in {path}")
-    dest = os.path.join(out, os.path.basename(names[0]))
+        fail(T("Aucune image de disque GameCube dans cette archive."))
+    dest = dest_of(names[0])
     if not os.path.exists(dest):
         need(1459978240)
         step(f"extracting {names[0]}", [seven, "e", "-y", f"-o{dest}.part", path, names[0]])
@@ -261,7 +284,7 @@ def plain_iso(path, cache):
         path = unpack(path, cache)
     if os.path.splitext(path)[1].lower() not in (".rvz", ".wia", ".gcz"):
         return path
-    iso = os.path.join(cache, "discs", os.path.splitext(os.path.basename(path))[0] + ".iso")
+    iso = os.path.join(cache, "discs", disc_name(path) + ".iso")
     if os.path.exists(iso) and os.path.getmtime(iso) >= os.path.getmtime(path):
         return iso
     if path.lower().endswith(".gcz"):  # simple enough to read here: no Dolphin needed
@@ -272,7 +295,8 @@ def plain_iso(path, cache):
         return iso
     tool = dolphin_tool()
     if not tool:
-        sys.exit(f"{path} is compressed: install Dolphin or set DOLPHINTOOL to DolphinTool.exe to convert it")
+        fail(T("Cette image de disque est compressée ({0}). Utilisez une image .iso, ou installez Dolphin (dolphin-emu.org), qui sait la convertir, puis réessayez.",
+               os.path.splitext(path)[1]))
     os.makedirs(os.path.dirname(iso), exist_ok=True)
     need(1459978240)
     step("disc conversion", [tool, "convert", "-i", path, "-o", iso + ".part", "-f", "iso"])
@@ -302,11 +326,14 @@ def host_cpu_profile():
             pass  # no compiler left on this PC: a game already built for sse2 still starts
     compiler = llvm and os.path.join(llvm, "clang-cl.exe")
     if not compiler:
-        return "sse2"
-    result = subprocess.run([compiler, "--driver-mode=gcc", "-march=native", "-E", "-P",
-                             os.path.join(ROOT, "tools", "cpu_profile.c")], capture_output=True, text=True)
+        return None
+    try:
+        result = subprocess.run([compiler, "--driver-mode=gcc", "-march=native", "-E", "-P",
+                                 os.path.join(ROOT, "tools", "cpu_profile.c")], capture_output=True, text=True)
+    except OSError:
+        return None
     profile = result.stdout.strip()
-    return profile if result.returncode == 0 and profile in ("sse2", "avx2", "avx512") else "sse2"
+    return profile if result.returncode == 0 and profile in ("sse2", "avx2", "avx512") else None
 
 
 def game_creation_flags():
@@ -338,6 +365,13 @@ def supports(exe, marker):
     # The generated executables can be hundreds of MB. Search their mapped contents in place.
     with open(exe, "rb") as binary, mmap.mmap(binary.fileno(), 0, access=mmap.ACCESS_READ) as image:
         return image.find(marker.encode("ascii")) >= 0 or image.find(marker.encode("utf-16-le")) >= 0
+
+
+def unfinished(folder):
+    """A module the game made (runtime/rel.c) whose translation was stopped: newer than the game compiled."""
+    built, rels = os.path.join(folder, "game.dll" if PACKAGED else "dolnative.exe"), os.path.join(folder, "rels")
+    return os.path.exists(built) and os.path.isdir(rels) and any(
+        os.path.getmtime(os.path.join(rels, n)) > os.path.getmtime(built) for n in os.listdir(rels))
 
 
 def other_programs(iso, dol):
@@ -436,6 +470,9 @@ def main():
     if os.path.isfile(profile_file):
         with open(profile_file, encoding="ascii") as f:
             cached_cpu = f.read().strip()
+    cpu = cpu or (cached_cpu if os.path.exists(exe) else "sse2")  # not known: a game ready stays as it is
+    if not (args.relink or args.translate_only) and unfinished(game):
+        args.rebuild = True
     translate = (args.rebuild or args.translate_only or args.names_only
                  or not os.path.exists(exe) and not (args.relink and os.path.isfile(os.path.join(game, "gen", "table.c"))))
     if not translate and (args.relink or cached_cpu != cpu):
@@ -451,6 +488,8 @@ def main():
     log = os.path.join(game, "build.log")
     if translate:
         os.makedirs(game, exist_ok=True)
+        if PACKAGED and not args.names_only:
+            need(1 << 30)  # its C, its objects and the game: 742 MB for the largest one seen
         open(log, "w").close()
         with open(os.path.join(game, "main.dol"), "wb") as f:
             f.write(dol)
@@ -563,10 +602,11 @@ def main():
         print(f"compilation: {time.time() - t:.0f} s", flush=True)
         install(built, game, "game.dll")
         os.remove(built)
-        for f in glob.glob(os.path.join(ENGINE, cpu, "*.exe")) + glob.glob(os.path.join(ENGINE, cpu, "*.dll")):
+        parts = glob.escape(os.path.join(ENGINE, cpu))  # "Games [PC]" is a folder, not a pattern
+        for f in glob.glob(os.path.join(parts, "*.exe")) + glob.glob(os.path.join(parts, "*.dll")):
             install(f, game)
         # Dawn's D3D11 finds Windows' own shader compiler next to the program only (CMakeLists.txt)
-        for f in [os.path.join(os.environ["SystemRoot"], "System32", "d3dcompiler_47.dll")] + glob.glob(os.path.join(ROOT, "runtime", "data", "*")):
+        for f in [os.path.join(os.environ["SystemRoot"], "System32", "d3dcompiler_47.dll")] + glob.glob(os.path.join(glob.escape(ROOT), "runtime", "data", "*")):
             if os.path.exists(f):
                 shutil.copy2(f, game)
         shutil.copy2(os.path.join(ENGINE, cpu, "cpu-profile.txt"), game)
@@ -595,16 +635,25 @@ def main():
         shutil.copy2(os.path.join(build, "cpu-profile.txt"), game)
         unlock_builds(lock)
         print(f"ready: {exe}")
-    if translate or args.relink or cached_cpu != cpu:
-        if not args.program:  # the programs it hands over to, each once (two films of Zelda's share their code)
-            done = set()
-            for at, name in programs.items():
-                code = program_dol(args.iso, at)
-                if code not in done:
-                    done.add(code)
-                    step(f"program {os.path.basename(name)}", [sys.executable, os.path.abspath(__file__), args.iso, "--no-run", "--program",
-                         os.path.basename(name)] + (["--rebuild"] if args.rebuild else ["--translate-only"] if args.translate_only
-                                                    else ["--relink"] if args.relink else []))
+    if not args.program:  # the programs it hands over to, each once (two films of Zelda's share their code)
+        again, done = translate or args.relink or cached_cpu != cpu, set()
+        for at, name in programs.items():
+            code = program_dol(args.iso, at)
+            folder = os.path.join(cache, "games", f"{made['key'] if made else game_id}.program-{hashlib.sha1(code).hexdigest()[:12]}")
+            said = os.path.join(folder, "version.txt")
+            whole = os.path.exists(os.path.join(folder, "dolnative.exe")) and not unfinished(folder) and (
+                not PACKAGED or os.path.exists(said) and open(said).read() == open(VERSION).read())
+            if code in done or whole and not again:
+                continue
+            done.add(code)
+            try:
+                step(f"program {os.path.basename(name)}", [sys.executable, os.path.abspath(__file__), args.iso, "--no-run", "--program",
+                     os.path.basename(name)] + (["--rebuild"] if args.rebuild else ["--translate-only"] if args.translate_only
+                                                else ["--relink"] if args.relink else []))
+            except SystemExit as e:
+                if again:
+                    raise
+                print(e, flush=True)  # one that was missing and still fails: the disc's others play
     if args.translate_only:
         return
     # the shaders this game uses, recorded while testing it: Aurora compiles the ones it finds next to the game

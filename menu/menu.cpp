@@ -67,8 +67,6 @@ static const fs::path& root_dir() {
   return root;
 }
 static uint32_t be32(const uint8_t* p) { return uint32_t(p[0]) << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
-static uint32_t le32(const uint8_t* p) { return p[0] | p[1] << 8 | p[2] << 16 | uint32_t(p[3]) << 24; }
-static uint16_t le16(const uint8_t* p) { return uint16_t(p[0] | p[1] << 8); }
 static bool read_at(FILE* f, uint64_t offset, void* out, size_t size) {
   return _fseeki64(f, int64_t(offset), SEEK_SET) == 0 && fread(out, 1, size, f) == size;
 }
@@ -123,8 +121,8 @@ static bool read_iso(const fs::path& path, Game& g) {
   g.disc = h[6], g.version = h[7];
   g.title = field(h + 0x20, 0x3E0, japanese);
   const uint32_t fst_at = be32(h + 0x424), fst_size = be32(h + 0x428);
-  std::vector<uint8_t> fst(fst_size);
-  if (fst_size >= 12 && fst_size < (8u << 20) && read_at(f, fst_at, fst.data(), fst.size())) {
+  std::vector<uint8_t> fst(fst_size < (8u << 20) ? fst_size : 0); // a damaged image says anything
+  if (fst.size() >= 12 && read_at(f, fst_at, fst.data(), fst.size())) {
     const uint32_t n = be32(fst.data() + 8);
     const size_t names = size_t(n) * 12;
     for (uint32_t i = 1; i < n && names < fst.size(); ++i) {
@@ -169,40 +167,11 @@ static bool read_wia(const fs::path& path, Game& g) {
   return true;
 }
 
-// the first disc image named in a .zip's central directory
-static std::wstring zip_inner_name(const fs::path& path) {
-  FILE* f = _wfopen(path.c_str(), L"rb");
-  if (!f) return {};
-  std::wstring out;
-  _fseeki64(f, 0, SEEK_END);
-  const int64_t size = _ftelli64(f), tail = std::min<int64_t>(size, 0x10000 + 22);
-  std::vector<uint8_t> end(size_t(tail > 0 ? tail : 0));
-  if (end.size() >= 22 && read_at(f, uint64_t(size - tail), end.data(), end.size()))
-    for (size_t i = end.size() - 22; i + 1 > 0 && out.empty(); --i) {
-      if (le32(&end[i]) != 0x06054B50) continue;
-      std::vector<uint8_t> dir(le32(&end[i + 12]));
-      if (dir.size() > (16u << 20) || !read_at(f, le32(&end[i + 16]), dir.data(), dir.size())) break;
-      for (size_t at = 0; at + 46 <= dir.size() && le32(&dir[at]) == 0x02014B50;) {
-        const size_t len = le16(&dir[at + 28]);
-        if (at + 46 + len > dir.size()) break;
-        const std::wstring name = widen(std::string(reinterpret_cast<const char*>(&dir[at + 46]), len));
-        const std::wstring ext = lower(fs::path(name).extension().wstring());
-        if (ext == L".iso" || ext == L".gcm" || ext == L".rvz" || ext == L".wia" || ext == L".gcz") { out = fs::path(name).filename().wstring(); break; }
-        at += 46 + len + le16(&dir[at + 30]) + le16(&dir[at + 32]);
-      }
-      break;
-    }
-  fclose(f);
-  return out;
-}
-
 // the plain ISO tools/dolnative.py made for a compressed or archived disc, if it did already
 static fs::path converted(const fs::path& file) {
-  const std::wstring ext = lower(file.extension().wstring());
-  fs::path inner = file.filename();
-  if (ext == L".zip") inner = zip_inner_name(file);
-  if (inner.empty()) return {};
-  const fs::path iso = cache_dir() / "discs" / (inner.stem().wstring() + L".iso");
+  std::wstring name = file.stem().wstring(); // disc_name() in tools/dolnative.py
+  if (lower(name) == L"game" || lower(name) == L"disc2") name = file.parent_path().filename().wstring() + L" " + name;
+  const fs::path iso = cache_dir() / "discs" / (name + L".iso");
   std::error_code e;
   return fs::is_regular_file(iso, e) ? iso : fs::path();
 }
@@ -245,12 +214,23 @@ static std::string json_value(const std::string& text, const std::string& key);
 static std::vector<Game> find_games(std::vector<std::wstring> folders) {
   std::vector<Game> games;
   const fs::path made = cache_dir() / "discs" / "mods"; // by the patches (tools/mods.py)
+  // a folder for each game, as the console's loaders want them: one level, and only discs there, not every archive
+  const size_t chosen = folders.size();
+  for (size_t i = 0; i < chosen; ++i) {
+    std::error_code e, unread;
+    for (fs::directory_iterator it(folders[i], e), end; !e && it != end; it.increment(e))
+      if (it->is_directory(unread) && std::find(folders.begin(), folders.end(), it->path().wstring()) == folders.end())
+        folders.push_back(it->path().wstring());
+  }
   folders.push_back(made.wstring());
-  for (const std::wstring& folder : folders) {
+  for (size_t at = 0; at < folders.size(); ++at) {
+    const std::wstring& folder = folders[at];
     std::error_code e;
-    for (const auto& entry : fs::directory_iterator(folder, e)) {
+    for (fs::directory_iterator it(folder, e), end; !e && it != end; it.increment(e)) { // a disk unplugged meanwhile: what was read
+      const auto& entry = *it;
       const std::wstring ext = lower(entry.path().extension().wstring());
       if (std::none_of(std::begin(kDiscExts), std::end(kDiscExts), [&](const wchar_t* x) { return ext == x; })) continue;
+      if (at >= chosen && (ext == L".zip" || ext == L".7z")) continue;
       Game g;
       g.file = entry.path();
       const bool plain = ext == L".iso" || ext == L".gcm";
@@ -290,7 +270,7 @@ static std::vector<Game> find_games(std::vector<std::wstring> folders) {
 }
 
 // ---- the settings, kept in menu.json; each one an index into its values, 0 the console's look ----
-enum { LANGUAGE, SCALE, ASPECT, SIDES, MSAA, ANISOTROPY, FULLSCREEN, VSYNC, PAL60, TARGET_FPS, FPS, BACKEND, RA, RA_HARDCORE, kChoices };
+enum { LANGUAGE, SCALE, ASPECT, SIDES, MSAA, ANISOTROPY, FULLSCREEN, VSYNC, PAL60, TARGET_FPS, FPS, BACKEND, RA, RA_HARDCORE, CONSOLE, kChoices };
 struct Choice {
   const char* key;                    // in menu.json
   const wchar_t* label;
@@ -312,8 +292,8 @@ static const Choice kChoiceList[kChoices] = {
   {"side_fill", L"Côtés des scènes en 4:3", {"fill", "black"}, {L"Prolongés depuis l'image", L"Bandes noires"},
    L"En 16:9, quand une scène ne peut pas être élargie (menus, images plein écran, flipper…) : côtés "
    L"remplis en prolongeant les bords de l'image, ou bandes noires."},
-  {"msaa", L"Anticrénelage (MSAA)", {"1", "2", "4", "8"}, {L"Désactivé", L"2×", L"4×", L"8×"},
-   L"Adoucit les bords en escalier des objets 3D. Plus la valeur est haute, plus la carte graphique travaille."},
+  {"msaa", L"Anticrénelage (MSAA)", {"1", "4"}, {L"Désactivé", L"4×"},
+   L"Adoucit les bords en escalier des objets 3D. La carte graphique travaille nettement plus."},
   {"anisotropy", L"Filtrage anisotrope", {"1", "2", "4", "8", "16"}, {L"Désactivé", L"2×", L"4×", L"8×", L"16×"},
    L"Des textures plus nettes quand on les voit de biais (sols, routes, murs)."},
   {"fullscreen", L"Plein écran", {"0", "1"}, {L"Non", L"Oui"},
@@ -338,7 +318,14 @@ static const Choice kChoiceList[kChoices] = {
   {"ra_hardcore", L"Mode hardcore", {"0", "1"}, {L"Désactivé", L"Activé"},
    L"Les succès comptent en mode hardcore. dolnative n'étant pas un émulateur reconnu par RetroAchievements, "
    L"le serveur peut refuser les succès hardcore."},
+  {"console", L"Console d'origine", {"0", "1"}, {L"Non", L"Oui"},
+   L"Le jeu comme sur la GameCube : image 640×480 en 4:3 avec son filtre, cadence d'origine, temps de chargement du lecteur "
+   L"de disque et réactivité des manettes. Ce réglage passe avant la résolution, le format, le lissage et la fréquence d'images."},
 };
+// what the original console decides by itself
+static bool console_rules(const int* choice, int o) {
+  return choice[CONSOLE] && (o == SCALE || o == ASPECT || o == SIDES || o == MSAA || o == ANISOTROPY || o == TARGET_FPS);
+}
 struct Settings {
   int choice[kChoices] = {}; // all 0: the game as the console shows it
   std::vector<std::wstring> folders; // none yet: asked at the first launch
@@ -505,6 +492,7 @@ struct Run {
   uint64_t start = 0, step_start = 0;
 
   void line(std::string text) { // under the lock
+    if (text.starts_with("the game made a module")) playing = false, steps.clear(); // dolnative.py translates it, then plays again
     if (!text.empty() && text.back() == '\r') text.pop_back();
     const std::wstring w = widen(text);
     if (text.size() > 3 && text.ends_with("...") && text.find(' ') != 0 && !playing) {
@@ -699,10 +687,11 @@ int main(int argc, char** argv) {
 
   const fs::path root = root_dir();
   enum class Page { Home, Settings, Launch, Mods, Cards, Space } page = Page::Home;
-  int selected = 0, option = 0;
+  int selected = 0, option = CONSOLE;
   const int kColumns = 6, kOptions = kChoices + 2; // the choices, the folders, DolphinTool
   // the settings as they are shown: a title (null: under the one before), then the setting
   static const struct { const wchar_t* title; int option; } kSettingsShown[] = {
+    {L"Mode de jeu", CONSOLE},
     {L"Affichage", ASPECT}, {nullptr, SIDES}, {nullptr, SCALE}, {nullptr, MSAA}, {nullptr, ANISOTROPY}, {nullptr, FULLSCREEN},
     {L"Fluidité", TARGET_FPS}, {nullptr, VSYNC}, {nullptr, PAL60}, {nullptr, FPS}, {nullptr, BACKEND},
     {L"Succès", RA}, {nullptr, RA_HARDCORE},
@@ -733,6 +722,7 @@ int main(int argc, char** argv) {
   int running = -1;
   std::wstring error;
   bool quit = false, hidden = false;
+  bool stop_asked = false; // the preparation stops at the second press
   uint64_t deaf_until = 0, last_window_check = 0, next_picture = 0;
   const fs::path picture_wanted = cache_dir() / "covers" / "wanted", picture_made = cache_dir() / "covers" / "made.ppm";
   std::vector<fs::path> dropped;
@@ -933,6 +923,7 @@ int main(int argc, char** argv) {
     pass(L"DOLN_SMS_FPS", c[TARGET_FPS] ? kChoiceList[TARGET_FPS].names[c[TARGET_FPS]] : nullptr);
     pass(L"DOLN_FPS", c[FPS] ? "1" : nullptr);
     pass(L"DOLN_BACKEND", c[BACKEND] ? kChoiceList[BACKEND].names[c[BACKEND]] : nullptr);
+    pass(L"DOLN_CONSOLE", c[CONSOLE] ? "1" : nullptr);
     pass(L"DOLN_RA", c[RA] ? "0" : nullptr);
     pass(L"DOLN_RA_HARDCORE", c[RA_HARDCORE] ? "1" : nullptr);
     std::error_code none;
@@ -945,7 +936,7 @@ int main(int argc, char** argv) {
     run = std::make_unique<Run>();
     running = i;
     page = Page::Launch;
-    error.clear();
+    error.clear(), stop_asked = false;
     if (!run->begin(command, root)) error = T(L"Python introuvable : installez Python 3 et ajoutez-le au PATH."), run->finished = true;
   };
   auto back_home = [&] {
@@ -1107,7 +1098,8 @@ int main(int argc, char** argv) {
       deaf_until = SDL_GetTicks() + 20; // after a dialog, what was typed in it
     } else if (page == Page::Launch && run) {
       if (run->finished && (a == A || a == B || a == QUIT)) back_home();
-      else if (!run->finished && (a == B || a == QUIT)) run->cancel();
+      else if (!run->finished && (a == B || a == QUIT) && stop_asked) run->cancel();
+      else stop_asked = !run->finished && (a == B || a == QUIT);
     }
   };
 
@@ -1124,7 +1116,13 @@ int main(int argc, char** argv) {
     const bool busy = page == Page::Launch && run && !run->finished;
     while (busy && hidden ? SDL_WaitEventTimeout(&e, 250) : SDL_PollEvent(&e)) {
       Action a = NONE;
-      if (e.type == SDL_EVENT_QUIT) a = QUIT;
+      if (e.type == SDL_EVENT_QUIT) { // the window's cross closes, on every page
+        if (mods_run && mods_command == "free") continue; // whole or not at all
+        if (busy && !hidden && !stop_asked) stop_asked = true;
+        else quit = true;
+        continue;
+      }
+      if (e.type == SDL_EVENT_WINDOW_FOCUS_GAINED && page == Page::Cards) cards.read(); // written meanwhile by a game or another menu
       if (e.type == SDL_EVENT_KEY_DOWN) {
         switch (e.key.key) {
         case SDLK_UP: a = UP; break;
@@ -1262,6 +1260,10 @@ int main(int argc, char** argv) {
         last_window_check = SDL_GetTicks();
         if (run->game_window()) SDL_HideWindow(window), hidden = true;
       }
+      bool preparing = false;
+      { std::lock_guard<std::mutex> hold(run->lock); preparing = !run->playing; }
+      if (hidden && !done && preparing && !run->game_window()) // a module it made is being translated: its steps are shown
+        SDL_ShowWindow(window), SDL_RaiseWindow(window), hidden = false, deaf_until = SDL_GetTicks() + 400;
       if (hidden && !done) { // what it shows, asked now and then: the last one is its picture in the list
         const Game& g = games[size_t(running)];
         std::error_code none;
@@ -1269,7 +1271,7 @@ int main(int argc, char** argv) {
         if (!next_picture) next_picture = SDL_GetTicks() + 60000;
         if (SDL_GetTicks() >= next_picture && !cover_path(g).empty()) {
           next_picture = SDL_GetTicks() + 120000;
-          std::ofstream(picture_wanted, std::ios::binary) << picture_made.string();
+          std::ofstream(picture_wanted, std::ios::binary) << narrow(picture_made.wstring());
         }
       }
       if (done && hidden) {
@@ -1342,7 +1344,10 @@ int main(int argc, char** argv) {
         if (g.disc) add(T(L"disque {0}", g.disc + 1));
         if (g.version) add(T(L"révision {0}", g.version));
         y += text(26, y, about, {13, kMuted}, 560) + 8;
-        text(26, y, g.description, {14.5f, kSoft, false, false, true}, 470);
+        // shortcut: the disc cannot be changed while playing; gone once the engine opens the other image
+        const bool two = !g.id.empty() && std::any_of(games.begin(), games.end(), [&](const Game& o) { return o.id == g.id && o.disc != g.disc; });
+        text(26, y, two ? T(L"Ce jeu est sur deux disques : dolnative ne sait pas encore changer de disque pendant la partie.") : g.description,
+             {14.5f, kSoft, false, false, true}, 470);
         no_clip();
         const float w = button(26, 254, A, T(L"Jouer"), true);
         const float after = 26 + w + 10 + button(26 + w + 10, 254, X, T(L"Mods"), false) + 18;
@@ -1373,8 +1378,9 @@ int main(int argc, char** argv) {
         std::wstring label, value;
         bool changed = false;
         if (o < kChoices) {
-          label = T(kChoiceList[o].label), value = T(kChoiceList[o].values[size_t(settings.choice[o])]);
-          changed = settings.choice[o] != 0;
+          const bool ruled = console_rules(settings.choice, o);
+          label = T(kChoiceList[o].label), value = ruled ? T(L"Console d'origine") : T(kChoiceList[o].values[size_t(settings.choice[o])]);
+          changed = settings.choice[o] != 0 && !ruled;
           if (on) value = L"‹   " + value + L"   ›";
         } else if (o == kChoices) {
           label = T(L"Dossiers des jeux");
@@ -1500,20 +1506,22 @@ int main(int argc, char** argv) {
       float y = 154;
       y += text(40, y, state, {17, state_rgb, true, false, true}, 720) + 2;
       if (run->finished && run->code && !run->cancelled) { // what to do about it
-        const std::wstring ext = g.file.extension().wstring();
-        text(40, y, steps.empty() && (ext == L".rvz" || ext == L".wia")
-               ? T(L"Cette image de disque est compressée ({0}). Utilisez une image .iso, ou installez Dolphin (dolphin-emu.org), qui sait la convertir, puis réessayez.", ext)
+        const auto reason = std::find_if(recent.rbegin(), recent.rend(), [](const std::wstring& s) { return s.starts_with(L"erreur\t"); });
+        std::error_code e;
+        text(40, y, reason != recent.rend() ? reason->substr(7)
+               : !fs::exists(g.file, e) ? T(L"Le disque de ce jeu est introuvable : rebranchez le support où il est rangé, puis réessayez.")
                : T(L"Ce jeu, ou cette édition, ne marche peut-être pas encore. Relancez-le une fois ; si cela recommence, signalez-le sur github.com/zeranemesis/dolnative"),
              {14, kText, false, false, true}, kW - 80);
       }
-      if (!run->finished && !steps.empty() && steps.back().seconds < 0 && !playing)
+      if (stop_asked && !run->finished) text(40, y, T(L"Arrêter la préparation ? Encore une fois pour l'arrêter, une autre touche pour continuer."), {14, kText}, kW - 80);
+      else if (!run->finished && !steps.empty() && steps.back().seconds < 0 && !playing)
         text(40, y, std::to_wstring((now - step_start) / 1000) + L" s", {14, kMuted});
       y = 216;
       for (const Step& s : steps) { // the steps done and their time
         if (y > 366) break;
-        const bool done = s.seconds >= 0;
+        const bool done = s.seconds >= 0 || &s != &steps.back(); // (the extraction does not say when it ends)
         text(40, y, (done ? L"✓  " : L"…  ") + step_name(s.name), {14, done ? kReady : kText}, 600);
-        if (done) text(560, y, std::to_wstring(s.seconds) + L" s", {14, kMuted, false, false, false, RIGHT});
+        if (s.seconds >= 0) text(560, y, std::to_wstring(s.seconds) + L" s", {14, kMuted, false, false, false, RIGHT});
         y += 22;
       }
       panel(26, 392, kW - 52, 104, kSunk, 220);

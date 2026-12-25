@@ -603,7 +603,8 @@ PPC_NATIVE(GXLoadLightObjImm) {
 /* ---- matrices */
 /* TWW's menu cloth (dMCloth_c::draw): a 3D cloth sized to cover the 4:3 picture behind the pause menus, whose sides
    showed the scene in 16:9. From the matrix that function loads to the next projection, the 3D is enlarged at its
-   shape to the screen's width (Aurora's cover) */
+   shape to the screen's width (Aurora's cover). Paper Mario's battle curtain (disp_maku) too, when its own camera
+   (the function after it) shows it centred: a hole that follows Mario stays where he is */
 extern void aurora_set_widescreen_cover_3d(int on);
 static int cover_on;
 static void cover_from(uint32_t lr) {
@@ -612,6 +613,9 @@ static void cover_from(uint32_t lr) {
         lo = ppc_func_addr("draw__9dMCloth_cFf8_GXColor8_GXColorUc");
         for (unsigned f = 0; lo && f + 1 < ppc_func_count; f++)
             if (ppc_funcs[f].addr == lo) { hi = ppc_funcs[f + 1].addr; break; }
+        const uint32_t maku = lo ? 0 : ppc_func_addr("disp_maku");
+        for (unsigned f = 0; maku && f + 2 < ppc_func_count; f++)
+            if (ppc_funcs[f].addr == maku) { lo = maku; hi = ppc_funcs[f + 2].addr; break; }
     }
     if (lr >= lo && lr < hi && !cover_on) aurora_set_widescreen_cover_3d(cover_on = 1);
 }
@@ -865,16 +869,23 @@ extern void vi_copied_disp_clear(int clear);
 extern void vi_copy_to(uint32_t fb);
 uint32_t gx_disp_dst_w = 640;
 extern void aurora_clear_efb(void);
+int vi_shown_ahead;    /* the image was copied and shown by redraw.c's caller: the game's own copy only clears */
+extern int vi_own_show, ppc_redrawing;
+extern void redraw_forget(void);
+uint32_t vi_last_copy; /* where the last one went */
 PPC_NATIVE(GXCopyDisp) {
     if (getenv("DOLN_TRACE_VI")) {
         extern int gx_color_update;
         extern bool aurora_drawn_since_copy(void);
         fprintf(stderr, "vi: GXCopyDisp to %08X, %u lines, clear %u, colours %d, drawn %d (lr %08X)\n", c->r[3], gx_disp_src_h, c->r[4], gx_color_update, aurora_drawn_since_copy(), c->lr);
     }
-    if (!gx_disp_dst_w) {
+    vi_last_copy = c->r[3];
+    if (!gx_disp_dst_w || vi_shown_ahead) {
+        vi_shown_ahead = 0;
         if (c->r[4]) aurora_clear_efb();
         return;
     }
+    if (!vi_own_show && !ppc_redrawing) redraw_forget(); /* an image nothing is added to: what was kept is older than it */
     vi_copy_to(c->r[3]); GXCopyDisp(ppc_host(c->r[3]), (GXBool)c->r[4]); vi_copied_disp_clear((int)c->r[4]); }
 /* Copies issued through inline BP commands (Power Tennis) must have the same lifetime
    as SDK calls when the game later reuses the address for another texture. */
@@ -885,6 +896,27 @@ static void copy_tex_to(uint32_t addr, GXBool clear) {
     vi_check_frame_capacity();
 }
 PPC_NATIVE(GXCopyTex) { copy_tex_to(c->r[3], (GXBool)c->r[4]); }
+/* GXCopyTex as the GPU gets it: BP 0x49 (source), 0x4A (size - 1), 0x52 (the command). Sets the copy up, returns whether
+   it clears. The format: bit 3 its high bit, bits 4-6 the rest; bit 15 intensity (I4-IA8), else a copy format or, from a
+   depth buffer, a Z one */
+static GXBool raw_copy_setup(uint32_t src, uint32_t size, uint32_t pix_fmt, uint32_t val) {
+    uint32_t pe = (val >> 4 & 7) | (val >> 3 & 1) << 3, fmt;
+    if (val & 0x8000 && pe < 4) fmt = pe;
+    else if (pe >= 4 && pe <= 6 && pix_fmt != GX_PF_Z24) fmt = pe;
+    else if (pix_fmt == GX_PF_Z24) fmt = pe == 1 || pe == 3 || pe == 6 ? 0x10 | pe : 0x30 | pe;
+    else fmt = pe == 1 ? 0x28 : 0x20 | pe; /* 1 without intensity is R8, as 8 */
+    uint16_t w = (uint16_t)((size & 0x3FF) + 1), h = (uint16_t)((size >> 10 & 0x3FF) + 1);
+    GXBool mip = (GXBool)(val >> 9 & 1);
+    GXSetTexCopySrc((u16)(src & 0x3FF), (u16)(src >> 10 & 0x3FF), w, h);
+    note_copy_size(mip ? w / 2 : w, mip ? h / 2 : h);
+    GXSetTexCopyDst(mip ? w / 2 : w, mip ? h / 2 : h, (GXTexFmt)fmt, mip);
+    return (GXBool)(val >> 11 & 1);
+}
+/* a copy in a list the game wrote itself (Star Fox Assault's portraits), when the command processor reaches it */
+void gx_list_copy_tex(uint32_t src, uint32_t size, uint32_t dst, uint32_t pix_fmt, uint32_t val) {
+    GXBool clear = raw_copy_setup(src, size, pix_fmt, val);
+    copy_tex_to(dst | 0x80000000u, clear);
+}
 /* memcpy out of a copy destination (MP4 Stamp Out! copies its shadow map into its rug's texture each frame): the
    bytes there are not the copy, so the target becomes the copy too, as the decomp's PC port points it there */
 void GXAliasCopyTex(void* dest, const void* src);
@@ -942,6 +974,10 @@ PPC_NATIVE(GXSetCopyFilter) {
     if (c->r[4]) memcpy(sp, ppc_host(c->r[4]), sizeof sp); else memset(sp, 6, sizeof sp);
     if (c->r[6]) memcpy(vf, ppc_host(c->r[6]), sizeof vf); else memset(vf, 0, sizeof vf);
     GXSetCopyFilter((GXBool)c->r[3], sp, (GXBool)c->r[5], vf);
+    /* the original console: each line of the picture mixed with those above and below as the game asked, against flicker */
+    extern void aurora_set_copy_filter(float above, float line, float below);
+    if (console_mode && c->r[5]) aurora_set_copy_filter((float)(vf[0] + vf[1]) / 64, (float)(vf[2] + vf[3] + vf[4]) / 64, (float)(vf[5] + vf[6]) / 64);
+    else aurora_set_copy_filter(0, 1, 0);
 }
 /* GXSetFogRangeAdj(enable, center, table): table is u16 r[10] */
 PPC_NATIVE(GXSetFogRangeAdj) {
@@ -956,6 +992,23 @@ static uint32_t fifo_obj;
    say which of them the GPU passes before it stops at a breakpoint (gpu_event_sync, bp_release) */
 static uint32_t ring_lo, ring_size;
 static int64_t ring_pos; /* written since the start, never brought back to 0 */
+/* The GX library's pointers to its registers (0xCC000000 CP, 0xCC001000 PE, 0xCC003000 PI, 0xCC004000 memory), set by the
+   GXInit replaced here: left at 0, its functions still translated (metrics, GXPoke*) wrote over the first bytes of the
+   memory, the disc's name among them (Mario Power Tennis, every image). To a page of their own, that nothing reads */
+static uint32_t reg_page(uint32_t v) {
+    static uint32_t page;
+    if (!page) page = native_alloc(0x800);
+    return (v & 0xF000) < 0x8000 ? page + ((v >> 4) & 0x700) : v;
+}
+static void reg_pointers(PPCContext* c, uint32_t at) { /* read from its code: lis, addi, stw to the small data area */
+    uint32_t r[32] = {0};
+    for (uint32_t w, i = 0; i < 0x1400 && (w = ld32(at + i)) != 0x4E800020u; i += 4) {
+        const uint32_t op = w >> 26, rt = w >> 21 & 31, ra = w >> 16 & 31, im = (uint32_t)(int16_t)w;
+        if (op == 14 || op == 15) r[rt] = (ra ? r[ra] : 0) + (op == 15 ? im << 16 : im);
+        else if (op == 32 || op == 34 || op == 40) r[rt] = 0;
+        else if (op == 36 && ra == 13 && r[rt] >> 16 == 0xCC00) st32(c->r[13] + im, reg_page(r[rt]));
+    }
+}
 PPC_NATIVE(GXInit) {
     ring_lo = c->r[3];
     ring_size = c->r[4] & ~31u;
@@ -967,13 +1020,14 @@ PPC_NATIVE(GXInit) {
        last (__GXInitGX), its defaults, the texture region callback among them */
     extern uint32_t ppc_func_addr(const char* name);
     uint32_t gi = ppc_func_addr("GXInit");
+    if (gi && ppc_func_addr("GXLoadTexObj")) reg_pointers(c, gi);
     if (gi && !ppc_func_addr("GXLoadTexObj")) {
         extern _Bool aurora_gx_game_owns_state;
         extern void g_GXInit_orig(PPCContext* c);
         aurora_gx_game_owns_state = 1;
         PPCContext saved = *c;
         /* its FIFO and interrupt set-up are Aurora's own: register accesses ignored, and the pointers to the
-           registers it leaves in the small data areas put back (its later functions would touch them) */
+           registers it leaves in the small data areas moved to that page (its later functions use them) */
         static uint8_t before[2][0x10000];
         const uint32_t sda[2] = {c->r[13] - 0x8000, c->r[2] - 0x8000};
         for (int k = 0; k < 2; k++) memcpy(before[k], ppc_host(sda[k]), 0x10000);
@@ -983,7 +1037,7 @@ PPC_NATIVE(GXInit) {
         for (int k = 0; k < 2; k++)
             for (uint32_t o = 0; o < 0x10000; o += 4)
                 if ((ld32(sda[k] + o) >> 16) == 0xCC00 && memcmp(before[k] + o, ppc_host(sda[k] + o), 4))
-                    memcpy(ppc_host(sda[k] + o), before[k] + o, 4);
+                    st32(sda[k] + o, reg_page(ld32(sda[k] + o)));
         *c = saved;
     }
     c->r[3] = fifo_obj;
@@ -1134,7 +1188,8 @@ static void bp_release(int all) {
     bp_nheld -= k;
 }
 static void gpu_event_sync(uint32_t fn, uint32_t a0, int sync) {
-    if (!fn && !sync) return;
+    extern int ppc_redrawing;
+    if ((!fn && !sync) || ppc_redrawing) return; /* an image being added: the game is not told */
     int64_t pos = ring_pos;
     ring_pos += 32;
     if (bp_holding && bp_nheld < 64) {
@@ -1150,6 +1205,8 @@ static void gpu_event(uint32_t fn, uint32_t a0) { gpu_event_sync(fn, a0, 0); }
 /* shortcut: in a FIFO the GPU is not reading yet the value is seen at once, only its callback waits; hold it too when a
    game polls such a token */
 static void sync_event(uint16_t token) {
+    extern int ppc_redrawing;
+    if (ppc_redrawing) return;
     if (fifo_ahead()) { draw_sync = token; fifo_event(draw_sync_cb, token); }
     else gpu_event_sync(draw_sync_cb, token, 1);
 }
@@ -1174,8 +1231,23 @@ PPC_NATIVE(GXEnableBreakPt) { /* one breakpoint at a time: a new one replaces th
 PPC_NATIVE(GXDisableBreakPt) { (void)c; ppc_defer_cancel(break_pt_cb); bp_release(1); bp_holding = 0; }
 /* the game's own read the EFB's addresses (0xC8000000), where there is nothing to read here */
 PPC_NATIVE(GXPeekARGB) {
-    u32 v = 0;
-    GXPeekARGB((u16)c->r[3], (u16)c->r[4], &v);
+    extern uint64_t aurora_efb_state(void);
+    extern u32 aurora_efb_pixel(u16 x, u16 y);
+    extern int vi_read_efb(void);
+    static uint64_t state;
+    static uint32_t first, last, asked, many = ~0u; /* many: the pixel where a reading of the whole picture began */
+    static int have;
+    u32 v = 0, at = c->r[4] << 16 | (u16)c->r[3];
+    if (state != aurora_efb_state()) state = aurora_efb_state(), have = 0, asked = 0, first = at;
+    /* shortcut: the first time in a game, the first 8 pixels are the usual late answers */
+    if (!have && (at == many || (at != last && ++asked > 8))) {
+        many = first;
+        have = vi_read_efb();
+        state = aurora_efb_state();
+    }
+    last = at;
+    if (have) v = aurora_efb_pixel((u16)c->r[3], (u16)c->r[4]);
+    else GXPeekARGB((u16)c->r[3], (u16)c->r[4], &v);
     st32(c->r[5], v);
 }
 PPC_NATIVE(GXPeekZ) {
@@ -1183,7 +1255,7 @@ PPC_NATIVE(GXPeekZ) {
     GXPeekZ((u16)c->r[3], (u16)c->r[4], &v);
     st32(c->r[5], v);
 }
-PPC_NATIVE(GXSetDrawSync) { sync_event((uint16_t)c->r[3]); }
+PPC_NATIVE(GXSetDrawSync) { cover_off(); sync_event((uint16_t)c->r[3]); }
 /* the GPU is behind only at a FIFO breakpoint; read in a loop (Sonic Heroes, for the token held by one: two retraces of
    three were lost there), it waits for the interrupt that lets the GPU go on */
 PPC_NATIVE(GXReadDrawSync) {
@@ -1205,8 +1277,9 @@ PPC_NATIVE(GXSetDrawDone) {
     fifo_event(draw_done_cb, 0);
 }
 PPC_NATIVE(GXDrawDone) {
+    extern int ppc_redrawing;
     GXDrawDone();
-    if (draw_done_cb) ppc_defer(draw_done_cb, 0, 0);
+    if (draw_done_cb && !ppc_redrawing) ppc_defer(draw_done_cb, 0, 0);
     ppc_run_deferred(c);
 }
 
@@ -1384,19 +1457,7 @@ void ppc_gx_pipe(uint32_t a, uint64_t v, int size) {
             GXCopyDisp(ppc_host(cp_dst | 0x80000000u), (GXBool)(val >> 11 & 1));
             vi_copied_disp_clear((int)(val >> 11 & 1)); /* the bytes still go to the pipe after: Aurora leaves register 0x52 alone */
         } else if (reg == 0x52 && !(val & 0x4000) && cp_dst) { /* GXCopyTex inlined, the same way */
-            /* the format: bit 3 its high bit, bits 4-6 the rest; bit 15 intensity (I4-IA8), else a copy format or,
-               from a depth buffer, a Z one */
-            uint32_t pe = (val >> 4 & 7) | (val >> 3 & 1) << 3, fmt;
-            if (val & 0x8000 && pe < 4) fmt = pe;
-            else if (pe >= 4 && pe <= 6 && pix_fmt != GX_PF_Z24) fmt = pe;
-            else if (pix_fmt == GX_PF_Z24) fmt = pe == 1 || pe == 3 || pe == 6 ? 0x10 | pe : 0x30 | pe;
-            else fmt = pe == 1 ? 0x28 : 0x20 | pe; /* 1 without intensity is R8, as 8 */
-            uint16_t w = (uint16_t)((cp_size & 0x3FF) + 1), h = (uint16_t)((cp_size >> 10 & 0x3FF) + 1);
-            GXBool mip = (GXBool)(val >> 9 & 1);
-            GXSetTexCopySrc((u16)(cp_src & 0x3FF), (u16)(cp_src >> 10 & 0x3FF), w, h);
-            note_copy_size(mip ? w / 2 : w, mip ? h / 2 : h);
-            GXSetTexCopyDst(mip ? w / 2 : w, mip ? h / 2 : h, (GXTexFmt)fmt, mip);
-            copy_tex = 1 + (val >> 11 & 1); /* after the write reaches the pipe: the copy drains it */
+            copy_tex = 1 + raw_copy_setup(cp_src, cp_size, pix_fmt, val); /* after the write reaches the pipe: the copy drains it */
         }
     }
     bp_next = size == 1 && v == 0x61;

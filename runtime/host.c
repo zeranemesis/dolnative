@@ -134,6 +134,7 @@ static void setup_low_memory(void) {
         if (boot_saved) memcpy(ppc_host(boot_params.save_lo), boot_saved, boot_params.save_hi - boot_params.save_lo);
     }
     st32(0x800000CC, memchr("PDFSIXYU", ld8(0x80000003), 8) ? 1 : 0); /* video mode of a console of the disc's region: PAL or NTSC */
+    if (ld8(0x80000003) == 'J') st16(0x8000206E, 2); /* the SDK asks the video register 0xCC00206E whether the console is Japanese (Shift-JIS system font); fast reads of a register land here, in memory no game uses */
     st32(0x800000F0, 0x01800000);                /* simulated memory size */
     st32(0x800000F8, 162000000);                 /* bus clock: OS_BUS_CLOCK, read inline by OSTicksTo* */
     st32(0x800000FC, 486000000);                 /* CPU clock */
@@ -417,6 +418,7 @@ static DWORD WINAPI profiler(void* arg) {
             LONGLONG last = vi_profile_present;
             if (!last || now.QuadPart - last < threshold) ctx.Rip = 0;
         }
+        __try { /* stopped anywhere, its stack may not be one */
         for (int i = 0; i < 16 && ctx.Rip; i++) {
             count(ctx.Rip, i == 0);
             DWORD64 base;
@@ -426,11 +428,23 @@ static DWORD WINAPI profiler(void* arg) {
             DWORD64 frame;
             RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, ctx.Rip, fn, &ctx, &handler, &frame, NULL);
         }
+        } __except (EXCEPTION_EXECUTE_HANDLER) {}
         ResumeThread(game_thread);
         if (n % 8000) continue; /* ~10 s with Sleep's granularity */
         profile_report(n);
         memset(samples, 0, sizeof samples);
     }
+}
+
+/* DOLN_CONSOLE=1, the original console: its picture (640x480, 4:3, its own filter, nothing added), no image between two of
+   the game's, its drive's speed, its pads read once a field, each image shown at the retrace that showed it there. What
+   else was chosen for these gives way */
+int console_mode;
+static void console_start(void) {
+    static const char* const as[] = {"DOLN_SCALE=1", "DOLN_ASPECT=fit", "DOLN_MSAA=1", "DOLN_ANISOTROPY=1", "DOLN_TARGET_FPS=0", "DOLN_SMS_FPS=0"};
+    const char* on = getenv("DOLN_CONSOLE");
+    console_mode = on && atoi(on);
+    for (unsigned i = 0; console_mode && i < sizeof as / sizeof *as; i++) _putenv(as[i]);
 }
 
 int main(int argc, char** argv) {
@@ -442,6 +456,7 @@ int main(int argc, char** argv) {
     signal(SIGABRT, on_abort);
     setvbuf(stdout, NULL, _IONBF, 0); /* nothing lost when the process is stopped */
     setvbuf(stderr, NULL, _IONBF, 0);
+    console_start();
 #ifdef DOLN_ENGINE
     extern int engine_load_game(void); /* engine_game.c */
     if (!engine_load_game()) return 1;
@@ -456,7 +471,7 @@ int main(int argc, char** argv) {
         fprintf(stderr, "cannot open %s\n", argv[1]);
         return 1;
     }
-    ppc_mem = VirtualAlloc(NULL, PPC_MEM_SIZE + 0x10000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE); /* a field read past the end of the last region reads 0 */
+    ppc_mem = VirtualAlloc(NULL, PPC_MEM_SIZE + 0x10000, MEM_RESERVE | MEM_COMMIT | MEM_WRITE_WATCH, PAGE_READWRITE); /* watched: redraw.c; a field read past the end of the last region reads 0 */
 #ifdef DOLN_ENGINE
     extern uint8_t** engine_game_mem;
     *engine_game_mem = ppc_mem;

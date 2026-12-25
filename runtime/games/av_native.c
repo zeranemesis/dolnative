@@ -6,9 +6,11 @@
 /* Writes the cull mode, as the hardware numbers it, over genMode from the SDK's copy at __GXData + 0x204: the natives do not
    keep that copy, so the drawing lost its texture coordinates, colours and TEV stages (named by tools/os_names.py) */
 PPC_NATIVE_LATE(AvSetHwCullMode) {
-    static uint32_t last; /* the game's variable: the same mode twice is not sent again */
-    if (c->r[3] == last) return;
-    last = c->r[3];
+    const uint32_t last = c->r[3]; /* always sent: the game forgets its own copy elsewhere (F-Zero GX's menu scenery was culled) */
+    /* that copy, read back once a model is drawn (stale, the clear before F-Zero GX's vehicles was culled), is at the
+       r13 offset of the function's fourth instruction, lwz r0, d(r13); the function is where the call goes */
+    const uint32_t bl = ld32(c->lr - 4), own = c->lr - 4 + (uint32_t)((int32_t)(bl << 6) >> 6 & ~3) + 12;
+    if (bl >> 26 == 18 && ld16(own) == 0x800D) st32(c->r[13] + (uint32_t)(int16_t)ld16(own + 2), last);
     GXSetCullMode(last == 1 ? GX_CULL_BACK : last == 2 ? GX_CULL_FRONT : (GXCullMode)last);
 }
 

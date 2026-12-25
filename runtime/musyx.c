@@ -19,9 +19,10 @@ static void* host(uint32_t a) { return a ? ppc_host(a) : NULL; }
 static volatile int mx_masked; /* a call made with the console's interrupts off: no stream callback until it ends */
 static void mx_enter(void) { mx_masked = !(ppc_current->msr & 0x8000); ppc_park(); }
 static uint32_t mx_leave(uint32_t r) { ppc_unpark(); mx_masked = 0; return r; }
-#define MX(expr) (mx_enter(), mx_leave((uint32_t)(expr)))
+extern int ppc_redrawing; /* an image added: its memory is a temporary one, the audio thread must not see it, and its sounds are played */
+#define MX(expr) (ppc_redrawing ? 0u : (mx_enter(), mx_leave((uint32_t)(expr))))
 extern uint32_t ai_callback;
-#define MXV(stmt) do { mx_enter(); stmt; mx_leave(0); } while (0)
+#define MXV(stmt) do { if (ppc_redrawing) break; mx_enter(); stmt; mx_leave(0); } while (0)
 
 static int tracing(void) { static int t = -1; if (t < 0) t = getenv("DOLN_TRACE_SND") != NULL; return t; }
 #define TRACE(...) do { if (tracing()) fprintf(stderr, "snd: " __VA_ARGS__); } while (0)

@@ -1,5 +1,6 @@
 /* Native DVD library: files are read straight from the disc image through its FST. */
 #include <ctype.h>
+#include <math.h>
 #include <stdlib.h>
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -154,9 +155,44 @@ static int32_t read_file(uint32_t info, uint32_t addr, int32_t length, int32_t o
     return length;
 }
 
+/* The original console's drive (console_mode): the host time a read asked now is over, 0 without that mode. From its
+   published figures: 16 to 25 Mbit/s from the inside of the disc to its edge, 128 ms on average to reach a place. It reads
+   on by itself past what was asked, a megabyte at most, and what it still holds comes at once. */
+static long long drive(uint64_t at, uint32_t size) {
+    enum { AHEAD = 1 << 20 };
+    static double pos, first, wanted; /* read up to there at `then`, since `first`; the end of what was asked */
+    static long long then;
+    if (!console_mode) return 0;
+    LARGE_INTEGER now, hz;
+    QueryPerformanceCounter(&now);
+    QueryPerformanceFrequency(&hz);
+    long long t = now.QuadPart > then ? now.QuadPart : then; /* one read after the other */
+    double start = (double)at, end = start + size, disc = 1459978240.0, place = start < disc ? start / disc : 1;
+    double rate = 2.0e6 * sqrt(1 + (1.5625 * 1.5625 - 1) * place), s = 0.0003;
+    double got = pos + rate * (double)(t - then) / (double)hz.QuadPart;
+    if (got > wanted + AHEAD) got = wanted + AHEAD;
+    if (got < pos) got = pos;
+    if (start < first || start < got - AHEAD || start > got + AHEAD) { /* the head moves, then the disc turns to the place */
+        double from = got < disc ? got / disc : 1;
+        s += 0.043 + 0.16 * sqrt(fabs(place - from));
+        first = got = start;
+    }
+    if (end > got) s += (end - got) / rate, got = end;
+    pos = got, wanted = end, then = t + (long long)(s * (double)hz.QuadPart);
+    if (tracing()) fprintf(stderr, "dvd: %.1f ms for %X at %09llX\n", (double)(then - now.QuadPart) * 1000 / (double)hz.QuadPart, size, (unsigned long long)at);
+    return then;
+}
+
 static void finish_block(uint32_t block, int32_t result) {
     st32(block + 0x0C, 0);              /* DVD_STATE_END */
     st32(block + 0x20, (uint32_t)result); /* transferredSize */
+}
+/* a read asked without waiting: its callback comes at the next waiting point, once the drive is done */
+static void read_ends(uint32_t block, int32_t n, uint32_t cb, uint64_t at) {
+    long long due = n >= 0 ? drive(at, (uint32_t)n) : 0;
+    finish_block(block, n);
+    if (due) st32(block + 0x0C, 1); /* DVD_STATE_BUSY */
+    ppc_defer_disc(cb, (uint32_t)n, block, due);
 }
 
 /* Where the IPL leaves the FST for the game's own DVD code (DVDOpenDir, DVDReadDir... translated, reading the FST
@@ -192,7 +228,7 @@ PPC_NATIVE(DVDOpen) {
     if (tracing()) fprintf(stderr, "dvd: open %s -> %d\n", guest_str(c->r[3]), e);
     c->r[3] = e >= 0 && fill_file_info((uint32_t)e, c->r[4]);
 }
-PPC_NATIVE(DVDClose) { c->r[3] = 1; }
+PPC_NATIVE(DVDClose) { ppc_disc_now(c->r[3]); c->r[3] = 1; }
 PPC_NATIVE(DVDChangeDir) {
     int32_t e = path_to_entry(guest_str(c->r[3]));
     c->r[3] = e >= 0 && is_dir((uint32_t)e);
@@ -220,10 +256,14 @@ PPC_NATIVE_LATE(DVDGetCurrentDir) {
 
 /* DVDReadPrio(fileInfo, addr, length, offset, prio) */
 PPC_NATIVE(DVDReadPrio) {
-    int32_t n = read_file(c->r[3], c->r[4], (int32_t)c->r[5], (int32_t)c->r[6]);
-    finish_block(c->r[3], n);
-    extern void thread_disc_wait(PPCContext* c);
-    thread_disc_wait(c);
+    uint32_t info = c->r[3];
+    int32_t n = read_file(info, c->r[4], (int32_t)c->r[5], (int32_t)c->r[6]);
+    long long due = n >= 0 ? drive(ld32(info + 0x10), (uint32_t)n) : 0;
+    finish_block(info, n);
+    if (due) st32(info + 0x0C, 1);
+    extern void thread_disc_wait(PPCContext* c, LONGLONG due);
+    thread_disc_wait(c, due);
+    if (due) st32(info + 0x0C, 0);
     c->r[3] = (uint32_t)n;
 }
 
@@ -233,8 +273,7 @@ PPC_NATIVE(DVDReadAsyncPrio) {
     uint32_t info = c->r[3];
     int32_t n = read_file(info, c->r[4], (int32_t)c->r[5], (int32_t)c->r[6]);
     st32(info + 0x38, c->r[7]);
-    finish_block(info, n);
-    ppc_defer_disc(c->r[7], (uint32_t)n, info);
+    read_ends(info, n, c->r[7], ld32(info + 0x10));
     c->r[3] = n >= 0;
 }
 
@@ -249,8 +288,7 @@ static void read_abs(PPCContext* c) {
     st32(block + 0x14, len);
     st32(block + 0x18, addr);
     st32(block + 0x28, c->r[7]);
-    finish_block(block, n);
-    ppc_defer_disc(c->r[7], (uint32_t)n, block);
+    read_ends(block, n, c->r[7], off);
     c->r[3] = 1;
 }
 PPC_NATIVE_LATE(DVDReadAbsAsyncPrio) { read_abs(c); }
@@ -260,9 +298,13 @@ PPC_NATIVE_LATE(DVDReadAbsAsyncForBS) { read_abs(c); }
    Pac-Man World 3 seeks before each read and waits for it (translated, it stayed in the drive's queue for good) */
 PPC_NATIVE_LATE(DVDSeekAbsAsyncPrio) {
     uint32_t block = c->r[3], cb = c->r[5];
-    st32(block + 0x0C, 0); /* DVD_STATE_END */
     st32(block + 0x28, cb);
-    ppc_defer(cb, 0, block);
+    if (console_mode) {
+        read_ends(block, 0, cb, c->r[4]);
+    } else {
+        st32(block + 0x0C, 0); /* DVD_STATE_END */
+        ppc_defer(cb, 0, block);
+    }
     c->r[3] = 1;
 }
 
@@ -276,7 +318,14 @@ static void inquiry(uint32_t block, uint32_t info) {
 PPC_NATIVE_LATE(DVDInquiryAsync) { inquiry(c->r[3], c->r[4]); ppc_defer(c->r[5], 0x20, c->r[3]); c->r[3] = 1; }
 PPC_NATIVE_LATE(DVDInquiry) { inquiry(c->r[3], c->r[4]); c->r[3] = 0x20; }
 
-PPC_NATIVE(DVDGetCommandBlockStatus) { ppc_run_deferred(c); c->r[3] = ld32(c->r[3] + 0x0C); }
+PPC_NATIVE(DVDGetCommandBlockStatus) {
+    static long long seen[2];
+    extern int vi_in_retrace(void);
+    uint32_t block = c->r[3];
+    ppc_run_deferred(c);
+    if (ld32(block + 0x0C) == 1 && !vi_in_retrace() && (c->msr & 0x8000)) ppc_poll_wait(c, seen); /* asked in a loop */
+    c->r[3] = ld32(block + 0x0C);
+}
 /* also polled, through the game's own functions, by loops that wait for an interrupt (Melee's main loop until a pad
    sample comes: 100 ms each time, 20 img/s): after many calls with no wait between them, it waits for one */
 PPC_NATIVE(DVDGetDriveStatus) {
@@ -284,8 +333,12 @@ PPC_NATIVE(DVDGetDriveStatus) {
     extern int vi_in_retrace(void);
     ppc_run_deferred(c);
     if (!vi_in_retrace() && (c->msr & 0x8000)) ppc_poll_wait(c, seen);
-    c->r[3] = 0;
+    c->r[3] = console_mode && ppc_disc_busy();
 }
-PPC_NATIVE(DVDCancel) { c->r[3] = 0; }
-PPC_NATIVE_LATE(DVDCancelAll) { c->r[3] = 0; } /* reads end at once: nothing is ever left to cancel */
+/* reads end at once, or here with the original console's drive: nothing is ever left to cancel */
+PPC_NATIVE(DVDCancel) { ppc_disc_now(c->r[3]); c->r[3] = 0; }
+PPC_NATIVE_LATE(DVDCancelAll) { ppc_disc_now(0); c->r[3] = 0; }
+extern void g_DVDCancelAsync_orig(PPCContext* c), g_DVDCancelAllAsync_orig(PPCContext* c);
+PPC_NATIVE_LATE(DVDCancelAsync) { ppc_disc_now(c->r[3]); g_DVDCancelAsync_orig(c); }
+PPC_NATIVE_LATE(DVDCancelAllAsync) { ppc_disc_now(0); g_DVDCancelAllAsync_orig(c); }
 PPC_NATIVE(DVDCheckDisk) { c->r[3] = 1; }

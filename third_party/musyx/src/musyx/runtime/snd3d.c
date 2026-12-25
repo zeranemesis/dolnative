@@ -4,6 +4,8 @@
 #include "musyx/sal.h"
 #include "musyx/synth.h"
 
+#include <stdio.h>
+
 static u8 s3dCallCnt;
 static SND_EMITTER* s3dEmitterRoot;
 static SND_LISTENER* s3dListenerRoot;
@@ -748,6 +750,14 @@ static SND_VOICEID AddEmitter(SND_EMITTER* em_buffer, SND_FVECTOR* pos, SND_FVEC
 
   hwDisableIrq();
   em = em_buffer == NULL ? &tmp_em : em_buffer;
+  /* dolnative: added again while still listed, the list would close on itself and s3dHandle never end */
+  for (SND_EMITTER* e = s3dEmitterRoot; e != NULL; e = e->next) {
+    if (e == em) {
+      fprintf(stderr, "musyx: emitter %p added twice (flags %X, sound %u then %u)\n", (void*)em, em->flags, em->fxid, fxid);
+      EmitterShutdown(em);
+      break;
+    }
+  }
 
   em->flags = flags;
   em->pos = *pos;
@@ -1019,12 +1029,20 @@ bool sndAddListenerEx(SND_LISTENER* li, SND_FVECTOR* pos, SND_FVECTOR* dir, SND_
 
   if (sndActive) {
     hwDisableIrq();
-    if ((li->next = s3dListenerRoot) != NULL) {
-      s3dListenerRoot->prev = li;
+    SND_LISTENER* l = s3dListenerRoot; /* dolnative: as for the emitters */
+    while (l != NULL && l != li) {
+      l = l->next;
     }
+    if (l != NULL) {
+      fprintf(stderr, "musyx: listener %p added twice\n", (void*)li);
+    } else {
+      if ((li->next = s3dListenerRoot) != NULL) {
+        s3dListenerRoot->prev = li;
+      }
 
-    li->prev = NULL;
-    s3dListenerRoot = li;
+      li->prev = NULL;
+      s3dListenerRoot = li;
+    }
     li->pos = *pos;
     li->dir = *dir;
     li->heading = *heading;

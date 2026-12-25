@@ -1,0 +1,225 @@
+# Metroid Prime 2 Echoes (PAL) : les 6 arenes a plusieurs, a part de G2MP01.zones. Le mode demande (DTHM) et les reglages du
+# match n'existent que dans l'objet de l'accueil (FRND, 68 octets) : pas de partie solo avant, un jeu relance par arene.
+# La partie est rangee dans son emplacement comme le menu le fait (ScriptGui 904934B8).
+# +20 = nombre de joueurs, puis 8 octets par joueur (numero de manette d'abord)
+#env DOLN_PADS=4
+wait 600
+# la sante du joueur 1, pendant toute la visite (PlayerState +14)
+holdf 8041A19C*+1C*+14 99
+mash32 803DDFF0 3 60 a 6/start 6
+until32 803DDF04*+8 0x7B6EAA68 1800
+# comme Metroid Prime : laisser le premier monde finir de charger, sinon le changement de monde perd ses fichiers
+wait 1500
+zone Multi_M01_SidehopperStation
+#neuf
+set32 8041A19C*+19C*+C 0x4454484d
+set32 8041A19C*+19C*+10 20
+set32 8041A19C*+19C*+1C 0
+set32 8041A19C*+19C*+20 2
+set32 8041A19C*+19C*+24 0
+set32 8041A19C*+19C*+28 0
+set32 8041A19C*+19C*+2C 1
+set32 8041A19C*+19C*+30 0
+call 8015BF78 803DDF8C* ; 801427C4 8041A19C*+8 0 ; 801427CC 8041A19C* 0xA50A80CC ; 80143A18 8041A19C*
+until32 8041A19C*+14* 0xA50A80CC 10
+set32 8041A19C*+14*+18 0x02690DE1
+set32 8041A19C*+7C 0
+call 801430F0 8041A19C* 0 8041A19C*
+set32 8041A198*+58 0
+set8 803DF24C 64
+until32 803DDFF0 2 900
+until32 803DDFF0 3 3000
+until32 803DDF04*+8 0xA50A80CC 10
+until32 803DDFA0 0 10
+# la presentation de l'arene passee : le match, ecran partage
+wait 1200
+press a 6
+wait 900
+
+zone Multi_M02_Spires
+#neuf
+set32 8041A19C*+19C*+C 0x4454484d
+set32 8041A19C*+19C*+10 20
+set32 8041A19C*+19C*+1C 0
+set32 8041A19C*+19C*+20 2
+set32 8041A19C*+19C*+24 0
+set32 8041A19C*+19C*+28 0
+set32 8041A19C*+19C*+2C 1
+set32 8041A19C*+19C*+30 0
+call 8015BF78 803DDF8C* ; 801427C4 8041A19C*+8 0 ; 801427CC 8041A19C* 0xAE171602 ; 80143A18 8041A19C*
+until32 8041A19C*+14* 0xAE171602 10
+set32 8041A19C*+14*+18 0x09749B2F
+set32 8041A19C*+7C 0
+call 801430F0 8041A19C* 0 8041A19C*
+set32 8041A198*+58 0
+set8 803DF24C 64
+until32 803DDFF0 2 900
+until32 803DDFF0 3 3000
+until32 803DDF04*+8 0xAE171602 10
+until32 803DDFA0 0 10
+# la presentation de l'arene passee : le match, ecran partage
+wait 1200
+press a 6
+wait 900
+
+zone Multi_M03_CrossfireChaos
+#neuf
+set32 8041A19C*+19C*+C 0x4454484d
+set32 8041A19C*+19C*+10 20
+set32 8041A19C*+19C*+1C 0
+set32 8041A19C*+19C*+20 2
+set32 8041A19C*+19C*+24 0
+set32 8041A19C*+19C*+28 0
+set32 8041A19C*+19C*+2C 1
+set32 8041A19C*+19C*+30 0
+call 8015BF78 803DDF8C* ; 801427C4 8041A19C*+8 0 ; 801427CC 8041A19C* 0xE3B0C703 ; 80143A18 8041A19C*
+until32 8041A19C*+14* 0xE3B0C703 10
+set32 8041A19C*+14*+18 0x44D34A2E
+set32 8041A19C*+7C 0
+call 801430F0 8041A19C* 0 8041A19C*
+set32 8041A198*+58 0
+set8 803DF24C 64
+until32 803DDFF0 2 900
+until32 803DDFF0 3 3000
+until32 803DDF04*+8 0xE3B0C703 10
+until32 803DDFA0 0 10
+# la presentation de l'arene passee : le match, ecran partage
+wait 1200
+press a 6
+wait 900
+
+zone Multi_M04_Pipeline
+#neuf
+set32 8041A19C*+19C*+C 0x4454484d
+set32 8041A19C*+19C*+10 20
+set32 8041A19C*+19C*+1C 0
+set32 8041A19C*+19C*+20 2
+set32 8041A19C*+19C*+24 0
+set32 8041A19C*+19C*+28 0
+set32 8041A19C*+19C*+2C 1
+set32 8041A19C*+19C*+30 0
+call 8015BF78 803DDF8C* ; 801427C4 8041A19C*+8 0 ; 801427CC 8041A19C* 0x233E42BE ; 80143A18 8041A19C*
+until32 8041A19C*+14* 0x233E42BE 10
+set32 8041A19C*+14*+18 0x845DCF93
+set32 8041A19C*+7C 0
+call 801430F0 8041A19C* 0 8041A19C*
+set32 8041A198*+58 0
+set8 803DF24C 64
+until32 803DDFF0 2 900
+until32 803DDFF0 3 3000
+until32 803DDF04*+8 0x233E42BE 10
+until32 803DDFA0 0 10
+# la presentation de l'arene passee : le match, ecran partage
+wait 1200
+press a 6
+wait 900
+
+zone Multi_M05_SpiderComplex
+#neuf
+set32 8041A19C*+19C*+C 0x4454484d
+set32 8041A19C*+19C*+10 20
+set32 8041A19C*+19C*+1C 0
+set32 8041A19C*+19C*+20 2
+set32 8041A19C*+19C*+24 0
+set32 8041A19C*+19C*+28 0
+set32 8041A19C*+19C*+2C 1
+set32 8041A19C*+19C*+30 0
+call 8015BF78 803DDF8C* ; 801427C4 8041A19C*+8 0 ; 801427CC 8041A19C* 0x406ADD7F ; 80143A18 8041A19C*
+until32 8041A19C*+14* 0x406ADD7F 10
+set32 8041A19C*+14*+18 0xE7095052
+set32 8041A19C*+7C 0
+call 801430F0 8041A19C* 0 8041A19C*
+set32 8041A198*+58 0
+set8 803DF24C 64
+until32 803DDFF0 2 900
+until32 803DDFF0 3 3000
+until32 803DDF04*+8 0x406ADD7F 10
+until32 803DDFA0 0 10
+# la presentation de l'arene passee : le match, ecran partage
+wait 1200
+press a 6
+wait 900
+
+zone Multi_M06_ShootingGallery
+#neuf
+set32 8041A19C*+19C*+C 0x4454484d
+set32 8041A19C*+19C*+10 20
+set32 8041A19C*+19C*+1C 0
+set32 8041A19C*+19C*+20 2
+set32 8041A19C*+19C*+24 0
+set32 8041A19C*+19C*+28 0
+set32 8041A19C*+19C*+2C 1
+set32 8041A19C*+19C*+30 0
+call 8015BF78 803DDF8C* ; 801427C4 8041A19C*+8 0 ; 801427CC 8041A19C* 0x7E19ED26 ; 80143A18 8041A19C*
+until32 8041A19C*+14* 0x7E19ED26 10
+set32 8041A19C*+14*+18 0xD97A600B
+set32 8041A19C*+7C 0
+call 801430F0 8041A19C* 0 8041A19C*
+set32 8041A198*+58 0
+set8 803DF24C 64
+until32 803DDFF0 2 900
+until32 803DDFF0 3 3000
+until32 803DDF04*+8 0x7E19ED26 10
+until32 803DDFA0 0 10
+# la presentation de l'arene passee : le match, ecran partage
+wait 1200
+press a 6
+wait 900
+
+zone Quatre_M02_Spires
+#neuf
+set32 8041A19C*+19C*+C 0x4454484d
+set32 8041A19C*+19C*+10 20
+set32 8041A19C*+19C*+1C 0
+set32 8041A19C*+19C*+20 4
+set32 8041A19C*+19C*+24 0
+set32 8041A19C*+19C*+28 0
+set32 8041A19C*+19C*+2C 1
+set32 8041A19C*+19C*+30 0
+set32 8041A19C*+19C*+34 2
+set32 8041A19C*+19C*+38 0
+set32 8041A19C*+19C*+3C 3
+set32 8041A19C*+19C*+40 0
+call 8015BF78 803DDF8C* ; 801427C4 8041A19C*+8 0 ; 801427CC 8041A19C* 0xAE171602 ; 80143A18 8041A19C*
+until32 8041A19C*+14* 0xAE171602 10
+set32 8041A19C*+14*+18 0x09749B2F
+set32 8041A19C*+7C 0
+call 801430F0 8041A19C* 0 8041A19C*
+set32 8041A198*+58 0
+set8 803DF24C 64
+until32 803DDFF0 2 900
+until32 803DDFF0 3 3000
+until32 803DDF04*+8 0xAE171602 10
+until32 803DDFA0 0 10
+# la presentation de l'arene passee : le match, ecran partage
+wait 1200
+press a 6
+wait 900
+
+zone Trois_M02_Spires
+#neuf
+set32 8041A19C*+19C*+C 0x4454484d
+set32 8041A19C*+19C*+10 20
+set32 8041A19C*+19C*+1C 0
+set32 8041A19C*+19C*+20 3
+set32 8041A19C*+19C*+24 0
+set32 8041A19C*+19C*+28 0
+set32 8041A19C*+19C*+2C 1
+set32 8041A19C*+19C*+30 0
+set32 8041A19C*+19C*+34 2
+set32 8041A19C*+19C*+38 0
+call 8015BF78 803DDF8C* ; 801427C4 8041A19C*+8 0 ; 801427CC 8041A19C* 0xAE171602 ; 80143A18 8041A19C*
+until32 8041A19C*+14* 0xAE171602 10
+set32 8041A19C*+14*+18 0x09749B2F
+set32 8041A19C*+7C 0
+call 801430F0 8041A19C* 0 8041A19C*
+set32 8041A198*+58 0
+set8 803DF24C 64
+until32 803DDFF0 2 900
+until32 803DDFF0 3 3000
+until32 803DDF04*+8 0xAE171602 10
+until32 803DDFA0 0 10
+# la presentation de l'arene passee : le match, ecran partage
+wait 1200
+press a 6
+wait 900

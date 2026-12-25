@@ -176,6 +176,19 @@ PPC_NATIVE(OSGetResetCode) { c->r[3] = boot_params.reset_code; }
 /* (reset, code, menu): the game again from its start, unless it asks for the console's menu or turns it off */
 PPC_NATIVE(OSResetSystem) {
     fprintf(stderr, "dolnative: OSResetSystem(%u, 0x%X, %u)\n", c->r[3], c->r[4], c->r[5]);
+    ppc_print_callers(c);
+    if (getenv("DOLN_STOP_ON_RESET")) ppc_fatal(c, 0, "OSResetSystem"); /* who asked: the host's frames */
+    /* a game's own error handler ends here (Metroid Prime 2's "Alloc failed"): the message it wrote on its stack */
+    for (uint32_t a = c->r[1], n = 0, said = 0; a < c->r[1] + 6000 && a < 0x81800000u && said < 6; a++) {
+        const uint8_t ch = ld8(a);
+        if (ch >= 32 && ch < 127) { n++; continue; }
+        if (ch == 0 && n >= 16) {
+            fprintf(stderr, "  on its stack: \"");
+            for (uint32_t k = a - n; k < a; k++) fputc(ld8(k), stderr);
+            fprintf(stderr, "\"\n"), said++;
+        }
+        n = 0;
+    }
     if (c->r[3] == 2 || c->r[5]) exit(0);
     boot_next(c, 0, c->r[3] ? c->r[4] : 0x80000000u | c->r[4], 0, 0, 0, 0);
 }

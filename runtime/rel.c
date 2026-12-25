@@ -113,6 +113,7 @@ static void linked(PPCContext* c, uint32_t m) {
 /* A module just unlinked: on the console its code stays in memory until something overwrites it, and a kill hook the
    game runs after OSUnlink (MP4-7 leaving a board or minigame: HuPrcEnd, KillMB, mbClose, MBKill) still works there */
 static uint32_t stale_base[PPC_REL_MAX_MODULES * PPC_REL_MAX_SECTIONS], stale_hash[PPC_REL_MAX_MODULES * PPC_REL_MAX_SECTIONS];
+static uint32_t stale_when[PPC_REL_MAX_MODULES], unlinks; /* the order they left in */
 static uint32_t head_hash(uint32_t at) {
     uint32_t h = 0x811C9DC5u;
     for (uint32_t i = 0; i < 32; i++) h = (h ^ ld8(at + i)) * 0x01000193u;
@@ -123,11 +124,13 @@ PPC_NATIVE(OSUnlink) {
     extern void ppc_icache_invalidate(void);
     uint32_t m = c->r[3];
     for (unsigned i = 0; i < PPC_REL_MAX_MODULES; i++)
-        if (loaded_header[i] == m)
+        if (loaded_header[i] == m) {
+            stale_when[i] = ++unlinks;
             for (unsigned s = 0; s < PPC_REL_MAX_SECTIONS; s++) {
                 stale_base[i * PPC_REL_MAX_SECTIONS + s] = RB(i, s);
                 stale_hash[i * PPC_REL_MAX_SECTIONS + s] = RB(i, s) ? head_hash(RB(i, s)) : 0;
             }
+        }
     g_OSUnlink_orig(c);
     for (unsigned i = 0; i < PPC_REL_MAX_MODULES; i++)
         if (loaded_header[i] == m) loaded_header[i] = 0; /* RB kept: code that unlinked its own module goes on
@@ -137,18 +140,23 @@ PPC_NATIVE(OSUnlink) {
 
 int ppc_rel_linked(unsigned module) { return loaded_header[module] != 0; }
 
-/* The translated function of code at addr in an unlinked module whose code is still there, or 0; *module its index */
+/* The translated function of code at addr in an unlinked module whose code is still there, or 0; *module its index. The
+   last to leave: 20 of Sonic Adventure 2's stages, all loaded at one address, start with the same code, and the end of
+   one looked for its functions in an earlier one */
 uint32_t ppc_rel_stale(uint32_t addr, unsigned* module) {
+    uint32_t found = 0, when = 0;
     for (unsigned i = 0; i < ppc_rel_section_count; i++) {
         const PPCRelSection* s = &ppc_rel_sections[i];
         const unsigned k = s->module * PPC_REL_MAX_SECTIONS + s->section;
         const uint32_t base = stale_base[k];
         if (!base || loaded_header[s->module] || addr - base >= s->size) continue;
         if (head_hash(base) != stale_hash[k]) { stale_base[k] = 0; continue; } /* overwritten since */
+        if (stale_when[s->module] <= when) continue;
+        when = stale_when[s->module];
         *module = s->module;
-        return s->vbase + (addr - base);
+        found = s->vbase + (addr - base);
     }
-    return 0;
+    return found;
 }
 
 /* Runs fn with the unlinked module's section bases back for the time of the call (its data is still there too) */

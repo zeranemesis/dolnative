@@ -5,6 +5,7 @@
 # Regle : 0 match simple, 1 match avec pieges du court, 4 jeu special du court, 6 match a objets ; 5 non identifiee
 # Hors demonstration, survol du court et presentation attendent A : tant que le match n'a pas commence, 8053BD94 n'est pas lu.
 # court, regle et scene sont tenus (hold) : une demonstration qui finit au meme instant remettait les siens.
+# Jeux speciaux : reglages releves en y entrant par le vrai menu (un seul joueur, +38 = 1, +44 = 102) ; ceux d'un match a deux ecrasent la memoire (jungle DK).
 # Les menus sont dans GOMP01-menus.zones (par la manette).
 wait 900
 # film et langue, puis retour au titre ; la demonstration part apres 960 images sans rien toucher
@@ -366,7 +367,14 @@ zone jeu special du court 0 (Peach Dome (dur))
 set32 80363C24 0
 hold8 8026997C 0
 hold32 80269984 4
-set8 80269970 0
+hold32 80269950 0
+hold32 80269954 8
+hold32 80269970 0x50000
+hold32 80269974 0x20000
+hold8 80269980 1
+hold32 80269988 1
+hold32 80269990 1
+hold32 80269994 0x102
 hold8 8026999E 5
 set32 8053BD94 1
 until32 8053BD94 0 3600
@@ -391,7 +399,14 @@ zone jeu special du court 1 (jungle DK)
 set32 80363C24 0
 hold8 8026997C 1
 hold32 80269984 4
-set8 80269970 0
+hold32 80269950 0
+hold32 80269954 8
+hold32 80269970 0x50000
+hold32 80269974 0x20000
+hold8 80269980 1
+hold32 80269988 1
+hold32 80269990 1
+hold32 80269994 0x102
 hold8 8026999E 5
 set32 8053BD94 1
 until32 8053BD94 0 3600
@@ -416,7 +431,14 @@ zone jeu special du court 2 (chateau de Bowser)
 set32 80363C24 0
 hold8 8026997C 2
 hold32 80269984 4
-set8 80269970 0
+hold32 80269950 0
+hold32 80269954 8
+hold32 80269970 0x50000
+hold32 80269974 0x20000
+hold8 80269980 1
+hold32 80269988 1
+hold32 80269990 1
+hold32 80269994 0x102
 hold8 8026999E 5
 set32 8053BD94 1
 until32 8053BD94 0 3600
@@ -441,7 +463,14 @@ zone jeu special du court 3 (manoir de Luigi)
 set32 80363C24 0
 hold8 8026997C 3
 hold32 80269984 4
-set8 80269970 0
+hold32 80269950 0
+hold32 80269954 8
+hold32 80269970 0x50000
+hold32 80269974 0x20000
+hold8 80269980 1
+hold32 80269988 1
+hold32 80269990 1
+hold32 80269994 0x102
 hold8 8026999E 5
 set32 8053BD94 1
 until32 8053BD94 0 3600
@@ -466,7 +495,14 @@ zone jeu special du court 4 (Bloups)
 set32 80363C24 0
 hold8 8026997C 4
 hold32 80269984 4
-set8 80269970 0
+hold32 80269950 0
+hold32 80269954 8
+hold32 80269970 0x50000
+hold32 80269974 0x20000
+hold8 80269980 1
+hold32 80269988 1
+hold32 80269990 1
+hold32 80269994 0x102
 hold8 8026999E 5
 set32 8053BD94 1
 until32 8053BD94 0 3600
@@ -491,7 +527,14 @@ zone jeu special du court 5 (usine de Wario)
 set32 80363C24 0
 hold8 8026997C 5
 hold32 80269984 4
-set8 80269970 0
+hold32 80269950 0
+hold32 80269954 8
+hold32 80269970 0x50000
+hold32 80269974 0x20000
+hold8 80269980 1
+hold32 80269988 1
+hold32 80269990 1
+hold32 80269994 0x102
 hold8 8026999E 5
 set32 8053BD94 1
 until32 8053BD94 0 3600
@@ -516,7 +559,14 @@ zone jeu special du court 6 (Mario Classic)
 set32 80363C24 0
 hold8 8026997C 6
 hold32 80269984 4
-set8 80269970 0
+hold32 80269950 0
+hold32 80269954 8
+hold32 80269970 0x50000
+hold32 80269974 0x20000
+hold8 80269980 1
+hold32 80269988 1
+hold32 80269990 1
+hold32 80269994 0x102
 hold8 8026999E 5
 set32 8053BD94 1
 until32 8053BD94 0 3600
@@ -541,7 +591,14 @@ zone jeu special du court 7 (Place Delfino)
 set32 80363C24 0
 hold8 8026997C 7
 hold32 80269984 4
-set8 80269970 0
+hold32 80269950 0
+hold32 80269954 8
+hold32 80269970 0x50000
+hold32 80269974 0x20000
+hold8 80269980 1
+hold32 80269988 1
+hold32 80269990 1
+hold32 80269994 0x102
 hold8 8026999E 5
 set32 8053BD94 1
 until32 8053BD94 0 3600

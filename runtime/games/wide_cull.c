@@ -56,3 +56,17 @@ PPC_NATIVE_LATE(fn_80042660) {
     float xx = u2f(ld32(cam + 84)) / k; /* the planes only: Aurora widens the projection itself */
     st32(cam + 84, f2u(xx));
 }
+
+/* Metroid Prime 1 and 2 (PAL): CFrustumPlanes(transform, fovy in radians, aspect, near, far), its side planes turned by
+   fovy / 2 * aspect: short of the quarter turn, past which they would face the other way */
+static void wide_planes(PPCContext* c, const char* id) {
+    float k = vi_wide_k();
+    if (k >= 1.f || memcmp(ppc_host(0x80000000), id, 6)) return;
+    double half = c->f[1].d * 0.5, most = 1.5 / half, wide = c->f[2].d / k;
+    if (wide > most) wide = most;
+    if (wide > c->f[2].d) c->ps1[2] = c->f[2].d = (float)wide;
+}
+extern void g_fn_8032DA28_orig(PPCContext* c);
+PPC_NATIVE_LATE(fn_8032DA28) { wide_planes(c, "GM8P01"); g_fn_8032DA28_orig(c); }
+extern void g_fn_8030298C_orig(PPCContext* c);
+PPC_NATIVE_LATE(fn_8030298C) { wide_planes(c, "G2MP01"); g_fn_8030298C_orig(c); }

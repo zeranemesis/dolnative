@@ -26,10 +26,7 @@ PPC_NATIVE(GXDrawOctahedron) {  GXDrawOctahedron(); }
 PPC_NATIVE(GXDrawIcosahedron) {  GXDrawIcosahedron(); }
 PPC_NATIVE(GXDrawSphere1) {  GXDrawSphere1((u8)c->r[3]); }
 PPC_NATIVE(GXColor4f32) {  GXColor4f32((float)c->f[1].d, (float)c->f[2].d, (float)c->f[3].d, (float)c->f[4].d); }
-PPC_NATIVE(GXSetCopyClear) { extern int vi_wide(void); GXColor col0; memcpy(&col0, ppc_host(c->r[3]), 4);
-    /* Paper Mario clears to plain green, which its rooms cover in 4:3 but not always past it */
-    if (col0.g == 255 && !col0.r && !col0.b && vi_wide() && !memcmp(ppc_host(0x80000000), "G8M", 3)) col0.g = 0;
-    GXSetCopyClear(col0, (u32)c->r[4]); }
+PPC_NATIVE(GXSetCopyClear) { GXColor col0; memcpy(&col0, ppc_host(c->r[3]), 4); GXSetCopyClear(col0, (u32)c->r[4]); }
 PPC_NATIVE(GXSetDispCopyGamma) {  GXSetDispCopyGamma((GXGamma)c->r[3]); }
 PPC_NATIVE(GXSetDispCopySrc) { extern uint32_t gx_disp_src_h; gx_disp_src_h = (u16)c->r[6];   GXSetDispCopySrc((u16)c->r[3], (u16)c->r[4], (u16)c->r[5], (u16)c->r[6]); }
 PPC_NATIVE(GXSetDispCopyDst) { extern uint32_t gx_disp_dst_w; gx_disp_dst_w = (u16)c->r[3];   GXSetDispCopyDst((u16)c->r[3], (u16)c->r[4]); }
@@ -51,7 +48,14 @@ PPC_NATIVE(GXInvalidateVtxCache) {  GXInvalidateVtxCache(); }
 PPC_NATIVE(GXSetNumChans) {  GXSetNumChans((u8)c->r[3]); }
 PPC_NATIVE(GXSetChanCtrl) {  GXSetChanCtrl((GXChannelID)c->r[3], (GXBool)c->r[4], (GXColorSrc)c->r[5], (GXColorSrc)c->r[6], (u32)c->r[7], (GXDiffuseFn)c->r[8], (GXAttnFn)c->r[9]); }
 PPC_NATIVE(GXSetChanAmbColor) { GXColor col0; memcpy(&col0, ppc_host(c->r[4]), 4); GXSetChanAmbColor((GXChannelID)c->r[3], col0); }
-PPC_NATIVE(GXSetChanMatColor) { GXColor col0; memcpy(&col0, ppc_host(c->r[4]), 4); GXSetChanMatColor((GXChannelID)c->r[3], col0); }
+PPC_NATIVE(GXSetChanMatColor) { extern int vi_wide(void); GXColor col0; memcpy(&col0, ppc_host(c->r[4]), 4);
+    /* Paper Mario paints plain green behind a room without a backdrop (bgDisp): never seen in 4:3, black in 16:9 */
+    if (col0.g == 255 && !col0.r && !col0.b && vi_wide() && !memcmp(ppc_host(0x80000000), "G8M", 3)) {
+        static uint32_t bg;
+        if (!bg) bg = ppc_func_addr("bgDisp");
+        if (bg && c->lr - bg < 0x4DC) col0.g = 0;
+    }
+    GXSetChanMatColor((GXChannelID)c->r[3], col0); }
 PPC_NATIVE(GXFlush) {  GXFlush(); }
 PPC_NATIVE(GXPixModeSync) {  GXPixModeSync(); }
 PPC_NATIVE(GXTexModeSync) {  GXTexModeSync(); }

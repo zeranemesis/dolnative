@@ -163,33 +163,36 @@ static int test_pads(void) {
     return n;
 }
 
+static PADStatus cached_st[PAD_MAX_CONTROLLERS];
+static long long cached_at;
+void pads_poll(void) { /* also at each retrace for the original console, whose serial bus reads them then */
+    extern long long vi_perf_pad, vi_last_pad, qpc(void); /* DOLN_PERF (natives_vi.c) */
+    long long t0 = qpc();
+    memset(cached_st, 0, sizeof cached_st);
+    PADRead(cached_st);
+    vi_last_pad = qpc();
+    vi_perf_pad += vi_last_pad - t0;
+    cached_at = vi_last_pad;
+    for (int i = 0; i < PAD_MAX_CONTROLLERS; i++) plugged[i] = cached_st[i].err != PAD_ERR_NO_CONTROLLER;
+}
+
 /* PADStatus on the console: u16 button; s8 stickX, stickY, substickX, substickY;
    u8 triggerL, triggerR, analogA, analogB; s8 err (12 bytes) */
 PPC_NATIVE(PADRead) {
     extern void zones_pad_tick(PPCContext* c); /* zones.c: a tour's calls, from the thread that reads the pad */
     extern int vi_in_retrace(void);
     if (!vi_in_retrace()) zones_pad_tick(c);
-    static PADStatus cached_st[PAD_MAX_CONTROLLERS];
-    static long long cached_at;
     static long long qpc_1ms;
     static int has_input_env = -1;
     if (has_input_env < 0) has_input_env = getenv("DOLN_INPUT") != NULL || getenv("DOLN_ZONES") != NULL;
-    extern long long vi_perf_pad, vi_last_pad, qpc(void); /* DOLN_PERF (natives_vi.c) */
+    extern long long qpc(void);
     if (!qpc_1ms) {
         LARGE_INTEGER f;
         QueryPerformanceFrequency(&f);
         qpc_1ms = f.QuadPart / 1000;
         if (qpc_1ms < 1) qpc_1ms = 1;
     }
-    long long t0 = qpc();
-    if (!cached_at || (t0 - cached_at) >= qpc_1ms) {
-        memset(cached_st, 0, sizeof cached_st);
-        PADRead(cached_st);
-        vi_last_pad = qpc();
-        vi_perf_pad += vi_last_pad - t0;
-        cached_at = vi_last_pad;
-        for (int i = 0; i < PAD_MAX_CONTROLLERS; i++) plugged[i] = cached_st[i].err != PAD_ERR_NO_CONTROLLER;
-    }
+    if (!cached_at || (!console_mode && qpc() - cached_at >= qpc_1ms)) pads_poll();
     PADStatus st[PAD_MAX_CONTROLLERS];
     memcpy(st, cached_st, sizeof st);
     st[0].button |= scripted_buttons();

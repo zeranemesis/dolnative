@@ -28,6 +28,23 @@ class CamelotCallbacks(unittest.TestCase):
         self.assertEqual(addresses(0x3D208041, *([0xC13F0008] * 16), 0x39295980), set())
 
 
+class CamelotSections(unittest.TestCase):
+    def test_leaves_only_a_table_names(self):
+        words = [0, 0, 0x9421FFF0, 0x48000001, 0x60000000, 0x4E800020,  # a function at 8
+                 0x38600001, 0x4BFFFFF4,  # at 18h, a leaf that ends inside it
+                 0,  # a table
+                 0x38000000, 0x4E800020,  # at 24h, a leaf before the next function
+                 0x9421FFF0, 0x48000001, 0x4E800020, 0]
+        rel = [(1, 0xC, 8), (0, 0x20, 0x18), (1, 0x30, 8), (0, 0x38, 0x24)]
+        with patch("camelot.decompress", return_value=(struct.pack(">15I", *words), 0)), \
+                patch("camelot.relocations", return_value=(rel, 1)):
+            found = camelot.module(b"\2" * 8)[0]
+        self.assertEqual([(s - camelot.PREFIX, n) for s, n, code in found["sections"] if code], [(8, 0x18), (0x24, 0x14)])
+
+    def test_switch_in_the_last_function(self):  # a section whose size is no multiple of 4 ends in no word
+        self.assertEqual(camelot.function_end({0: 0x4E800420, 4: 0x4E800020}.get, 0, 12), 8)
+
+
 class TennisAudio(unittest.TestCase):
     emitter = (0x800BDCD8, 0x4C, "fn_800BDCD8")
     listener = (0x800BE4CC, 0x210, "fn_800BE4CC")

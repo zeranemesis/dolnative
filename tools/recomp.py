@@ -1142,6 +1142,23 @@ def load_rels(iso, config, img, funcs, used, saved=None):
                         if data not in fsys_rels.values():  # the same module in several archives
                             fsys_rels[f"{f}:{name}"] = data
         listed += [{"object": k, "auto": True, "data": v} for k, v in fsys_rels.items()]
+        with open(iso, "rb") as fh:  # Sonic Adventure 2's Chao: modules in SEGA's compression, known by their header
+            for f in files:
+                if not f.lower().endswith(".prs"):
+                    continue
+                fh.seek(files[f][0])
+                packed = fh.read(files[f][1])
+                try:
+                    head = rarc.prs(packed[:256], 0x40)
+                    nsec, info, version = (struct.unpack_from(">I", head, o)[0] for o in (0x0C, 0x10, 0x1C))
+                    if not (0 < nsec <= 32 and 0x40 <= info <= 0x4C and 1 <= version <= 3):
+                        continue
+                    data = rarc.prs(packed)
+                except (ValueError, IndexError, struct.error):
+                    continue
+                # an older build of it may be left beside it unpacked (ChaoStgLobby.rel, its id another module's)
+                listed = [m for m in listed if m["object"].lower() != f.lower()[:-4] + ".rel"]
+                listed.append({"object": f"{f}:{os.path.basename(f)[:-4]}", "auto": True, "data": data})
         if any(f.name == "CamelotRelocate" for f in funcs):  # Camelot's own modules (camelot.py), every file a candidate
             with open(iso, "rb") as fh:
                 def kind(f):
@@ -1385,17 +1402,32 @@ def load_rels(iso, config, img, funcs, used, saved=None):
     return code_relocs, jumptables, sections, modules
 
 
+def jumps_on(word, x):
+    """True when the entry loaded at x goes to the next bctr in a straight line: mtctr, then whatever the compiler moved
+    before the jump (Mario Power Tennis's cam_A_U_R: seven instructions). Not after a frame is closed: a tail call"""
+    ctr = False
+    for y in range(x + 4, x + 0x80, 4):
+        w = word.get(y)
+        if w is None or w == 0x4E800420:
+            return w is not None and ctr
+        if w >> 26 in (16, 18, 19) or w & 0xFC1FFFFF == 0x7C0803A6:  # a branch, mtlr
+            return False
+        ctr |= w & 0xFC1FFFFF == 0x7C0903A6
+    return False
+
+
 def kept_switch(word, src, rd):
     """True when the address put in rd at src is a switch table loaded further on (lwzx rY, rd, rI; mtctr; bctr),
     before the function ends (blr) or rd is written again: past that, it is another table (TWW's actor methods)"""
-    for x in range(src + 4, src + 0x400, 4):
+    for x in range(src + 4, src + 0x2000, 4):
         w = word.get(x)
         if w is None or w == 0x4E800020:
             return False
-        if (w & 0xFC1F07FF) == (0x7C00002E | rd << 16) and 0x4E800420 in [word.get(x + 4 * k) for k in range(1, 5)]:
+        if (w & 0xFC1F07FF) == (0x7C00002E | rd << 16) and (
+                0x4E800420 in [word.get(x + 4 * k) for k in range(1, 5)] or jumps_on(word, x)):
             return True
         if w & 0xFFFF0000 == 0x90010000 | rd << 21:  # put on the stack, read back for the switch (Puzzle Collection's Dr. Mario)
-            for y in range(x + 4, x + 0x400, 4):
+            for y in range(x + 4, x + 0x2000, 4):
                 v = word.get(y)
                 if v is None or v == 0x4E800020 or v & 0xFC1FFFFF == 0x90010000 | w & 0xFFFF:
                     break
@@ -1409,6 +1441,9 @@ def kept_switch(word, src, rd):
 
 
 assert kept_switch({0: 0, 4: 0x7C63202E, 8: 0x7C6903A6, 12: 0x4E800420}, 0, 3)  # lwzx r3,r3,r4; mtctr; bctr
+assert kept_switch({**{4 * k: 0x60000000 for k in range(0x540 // 4)}, 0x540: 0x7C1F002E, 0x544: 0x7C0903A6, 0x548: 0x4E800420}, 0, 31)
+_MOVED = {0: 0, 4: 0x7C63202E, 8: 0x7C6903A6, **{12 + 4 * k: 0x60000000 for k in range(7)}, 40: 0x4E800420}
+assert kept_switch(_MOVED, 0, 3) and not kept_switch({**_MOVED, 16: 0x7C0803A6}, 0, 3)
 assert not kept_switch({0: 0, 4: 0x4E800020, 8: 0x7C63202E, 12: 0x7C6903A6, 16: 0x4E800420}, 0, 3)  # blr first
 # stw r0,136(r1); li r0,0; lwz r5,136(r1); lwzx r0,r5,r0; mtctr; bctr, then the slot written again before it is read
 _STACKED = {0: 0, 4: 0x90010088, 8: 0x38000000, 12: 0x80A10088, 16: 0x7C05002E, 20: 0x7C0903A6, 24: 0x4E800420}

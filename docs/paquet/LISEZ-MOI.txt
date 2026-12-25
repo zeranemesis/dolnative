@@ -4,7 +4,8 @@ dolnative : vos jeux GameCube, en jeux Windows
 (English below)
 
 CE QU'IL FAUT
-  - Windows 10 ou 11 (64 bits) et une carte graphique qui gère Direct3D 12, Vulkan ou Direct3D 11.
+  - Windows 10 ou 11 (64 bits) et une carte graphique qui gère Direct3D 12, Vulkan ou Direct3D 11.1
+    (en pratique, une carte de 2013 ou plus récente).
   - L'image d'un disque GameCube que vous possédez : un fichier .iso, .gcm ou .gcz (dans un .zip, ça va aussi).
     dolnative ne contient aucun jeu et n'en fournit aucun.
   - 5 Go libres, et 8 Go de mémoire de préférence.
@@ -15,7 +16,7 @@ COMMENT JOUER
   2. Ouvrez le dossier, puis double-cliquez sur dolnative.exe.
      Si Windows affiche « Windows a protégé votre ordinateur » : « Informations complémentaires », puis « Exécuter
      quand même ». Le programme n'est pas signé (cela coûte cher), c'est la seule raison.
-  3. Choisissez le dossier où sont vos images de disque.
+  3. Choisissez le dossier où sont vos images de disque (elles peuvent être chacune dans son sous-dossier).
   4. Choisissez un jeu, puis Entrée (ou A à la manette).
      La première fois, le jeu est traduit pour votre PC : comptez de quelques minutes à une demi-heure selon le jeu
      et le processeur. Laissez faire. Les fois suivantes, il démarre tout de suite.
@@ -37,6 +38,7 @@ BON À SAVOIR
   - C'est une version d'essai. Tous les jeux ne marchent pas encore bien : la liste est sur la page du projet.
   - Seules certaines éditions d'un jeu sont connues (surtout les éditions européennes et françaises). Une autre édition
     peut ne pas démarrer.
+  - Un jeu sur deux disques ne peut pas encore changer de disque pendant la partie.
   - Les images .rvz et .wia ont besoin de l'émulateur Dolphin installé, seulement pour les convertir.
   - Les sauvegardes sont dans %APPDATA%\dolnative, les jeux préparés dans %LOCALAPPDATA%\dolnative.
     Pour désinstaller : supprimez ce dossier-ci, puis ces deux-là si vous ne voulez rien garder.
@@ -47,7 +49,8 @@ dolnative: your GameCube games, as Windows games
 ================================================
 
 WHAT YOU NEED
-  - Windows 10 or 11 (64-bit) and a graphics card with Direct3D 12, Vulkan or Direct3D 11.
+  - Windows 10 or 11 (64-bit) and a graphics card with Direct3D 12, Vulkan or Direct3D 11.1
+    (in practice, a card from 2013 or later).
   - The image of a GameCube disc you own: an .iso, .gcm or .gcz file (inside a .zip is fine too).
     dolnative contains no game and provides none.
   - 5 GB of free space, and preferably 8 GB of memory.
@@ -58,7 +61,7 @@ HOW TO PLAY
   2. Open the folder and double-click dolnative.exe.
      If Windows says "Windows protected your PC": "More info", then "Run anyway". The program is not signed (that is
      expensive), which is the only reason.
-  3. Choose the folder that holds your disc images.
+  3. Choose the folder that holds your disc images (each may be in a subfolder of its own).
   4. Choose a game, then Enter (or A on a controller).
      The first time, the game is translated for your PC: from a few minutes to half an hour, depending on the game and
      the processor. Let it work. After that it starts at once.
@@ -66,6 +69,7 @@ HOW TO PLAY
 GOOD TO KNOW
   - This is a test version. Not every game works well yet: the list is on the project's page.
   - Only some editions of each game are known (mostly the European and French ones). Another edition may not start.
+  - A game on two discs cannot change discs while playing yet.
   - .rvz and .wia images need the Dolphin emulator installed, only to convert them.
   - Saves are in %APPDATA%\dolnative, prepared games in %LOCALAPPDATA%\dolnative.
   - A problem? https://github.com/zeranemesis/dolnative/issues
