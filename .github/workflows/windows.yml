@@ -3,9 +3,6 @@ name: windows
 on: [push, workflow_dispatch]
 permissions:
   contents: read
-concurrency:
-  group: windows-${{ github.ref }}
-  cancel-in-progress: true
 defaults: { run: { shell: pwsh } }
 jobs:
   tests:
