@@ -631,6 +631,7 @@ mash16 800030C8*+10*+30*+96A 140 60 a 6
 press a 200
 wait 700
 zone Menu principal
+#neuf : apres une mission, la suite forcee des ecrans garde le mode Histoire (reglages du vehicule, puis plantage) ; par les menus tout va bien
 press start 6
 wait 40
 press up 6

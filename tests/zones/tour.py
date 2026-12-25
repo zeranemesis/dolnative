@@ -339,6 +339,8 @@ def main():
             flaw = flaws(fit, wide, burst) if ready and all(map(os.path.exists, (fit, wide))) else ""
             if [p for p in old if os.path.exists(p) and not same_place(old[p], p)]:
                 flaw = ", ".join(filter(None, (flaw, "DIFFERENT DE LA DERNIERE VISITE")))
+            if verdict == "ok" and img < 15:  # no game draws so few: something is stuck
+                verdict = "LENTE"
             lost = ""
             if compare and os.path.exists(fit) and os.path.exists(wide) and verdict not in ("PLANTAGE", "JAMAIS CHARGEE"):
                 try:
