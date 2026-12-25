@@ -1,0 +1,45 @@
+# The tests, and the package for players, on Windows. No game here: nothing of one is in the repository.
+name: windows
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+defaults: { run: { shell: pwsh } }
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: recursive }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install numpy pillow
+      - run: git apply ../../patches/aurora.patch
+        working-directory: extern/aurora
+      - run: ./tests/run_tests.ps1
+  paquet:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: recursive }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - name: Moteur
+        run: python tools/engine.py build ../moteur --cpu avx2 sse2
+      - name: Lanceur
+        run: |
+          . ./tools/env.ps1
+          cmake -S menu -B ../lanceur -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang-cl -DDOLN_ROOT=.
+          if ($LASTEXITCODE) { exit 1 }
+          cmake --build ../lanceur
+      - name: Paquet
+        run: python tools/package.py ../paquet/dolnative ../moteur ../lanceur essai-${{ github.run_number }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dolnative-windows
+          path: ../paquet
+          retention-days: 14

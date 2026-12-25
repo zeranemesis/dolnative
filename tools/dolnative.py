@@ -680,6 +680,8 @@ def main():
             except (OSError, sqlite3.Error, ValueError) as error:
                 print(f"keeping existing shader seed: {error}", file=sys.stderr)
         shaders_env = dict(os.environ, DOLN_SHADERS="1")
+        # no game is running: a compiler per core (half of them while playing), at the low priority
+        shaders_env.setdefault("AURORA_PIPELINE_THREADS", str(max(1, min(os.cpu_count() or 1, 8))))
         if made and "DOLN_USER_DIR" not in shaders_env:
             os.makedirs(mods.user_dir(made), exist_ok=True)
             shaders_env["DOLN_USER_DIR"] = mods.user_dir(made)

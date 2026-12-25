@@ -62,11 +62,15 @@ données graphiques locales dans le profil isolé d’un essai chronométré.
 Les deux options sont indépendantes.
 
 Sur les moteurs graphiques qui compilent dans un thread séparé, un dessin
-qui dépend d’un pipeline encore en compilation attend sa disponibilité
-pendant cinq secondes au maximum. Cette attente peut causer un ralentissement
-à la première apparition d’un effet. Elle reste active lorsque la préparation
-au démarrage est désactivée. Si le délai expire, le moteur journalise
-l’échec et le dessin peut manquer sur cette image.
+qui dépend d’un pipeline encore en compilation n’arrête plus l’image : il en
+est absent jusqu’à ce que son pipeline soit prêt, et le jeu continue à sa
+vitesse. Le moteur attend encore, cinq secondes au maximum pour toute la passe,
+quand le dessin pourrait ne jamais être refait : copie vers une texture qui
+n’est pas renouvelée à chaque image, copie relue par le jeu, effacement. Les
+deux premières images d’une nouvelle série de copies attendent donc aussi, en
+général au chargement d’une scène.
+`$env:DOLN_SHADER_WAIT = "1"` attend toujours, comme les versions jusqu’à
+v2026.12.25 : à essayer si un élément manque durablement à l’image.
 Pour repérer les effets concernés, définir
 `$env:DOLN_TRACE_PIPELINES = "1"` avant de lancer le jeu. Retirer cette
 variable pour les mesures de performance courantes.
