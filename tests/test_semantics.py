@@ -115,6 +115,7 @@ const PPCRelModule ppc_rel_modules[1];
 const unsigned ppc_rel_module_count = 0;
 uint32_t ppc_rel_bases[256 * PPC_REL_MAX_SECTIONS];
 int ppc_rel_overlay_hit;
+int ppc_redrawing, console_mode;
 volatile long long host_skipped;
 int ppc_made_call(PPCContext* c, uint32_t a) {{ (void)c; (void)a; return 0; }}
 int ea_sound_call(PPCContext* c, uint32_t a) {{ (void)c; (void)a; return 0; }}
