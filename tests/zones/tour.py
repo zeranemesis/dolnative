@@ -172,7 +172,7 @@ def flaws(fit, wide, burst=()):
             out.append(f"COUTURE {name}")
     def black(a, e): return max((a[8:-8, :e].max(axis=(1, 2)) < 4).mean(), (a[8:-8, -e:].max(axis=(1, 2)) < 4).mean())
     b43 = np.asarray(Image.open(fit).convert("RGB").resize((480, 360)))
-    if black(np.asarray(Image.open(wide).convert("RGB").resize((640, 360))), 4) - black(b43, 4) > 0.035:
+    if not any("COTE NOIR" in x for x in out) and black(np.asarray(Image.open(wide).convert("RGB").resize((640, 360))), 4) - black(b43, 4) > 0.035:
         out.append("COIN NOIR")
     light = [float(np.asarray(Image.open(p).convert("L").resize((40, 30), Image.BOX), dtype=np.float32).mean()) for p in burst]
     if len(light) > 2 and any(max(light) - v > 25 and abs(light[i - 1] - light[i + 1]) < 8 and light[i - 1] - v > 25
