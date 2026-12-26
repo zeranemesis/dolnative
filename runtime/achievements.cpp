@@ -307,7 +307,6 @@ static const char* bucket_name(const rc_client_achievement_bucket_t& b) {
 
 // the RetroAchievements part of the in-game menu
 extern "C" void ra_draw_menu(void (*save_setting)(const char*, const char*)) {
-  ImGui::SeparatorText("RetroAchievements");
   if (!g_client) {
     ImGui::TextDisabled("%s", T("Désactivés (DOLN_RA=0).").c_str());
     return;
@@ -358,7 +357,7 @@ extern "C" void ra_draw_menu(void (*save_setting)(const char*, const char*)) {
   if (!s.num_core_achievements) return;
   rc_client_achievement_list_t* list = rc_client_create_achievement_list(
       g_client, RC_CLIENT_ACHIEVEMENT_CATEGORY_CORE, RC_CLIENT_ACHIEVEMENT_LIST_GROUPING_PROGRESS);
-  ImGui::BeginChild("##achievements", ImVec2(ImGui::GetFontSize() * 28, ImGui::GetFontSize() * 12), ImGuiChildFlags_Borders);
+  ImGui::BeginChild("##achievements", ImVec2(0, 0), ImGuiChildFlags_Borders);
   for (uint32_t b = 0; list && b < list->num_buckets; ++b) {
     const rc_client_achievement_bucket_t& bucket = list->buckets[b];
     ImGui::TextDisabled("%s", T(bucket_name(bucket)).c_str());

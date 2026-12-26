@@ -15,7 +15,7 @@ CPP = ("menu/menu.cpp", "menu/look.hpp", "menu/cards_page.hpp", "menu/mod_card.h
 PYTHON = ("mods.py", "xdelta.py", "nkit.py", "dolnative.py")
 TOKEN = re.compile(r'//[^\n]*|/\*.*?\*/|R"\((?:.*?)\)"|(?:L|u8)?"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\]|\\.)+\'|\w+|\s+|.', re.S)
 # texts of static tables, put through T where they are shown
-TABLES = re.compile(r"kChoiceList\[kChoices\] =|kRegions\[\] =|names\[\] = \{\n|k\w+Shown\[\] =|bucket_name\(const")
+TABLES = re.compile(r"kChoiceList\[kChoices\] =|kList\[kSettings\] =|kRegions\[\] =|names\[\] = \{\n|k\w+Shown\[\] =|bucket_name\(const")
 # shown as they are: names, and the languages, each in its own
 NAMES = {"OS names", "Select", "Consolas", "Software\\Dolphin Emulator", "Français", "English", "Deutsch", "Español", "Italiano", "Nederlands", "RetroAchievements", "Segoe UI", "DolphinTool", "Dolphin Emulator"}
 # what mods.py and the menu tell each other

@@ -936,6 +936,7 @@ int main(int argc, char** argv) {
     pass(L"DOLN_FPS", c[FPS] ? "1" : nullptr);
     pass(L"DOLN_BACKEND", c[BACKEND] ? kChoiceList[BACKEND].names[c[BACKEND]] : nullptr);
     pass(L"DOLN_CONSOLE", c[CONSOLE] ? "1" : nullptr);
+    SetEnvironmentVariableW(L"DOLN_TITLE", g.title.empty() ? nullptr : g.title.c_str()); // shown by the in-game menu
     pass(L"DOLN_RA", c[RA] ? "0" : nullptr);
     pass(L"DOLN_RA_HARDCORE", c[RA_HARDCORE] ? "1" : nullptr);
     std::error_code none;
