@@ -39,6 +39,7 @@ extern int console_mode; /* host.c */
 void ppc_run_deferred(PPCContext* c);
 void ppc_soon(PPCContext* c);
 unsigned ppc_deferred_pending(void);
+extern unsigned ppc_deferred_run; /* callbacks run so far */
 
 /* Guest setjmp/longjmp (longjmp.c). The game-specific native saves the registers in its own buffer
    layout, then calls ppc_setjmp_saved; its longjmp calls ppc_longjmp with a function that restores them. */

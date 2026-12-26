@@ -205,6 +205,7 @@ void ppc_defer_cancel(uint32_t fn) {
 
 unsigned ppc_deferred_pending(void) { return deferred_tail - deferred_head; } /* watchdog */
 
+unsigned ppc_deferred_run; /* callbacks run so far */
 void ppc_run_deferred(PPCContext* c) {
     extern int ppc_redrawing;
     if (ppc_redrawing) return; /* an image being added: they wait for the game's own time */
@@ -220,6 +221,7 @@ void ppc_run_deferred(PPCContext* c) {
         if (!d.fn) continue;
         c->r[3] = d.a0;
         c->r[4] = d.a1;
+        ppc_deferred_run++;
         ppc_call_indirect(c, d.fn);
     }
     while (!hold && !console_mode && deferred_head != deferred_tail) {
@@ -227,6 +229,7 @@ void ppc_run_deferred(PPCContext* c) {
         if (!d.fn) continue;
         c->r[3] = d.a0;
         c->r[4] = d.a1;
+        ppc_deferred_run++;
         ppc_call_indirect(c, d.fn);
     }
     c->r[3] = r3;
