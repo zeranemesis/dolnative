@@ -40,11 +40,21 @@ PPC_NATIVE(lb_80019894) {
 extern void g_lb_800195D0_orig(PPCContext* c);
 PPC_NATIVE(lb_800195D0) {
     extern void thread_sleep_until(LONGLONG deadline);
+    static LONGLONG slept;
+    unsigned run = ppc_deferred_run; /* counted from here: the game's function asks for the drive's state, which already runs what is due */
     g_lb_800195D0_orig(c);
+    PPCContext saved = *c;
+    ppc_run_deferred(c);
+    *c = saved;
     LARGE_INTEGER now, freq;
-    QueryPerformanceCounter(&now);
     QueryPerformanceFrequency(&freq);
+    QueryPerformanceCounter(&now);
+    /* a read has just ended: the loop looks at once. It slept 2 ms after each file, and a scene reads some twenty of them
+       one after the other. The alarms still come every 8 ms */
+    if (ppc_deferred_run != run && now.QuadPart - slept < freq.QuadPart / 125) return;
     thread_sleep_until(now.QuadPart + freq.QuadPart / 1000);
+    QueryPerformanceCounter(&now);
+    slept = now.QuadPart;
 }
 
 /* a movie's end: waits for its last read */
