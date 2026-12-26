@@ -447,6 +447,27 @@ static void console_start(void) {
     for (unsigned i = 0; console_mode && i < sizeof as / sizeof *as; i++) _putenv(as[i]);
 }
 
+/* The program read from the disk ahead of its use: Windows reads a page of code the first time it runs, and a scene that
+   uses much code for the first time waited for all of it (Twilight Princess links 16 modules at once: up to 1.4 s).
+   A hint only: the pages go to the memory Windows takes back when it needs it. DOLN_CODE_AHEAD=0: without it */
+static DWORD WINAPI code_ahead(void* arg) {
+    const char* v = getenv("DOLN_CODE_AHEAD");
+    if (v && *v == '0') return 0;
+    typedef BOOL(WINAPI * Prefetch)(HANDLE, ULONG_PTR, void*, ULONG); /* Windows 8 and later */
+    union { FARPROC any; Prefetch prefetch; } f = {GetProcAddress(GetModuleHandleA("kernel32.dll"), "PrefetchVirtualMemory")};
+    HMODULE parts[2] = {GetModuleHandleA(NULL), GetModuleHandleA("game.dll")};
+    for (int i = 0; f.any && i < 2; i++) {
+        if (!parts[i]) continue;
+        uint8_t* at = (uint8_t*)parts[i];
+        size_t size = ((IMAGE_NT_HEADERS*)(at + ((IMAGE_DOS_HEADER*)at)->e_lfanew))->OptionalHeader.SizeOfImage;
+        for (size_t done = 0; done < size; done += 4 << 20) { /* 4 MB at a time: the game's own reads pass in between */
+            struct { void* at; size_t size; } range = {at + done, size - done < 4 << 20 ? size - done : 4 << 20};
+            if (!f.prefetch(GetCurrentProcess(), 1, &range, 0)) return 1;
+        }
+    }
+    return arg != NULL;
+}
+
 int main(int argc, char** argv) {
     ULONG kept = 256 * 1024; /* so that on_crash can still run after a stack overflow */
     SetThreadStackGuarantee(&kept);
@@ -498,6 +519,7 @@ int main(int argc, char** argv) {
         CreateThread(NULL, 0, set_break, NULL, 0, NULL);
     }
     if (getenv("DOLN_PROFILE")) CreateThread(NULL, 0, profiler, NULL, 0, NULL);
+    CloseHandle(CreateThread(NULL, 0, code_ahead, NULL, 0, NULL));
     vi_start();
 
     static PPCContext main_ctx;
