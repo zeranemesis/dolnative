@@ -577,6 +577,11 @@ void threads_init(PPCContext* main_ctx) {
 
 PPC_NATIVE(OSGetCurrentThread) { c->r[3] = cur->guest; }
 
+static int trace_thread(void) { /* DOLN_TRACE_THREAD: read once */
+    static int on = -1;
+    if (on < 0) on = getenv("DOLN_TRACE_THREAD") != NULL;
+    return on;
+}
 /* OSCreateThread(thread, func, param, stack_top, stack_size, priority, attr) */
 PPC_NATIVE(OSCreateThread) {
     uint32_t g = c->r[3], prio = c->r[8];
@@ -618,7 +623,7 @@ PPC_NATIVE(OSCreateThread) {
     st32(g + T_STACK_BASE, c->r[6]);
     st32(g + T_STACK_END, c->r[6] - c->r[7]);
     st32(c->r[6] - c->r[7], 0xDEADBABE); /* OS_THREAD_STACK_MAGIC */
-    if (getenv("DOLN_TRACE_THREAD"))
+    if (trace_thread())
         fprintf(stderr, "thread: create %08X func %s prio %u\n", g, ppc_func_name_at(t->func), prio);
     sync(t);
     c->r[3] = 1;

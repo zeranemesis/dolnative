@@ -17,12 +17,17 @@ static void cancel(uint32_t alarm) {
     st32(alarm, 0);
 }
 
+static int trace_alarm(void) { /* DOLN_TRACE_ALARM: read once */
+    static int on = -1;
+    if (on < 0) on = getenv("DOLN_TRACE_ALARM") != NULL;
+    return on;
+}
 static void set(uint32_t alarm, uint64_t fire, uint64_t period, uint32_t handler) {
     cancel(alarm);
     if (nalarms == 128) ppc_fatal(ppc_current, alarm, "more than 128 alarms set at once");
     alarms[nalarms++] = (Alarm){alarm, handler, fire, period};
     ppc_idle_signal();
-    if (getenv("DOLN_TRACE_ALARM"))
+    if (trace_alarm())
         fprintf(stderr, "alarm: set %08X in %lld ticks period %llu handler %08X\n", alarm,
                 (long long)(fire - ppc_clock()), (unsigned long long)period, handler);
     st32(alarm, handler);

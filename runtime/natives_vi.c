@@ -73,11 +73,16 @@ PPC_NATIVE(VIConfigure) {
     set_field_rate((uint32_t)m.viTVmode >> 2);
     VIConfigure(&m);
 }
+static int trace_vi(void) { /* DOLN_TRACE_VI: read once */
+    static int on = -1;
+    if (on < 0) on = getenv("DOLN_TRACE_VI") != NULL;
+    return on;
+}
 /* Fewer lines copied out, stretched over the whole picture: those are the picture (Luigi's Mansion at 50 Hz copies 480 of
    the mode's 528: shown whole, a black band stayed at the bottom) */
 void vi_disp_copy(uint32_t src_h, float yscale, uint32_t lines) {
     uint32_t h = vi_mode.efbHeight > 528 ? 528 : vi_mode.efbHeight;
-    if (getenv("DOLN_TRACE_VI")) fprintf(stderr, "vi: copies %u lines, x %.4f = %u, of %u, shown %u\n", src_h, yscale, lines, h, xfb_h);
+    if (trace_vi()) fprintf(stderr, "vi: copies %u lines, x %.4f = %u, of %u, shown %u\n", src_h, yscale, lines, h, xfb_h);
     /* or stretched past it, the end never shown (Sonic Adventure 2 at 50 Hz: 480 become 593, of which 528 are) */
     if (yscale > 1.f && src_h >= 200 && src_h < h && lines > src_h && lines <= xfb_h * 5 / 4) h = (src_h * xfb_h + lines / 2) / lines;
     if (!xfb_h || h == efb_h || h > 528) return;
@@ -88,12 +93,12 @@ void vi_disp_copy(uint32_t src_h, float yscale, uint32_t lines) {
 PPC_NATIVE(VIConfigurePan) { (void)c; }
 PPC_NATIVE(VIFlush) { (void)c; }
 PPC_NATIVE(VISetBlack) {
-    if (getenv("DOLN_TRACE_VI")) fprintf(stderr, "vi: black %u at retrace %u\n", c->r[3], retrace_count);
+    if (trace_vi()) fprintf(stderr, "vi: black %u at retrace %u\n", c->r[3], retrace_count);
     black = c->r[3] != 0;
 }
 PPC_NATIVE(VISetNextFrameBuffer) {
     next_fb = c->r[3];
-    if (getenv("DOLN_TRACE_VI")) fprintf(stderr, "vi: next %08X at retrace %u\n", next_fb, retrace_count);
+    if (trace_vi()) fprintf(stderr, "vi: next %08X at retrace %u\n", next_fb, retrace_count);
 }
 PPC_NATIVE(VIGetNextFrameBuffer) { c->r[3] = next_fb; }
 PPC_NATIVE(VIGetCurrentFrameBuffer) { c->r[3] = current_fb; }
@@ -309,12 +314,14 @@ static void present(void) {
     perf_render += qpc() - t1;
     if (overlay_is_open()) pause();
     if (hud_centre) hud_centre--;
-    if (getenv("DOLN_ASPECT_REQ")) { /* tests: a file holding 0 (4:3) or 1 (wide) changes the shape now: one screen, both ways */
-        FILE* f = fopen(getenv("DOLN_ASPECT_REQ"), "rb");
+    static const char* shape = (const char*)1;
+    if (shape == (const char*)1) shape = getenv("DOLN_ASPECT_REQ");
+    if (shape) { /* tests: a file holding 0 (4:3) or 1 (wide) changes the shape now: one screen, both ways */
+        FILE* f = fopen(shape, "rb");
         if (f) {
             int mode = fgetc(f) == '1';
             fclose(f);
-            remove(getenv("DOLN_ASPECT_REQ"));
+            remove(shape);
             vi_set_aspect(mode);
         }
     }
@@ -814,7 +821,7 @@ void vi_copy_to(uint32_t fb) {
     fb = 0x80000000u | (fb & 0x3FFFFFFF);
     if (!xfb_in_memory(fb)) return;
     int f = seen_slot(fb);
-    if (getenv("DOLN_TRACE_VI")) fprintf(stderr, "vi: copy to %08X at retrace %u\n", fb, retrace_count);
+    if (trace_vi()) fprintf(stderr, "vi: copy to %08X at retrace %u\n", fb, retrace_count);
     if (seen_fb[f] != fb) seen_fb[f] = fb, seen_sum[f] = xfb_hash(fb, NULL);
     seen_probe[f] = xfb_probe(fb);
 }
@@ -891,7 +898,7 @@ static void xfb_by_cpu(int copied) {
             }
         }
     }
-    if (getenv("DOLN_TRACE_VI")) fprintf(stderr, "vi: CPU picture at %08X, %u retraces without a copy (%u)\n", fb, quiet, retrace_count);
+    if (trace_vi()) fprintf(stderr, "vi: CPU picture at %08X, %u retraces without a copy (%u)\n", fb, quiet, retrace_count);
     aurora_set_cpu_picture(rgba, xfb_w, xfb_h);
     on = 1;
     gx_frame_copied = 1; /* shown at this retrace */

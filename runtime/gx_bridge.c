@@ -873,8 +873,13 @@ int vi_shown_ahead;    /* the image was copied and shown by redraw.c's caller: t
 extern int vi_own_show, ppc_redrawing;
 extern void redraw_forget(void);
 uint32_t vi_last_copy; /* where the last one went */
+static int trace_vi(void) { /* DOLN_TRACE_VI: read once */
+    static int on = -1;
+    if (on < 0) on = getenv("DOLN_TRACE_VI") != NULL;
+    return on;
+}
 PPC_NATIVE(GXCopyDisp) {
-    if (getenv("DOLN_TRACE_VI")) {
+    if (trace_vi()) {
         extern int gx_color_update;
         extern bool aurora_drawn_since_copy(void);
         fprintf(stderr, "vi: GXCopyDisp to %08X, %u lines, clear %u, colours %d, drawn %d (lr %08X)\n", c->r[3], gx_disp_src_h, c->r[4], gx_color_update, aurora_drawn_since_copy(), c->lr);

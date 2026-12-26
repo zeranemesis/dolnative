@@ -82,7 +82,7 @@ static const char* SeqDiagnosticUserPath(const char* filename, char* path, size_
   return path;
 }
 
-static bool SeqDiagnosticMarkerEnabled(void) {
+static bool SeqDiagnosticMarkerPresent(void) {
   char markerPath[1024];
   FILE* marker = fopen(SeqDiagnosticUserPath("audio_diagnostics.enable", markerPath, sizeof(markerPath)), "rb");
   if (marker == NULL) {
@@ -94,8 +94,26 @@ static bool SeqDiagnosticMarkerEnabled(void) {
   return true;
 }
 
+/* dolnative: looked for once, not at every event of a sequence (two files opened and the environment read) */
+static bool SeqDiagnosticMarkerEnabled(void) {
+  static int on = -1;
+  if (on < 0)
+    on = SeqDiagnosticMarkerPresent();
+  return on;
+}
+
+static const char* SeqDiagnosticMode(void) {
+  static const char* mode;
+  static bool read;
+  if (!read) {
+    mode = getenv("PARTYBOARD_SEQ_DIAGNOSTICS");
+    read = true;
+  }
+  return mode;
+}
+
 static bool IsDiagnosticGroup(u16 groupId) {
-  const char* mode = getenv("PARTYBOARD_SEQ_DIAGNOSTICS");
+  const char* mode = SeqDiagnosticMode();
   if ((mode != NULL && strcmp(mode, "all") == 0) || SeqDiagnosticMarkerEnabled()) {
     return true;
   }
@@ -105,8 +123,8 @@ static bool IsDiagnosticGroup(u16 groupId) {
 
 static FILE* GetSeqDiagnosticFile() {
   if (seqDiagnosticFile == NULL &&
-      (getenv("PARTYBOARD_SEQ_DIAGNOSTICS") != NULL || SeqDiagnosticMarkerEnabled())) {
-    const char* diagnosticMode = getenv("PARTYBOARD_SEQ_DIAGNOSTICS");
+      (SeqDiagnosticMode() != NULL || SeqDiagnosticMarkerEnabled())) {
+    const char* diagnosticMode = SeqDiagnosticMode();
     if (diagnosticMode != NULL) {
       seqDiagnosticFile = fopen("sequence_diagnostic.log", "w");
     } else {

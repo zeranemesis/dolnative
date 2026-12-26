@@ -217,11 +217,16 @@ jmp_buf* ppc_catch_slot(uint32_t entry_sp) {
     return &r->hb;
 }
 
+static int trace_jmp(void) { /* DOLN_TRACE_JMP: read once */
+    static int on = -1;
+    if (on < 0) on = getenv("DOLN_TRACE_JMP") != NULL;
+    return on;
+}
 void ppc_catch_jump(PPCContext* c) {
     uint32_t sp = ld32(c->r[1]);  /* the catching frame's back chain: its caller's stack pointer */
     void* f = GetCurrentFiber();
     ppc_catch_pc = c->lr;
-    if (getenv("DOLN_TRACE_JMP")) fprintf(stderr, "catch: to %08X sp %08X\n", c->lr, c->r[1]);
+    if (trace_jmp()) fprintf(stderr, "catch: to %08X sp %08X\n", c->lr, c->r[1]);
     for (unsigned i = 0; i < 256 && i < ncatch; i++) {
         CatchRec* r = &catches[(ncatch - 1 - i) % 256];
         if (r->sp == sp && r->fiber == f) longjmp(r->hb, 1);

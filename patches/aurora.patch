@@ -838,11 +838,33 @@ index 98fa929..fb70aea 100644
    bool deleteFile();
    explicit operator bool() const;
 diff --git a/lib/dolphin/card.cpp b/lib/dolphin/card.cpp
-index 626ce4f..9f9d63e 100644
+index 626ce4f..f90634a 100644
 --- a/lib/dolphin/card.cpp
 +++ b/lib/dolphin/card.cpp
-@@ -35,6 +35,11 @@ const char* GetCardRegion() {
- #define CARD_READY(slot) (CARD_USE_GCI_FOLDER ? true : std::filesystem::exists(CardChannels[slot]->cardFilename()))
+@@ -1,5 +1,7 @@
+ #include "dolphin/card.h"
+ 
++#include <atomic>
++#include <chrono>
+ #include <filesystem>
+ 
+ #include "../internal.hpp"
+@@ -32,9 +34,24 @@ const char* GetCardRegion() {
+ 
+ #define GET_CARD(slot) CardChannels[slot]
+ #define CARD_USE_GCI_FOLDER SelectedFileType == CARD_GCIFOLDER
+-#define CARD_READY(slot) (CARD_USE_GCI_FOLDER ? true : std::filesystem::exists(CardChannels[slot]->cardFilename()))
++// dolnative: the file is looked for once a second, not at each call (Melee asks for the card's state all the time)
++static bool CardFileExists(int slot) {
++  using clock = std::chrono::steady_clock;
++  static std::atomic<int64_t> until[2]; // a file not found is looked for again: it may just have been created
++  const int64_t now = clock::now().time_since_epoch().count();
++  if (now < until[slot].load(std::memory_order_relaxed)) return true;
++  const bool there = std::filesystem::exists(CardChannels[slot]->cardFilename());
++  until[slot].store(there ? now + clock::duration(std::chrono::seconds(1)).count() : 0, std::memory_order_relaxed);
++  return there;
++}
++#define CARD_READY(slot) (CARD_USE_GCI_FOLDER ? true : CardFileExists(slot))
  #define CARD_STUB Log.debug("{} is stubbed.", __FUNCTION__);
  
 +// a card bears its console's encoding: dolnative
@@ -853,7 +875,7 @@ index 626ce4f..9f9d63e 100644
  bool Initialized = false;
  CARDFileType SelectedFileType = CARD_GCIFOLDER;
  bool UseFastMode = false;
-@@ -67,7 +72,7 @@ void CopyKabuStatsToDolphin(const aurora::card::CardStat& kabuStats, CARDStat* s
+@@ -67,7 +84,7 @@ void CopyKabuStatsToDolphin(const aurora::card::CardStat& kabuStats, CARDStat* s
    memcpy(stats->fileName, kabuStats.x0_fileName, std::size(kabuStats.x0_fileName));
    memcpy(stats->gameName, kabuStats.x28_gameName.data(), kabuStats.x28_gameName.size());
    memcpy(stats->company, kabuStats.x2c_company.data(), kabuStats.x2c_company.size());
@@ -862,7 +884,7 @@ index 626ce4f..9f9d63e 100644
  
    stats->length = kabuStats.x20_length;
    stats->time = kabuStats.x24_time;
-@@ -86,7 +91,7 @@ void CopyDolphinStatsToKabu(aurora::card::CardStat& kabuStats, const CARDStat* s
+@@ -86,7 +103,7 @@ void CopyDolphinStatsToKabu(aurora::card::CardStat& kabuStats, const CARDStat* s
    memcpy(kabuStats.x0_fileName, stats->fileName, std::size(kabuStats.x0_fileName));
    memcpy(kabuStats.x28_gameName.data(), stats->gameName, kabuStats.x28_gameName.size());
    memcpy(kabuStats.x2c_company.data(), stats->company, kabuStats.x2c_company.size());
@@ -871,7 +893,7 @@ index 626ce4f..9f9d63e 100644
  
    kabuStats.x20_length = stats->length;
    kabuStats.x24_time = stats->time;
-@@ -179,8 +184,6 @@ void CARDInit(const char* game, const char* maker) {
+@@ -179,8 +196,6 @@ void CARDInit(const char* game, const char* maker) {
    else
      cardWorkingDir = std::filesystem::current_path();
  
@@ -880,7 +902,7 @@ index 626ce4f..9f9d63e 100644
    for (int i = 0; i < 2; ++i) {
      // use default working directory if no path was supplied for card
      if (cardPaths[i].empty()) {
-@@ -191,7 +194,6 @@ void CARDInit(const char* game, const char* maker) {
+@@ -191,7 +206,6 @@ void CARDInit(const char* game, const char* maker) {
  
      std::error_code ec;
      if (std::filesystem::exists(curPath, ec) && CardChannels[i]->open(curPath)) {
@@ -888,7 +910,7 @@ index 626ce4f..9f9d63e 100644
        Log.info("Loaded GC Card Image: {}", fs_path_to_string(curPath));
      } else if (ec) {
        Log.warn("Failed to inspect GC Card path '{}': {}", fs_path_to_string(curPath), ec.message());
-@@ -200,12 +202,14 @@ void CARDInit(const char* game, const char* maker) {
+@@ -200,12 +214,14 @@ void CARDInit(const char* game, const char* maker) {
      }
    }
  
@@ -907,7 +929,7 @@ index 626ce4f..9f9d63e 100644
    }
  }
  
-@@ -385,7 +389,7 @@ s32 CARDFormat(s32 chan) {
+@@ -385,7 +401,7 @@ s32 CARDFormat(s32 chan) {
      return CARD_RESULT_NOCARD;
  
    const auto& card = GET_CARD(chan);
@@ -916,7 +938,7 @@ index 626ce4f..9f9d63e 100644
    card->commit();
    return CARD_RESULT_READY;
  }
-@@ -517,8 +521,12 @@ s32 CARDMount(const s32 chan, void* workArea [[maybe_unused]], CARDCallback deta
+@@ -517,8 +533,12 @@ s32 CARDMount(const s32 chan, void* workArea [[maybe_unused]], CARDCallback deta
    if (chan < 0 || chan >= 2) {
      return CARD_RESULT_FATAL_ERROR;
    }
@@ -931,7 +953,7 @@ index 626ce4f..9f9d63e 100644
  }
  s32 CARDMountAsync(const s32 chan, void* workArea [[maybe_unused]], const CARDCallback detachCallback [[maybe_unused]],
                     const CARDCallback attachCallback [[maybe_unused]]) {
-@@ -578,7 +586,16 @@ s32 CARDRename(const s32 chan, const char* oldName, const char* newName) {
+@@ -578,7 +598,16 @@ s32 CARDRename(const s32 chan, const char* oldName, const char* newName) {
      return CARD_RESULT_NOCARD;
    const auto& card = GET_CARD(chan);
  
@@ -4378,7 +4400,7 @@ index 2f87117..1570745 100644
  
  constexpr uint32_t ClearPipelineConfigVersion = 2;
 diff --git a/lib/gfx/common.cpp b/lib/gfx/common.cpp
-index eff0c65..5b8bda4 100644
+index eff0c65..322b9e4 100644
 --- a/lib/gfx/common.cpp
 +++ b/lib/gfx/common.cpp
 @@ -18,6 +18,8 @@
@@ -4501,7 +4523,7 @@ index eff0c65..5b8bda4 100644
  void set_scissor(const ClipRect& cmd) noexcept {
    if (cmd != g_cachedScissor) {
      push_command(CommandType::SetScissor, Command::Data{.setScissor = cmd});
-@@ -557,16 +604,218 @@ void push_draw_command(clear::DrawData data) {
+@@ -557,16 +604,222 @@ void push_draw_command(clear::DrawData data) {
  
  template <>
  PipelineRef pipeline_ref(const clear::PipelineConfig& config) {
@@ -4523,6 +4545,7 @@ index eff0c65..5b8bda4 100644
 +  bool bgra;
 +  bool peek = false; // GXPeekARGB: read back without waiting
 +  int state = 0; // 0 recorded, 1 encoded, 2 mapping, 3 done
++  wgpu::Future mapped{}; // while mapping, until waited for
 +};
 +static std::mutex g_readbackMutex;
 +static std::vector<std::shared_ptr<CopyReadback>> g_readbacks;
@@ -4688,7 +4711,8 @@ index eff0c65..5b8bda4 100644
 +      }
 +  }
 +  for (auto& rb : maps) {
-+    rb->buffer.MapAsync(wgpu::MapMode::Read, 0, uint64_t{rb->bytesPerRow} * rb->texHeight,
++    const auto future =
++        rb->buffer.MapAsync(wgpu::MapMode::Read, 0, uint64_t{rb->bytesPerRow} * rb->texHeight,
 +                        wgpu::CallbackMode::AllowSpontaneous,
 +                        [rb](wgpu::MapAsyncStatus status, wgpu::StringView message) {
 +                          if (status == wgpu::MapAsyncStatus::Success) {
@@ -4700,6 +4724,8 @@ index eff0c65..5b8bda4 100644
 +                          std::lock_guard lock{g_readbackMutex};
 +                          rb->state = 3;
 +                        });
++    std::lock_guard lock{g_readbackMutex};
++    rb->mapped = future;
 +  }
  }
  
@@ -4722,7 +4748,7 @@ index eff0c65..5b8bda4 100644
    // Push UV transform uniform for tex_copy_conv (crop region in UV space)
    const auto srcW = static_cast<float>(prevPass.targetSize.width);
    const auto srcH = static_cast<float>(prevPass.targetSize.height);
-@@ -581,6 +830,9 @@ void resolve_pass(TextureHandle texture, ClipRect rect, bool clearColor, bool cl
+@@ -581,6 +834,9 @@ void resolve_pass(TextureHandle texture, ClipRect rect, bool clearColor, bool cl
  
    // Populate new render pass from previous
    const auto msaaSamples = prevPass.msaaSamples;
@@ -4732,7 +4758,7 @@ index eff0c65..5b8bda4 100644
    RenderPass newPass{
        .colorView = prevPass.colorView,
        .resolveView = prevPass.resolveView,
-@@ -592,8 +844,8 @@ void resolve_pass(TextureHandle texture, ClipRect rect, bool clearColor, bool cl
+@@ -592,8 +848,8 @@ void resolve_pass(TextureHandle texture, ClipRect rect, bool clearColor, bool cl
        .msaaSamples = msaaSamples,
        .clearColorValue = clearColorValue,
        .clearDepthValue = clearDepthValue,
@@ -4743,7 +4769,7 @@ index eff0c65..5b8bda4 100644
        .hasDepth = prevPass.hasDepth,
        .hasStencil = prevPass.hasStencil,
    };
-@@ -601,14 +853,14 @@ void resolve_pass(TextureHandle texture, ClipRect rect, bool clearColor, bool cl
+@@ -601,14 +857,14 @@ void resolve_pass(TextureHandle texture, ClipRect rect, bool clearColor, bool cl
    current_render_passes().emplace_back(std::move(newPass));
    ++g_currentRenderPass;
  
@@ -4761,7 +4787,7 @@ index eff0c65..5b8bda4 100644
          }),
          .color =
              wgpu::Color{
-@@ -617,12 +869,33 @@ void resolve_pass(TextureHandle texture, ClipRect rect, bool clearColor, bool cl
+@@ -617,12 +873,33 @@ void resolve_pass(TextureHandle texture, ClipRect rect, bool clearColor, bool cl
                  .b = clearColorValue.z(),
                  .a = clearColorValue.w(),
              },
@@ -4795,7 +4821,7 @@ index eff0c65..5b8bda4 100644
  void queue_palette_conv(tex_palette_conv::ConvRequest req) {
    auto& renderPass = current_render_passes()[g_currentRenderPass];
    ASSERT(!renderPass.sealed, "Attempted to append palette conversion to sealed render pass {}", g_currentRenderPass);
-@@ -636,10 +909,18 @@ uint32_t get_sample_count() noexcept {
+@@ -636,10 +913,18 @@ uint32_t get_sample_count() noexcept {
    return current_render_passes()[g_currentRenderPass].msaaSamples;
  }
  
@@ -4814,7 +4840,7 @@ index eff0c65..5b8bda4 100644
  }
  
  static OffscreenCacheEntry get_offscreen_textures(uint32_t width, uint32_t height) {
-@@ -733,6 +1014,7 @@ void begin_offscreen(uint32_t width, uint32_t height) {
+@@ -733,6 +1018,7 @@ void begin_offscreen(uint32_t width, uint32_t height) {
        .hasDepth = true,
        .hasStencil = false,
        .offscreen = true,
@@ -4822,7 +4848,7 @@ index eff0c65..5b8bda4 100644
    };
    current_render_passes().emplace_back(std::move(newPass));
    ++g_currentRenderPass;
-@@ -787,13 +1069,22 @@ void push_draw_command(rmlui::DrawData data) {
+@@ -787,13 +1073,22 @@ void push_draw_command(rmlui::DrawData data) {
  
  template <>
  PipelineRef pipeline_ref(const gx::PipelineConfig& config) {
@@ -4847,7 +4873,7 @@ index eff0c65..5b8bda4 100644
  }
  #endif
  
-@@ -948,6 +1239,7 @@ void shutdown() {
+@@ -948,6 +1243,7 @@ void shutdown() {
    {
      std::lock_guard lock{g_bindGroupCacheMutex};
      g_cachedBindGroups.clear();
@@ -4855,7 +4881,7 @@ index eff0c65..5b8bda4 100644
    }
    {
      std::lock_guard lock{g_samplerCacheMutex};
-@@ -982,6 +1274,7 @@ void shutdown() {
+@@ -982,6 +1278,7 @@ void shutdown() {
  static bool wait_for_staging_buffer(size_t slot) {
    ZoneScopedN("Wait for buffer map");
    map_staging_buffer(slot);
@@ -4863,7 +4889,7 @@ index eff0c65..5b8bda4 100644
    while (true) {
      const auto mappingState = s_mappingStates[slot].load(std::memory_order_acquire);
      if (mappingState == BufferMapState::Mapped) {
-@@ -992,8 +1285,11 @@ static bool wait_for_staging_buffer(size_t slot) {
+@@ -992,8 +1289,11 @@ static bool wait_for_staging_buffer(size_t slot) {
      }
      if (render_worker::is_idle()) {
        g_instance.ProcessEvents();
@@ -4876,7 +4902,7 @@ index eff0c65..5b8bda4 100644
      }
    }
  }
-@@ -1006,8 +1302,8 @@ static size_t acquire_frame_slot() {
+@@ -1006,8 +1306,8 @@ static size_t acquire_frame_slot() {
      }
      if (render_worker::is_idle()) {
        g_instance.ProcessEvents();
@@ -4887,7 +4913,7 @@ index eff0c65..5b8bda4 100644
      }
    }
  }
-@@ -1015,18 +1311,23 @@ static size_t acquire_frame_slot() {
+@@ -1015,18 +1315,23 @@ static size_t acquire_frame_slot() {
  static std::optional<size_t> acquire_mapped_staging_buffer() {
    ZoneScopedN("Acquire mapped staging buffer");
    while (true) {
@@ -4920,7 +4946,7 @@ index eff0c65..5b8bda4 100644
    }
  }
  
-@@ -1076,7 +1377,7 @@ bool begin_frame() {
+@@ -1076,7 +1381,7 @@ bool begin_frame() {
    g_currentRenderPass = 0;
    // Refresh render viewport/scissor from logical in case FB size changed
    g_cachedViewport = gx::map_logical_viewport(gx::g_gxState.logicalViewport);
@@ -4929,7 +4955,7 @@ index eff0c65..5b8bda4 100644
    push_command(CommandType::SetViewport, Command::Data{.setViewport = g_cachedViewport});
    push_command(CommandType::SetScissor, Command::Data{.setScissor = g_cachedScissor});
    begin_pipeline_frame();
-@@ -1106,6 +1407,20 @@ void finish() {
+@@ -1106,6 +1411,20 @@ void finish() {
    }
  }
  
@@ -4950,7 +4976,7 @@ index eff0c65..5b8bda4 100644
  void end_frame(EndFrameCallback callback) {
    ZoneScoped;
    ASSERT(!g_inOffscreen, "end_frame called while offscreen rendering is active");
-@@ -1118,6 +1433,13 @@ void end_frame(EndFrameCallback callback) {
+@@ -1118,6 +1437,13 @@ void end_frame(EndFrameCallback callback) {
    frame.stats.lastIndexSize = frame.indices.size();
    frame.stats.lastStorageSize = frame.storage.size();
    frame.stats.lastTextureUploadSize = frame.textureUpload.size();
@@ -4964,7 +4990,7 @@ index eff0c65..5b8bda4 100644
  
    const size_t frameSlot = g_recordingFrameSlot;
    const uint64_t frameId = frame.frameId;
-@@ -1125,6 +1447,8 @@ void end_frame(EndFrameCallback callback) {
+@@ -1125,6 +1451,8 @@ void end_frame(EndFrameCallback callback) {
    for (auto& array : gx::g_gxState.arrays) {
      array.cachedRange = {};
    }
@@ -4973,7 +4999,7 @@ index eff0c65..5b8bda4 100644
    end_pipeline_frame();
    ++g_frameIndex;
    g_recordingFrame = nullptr;
-@@ -1177,6 +1501,10 @@ static void expire_cached_bind_groups() {
+@@ -1177,6 +1505,10 @@ static void expire_cached_bind_groups() {
    ZoneScoped;
    for (auto it = g_cachedBindGroups.begin(); it != g_cachedBindGroups.end();) {
      if (g_frameIndex - it->second.lastUsedFrame > BindGroupCacheRetainFrames) {
@@ -4984,7 +5010,7 @@ index eff0c65..5b8bda4 100644
        g_cachedBindGroups.erase(it++);
      } else {
        ++it;
-@@ -1308,7 +1636,9 @@ static void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& pa
+@@ -1308,7 +1640,9 @@ static void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& pa
    pass.End();
  
    if (passInfo.captureDepthSnapshot) {
@@ -4995,7 +5021,7 @@ index eff0c65..5b8bda4 100644
    }
  
    if (passInfo.resolveTarget) {
-@@ -1317,17 +1647,18 @@ static void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& pa
+@@ -1317,17 +1651,18 @@ static void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& pa
      const bool needsScaling = dstSize.width != static_cast<uint32_t>(passInfo.resolveRect.width) ||
                                dstSize.height != static_cast<uint32_t>(passInfo.resolveRect.height);
      const bool isDepth = gx::is_depth_format(passInfo.resolveFormat);
@@ -5019,16 +5045,17 @@ index eff0c65..5b8bda4 100644
        tex_copy_conv::run(cmd, convReq);
      } else if (needsScaling) {
        tex_copy_conv::blit(cmd, convReq);
-@@ -1350,16 +1681,98 @@ static void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& pa
+@@ -1350,16 +1685,108 @@ static void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& pa
        };
        cmd.CopyTextureToTexture(&src, &dst, &size);
      }
 +    if (passInfo.readback) {
 +      encode_copy_readback(cmd, passInfo);
 +    }
-+  }
-+}
-+
+   }
+ }
+ 
+-void after_submit() noexcept { depth_peek::after_submit(); }
 +void after_submit() noexcept {
 +  depth_peek::after_submit();
 +  map_copy_readbacks();
@@ -5065,6 +5092,7 @@ index eff0c65..5b8bda4 100644
 +  gpu_synchronize();
 +  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
 +  for (;;) {
++    wgpu::Future future{};
 +    {
 +      std::lock_guard lock{g_readbackMutex};
 +      std::erase_if(g_readbacks, [](const auto& rb) { return rb->state == 3; });
@@ -5076,13 +5104,21 @@ index eff0c65..5b8bda4 100644
 +        g_readbacks.clear();
 +        return;
 +      }
++      for (const auto& rb : g_readbacks)
++        if (!rb->peek && rb->mapped.id != 0) {
++          future = rb->mapped;
++          rb->mapped = {}; // once each: then the loop above looks at its state
++          break;
++        }
 +    }
++    // asleep until the GPU is done: a loop kept a whole core busy a third of the time (Sunshine), the one Dawn or the
++    // sound needs on a PC with two
++    if (future.id != 0 && aurora::webgpu::g_instance.WaitAny(future, 100'000'000) == wgpu::WaitStatus::Success) continue;
 +    aurora::webgpu::g_instance.ProcessEvents();
 +    std::this_thread::yield();
-   }
- }
- 
--void after_submit() noexcept { depth_peek::after_submit(); }
++  }
++}
++
 +// The game changed the bytes of a copy written to its memory (so it must be drawn from them)
 +extern "C" int aurora_copy_ram_modified(const void* dest) {
 +  using namespace aurora::gfx;
@@ -5119,7 +5155,7 @@ index eff0c65..5b8bda4 100644
  #ifdef AURORA_GFX_DEBUG_GROUPS
    std::vector<std::string> lastDebugGroupStack;
  #endif
-@@ -1392,7 +1805,8 @@ static void render_pass(const wgpu::RenderPassEncoder& pass, FramePacket& frame,
+@@ -1392,7 +1819,8 @@ static void render_pass(const wgpu::RenderPassEncoder& pass, FramePacket& frame,
        const auto& vp = cmd.data.setViewport;
        const float minDepth = gx::UseReversedZ ? 1.f - vp.zfar : vp.znear;
        const float maxDepth = gx::UseReversedZ ? 1.f - vp.znear : vp.zfar;
@@ -5129,7 +5165,7 @@ index eff0c65..5b8bda4 100644
      } break;
      case CommandType::SetScissor: {
        const auto& sc = cmd.data.setScissor;
-@@ -1439,13 +1853,21 @@ void render_pass(const wgpu::RenderPassEncoder& pass, u32 idx) {
+@@ -1439,13 +1867,21 @@ void render_pass(const wgpu::RenderPassEncoder& pass, u32 idx) {
    render_pass(pass, frame, frame.renderPasses[idx]);
  }
  
@@ -5154,7 +5190,7 @@ index eff0c65..5b8bda4 100644
    }
    pass.SetPipeline(pipeline);
    g_currentPipeline = ref;
-@@ -1527,17 +1949,24 @@ std::pair<ByteBuffer, Range> map_storage(size_t length) {
+@@ -1527,17 +1963,24 @@ std::pair<ByteBuffer, Range> map_storage(size_t length) {
  
  BindGroupRef bind_group_ref(const WGPUBindGroupDescriptor& descriptor) {
    const auto id = xxh3_hash(descriptor);
@@ -9316,7 +9352,7 @@ index 01a63e5..b7951a9 100644
 +float ws_fill(); // dolnative: the 4:3 picture's share of the screen's width, its sides to fill (0: none)
  } // namespace aurora::gx::fifo
 diff --git a/lib/gx/gx.cpp b/lib/gx/gx.cpp
-index 9ca9036..060d961 100644
+index 9ca9036..c62b24b 100644
 --- a/lib/gx/gx.cpp
 +++ b/lib/gx/gx.cpp
 @@ -1,6 +1,7 @@
@@ -9861,7 +9897,7 @@ index 9ca9036..060d961 100644
    const auto blendState =
        to_blend_state(config.blendMode, config.blendFacSrc, config.blendFacDst, config.blendOp, config.dstAlpha);
 +  // dolnative debugging: AURORA_TRACE_SHADER=<shader hash, as AURORA_DUMP_WGSL names it> prints its pipelines
-+  if (const char* want = std::getenv("AURORA_TRACE_SHADER");
++  if (static const char* const want = std::getenv("AURORA_TRACE_SHADER");
 +      want != nullptr && fmt::format("{:016x}", xxh3_hash(config.shaderConfig)) == want) {
 +    Log.warn("pipeline of {}: depth compare {} func {} update {}, blend mode {} src {} dst {} op {}, dst alpha {:x}, "
 +             "color update {} alpha update {}, cull {}",
