@@ -263,7 +263,6 @@ static void block(void) {
             call_switch_cb(cur->ctx, cur->guest, 0);
         }
         ppc_run_deferred(cur->ctx); /* a DVD or GX callback may wake someone, as an interrupt would */
-        const int all_run = !ppc_deferred_pending();
         /* the retrace interrupt also comes while every thread waits (TP: the main loop waits for a message
            its retrace callback sends) */
         extern LONGLONG vi_idle(PPCContext* c);
@@ -280,7 +279,6 @@ static void block(void) {
             return;
         }
         if (pick(cur)) continue;
-        if (all_run && !console_mode && ppc_deferred_pending()) continue; /* the retrace or an alarm read a file: its end is there */
         if (!next && spins > 1000) {
             thread_dump();
             ppc_fatal(cur->ctx, cur->guest, "every thread is waiting: deadlock");
@@ -525,7 +523,6 @@ void ppc_spin(PPCContext* c) {
     if (inside) { ppc_park(); Sleep(0); ppc_unpark(); return; } /* an interrupt handler that spins itself */
     Thread* me = cur;
     if (!me) return;
-    unsigned run = ppc_deferred_run;
     LONGLONG next = interrupts(c, me);
     waited();
     disc_ready();
@@ -534,9 +531,6 @@ void ppc_spin(PPCContext* c) {
         switch_to(t);
         return;
     }
-    /* a read's end came (or the GPU's): what the loop waits for may be there, it looks before any sleep. A game loads
-       its files piece by piece: a millisecond lost at each one made the stop at the start of a scene longer */
-    if (ppc_deferred_run != run) return;
     LARGE_INTEGER now, freq;
     QueryPerformanceFrequency(&freq);
     QueryPerformanceCounter(&now);
