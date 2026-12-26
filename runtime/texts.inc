@@ -596,3 +596,11 @@
 {"Fluidité", "Smoothness", "Bildfluss", "Fluidez", "Fluidità", "Vloeiendheid"},
 {"Succès", "Achievements", "Erfolge", "Logros", "Obiettivi", "Prestaties"},
 {"Général", "General", "Allgemein", "General", "Generale", "Algemeen"},
+
+// ---- before the game starts, while its shaders are compiled
+{"Préparation des images du jeu, pour jouer sans à-coups", "Preparing the game's graphics, so that it plays without stutter", "Die Grafik des Spiels wird vorbereitet, damit es nicht ruckelt", "Preparando los gráficos del juego para jugar sin tirones", "Preparazione della grafica del gioco, per giocare senza scatti", "De beelden van de game worden voorbereid, zodat hij niet hapert"},
+{"{0} %", "{0}%", "{0} %", "{0} %", "{0}%", "{0}%"},
+{"{0} % · environ {1} s", "{0}% · about {1} s", "{0} % · etwa {1} s", "{0} % · unos {1} s", "{0}% · circa {1} s", "{0}% · ongeveer {1} s"},
+{"{0} % · environ {1} min", "{0}% · about {1} min", "{0} % · etwa {1} Min.", "{0} % · unos {1} min", "{0}% · circa {1} min", "{0}% · ongeveer {1} min"},
+{"Au premier lancement seulement : les suivants seront bien plus rapides.", "Only the first time: the next starts will be much faster.", "Nur beim ersten Start: Danach geht es viel schneller.", "Solo la primera vez: las siguientes serán mucho más rápidas.", "Solo al primo avvio: i successivi saranno molto più rapidi.", "Alleen de eerste keer: daarna start de game veel sneller."},
+{"{0} : jouer tout de suite, avec des à-coups au début", "{0}: play now, with some stutter at first", "{0}: sofort spielen, anfangs mit Rucklern", "{0}: jugar ya, con tirones al principio", "{0}: gioca subito, con qualche scatto all'inizio", "{0}: meteen spelen, met wat haperingen in het begin"},

@@ -240,6 +240,18 @@ extern "C" void overlay_start(SDL_Window* window) {
 
 static bool gamecube(SDL_GamepadType t) { return t == SDL_GAMEPAD_TYPE_GAMECUBE; }
 
+// what is written on the buttons of that controller
+static std::string button(SDL_GamepadButton b) {
+  if (gamecube(g_pad_type)) return b == SDL_GAMEPAD_BUTTON_SOUTH ? "A" : "B";
+  switch (SDL_GetGamepadButtonLabelForType(g_pad_type, b)) {
+  case SDL_GAMEPAD_BUTTON_LABEL_A: return "A";
+  case SDL_GAMEPAD_BUTTON_LABEL_B: return "B";
+  case SDL_GAMEPAD_BUTTON_LABEL_CROSS: return "×";
+  case SDL_GAMEPAD_BUTTON_LABEL_CIRCLE: return "O";
+  default: return b == SDL_GAMEPAD_BUTTON_SOUTH ? "A" : "B";
+  }
+}
+
 // Select and Start held together on one controller; Z and Start on one with no Select (GameCube). The Select of the
 // controllers is remembered: the game is not given the Start that follows it (natives_pad.c)
 static bool pad_combo(const SDL_GamepadButtonEvent& b) {
@@ -646,22 +658,54 @@ static void draw_menu() {
     text(regular, 14, kx + w + 8 * u, y + 1.5f * u, rgb(kSoft), says);
     kx += w + 8 * u + width(regular, 14, says) + 24 * u;
   };
-  // what is written on the buttons of that controller
-  const auto button = [&](SDL_GamepadButton b) -> std::string {
-    if (cube) return b == SDL_GAMEPAD_BUTTON_SOUTH ? "A" : "B";
-    switch (SDL_GetGamepadButtonLabelForType(g_pad_type, b)) {
-    case SDL_GAMEPAD_BUTTON_LABEL_A: return "A";
-    case SDL_GAMEPAD_BUTTON_LABEL_B: return "B";
-    case SDL_GAMEPAD_BUTTON_LABEL_CROSS: return "×";
-    case SDL_GAMEPAD_BUTTON_LABEL_CIRCLE: return "O";
-    default: return b == SDL_GAMEPAD_BUTTON_SOUTH ? "A" : "B";
-    }
-  };
   key(!g_pad ? "F1" : cube ? "Z + Start" : "Select + Start", T("Reprendre"));
   if (inside && rows) key("← →", T("Changer"));
   else if (!inside) key(g_pad ? button(SDL_GAMEPAD_BUTTON_SOUTH) : T("Entrée"), T("Choisir"));
   key(g_pad ? button(SDL_GAMEPAD_BUTTON_EAST) : T("Échap"), T(inside || sure ? "Retour" : "Reprendre"));
   ImGui::End();
+}
+
+// before the game starts, while the shaders it is known to use are compiled (natives_vi.c wait_for_pipelines): left, the
+// seconds it should still take (< 0: not known yet). 1: the player starts the game without waiting
+extern "C" int overlay_prepare(unsigned done, unsigned total, double left) {
+  ImGuiIO& io = ImGui::GetIO();
+  static Uint64 since;
+  static float bar;
+  static bool first = true;
+  if (first) first = false, since = SDL_GetTicks(), ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode_AutoAll);
+  const float w = io.DisplaySize.x, h = io.DisplaySize.y;
+  ImDrawList* d = ImGui::GetForegroundDrawList();
+  g_alpha = 1;
+  d->AddRectFilled(ImVec2(0, 0), io.DisplaySize, rgb(kInk));
+  const Uint64 shown = SDL_GetTicks() - since;
+  if (shown < 400) return 0; // compiled already: over before anything is read
+  const float u = std::clamp(std::min(h / 640.f, w / 900.f), .6f, 4.f);
+  g_alpha = std::min(1.f, float(shown - 400) / 250.f);
+  const auto text = [&](ImFont* f, float size, float y, ImU32 color, const std::string& t) {
+    if (!f) f = ImGui::GetFont();
+    float width = f->CalcTextSizeA(size, FLT_MAX, 0, t.c_str()).x;
+    if (width > w * .9f) size *= w * .9f / width, width = w * .9f;
+    d->AddText(f, size, ImVec2((w - width) / 2, y), color, t.c_str());
+  };
+  const float y = h * .5f - 90 * u, bw = std::min(520 * u, w * .8f), bh = 10 * u, x = (w - bw) / 2;
+  text(g_title, 34 * u, y, rgb(kText), g_name.empty() ? "dolnative" : g_name);
+  text(g_regular, 19 * u, y + 52 * u, rgb(kSoft), T("Préparation des images du jeu, pour jouer sans à-coups"));
+  const float to = total ? float(done) / float(total) : 0;
+  bar = std::max(bar, bar + (to - bar) * std::min(1.f, io.DeltaTime * 8));
+  const float by = y + 96 * u;
+  d->AddRectFilled(ImVec2(x, by), ImVec2(x + bw, by + bh), rgb(kPanel), bh / 2);
+  if (bar * bw > bh) d->AddRectFilled(ImVec2(x, by), ImVec2(x + bar * bw, by + bh), rgb(kAzure), bh / 2);
+  const int percent = int(to * 100);
+  text(g_bold, 18 * u, by + 24 * u, rgb(kText),
+       left < 0 ? T("{0} %", percent)
+       : left < 60 ? T("{0} % · environ {1} s", percent, std::max(5, int(std::ceil(left / 5)) * 5))
+                   : T("{0} % · environ {1} min", percent, int(std::ceil(left / 60))));
+  text(g_regular, 16 * u, by + 58 * u, rgb(kMuted), T("Au premier lancement seulement : les suivants seront bien plus rapides."));
+  text(g_regular, 16 * u, h - 44 * u, rgb(kSoft),
+       T("{0} : jouer tout de suite, avec des à-coups au début", g_pad ? button(SDL_GAMEPAD_BUTTON_SOUTH) : T("Entrée")));
+  g_alpha = 1;
+  if (shown < 1200) return 0; // the press that chose the game in the menu
+  return ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false);
 }
 
 extern "C" void overlay_draw(void) {

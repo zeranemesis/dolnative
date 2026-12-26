@@ -668,30 +668,36 @@ static uint32_t pending_pipelines(void) {
     return (uint32_t)InterlockedCompareExchange((volatile LONG*)&aurora_get_stats()->queuedPipelines, 0, 0);
 }
 
-/* Opt in to finishing known pipelines before the game starts its clocks.
+/* The shaders the game is known to use, finished before it starts its clocks: the game's window shows how far that is, and
+   lets the player start at once. A few seconds once they have been compiled, longer the first time.
    OpenGL/WebGPU build pipelines from the frame loop and cannot wait here. */
 static void wait_for_pipelines(AuroraInfo info) {
     if (info.backend != BACKEND_D3D12 && info.backend != BACKEND_D3D11 && info.backend != BACKEND_VULKAN) return;
+    extern void aurora_set_preparing(int on); /* patched Aurora */
+    extern int overlay_prepare(uint32_t done, uint32_t total, double left); /* 1: the player does not want to wait */
     uint32_t total = pending_pipelines();
     if (!total) return;
-    char title[512], progress[640];
-    snprintf(title, sizeof title, "%s", SDL_GetWindowTitle(info.window));
     ULONGLONG started = GetTickCount64(), last_progress = started;
     uint32_t previous = total, left;
-    while ((left = pending_pipelines()) != 0) {
+    int skipped = 0;
+    aurora_set_preparing(1);
+    while (!skipped && (left = pending_pipelines()) != 0) {
         ULONGLONG now = GetTickCount64();
         if (left != previous) last_progress = now;
-        if (now - last_progress >= 15000 || now - started >= 180000) break;
+        if (now - last_progress >= 60000) break;
         if (left > total) total = left;
-        snprintf(progress, sizeof progress, "%s - Shaders %u/%u", title, total - left, total);
-        SDL_SetWindowTitle(info.window, progress);
         previous = left;
         window_events();
-        Sleep(50);
+        if (aurora_begin_frame()) {
+            double done = total - left, spent = (now - started) / 1000.0;
+            skipped = overlay_prepare(total - left, total, spent > 3 && done ? spent * left / done : -1);
+            aurora_end_frame();
+        }
+        Sleep(15);
     }
-    SDL_SetWindowTitle(info.window, title);
-    fprintf(stderr, "shaders: startup_ms=%llu total=%u remaining=%u\n",
-            (unsigned long long)(GetTickCount64() - started), total, left);
+    aurora_set_preparing(0);
+    fprintf(stderr, "shaders: startup_ms=%llu total=%u remaining=%u%s\n",
+            (unsigned long long)(GetTickCount64() - started), total, pending_pipelines(), skipped ? " (skipped)" : "");
 }
 
 static void compile_shaders(void) {
@@ -756,7 +762,8 @@ void vi_start(void) {
     if (getenv("DOLN_SHADERS")) compile_shaders();
     apply_enhancements();
     overlay_start(info.window);
-    if (env_int("DOLN_WAIT_SHADERS", 0) == 1) wait_for_pipelines(info);
+    /* not in the tests, which have a folder of their own, unless they ask for it */
+    if (env_int("DOLN_WAIT_SHADERS", getenv("DOLN_USER_DIR") == NULL)) wait_for_pipelines(info);
     extern const char* host_disc_path;
     ra_start(host_disc_path);
     extern void aurora_set_guest_memory(const void* base, unsigned size); /* patched Aurora */

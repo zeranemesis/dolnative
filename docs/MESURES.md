@@ -50,12 +50,13 @@ Elles servent à reconstruire le cache graphique après une mise à jour
 du pilote. Les profils isolés (`DOLN_USER_DIR`) sont exclus de cette fusion.
 
 `--wait-shaders` attend les pipelines graphiques connus avant de démarrer le
-jeu avec Direct3D ou Vulkan. La barre de titre indique la progression.
-Pour les lancements ordinaires, le lanceur active cette attente une fois
-la préparation des shaders terminée pour la version installée de chaque jeu.
+jeu avec Direct3D ou Vulkan. La fenêtre du jeu montre la progression, et
+Entrée ou le bouton A lance le jeu sans attendre la fin.
+Les lancements ordinaires attendent toujours ainsi : longtemps la première
+fois, quelques secondes ensuite.
 `$env:DOLN_WAIT_SHADERS = "0"` conserve la compilation en arrière-plan.
 Les essais chronométrés attendent uniquement sur demande.
-Après 15 secondes sans progression ou 180 secondes au total, la compilation
+Après 60 secondes sans progression, la compilation
 continue en arrière-plan. Les shaders inconnus peuvent toujours nécessiter
 une compilation pendant la partie. `--reuse-shaders` copie les bases de
 données graphiques locales dans le profil isolé d’un essai chronométré.

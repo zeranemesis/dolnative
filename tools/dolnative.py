@@ -699,7 +699,7 @@ def main():
             if not supports(exe, "DOLN_WAIT_SHADERS"):
                 sys.exit("this build predates --wait-shaders: use --relink")
             launch_env["DOLN_WAIT_SHADERS"] = "1"
-        elif not args.benchmark and "DOLN_USER_DIR" not in launch_env and shaders_prepared(game, exe, seed):
+        elif not args.benchmark and "DOLN_USER_DIR" not in launch_env:
             launch_env.setdefault("DOLN_WAIT_SHADERS", "1")
         if made:
             launch_env["DOLN_RA_HARDCORE"] = "0"  # not the game RetroAchievements knows
