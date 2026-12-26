@@ -40,21 +40,11 @@ PPC_NATIVE(lb_80019894) {
 extern void g_lb_800195D0_orig(PPCContext* c);
 PPC_NATIVE(lb_800195D0) {
     extern void thread_sleep_until(LONGLONG deadline);
-    static LONGLONG slept;
     g_lb_800195D0_orig(c);
     LARGE_INTEGER now, freq;
+    QueryPerformanceCounter(&now);
     QueryPerformanceFrequency(&freq);
-    /* the read's end comes now, not after a millisecond of sleep: a scene reads tens of files one after the other, and
-       that alone made a third of the stop at its start. The alarms still come every 4 ms */
-    unsigned run = ppc_deferred_run;
-    PPCContext saved = *c;
-    ppc_run_deferred(c);
-    *c = saved;
-    QueryPerformanceCounter(&now);
-    if (ppc_deferred_run != run && now.QuadPart - slept < freq.QuadPart / 250) return;
     thread_sleep_until(now.QuadPart + freq.QuadPart / 1000);
-    QueryPerformanceCounter(&now);
-    slept = now.QuadPart;
 }
 
 /* a movie's end: waits for its last read */
