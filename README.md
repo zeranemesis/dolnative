@@ -165,7 +165,7 @@ qu'il lit aussi lancé à la main :
 | Plein écran | `DOLN_FULLSCREEN` | 0, 1 |
 | Synchronisation verticale | `DOLN_VSYNC` | 0, 1 |
 | Jeux PAL en 60 Hz (si le jeu le propose : Sunshine passe à 30 i/s, même vitesse de jeu) | `DOLN_PAL60` | 0, 1 |
-| Fréquence d'images (rendu haute fréquence interpolé, ex. Sunshine : simulation à 30 Hz, rendu jusqu'à 240 i/s) | `DOLN_TARGET_FPS` | 0 (console), 60, 120, 144, 240 |
+| Fréquence d'images : des images ajoutées entre celles du jeu, à la même vitesse. Éditions européennes de Mario Kart, Sunshine, Luigi's Mansion, The Wind Waker, Twilight Princess, Metroid Prime, Mario Party 5 à 7, et Mario Party 4 ; sans effet sur les autres. Un jeu à 25 i/s passe à 50 | `DOLN_TARGET_FPS` | 0 (console), 60, 120, 144, 240 |
 | Compteur d'images par seconde | `DOLN_FPS` | 0, 1 |
 | RetroAchievements (connexion en jeu par F1, seul le jeton de session est gardé) | `DOLN_RA` | 1 (défaut), 0 |
 | Mode hardcore (le serveur peut le refuser : dolnative n'est pas un émulateur reconnu) | `DOLN_RA_HARDCORE` | 0, 1 |

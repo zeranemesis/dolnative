@@ -270,7 +270,7 @@ static std::vector<Game> find_games(std::vector<std::wstring> folders) {
 }
 
 // ---- the settings, kept in menu.json; each one an index into its values, 0 the console's look ----
-enum { LANGUAGE, SCALE, ASPECT, SIDES, MSAA, ANISOTROPY, FULLSCREEN, VSYNC, PAL60, TARGET_FPS, FPS, BACKEND, RA, RA_HARDCORE, CONSOLE, kChoices };
+enum { LANGUAGE, SCALE, ASPECT, SIDES, MSAA, ANISOTROPY, FULLSCREEN, VSYNC, PAL60, TARGET_FPS, FPS, BACKEND, RA, RA_HARDCORE, CONSOLE, PRESET, kChoices };
 struct Choice {
   const char* key;                    // in menu.json
   const wchar_t* label;
@@ -306,8 +306,9 @@ static const Choice kChoiceList[kChoices] = {
    L"(Super Mario Sunshine : 30 images par seconde au lieu de 25, à la même vitesse de jeu). Sans effet sur les autres jeux."},
   {"target_fps", L"Fréquence d'images", {"0", "60", "120", "144", "240"},
    {L"Natif (console)", L"60 i/s", L"120 i/s", L"144 i/s", L"240 i/s"},
-   L"Rendu haute fréquence avec interpolation (Super Mario Sunshine : simulation fixe à 30 Hz, rendu jusqu'à 240 i/s). "
-   L"Modifiable aussi en jeu via F1."},
+   L"Ajoute des images entre celles du jeu, à la même vitesse de jeu : Mario Kart, Mario Party 4 à 7, Super Mario Sunshine, "
+   L"Luigi's Mansion, The Wind Waker, Twilight Princess et Metroid Prime. Les autres jeux gardent leur fréquence d'origine. "
+   L"Un jeu à 25 i/s passe à 50 : « Jeux PAL en 60 Hz » donne 60 s'il le propose. Modifiable aussi en jeu (F1)."},
   {"fps", L"Images par seconde", {"0", "1"}, {L"Masquées", L"Affichées"},
    L"Un compteur d'images par seconde dans le coin de l'image."},
   {"backend", L"Interface graphique", {"d3d12", "d3d11", "vulkan"}, {L"Automatique", L"Direct3D 11", L"Vulkan"},
@@ -321,10 +322,20 @@ static const Choice kChoiceList[kChoices] = {
   {"console", L"Console d'origine", {"0", "1"}, {L"Non", L"Oui"},
    L"Le jeu comme sur la GameCube : image 640×480 en 4:3 avec son filtre, cadence d'origine, temps de chargement du lecteur "
    L"de disque et réactivité des manettes. Ce réglage passe avant la résolution, le format, le lissage et la fréquence d'images."},
+  {"preset", L"Configuration", {"custom", "eco", "balanced", "ultra"}, {L"Personnalisée", L"Éco (2×)", L"Équilibré (3×)", L"Ultra (4×)"},
+   L"Règle d'un coup la résolution, l'anticrénelage et le filtrage, pour tous les jeux. Éco convient aux petits PC. "
+   L"Les mêmes choix sont dans le menu en jeu (F1)."},
 };
+// the presets, as the in-game menu sets them (overlay.cpp): SCALE, MSAA and ANISOTROPY; 0: none of them
+static constexpr int kPresets[][3] = {{1, 0, 2}, {2, 1, 3}, {3, 0, 4}};
+static int preset_of(const int* choice) {
+  for (int p = 0; p < int(std::size(kPresets)); ++p)
+    if (choice[SCALE] == kPresets[p][0] && choice[MSAA] == kPresets[p][1] && choice[ANISOTROPY] == kPresets[p][2]) return p + 1;
+  return 0;
+}
 // what the original console decides by itself
 static bool console_rules(const int* choice, int o) {
-  return choice[CONSOLE] && (o == SCALE || o == ASPECT || o == SIDES || o == MSAA || o == ANISOTROPY || o == TARGET_FPS);
+  return choice[CONSOLE] && (o == PRESET || o == SCALE || o == ASPECT || o == SIDES || o == MSAA || o == ANISOTROPY || o == TARGET_FPS);
 }
 struct Settings {
   int choice[kChoices] = {}; // all 0: the game as the console shows it
@@ -368,6 +379,7 @@ static Settings load_settings() {
     for (size_t i = 0; i < kChoiceList[c].names.size(); ++i)
       if (v == kChoiceList[c].names[i]) s.choice[c] = int(i);
   }
+  s.choice[PRESET] = preset_of(s.choice);
   if (const std::string v = json_value(text, "folders"); !v.empty()) { // ';' between folders
     s.folders.clear();
     std::wstring all = widen(v);
@@ -692,7 +704,7 @@ int main(int argc, char** argv) {
   // the settings as they are shown: a title (null: under the one before), then the setting
   static const struct { const wchar_t* title; int option; } kSettingsShown[] = {
     {L"Mode de jeu", CONSOLE},
-    {L"Affichage", ASPECT}, {nullptr, SIDES}, {nullptr, SCALE}, {nullptr, MSAA}, {nullptr, ANISOTROPY}, {nullptr, FULLSCREEN},
+    {L"Affichage", PRESET}, {nullptr, ASPECT}, {nullptr, SIDES}, {nullptr, SCALE}, {nullptr, MSAA}, {nullptr, ANISOTROPY}, {nullptr, FULLSCREEN},
     {L"Fluidité", TARGET_FPS}, {nullptr, VSYNC}, {nullptr, PAL60}, {nullptr, FPS}, {nullptr, BACKEND},
     {L"Succès", RA}, {nullptr, RA_HARDCORE},
     {L"Général", LANGUAGE}, {nullptr, kChoices}, {nullptr, kChoices + 1}};
@@ -950,7 +962,14 @@ int main(int argc, char** argv) {
   auto change = [&](int delta) { // the chosen setting's value
     if (option < kChoices) {
       const int n = int(kChoiceList[option].values.size());
-      settings.choice[option] = (settings.choice[option] + delta + n) % n;
+      int& value = settings.choice[option];
+      value = (value + delta + n) % n;
+      if (option == PRESET && !value) value = delta < 0 ? n - 1 : 1; // "custom" is seen, not chosen
+      if (option == PRESET) {
+        const int* p = kPresets[value - 1];
+        settings.choice[SCALE] = p[0], settings.choice[MSAA] = p[1], settings.choice[ANISOTROPY] = p[2];
+      }
+      settings.choice[PRESET] = preset_of(settings.choice);
       save_settings(settings);
       if (option == BACKEND) stop_background(), background_tried.clear(), next_background = 0; // its own shaders
       apply_language(settings);

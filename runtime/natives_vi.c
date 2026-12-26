@@ -198,7 +198,9 @@ LONGLONG qpc(void) { LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.Quad
 static void present(void) {
     static unsigned frames;
     extern volatile unsigned vi_frames_shown;
+    extern void redraw_tick(void);
     vi_frames_shown++;
+    redraw_tick();
     /* DOLN_HEAPCHECK: check the host heap once per image, to find the image where something overruns a buffer */
     static int heapcheck = -1;
     if (heapcheck < 0) heapcheck = getenv("DOLN_HEAPCHECK") != NULL;

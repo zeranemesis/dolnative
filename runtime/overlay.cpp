@@ -26,6 +26,7 @@ void ra_draw_popups(void); // achievements.cpp
 void ra_draw_menu(void (*save_setting)(const char*, const char*));
 void VISetFrameBufferScale(float scale);
 void vi_set_aspect(int mode); // natives_vi.c: 4:3, or widescreen with the HUD at the edges
+int redraw_absent(void); // redraw.c: images asked for that this game cannot give
 void vi_set_target_fps(double fps); // natives_vi.c: live FPS selector (0=native, 60/120/144/240)
 void aurora_enable_vsync(bool enabled);
 extern int console_mode; // host.c: the original console, nothing to choose for its picture
@@ -249,6 +250,7 @@ extern "C" void overlay_draw(void) {
     vi_set_aspect(g_aspect), save_setting("aspect", kAspectNames[g_aspect]);
   if (combo(T("Fréquence d'images"), g_target_fps, kTargetFpsShown))
     vi_set_target_fps(std::atof(kTargetFpsNames[g_target_fps])), save_setting("target_fps", kTargetFpsNames[g_target_fps]);
+  if (g_target_fps && redraw_absent()) ImGui::TextDisabled("%s", T("Ce jeu garde ici sa fréquence d'origine.").c_str());
   }
   if (ImGui::Checkbox(T("Plein écran").c_str(), &g_fullscreen)) {
     if (g_window) SDL_SetWindowFullscreen(g_window, g_fullscreen);
