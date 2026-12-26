@@ -9397,7 +9397,7 @@ index 01a63e5..b7951a9 100644
 +float ws_fill(); // dolnative: the 4:3 picture's share of the screen's width, its sides to fill (0: none)
  } // namespace aurora::gx::fifo
 diff --git a/lib/gx/gx.cpp b/lib/gx/gx.cpp
-index 9ca9036..c62b24b 100644
+index 9ca9036..30fe849 100644
 --- a/lib/gx/gx.cpp
 +++ b/lib/gx/gx.cpp
 @@ -1,6 +1,7 @@
@@ -10039,7 +10039,7 @@ index 9ca9036..c62b24b 100644
        .cullMode = cullMode,
        .blendMode = g_gxState.blendMode,
        .blendFacSrc = g_gxState.blendFacSrc,
-@@ -875,10 +1196,85 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
+@@ -875,10 +1196,87 @@ void populate_pipeline_config(PipelineConfig& config, GXPrimitive primitive, GXV
        .polygonOffsetScaleBits = std::bit_cast<uint32_t>(polygonOffsetScale),
        .polygonOffsetClampBits = std::bit_cast<uint32_t>(g_gxState.clamp),
        .depthCompare = g_gxState.depthCompare,
@@ -10078,6 +10078,8 @@ index 9ca9036..c62b24b 100644
 +      }
 +    }
 +    const auto& sc = g_gxState.logicalScissor;
++    const auto& fog = g_gxState.fog;
++    Log.warn("  fog type {} a {} b {} c {} colour {:.2f},{:.2f},{:.2f}", underlying(fog.type), fog.a, fog.b, fog.c, fog.color[0], fog.color[1], fog.color[2]);
 +    Log.warn("  scissor {}x{}+{}+{} cull {} tev {} alpha cmp {}/{} {}/{}", sc.width, sc.height, sc.x, sc.y,
 +             underlying(config.cullMode), config.shaderConfig.tevStageCount,
 +             underlying(config.shaderConfig.alphaCompare.comp0), config.shaderConfig.alphaCompare.ref0,
@@ -10126,7 +10128,7 @@ index 9ca9036..c62b24b 100644
  }
  
  GXBindGroups build_bind_groups(const ShaderInfo& info) noexcept {
-@@ -1013,7 +1409,7 @@ void shutdown() noexcept {
+@@ -1013,7 +1411,7 @@ void shutdown() noexcept {
  
  static wgpu::AddressMode wgpu_address_mode(GXTexWrapMode mode) {
    switch (mode) {
