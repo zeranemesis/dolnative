@@ -523,6 +523,7 @@ void ppc_spin(PPCContext* c) {
     if (inside) { ppc_park(); Sleep(0); ppc_unpark(); return; } /* an interrupt handler that spins itself */
     Thread* me = cur;
     if (!me) return;
+    unsigned run = ppc_deferred_run;
     LONGLONG next = interrupts(c, me);
     waited();
     disc_ready();
@@ -531,6 +532,7 @@ void ppc_spin(PPCContext* c) {
         switch_to(t);
         return;
     }
+    if (run != ppc_deferred_run) return; /* a callback came: the game looks again before it sleeps (Mario Party slept 1 ms for each copy from audio memory, already over) */
     LARGE_INTEGER now, freq;
     QueryPerformanceFrequency(&freq);
     QueryPerformanceCounter(&now);
