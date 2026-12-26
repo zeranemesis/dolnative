@@ -341,7 +341,7 @@ FILE* host_open_data(const char* name) {
     return fopen(path, "rb");
 }
 
-typedef struct { char name[160]; unsigned self, total; } FnSample;
+typedef struct { char name[200]; unsigned self, total; } FnSample;
 static FnSample fn_samples[4096];
 static int fn_count;
 static int by_fn_self(const void* a, const void* b) { return (int)((const FnSample*)b)->self - (int)((const FnSample*)a)->self; }
@@ -357,7 +357,14 @@ static void fn_name(uint64_t addr, char* out, size_t size) {
     sym->SizeOfStruct = sizeof(SYMBOL_INFO);
     sym->MaxNameLen = 255;
     DWORD64 disp = 0;
-    if (SymFromAddr(GetCurrentProcess(), addr, &disp, sym)) snprintf(out, size, "%s!%s", m, sym->Name);
+    if (SymFromAddr(GetCurrentProcess(), addr, &disp, sym)) {
+        DWORD64 base;
+        PRUNTIME_FUNCTION fn = RtlLookupFunctionEntry(addr, &base, NULL);
+        /* a static function is not in the PDB: the name found is that of a public one before it (chained entries of the
+           same function: named by that one too, so the offset is shown with it) */
+        if (fn && base + fn->BeginAddress > addr - disp) snprintf(out, size, "%s!%s +0x%llx", m, sym->Name, (unsigned long long)(base + fn->BeginAddress - (addr - disp)));
+        else snprintf(out, size, "%s!%s", m, sym->Name);
+    }
     else snprintf(out, size, "%s!0x%llx", m, (unsigned long long)(addr - (uintptr_t)mod));
 }
 static void profile_report(unsigned n) {
@@ -370,7 +377,7 @@ static void profile_report(unsigned n) {
     unsigned frames = 0;
     for (unsigned i = 0; i < (1u << 16); i++) {
         if (!samples[i].addr) continue;
-        char name[160];
+        char name[200];
         fn_name(samples[i].addr, name, sizeof name);
         int k = 0;
         while (k < fn_count && strcmp(fn_samples[k].name, name)) k++;
