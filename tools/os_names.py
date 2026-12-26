@@ -1057,6 +1057,10 @@ def name_functions(read, lines):
                 new[i] = "GXSetViewport"
                 if vp:
                     new[next(f[0] for f in funcs if f[2] == vp)] = "AXInit" if "AXInit" not in by_name else f"fn_{vp:08X}"
+            # GXSetViewportJitter, right before it. Translated, it sent the depth range the native GXInit never put in the
+            # game's memory, 0: all at one depth, the last drawn over the rest (Budokai 2's fighters under their black outline)
+            elif s == 0x58 and not jitter and port_symbols.UNNAMED.match(n) and inner in __import__("call_names").calls(read, a, s):
+                new[i] = "GXSetViewportJitter"
     for i, n, a, s in funcs:
         if 0x40 <= s <= 0xA0 and {0x3800101C, 0x3800101F} <= {w & 0xFC1FFFFF for (w,) in struct.iter_unpack(">I", (read(a, s) or b"")[:s & ~3])}:
             new[i] = "GXSetZScaleOffset"
@@ -1069,6 +1073,11 @@ def name_functions(read, lines):
 
 
 def _selftest():
+    # GXSetViewportJitter: the unnamed 0x58-byte function that calls __GXSetViewport, right after it
+    code = {0x80001000: struct.pack(">I", BLR).ljust(0x90, b"\0"), 0x80001090: struct.pack(">2I", 0x4BFFFF71, BLR).ljust(0x58, b"\0")}
+    out, _ = name_functions(lambda a, s: code.get(a, b"\0" * s)[:s], [
+        "__GXSetViewport = .text:0x80001000; // type:function size:0x90", "fn_80001090 = .text:0x80001090; // type:function size:0x58"])
+    assert out[1].startswith("GXSetViewportJitter ="), out
     # SIProbe on a game's function with its code, far away: the one beside SIGetType gets it
     code = {0x80001000: struct.pack(">3I", 0x7C0802A6, 0x48000101, BLR), 0x80009000: struct.pack(">3I", 0x7C0802A6, 0x4BFFF001, BLR)}
     out, _ = name_functions(lambda a, s: code.get(a, b"\0" * s)[:s], [
