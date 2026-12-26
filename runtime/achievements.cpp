@@ -306,6 +306,15 @@ static const char* bucket_name(const rc_client_achievement_bucket_t& b) {
 }
 
 // the RetroAchievements part of the in-game menu
+// the achievements won and to win, for the in-game menu's first page; 0: no account or none for this game
+extern "C" int ra_progress(int* won, int* all) {
+  if (!g_client || !rc_client_is_game_loaded(g_client)) return 0;
+  rc_client_user_game_summary_t s{};
+  rc_client_get_user_game_summary(g_client, &s);
+  *won = int(s.num_unlocked_achievements), *all = int(s.num_core_achievements);
+  return *all > 0;
+}
+
 extern "C" void ra_draw_menu(void (*save_setting)(const char*, const char*)) {
   if (!g_client) {
     ImGui::TextDisabled("%s", T("Désactivés (DOLN_RA=0).").c_str());

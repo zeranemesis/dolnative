@@ -483,6 +483,14 @@
 
 // ---- the in-game menu (F1)
 {"Pause", "Pause", "Pause", "Pausa", "Pausa", "Pauze"},
+{"Petits PC", "Small PCs", "Kleine PCs", "PC pequeños", "PC piccoli", "Kleine pc's"},
+{"PC récents", "Recent PCs", "Neuere PCs", "PC recientes", "PC recenti", "Recente pc's"},
+{"Cartes puissantes", "Powerful cards", "Starke Grafikkarten", "Gráficas potentes", "Schede potenti", "Krachtige kaarten"},
+{"Cette partie", "This session", "Diese Sitzung", "Esta sesión", "Questa sessione", "Deze sessie"},
+{"Vitesse", "Speed", "Tempo", "Velocidad", "Velocità", "Snelheid"},
+{"{0} min", "{0} min", "{0} Min.", "{0} min", "{0} min", "{0} min"},
+{"{0} h {1} min", "{0} h {1} min", "{0} Std. {1} Min.", "{0} h {1} min", "{0} h {1} min", "{0} u {1} min"},
+{"images par seconde avant la pause", "frames per second before the pause", "Bilder pro Sekunde vor der Pause", "imágenes por segundo antes de la pausa", "fotogrammi al secondo prima della pausa", "beelden per seconde voor de pauze"},
 {"Reprendre", "Resume", "Weiterspielen", "Reanudar", "Riprendi", "Hervatten"},
 {"Vraiment quitter ?", "Really quit?", "Wirklich beenden?", "¿Salir de verdad?", "Uscire davvero?", "Echt afsluiten?"},
 {"Ce qui n'est pas sauvegardé dans le jeu sera perdu.", "What is not saved in the game will be lost.", "Was im Spiel nicht gespeichert ist, geht verloren.", "Se perderá lo que no esté guardado en el juego.", "Ciò che non è salvato nel gioco andrà perso.", "Wat niet in het spel is opgeslagen, gaat verloren."},

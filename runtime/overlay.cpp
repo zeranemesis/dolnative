@@ -3,6 +3,7 @@
 // The settings are kept in %LOCALAPPDATA%\dolnative\menu.json, as the game menu (menu/) keeps them.
 #define _CRT_SECURE_NO_WARNINGS
 #include <imgui.h>
+#include <imgui_internal.h> // ShadeVertsLinearColorGradientKeepAlpha
 #include <SDL3/SDL.h>
 #include <aurora/aurora.h>
 #include <aurora/event.h>
@@ -26,6 +27,8 @@ using texts::T;
 extern "C" {
 void ra_draw_popups(void); // achievements.cpp
 void ra_draw_menu(void (*save_setting)(const char*, const char*));
+int ra_progress(int* won, int* all);
+extern const char* host_disc_path; // host.c
 void VISetFrameBufferScale(float scale);
 void vi_set_aspect(int mode); // natives_vi.c: 4:3, or widescreen with the HUD at the edges
 int redraw_absent(void); // redraw.c: images asked for that this game cannot give
@@ -38,6 +41,8 @@ extern int console_mode; // host.c: the original console, nothing to choose for 
 static bool g_open, g_was_open, g_fps, g_vsync;
 static SDL_Window* g_window;
 static std::string g_name = "dolnative"; // the game's, given by the game menu
+static float g_rate;        // images a second, just before the menu was opened
+static Uint64 g_played;     // milliseconds played since the game started, the menu apart
 static ImFont *g_regular, *g_bold, *g_title; // the menu's, larger than the messages'
 
 static const char* kScaleNames[] = {"1", "2", "3", "4", "window"};
@@ -281,14 +286,18 @@ static void check_batteries() {
 }
 
 // ---- the menu: the game's picture stays in sight on the right; the pages on the left, their settings beside them ----
-static constexpr ImU32 rgb(uint32_t c, float a = 1) {
-  return IM_COL32(c >> 16 & 255, c >> 8 & 255, c & 255, int(a * 255));
+static float g_alpha = 1; // of what is being drawn: a page comes in
+static ImU32 rgb(uint32_t c, float a = 1) { return IM_COL32(c >> 16 & 255, c >> 8 & 255, c & 255, int(a * g_alpha * 255)); }
+static ImU32 mix(uint32_t a, uint32_t b, float t) {
+  const auto one = [&](int shift) { return uint32_t((a >> shift & 255) + (float(b >> shift & 255) - float(a >> shift & 255)) * t) << shift; };
+  return rgb(one(16) | one(8) | one(0));
 }
 // the game menu's colours (menu/look.hpp)
 enum : uint32_t { kInk = 0x0C0E1A, kPanel = 0x1A1D31, kSilver = 0xF1F4FA, kDark = 0x23244A, kAzure = 0x27A9F0, kText = 0xFFFFFF, kSoft = 0xD5D9EA,
-                  kMuted = 0x9FA5C2, kReady = 0x4FD1A5, kTodo = 0xF5B041 };
+                  kMuted = 0x9FA5C2, kReady = 0x4FD1A5, kTodo = 0xF5B041, kViolet = 0x8B7BFF, kRed = 0xFF7A7A };
 enum { RESUME, IMAGE, SMOOTH, SUCCESS, QUIT, kPages };
 static const char* kPageShown[] = {"Reprendre", "Affichage", "Fluidité", "Succès", "Quitter le jeu"};
+static constexpr uint32_t kPageColor[] = {kReady, kAzure, kViolet, kTodo, kRed};
 static constexpr int kImageRows[] = {PRESET, SCALE, ASPECT, SIDES, FULLSCREEN, MSAA, ANISOTROPY, CONSOLE};
 static constexpr int kSmoothRows[] = {TARGET_FPS, VSYNC, PAL60, FPS, BACKEND};
 
@@ -306,13 +315,51 @@ static void icon(ImDrawList* d, int page, ImVec2 c, float r, ImU32 color) { // c
   if (page == QUIT) d->AddLine(at(-.7f, -.7f), at(.7f, .7f), color, w), d->AddLine(at(-.7f, .7f), at(.7f, -.7f), color, w);
 }
 
+// the disc's own picture (opening.bnr, 96x32 RGB5A3 in 4x4 tiles), four times larger so that it stays sharp
+static ImTextureID banner() {
+  static ImTextureID made = 0;
+  static bool tried;
+  if (tried) return made;
+  tried = true;
+  FILE* f = host_disc_path ? std::fopen(host_disc_path, "rb") : nullptr;
+  if (!f) return made;
+  const auto read = [&](uint32_t at, void* to, size_t n) { return !std::fseek(f, long(at), SEEK_SET) && std::fread(to, 1, n, f) == n; };
+  const auto be = [](const uint8_t* p) { return uint32_t(p[0]) << 24 | p[1] << 16 | p[2] << 8 | p[3]; };
+  uint8_t h[8], b[96 * 32 * 2];
+  std::vector<uint8_t> fst;
+  if (read(0x424, h, 8) && be(h) < 0x7FFFFFFF && be(h + 4) >= 12 && be(h + 4) < (8u << 20)) fst.resize(be(h + 4));
+  if (!fst.empty() && read(be(h), fst.data(), fst.size())) {
+    const size_t n = be(&fst[8]), names = n * 12;
+    fst.push_back(0);
+    for (size_t i = 1; i < n && names < fst.size() - 1 && !made; ++i) {
+      const uint8_t* e = &fst[i * 12];
+      const size_t name = names + (be(e) & 0xFFFFFF);
+      if (e[0] || name >= fst.size() || std::strcmp(reinterpret_cast<const char*>(&fst[name]), "opening.bnr")) continue;
+      if (be(e + 4) > 0x7FFFFFFF - 0x20 || !read(be(e + 4) + 0x20, b, sizeof b)) break;
+      std::vector<uint8_t> out(384 * 128 * 4);
+      for (int y = 0; y < 128; ++y)
+        for (int x = 0; x < 384; ++x) {
+          const int sx = x / 4, sy = y / 4, at = ((sy / 4 * 24 + sx / 4) * 16 + sy % 4 * 4 + sx % 4) * 2;
+          const int v = b[at] << 8 | b[at + 1];
+          uint8_t* o = &out[size_t(y * 384 + x) * 4];
+          if (v & 0x8000) o[0] = uint8_t((v >> 10 & 31) * 255 / 31), o[1] = uint8_t((v >> 5 & 31) * 255 / 31), o[2] = uint8_t((v & 31) * 255 / 31), o[3] = 255;
+          else o[0] = uint8_t((v >> 8 & 15) * 17), o[1] = uint8_t((v >> 4 & 15) * 17), o[2] = uint8_t((v & 15) * 17), o[3] = uint8_t((v >> 12 & 7) * 255 / 7);
+        }
+      made = aurora_imgui_add_texture(384, 128, out.data());
+    }
+  }
+  std::fclose(f);
+  return made;
+}
+
 static void draw_menu() {
   static int page, row;       // the page chosen, the setting chosen in it
   static bool inside, sure;   // in the page's settings; "quit" asked once
-  static float shown, bar_y, row_y, dim; // what slides
+  static float shown, bar_y, row_y, dim, turn, knob[kSettings]; // what slides
+  static int last;
   ImGuiIO& io = ImGui::GetIO();
-  if (!g_was_open) page = RESUME, row = 0, inside = sure = false, shown = 0, bar_y = row_y = -1, dim = 0;
-  const float u = std::clamp(io.DisplaySize.y / 760.f, .7f, 4.f), step = std::min(io.DeltaTime, .05f);
+  if (!g_was_open) page = RESUME, row = 0, inside = sure = false, shown = turn = 0, bar_y = row_y = -1, dim = 0, last = -1;
+  const float u = std::clamp(std::min(io.DisplaySize.y / 640.f, io.DisplaySize.x / 900.f), .6f, 4.f), step = std::min(io.DeltaTime, .05f);
   const auto slide = [&](float& at, float to, float speed) { at = at < 0 || std::abs(to - at) < .5f ? to : at + (to - at) * std::min(1.f, step * speed); };
   shown += (1 - shown) * std::min(1.f, step * 16);
 
@@ -366,22 +413,31 @@ static void draw_menu() {
   const float W = io.DisplaySize.x, H = io.DisplaySize.y, foot = 44 * u, away = (1 - shown) * -60 * u;
   slide(dim, inside && page == IMAGE ? 1.f : 60.f, 12);
   d->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), rgb(kInk, dim / 100 * shown));
-  const float left = 300 * u, wide = 500 * u;
+  const float left = 278 * u, wide = 500 * u;
   const bool paged = page != RESUME && page != QUIT;
   d->AddRectFilled(ImVec2(0, 0), ImVec2(left + away, H), rgb(kInk, .95f));
   if (paged) d->AddRectFilled(ImVec2(left + away, 0), ImVec2(left + wide + away, H), rgb(kPanel, .95f));
   const float edge = (paged ? left + wide : left) + away;
   d->AddRectFilledMultiColor(ImVec2(edge, 0), ImVec2(edge + 26 * u, H), rgb(0, .45f), rgb(0, 0), rgb(0, 0), rgb(0, .45f));
-  d->AddRectFilledMultiColor(ImVec2(away, 0), ImVec2(left + away, 150 * u), rgb(0x3A3F9E, .75f), rgb(0x27A9F0, .30f), rgb(kInk, 0), rgb(kInk, 0));
+  d->AddRectFilledMultiColor(ImVec2(away, 0), ImVec2(left + away, 150 * u), rgb(0x4B3FC4, .85f), rgb(0x27A9F0, .45f), rgb(kInk, 0), rgb(kInk, 0));
+  if (last != page) last = page, turn = 0;
+  turn += (1 - turn) * std::min(1.f, step * 14);
 
   // left: the game, then the pages
   const float x = 24 * u + away;
-  text(bold, 14, x, 26 * u, rgb(kAzure), T("Pause"));
-  const float large = width(title, 26, g_name) > left - 48 * u ? 20.f : 26.f; // two lines then
-  d->PushClipRect(ImVec2(away, 0), ImVec2(left + away - 12 * u, 116 * u), true);
-  text(title, large, x, 46 * u, rgb(kText), g_name, left - 48 * u);
+  text(bold, 14, x, 16 * u, rgb(0xBFE6FF), T("Pause"));
+  const float inner = left - 48 * u, picture = inner / 3; // the banner is three times as wide as it is high
+  const ImTextureID cover = banner();
+  if (cover) {
+    d->AddRectFilled(ImVec2(x - 3 * u, 39 * u), ImVec2(x + inner + 3 * u, 45 * u + picture), rgb(kText, .16f), 9 * u);
+    d->AddImageRounded(cover, ImVec2(x, 42 * u), ImVec2(x + inner, 42 * u + picture), ImVec2(0, 0), ImVec2(1, 1), rgb(kText), 7 * u);
+  }
+  const float named = cover ? 52 * u + picture : 46 * u;
+  const float large = cover || width(title, 24, g_name) > inner ? 17.f : 24.f; // two lines then
+  const float top = 180 * u, tall = 48 * u;
+  d->PushClipRect(ImVec2(away, 0), ImVec2(left + away - 12 * u, top - 4 * u), true);
+  text(title, large, x, named, rgb(kText), g_name, inner);
   d->PopClipRect();
-  const float top = 138 * u, tall = 46 * u;
   slide(bar_y, top + page * tall, 22);
   d->AddRectFilled(ImVec2(12 * u + away, bar_y), ImVec2(left - 12 * u + away, bar_y + tall - 6 * u), inside ? rgb(0x34395F) : rgb(kSilver), 9 * u);
   if (inside) d->AddRectFilled(ImVec2(12 * u + away, bar_y + 9 * u), ImVec2(16 * u + away, bar_y + tall - 15 * u), rgb(kAzure), 2 * u);
@@ -392,11 +448,32 @@ static void draw_menu() {
       if (click) inside = false, sure = sure && page == p, page = pressed = p, row = 0, row_y = -1;
     }
     const bool on = p == page && !inside;
-    icon(d, p, ImVec2(36 * u + away, y + 20 * u), 8 * u, rgb(on ? kDark : p == page ? kAzure : kMuted));
-    text(bold, 17, 60 * u + away, y + 9 * u, rgb(on ? kDark : p == page ? kText : kSoft), T(p == QUIT && sure ? "Vraiment quitter ?" : kPageShown[p]));
+    d->AddRectFilled(ImVec2(21 * u + away, y + 6 * u), ImVec2(51 * u + away, y + 36 * u), rgb(kPageColor[p], on || p == page ? 1.f : .22f), 8 * u);
+    icon(d, p, ImVec2(36 * u + away, y + 21 * u), 7.5f * u, on || p == page ? rgb(kInk) : rgb(kPageColor[p]));
+    text(bold, 18, 62 * u + away, y + 9 * u, rgb(on ? kDark : p == page ? kText : kSoft), T(p == QUIT && sure ? "Vraiment quitter ?" : kPageShown[p]));
     if (p == RESUME) text(bold, 14, left - 24 * u + away - width(bold, 14, "F1"), y + 11 * u, rgb(on ? kDark : kMuted), "F1");
   }
-  if (sure) text(regular, 14, x, top + kPages * tall + 8 * u, rgb(kTodo), T("Ce qui n'est pas sauvegardé dans le jeu sera perdu."), left - 48 * u);
+  if (sure) text(regular, 15, x, top + kPages * tall + 10 * u, rgb(kTodo), T("Ce qui n'est pas sauvegardé dans le jeu sera perdu."), left - 48 * u);
+  else { // the game so far
+    float y = top + kPages * tall + 8 * u;
+    int won = 0, all = 0;
+    const bool goals = ra_progress(&won, &all) != 0;
+    d->AddRectFilled(ImVec2(12 * u + away, y), ImVec2(left - 12 * u + away, y + (goals ? 122 : 82) * u), rgb(0x1A1D31, .9f), 10 * u);
+    const auto line = [&](const std::string& what, const std::string& value) {
+      y += 14 * u;
+      text(regular, 15, x, y, rgb(kMuted), what);
+      text(bold, 16, x + inner - width(bold, 16, value), y - u, rgb(kText), value);
+      y += 18 * u;
+    };
+    const unsigned minutes = unsigned(g_played / 60000);
+    line(T("Cette partie"), minutes < 60 ? T("{0} min", minutes) : T("{0} h {1} min", minutes / 60, minutes % 60));
+    line(T("Vitesse"), T("{0} i/s", std::lround(g_rate)));
+    if (goals) {
+      line(T("Succès"), std::to_string(won) + " / " + std::to_string(all));
+      d->AddRectFilled(ImVec2(x, y + 5 * u), ImVec2(x + inner, y + 11 * u), rgb(0x34395F), 3 * u);
+      if (won) d->AddRectFilled(ImVec2(x, y + 5 * u), ImVec2(x + std::max(6 * u, inner * won / all), y + 11 * u), rgb(kTodo), 3 * u);
+    }
+  }
   if (pressed == RESUME) g_open = false;
   else if (pressed == QUIT && !sure) sure = true;
   else if (pressed == QUIT) {
@@ -407,20 +484,51 @@ static void draw_menu() {
   } else if (pressed >= 0) inside = true;
 
   // right: the page
-  const float px = left + 28 * u + away, pw = wide - 56 * u;
+  const float px = left + 28 * u + away + (1 - turn) * 22 * u, pw = wide - 56 * u;
+  g_alpha = turn;
   if (paged) {
-    text(title, 26, px, 26 * u, rgb(kText), T(kPageShown[page]));
-    d->AddRectFilled(ImVec2(px, 66 * u), ImVec2(px + 44 * u, 69 * u), rgb(kAzure), 2 * u);
+    const uint32_t tint = kPageColor[page];
+    d->AddRectFilledMultiColor(ImVec2(left + away, 0), ImVec2(left + wide + away, 78 * u), rgb(tint, .32f), rgb(tint, .06f), rgb(tint, 0), rgb(tint, 0));
+    text(title, 28, px, 18 * u, rgb(kText), T(kPageShown[page]));
+    d->AddRectFilled(ImVec2(px, 59 * u), ImVec2(px + 48 * u, 63 * u), rgb(tint), 2 * u);
   }
   // the rows of the page as it was at the beginning of this image: a page just changed waits for the next one
   if (rows && paged && (page == IMAGE ? rows == kImageRows : rows == kSmoothRows)) {
-    const float first = 88 * u, line = 42 * u;
+    // the presets are three cards; the other settings one line each
+    const bool cards = rows[0] == PRESET;
+    const float line = 44 * u, deck = cards ? 96 * u : line, first = 76 * u + deck - line;
+    if (inside && !(cards && !row)) slide(row_y, first + row * line, 24);
+    else row_y = -1;
+    if (cards) {
+      static const char* kSizes[] = {"1280×960", "1920×1440", "2560×1920"};
+      static const char* kForShown[] = {"Petits PC", "PC récents", "Cartes puissantes"};
+      const float gap = 10 * u, cw = (pw + 20 * u - 2 * gap) / 3, cy = 76 * u, ch = 86 * u;
+      for (int i = 0; i < 3; ++i) {
+        const float cx = px - 10 * u + i * (cw + gap);
+        const bool used = !ruled(PRESET) && g_set[PRESET] == i + 1, lit = inside && !row;
+        if (over(cx, cy, cw, ch)) {
+          if (moved && inside) row = 0;
+          if (click && !ruled(PRESET)) inside = true, row = 0, change(PRESET, (i + 1 - g_set[PRESET] + 4) % 4);
+        }
+        const int from = d->VtxBuffer.Size;
+        d->AddRectFilled(ImVec2(cx, cy), ImVec2(cx + cw, cy + ch), rgb(used ? kText : 0x272B47), 10 * u);
+        if (used) ImGui::ShadeVertsLinearColorGradientKeepAlpha(d, from, d->VtxBuffer.Size, ImVec2(cx, cy), ImVec2(cx + cw * .6f, cy + ch), rgb(0x2FB4F8), rgb(0x6A55E8));
+        if (lit) d->AddRect(ImVec2(cx - u, cy - u), ImVec2(cx + cw + u, cy + ch + u), rgb(kSilver, used ? 1 : .25f), 11 * u, 0, (used ? 3 : 1.5f) * u);
+        for (int b = 0; b < 3; ++b) // one, two or three bars: what it asks of the graphics card
+          d->AddRectFilled(ImVec2(cx + cw - (34 - b * 8) * u, cy + (24 - b * 5) * u), ImVec2(cx + cw - (29 - b * 8) * u, cy + 30 * u),
+                           rgb(kText, b <= i ? (used ? 1 : .75f) : .2f), 1.5f * u);
+        std::string label = T(kPresetShown[i + 1]);
+        label = label.substr(0, label.find(" ("));
+        text(bold, 17, cx + 12 * u, cy + 12 * u, rgb(kText, ruled(PRESET) ? .5f : 1), label);
+        text(regular, 14, cx + 12 * u, cy + 38 * u, rgb(used ? kText : kSoft, ruled(PRESET) ? .5f : 1), kSizes[i]);
+        text(regular, 13, cx + 12 * u, cy + 58 * u, rgb(used ? 0xE3E8FF : kMuted), T(kForShown[i]));
+      }
+    }
     bool later = false;
-    if (inside) {
-      slide(row_y, first + row * line, 24);
+    if (row_y >= 0) {
       d->AddRectFilled(ImVec2(px - 14 * u, row_y), ImVec2(px + pw + 14 * u, row_y + line - 4 * u), rgb(kSilver), 8 * u);
     }
-    for (int i = 0; i < count; ++i) {
+    for (int i = cards; i < count; ++i) {
       const int o = rows[i];
       const Setting& s = kList[o];
       const float y = first + i * line, right = px + pw;
@@ -430,19 +538,21 @@ static void draw_menu() {
       }
       const bool on = inside && i == row, off = ruled(o);
       const ImU32 color = rgb(off ? kMuted : on ? kDark : kText, off ? .55f : 1);
-      text(on ? bold : regular, 16, px, y + 8 * u, color, T(s.label));
-      if (s.later) d->AddCircleFilled(ImVec2(px + width(on ? bold : regular, 16, T(s.label)) + 11 * u, y + 13 * u), 3 * u, rgb(kTodo)), later = true;
+      text(on ? bold : regular, 17, px, y + 8 * u, color, T(s.label));
+      if (s.later) d->AddCircleFilled(ImVec2(px + width(on ? bold : regular, 17, T(s.label)) + 11 * u, y + 13 * u), 3 * u, rgb(kTodo)), later = true;
       if (off) {
         const std::string v = T("Console d'origine");
         text(regular, 15, right - width(regular, 15, v), y + 9 * u, color, v);
       } else if (!s.shown) { // a switch
-        const float a = g_set[o] ? 1.f : 0.f, h = 20 * u, w = 38 * u, sy = y + 9 * u;
-        d->AddRectFilled(ImVec2(right - w, sy), ImVec2(right, sy + h), a ? rgb(kReady) : rgb(on ? 0xA9AEC8 : 0x454A70), h / 2);
+        float& a = knob[o];
+        a += ((g_set[o] ? 1.f : 0.f) - a) * (g_was_open ? std::min(1.f, step * 18) : 1.f);
+        const float h = 22 * u, w = 42 * u, sy = y + 9 * u;
+        d->AddRectFilled(ImVec2(right - w, sy), ImVec2(right, sy + h), mix(on ? 0xA9AEC8 : 0x454A70, kReady, a), h / 2);
         d->AddCircleFilled(ImVec2(right - w + h / 2 + a * (w - h), sy + h / 2), h / 2 - 3 * u, rgb(kText));
       } else {
         const std::string v = T(s.shown[g_set[o]]);
-        const float pad = on ? 18 * u : 0, vw = width(bold, 15, v);
-        text(bold, 15, right - pad - vw, y + 9 * u, rgb(on ? kDark : g_set[o] ? kAzure : kSoft), v);
+        const float pad = on ? 18 * u : 0, vw = width(bold, 16, v);
+        text(bold, 16, right - pad - vw, y + 9 * u, rgb(on ? kDark : g_set[o] ? kAzure : kSoft), v);
         if (on) {
           const float m = y + line / 2 - 2 * u, l = right - pad - vw - 10 * u, r = right - 8 * u;
           d->AddTriangleFilled(ImVec2(l, m - 5 * u), ImVec2(l, m + 5 * u), ImVec2(l - 7 * u, m), rgb(kAzure));
@@ -451,9 +561,10 @@ static void draw_menu() {
       }
     }
     // what the chosen setting does
-    float y = first + count * line + 14 * u;
-    d->AddRectFilled(ImVec2(px, y), ImVec2(px + pw, y + u), rgb(0x3A4064));
-    y += 14 * u;
+    const float box = std::max(first + count * line + 6 * u, H - foot - 104 * u);
+    float y = box + 11 * u;
+    d->AddRectFilled(ImVec2(px - 14 * u, box), ImVec2(px + pw + 14 * u, H - foot - 12 * u), rgb(kInk, .55f), 10 * u);
+    d->AddRectFilled(ImVec2(px - 14 * u, box + 10 * u), ImVec2(px - 11 * u, H - foot - 22 * u), rgb(kPageColor[page]), 2 * u);
     const int o = rows[inside ? row : 0];
     const std::string about = o == TARGET_FPS && g_set[o] && !console_mode && redraw_absent() ? T("Ce jeu garde ici sa fréquence d'origine.") : T(kList[o].about);
     text(regular, 15, px, y, rgb(kSoft), about, pw);
@@ -461,6 +572,15 @@ static void draw_menu() {
     if (later) {
       d->AddCircleFilled(ImVec2(px + 4 * u, y + 9 * u), 3 * u, rgb(kTodo));
       text(regular, 14, px + 15 * u, y, rgb(kMuted), T("Au prochain lancement"));
+    }
+    if (page == SMOOTH) { // what the rate chosen becomes
+      const float top_y = first + count * line + 14 * u, base = top_y + 74 * u;
+      const std::string rate = std::to_string(std::lround(g_rate));
+      text(title, 46, px, top_y, rgb(kText), rate);
+      text(regular, 15, px + width(title, 46, rate) + 10 * u, top_y + 26 * u, rgb(kMuted), T("images par seconde avant la pause"));
+      const float most = std::max(60.f, float(std::atof(kTargetFpsNames[g_set[TARGET_FPS]])));
+      d->AddRectFilled(ImVec2(px, base - 8 * u), ImVec2(px + pw, base), rgb(0x34395F), 4 * u);
+      d->AddRectFilled(ImVec2(px, base - 8 * u), ImVec2(px + pw * std::clamp(g_rate / most, .02f, 1.f), base), rgb(kViolet), 4 * u);
     }
   } else if (page == SUCCESS) {
     ImGui::SetCursorPos(ImVec2(px, 88 * u));
@@ -475,6 +595,8 @@ static void draw_menu() {
     ImGui::PopStyleColor();
     ImGui::PopFont();
   }
+
+  g_alpha = 1;
 
   // below: the keys
   d->AddRectFilled(ImVec2(0, H - foot), ImVec2(W, H), rgb(kInk, .9f * shown));
@@ -505,6 +627,10 @@ extern "C" void overlay_draw(void) {
     ImGui::TextUnformatted(T("{0} i/s", std::lround(io.Framerate)).c_str());
     ImGui::End();
   }
+  static Uint64 then;
+  const Uint64 now = SDL_GetTicks();
+  if (!g_open && !g_was_open) g_played += std::min<Uint64>(now - then, 1000), g_rate = io.Framerate;
+  then = now;
   if (!g_open) {
     g_was_open = false;
     return;
