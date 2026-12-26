@@ -1035,6 +1035,7 @@ int main(int argc, char** argv) {
       if (a == A) launch(selected);
       if (a == X) go(TAB_MODS);
     } else if (page == Page::Settings) {
+      if (a == Y && option >= kChoices) a = DEL; // the controller's button for it, as shown below
       if (a == B || a == Y || a == QUIT) return go(TAB_HOME);
       int at = int(std::find_if(std::begin(kSettingsShown), std::end(kSettingsShown), [&](const auto& x) { return x.option == option; }) - kSettingsShown);
       if (a == UP) at = (at + kOptions - 1) % kOptions;
@@ -1167,14 +1168,15 @@ int main(int argc, char** argv) {
       }
       if (e.type == SDL_EVENT_GAMEPAD_ADDED) SDL_OpenGamepad(e.gdevice.which);
       if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && !hidden) {
+        const bool cube = SDL_GetGamepadTypeForID(e.gbutton.which) == SDL_GAMEPAD_TYPE_GAMECUBE; // its B is on the left of its A
         switch (e.gbutton.button) {
         case SDL_GAMEPAD_BUTTON_DPAD_UP: a = hold(UP); break;
         case SDL_GAMEPAD_BUTTON_DPAD_DOWN: a = hold(DOWN); break;
         case SDL_GAMEPAD_BUTTON_DPAD_LEFT: a = hold(LEFT_); break;
         case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: a = hold(RIGHT_); break;
         case SDL_GAMEPAD_BUTTON_SOUTH: case SDL_GAMEPAD_BUTTON_START: a = A; break;
-        case SDL_GAMEPAD_BUTTON_EAST: a = B; break;
-        case SDL_GAMEPAD_BUTTON_WEST: a = X; break;
+        case SDL_GAMEPAD_BUTTON_EAST: a = cube ? X : B; break;
+        case SDL_GAMEPAD_BUTTON_WEST: a = cube ? B : X; break;
         case SDL_GAMEPAD_BUTTON_NORTH: a = Y; break;
         case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: a = TAB_BEFORE; break;
         case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: a = TAB_AFTER; break;
@@ -1430,8 +1432,8 @@ int main(int argc, char** argv) {
           panel(628, y + 6, 8, 8, used ? kAzure : 0x3A4064, 255, 4);
           text(646, y, T(kChoiceList[option].values[v]), {13.5f, used ? kText : kMuted, used}, 280);
         }
-      text(628, 424, T(L"Tout est désactivé par défaut : le jeu tel que la console l'affiche. Les réglages valent pour tous les jeux ; "
-                       L"en jeu, F1 ouvre un menu qui change l'affichage tout de suite."), {12, kMuted, false, false, true}, 300);
+      text(628, 410, T(L"Tout est désactivé par défaut : le jeu tel que la console l'affiche. Les réglages valent pour tous les jeux ; "
+                       L"en jeu, F1 (Select + Start à la manette) ouvre un menu qui change l'affichage tout de suite."), {12, kMuted, false, false, true}, 300);
       top_bar(TAB_SETTINGS);
       if (option < kChoices) bottom_bar({{RIGHT_, T(L"Changer")}, {B, T(L"Retour")}});
       else bottom_bar({{A, T(L"Choisir")}, {DEL, T(L"Retirer")}, {B, T(L"Retour")}});

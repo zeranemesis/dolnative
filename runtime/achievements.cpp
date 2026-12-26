@@ -261,7 +261,7 @@ extern "C" void ra_idle(void) {
 extern "C" void ra_draw_popups(void) {
   if (g_ask_login) {
     g_ask_login = false;
-    popup("RetroAchievements", T("F1 pour vous connecter à votre compte."));
+    popup("RetroAchievements", T("F1 / Select + Start pour vous connecter à votre compte."));
   }
   const double now = ImGui::GetTime();
   while (!g_popups.empty() && g_popups.front().until < now) g_popups.pop_front();

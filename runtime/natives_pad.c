@@ -179,6 +179,18 @@ void pads_poll(void) { /* also at each retrace for the original console, whose s
     vi_last_pad = qpc();
     vi_perf_pad += vi_last_pad - t0;
     cached_at = vi_last_pad;
+    /* what closed the in-game menu (B, or Select + Start) is not for the game: not seen until it is let go. Nor is a
+       Start pressed with Select held, which opens it */
+    extern int overlay_turns(void), overlay_select_held(void); /* overlay.cpp */
+    static uint16_t kept[PAD_MAX_CONTROLLERS];
+    static int turns;
+    int turned = turns != overlay_turns();
+    turns = overlay_turns();
+    for (int i = 0; i < PAD_MAX_CONTROLLERS; i++) {
+        kept[i] = turned ? cached_st[i].button : kept[i] & cached_st[i].button;
+        if (overlay_select_held()) kept[i] |= cached_st[i].button & PAD_BUTTON_START;
+        cached_st[i].button &= (uint16_t)~kept[i];
+    }
     for (int i = 0; i < PAD_MAX_CONTROLLERS; i++) plugged[i] = cached_st[i].err != PAD_ERR_NO_CONTROLLER;
 }
 

@@ -170,12 +170,13 @@ qu'il lit aussi lancé à la main :
 | RetroAchievements (connexion en jeu par F1, seul le jeton de session est gardé) | `DOLN_RA` | 1 (défaut), 0 |
 | Mode hardcore (le serveur peut le refuser : dolnative n'est pas un émulateur reconnu) | `DOLN_RA_HARDCORE` | 0, 1 |
 
-En jeu, **F1** met en pause et ouvre un menu par-dessus la dernière image :
+En jeu, **F1** (ou **Select + Start** à la manette, **Z + Start** sur une manette
+GameCube) met en pause et ouvre un menu par-dessus la dernière image :
 reprendre, changer tout de suite la résolution, le format, le plein écran,
 la fréquence d'images et le compteur d'images, régler l'anticrénelage et l'anisotrope pour le
 prochain lancement, ou quitter le jeu (retour au menu des jeux). Flèches ou
 croix pour se déplacer, ←→ pour changer une valeur, Entrée/A pour valider,
-F1 ou Échap pour reprendre. Ces changements sont gardés dans `menu.json`.
+F1, Échap ou B pour reprendre. Ces changements sont gardés dans `menu.json`.
 
 Clavier (port 1) : X = A, C = B, V = X, F = Y, Entrée = Start, Z = Z,
 Q = L, E = R, flèches = stick, I/J/K/L = croix. Les manettes sont reconnues

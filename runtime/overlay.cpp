@@ -1,9 +1,10 @@
-// The in-game menu (F1): the game paused, the display settings changed at once, the image rate shown,
+// The in-game menu (F1, Select + Start on a controller): the game paused, the display settings changed at once, the image rate shown,
 // back to the game menu. Drawn with Aurora's ImGui over the game's last image.
 // The settings are kept in %LOCALAPPDATA%\dolnative\menu.json, as the game menu (menu/) keeps them.
 #define _CRT_SECURE_NO_WARNINGS
 #include <imgui.h>
 #include <imgui_internal.h> // ShadeVertsLinearColorGradientKeepAlpha
+#include <backends/imgui_impl_sdl3.h>
 #include <SDL3/SDL.h>
 #include <aurora/aurora.h>
 #include <aurora/event.h>
@@ -39,6 +40,10 @@ extern int console_mode; // host.c: the original console, nothing to choose for 
 }
 
 static bool g_open, g_was_open, g_fps, g_vsync;
+static bool g_pad;          // the last thing touched was a controller: its buttons are shown, not the keyboard's keys
+static SDL_GamepadType g_pad_type;
+static unsigned g_selects;  // the controllers whose Select is held, a bit each
+static int g_turns;         // times the menu was opened or closed
 static SDL_Window* g_window;
 static std::string g_name = "dolnative"; // the game's, given by the game menu
 static float g_rate;        // images a second, just before the menu was opened
@@ -233,14 +238,45 @@ extern "C" void overlay_start(SDL_Window* window) {
   g_fps = g_set[FPS] != 0;
 }
 
-// a window event: 1 when it opened or closed the menu (F1)
+static bool gamecube(SDL_GamepadType t) { return t == SDL_GAMEPAD_TYPE_GAMECUBE; }
+
+// Select and Start held together on one controller; Z and Start on one with no Select (GameCube). The Select of the
+// controllers is remembered: the game is not given the Start that follows it (natives_pad.c)
+static bool pad_combo(const SDL_GamepadButtonEvent& b) {
+  SDL_Gamepad* pad = SDL_GetGamepadFromID(b.which);
+  if (!pad) return false;
+  g_pad_type = SDL_GetGamepadType(pad);
+  const bool select = SDL_GamepadHasButton(pad, SDL_GAMEPAD_BUTTON_BACK);
+  const SDL_GamepadButton with = select ? SDL_GAMEPAD_BUTTON_BACK : SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER;
+  if (select && b.button == with) {
+    const unsigned bit = 1u << (b.which % 32);
+    g_selects = b.down ? g_selects | bit : g_selects & ~bit;
+  }
+  return b.down && ((b.button == SDL_GAMEPAD_BUTTON_START && SDL_GetGamepadButton(pad, with)) ||
+                    (b.button == with && SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_START)));
+}
+
+// a window event: 1 when it opened or closed the menu
 extern "C" int overlay_event(const SDL_Event* e) {
   bool was = g_open;
+  switch (e->type) {
+  case SDL_EVENT_GAMEPAD_BUTTON_DOWN: case SDL_EVENT_GAMEPAD_BUTTON_UP:
+    g_pad = true;
+    if (pad_combo(e->gbutton)) g_open = !g_open;
+    break;
+  case SDL_EVENT_GAMEPAD_AXIS_MOTION: if (std::abs(e->gaxis.value) > 16000) g_pad = true; break;
+  case SDL_EVENT_GAMEPAD_REMOVED: g_selects = 0; break;
+  case SDL_EVENT_KEY_DOWN: case SDL_EVENT_MOUSE_BUTTON_DOWN: g_pad = false; break;
+  default: break;
+  }
   if (e->type == SDL_EVENT_KEY_DOWN && e->key.key == SDLK_F1 && !e->key.repeat) g_open = !g_open; // Esc: draw_menu
   if (was != g_open) std::fprintf(stderr, "dolnative: in-game menu %s\n", g_open ? "opened" : "closed");
+  if (was != g_open) ++g_turns;
   return was != g_open;
 }
 extern "C" int overlay_is_open(void) { return g_open; }
+extern "C" int overlay_turns(void) { return g_turns; }
+extern "C" int overlay_select_held(void) { return g_selects != 0; }
 extern "C" void overlay_close(void) { g_open = false; }
 
 // between Aurora's begin and end of a frame
@@ -367,9 +403,10 @@ static void draw_menu() {
     return ImGui::IsKeyPressed(a) || ImGui::IsKeyPressed(b) || (c != ImGuiKey_None && ImGui::IsKeyPressed(c));
   };
   const bool typing = page == SUCCESS && inside; // the fields of that page are ImGui's, moved in by itself
-  io.ConfigFlags &= ~(ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad);
-  if (typing) io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
-  const bool back = ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false);
+  if (!g_was_open) ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode_AutoAll); // any controller, not the first alone
+  // a GameCube controller's B is on the left of its A
+  const bool cube = gamecube(g_pad_type);
+  const bool back = ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(cube ? ImGuiKey_GamepadFaceLeft : ImGuiKey_GamepadFaceRight, false);
   const bool ok = !typing && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false));
   const int dy = typing ? 0 : down(ImGuiKey_DownArrow, ImGuiKey_GamepadDpadDown, ImGuiKey_GamepadLStickDown) - down(ImGuiKey_UpArrow, ImGuiKey_GamepadDpadUp, ImGuiKey_GamepadLStickUp);
   const int dx = typing ? 0 : down(ImGuiKey_RightArrow, ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadLStickRight) - down(ImGuiKey_LeftArrow, ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadLStickLeft);
@@ -398,7 +435,8 @@ static void draw_menu() {
   ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.f);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f);
   ImGui::Begin("##menu", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-               ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus);
+               ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus | // moved in by this code, not by ImGui.
+               (typing ? 0 : ImGuiWindowFlags_NoNav)); // Not by its flags in io: without them it reads no controller
   ImGui::PopStyleVar(3);
   ImDrawList* d = ImGui::GetWindowDrawList();
   ImFont* regular = g_regular ? g_regular : ImGui::GetFont();
@@ -451,7 +489,7 @@ static void draw_menu() {
     d->AddRectFilled(ImVec2(21 * u + away, y + 6 * u), ImVec2(51 * u + away, y + 36 * u), rgb(kPageColor[p], on || p == page ? 1.f : .22f), 8 * u);
     icon(d, p, ImVec2(36 * u + away, y + 21 * u), 7.5f * u, on || p == page ? rgb(kInk) : rgb(kPageColor[p]));
     text(bold, 18, 62 * u + away, y + 9 * u, rgb(on ? kDark : p == page ? kText : kSoft), T(p == QUIT && sure ? "Vraiment quitter ?" : kPageShown[p]));
-    if (p == RESUME) text(bold, 14, left - 24 * u + away - width(bold, 14, "F1"), y + 11 * u, rgb(on ? kDark : kMuted), "F1");
+    if (p == RESUME && !g_pad) text(bold, 14, left - 24 * u + away - width(bold, 14, "F1"), y + 11 * u, rgb(on ? kDark : kMuted), "F1");
   }
   if (sure) text(regular, 15, x, top + kPages * tall + 10 * u, rgb(kTodo), T("Ce qui n'est pas sauvegardé dans le jeu sera perdu."), left - 48 * u);
   else { // the game so far
@@ -608,10 +646,21 @@ static void draw_menu() {
     text(regular, 14, kx + w + 8 * u, y + 1.5f * u, rgb(kSoft), says);
     kx += w + 8 * u + width(regular, 14, says) + 24 * u;
   };
-  key("F1", T("Reprendre"));
+  // what is written on the buttons of that controller
+  const auto button = [&](SDL_GamepadButton b) -> std::string {
+    if (cube) return b == SDL_GAMEPAD_BUTTON_SOUTH ? "A" : "B";
+    switch (SDL_GetGamepadButtonLabelForType(g_pad_type, b)) {
+    case SDL_GAMEPAD_BUTTON_LABEL_A: return "A";
+    case SDL_GAMEPAD_BUTTON_LABEL_B: return "B";
+    case SDL_GAMEPAD_BUTTON_LABEL_CROSS: return "×";
+    case SDL_GAMEPAD_BUTTON_LABEL_CIRCLE: return "O";
+    default: return b == SDL_GAMEPAD_BUTTON_SOUTH ? "A" : "B";
+    }
+  };
+  key(!g_pad ? "F1" : cube ? "Z + Start" : "Select + Start", T("Reprendre"));
   if (inside && rows) key("← →", T("Changer"));
-  else if (!inside) key(T("Entrée"), T("Choisir"));
-  key(T("Échap"), T(inside || sure ? "Retour" : "Reprendre"));
+  else if (!inside) key(g_pad ? button(SDL_GAMEPAD_BUTTON_SOUTH) : T("Entrée"), T("Choisir"));
+  key(g_pad ? button(SDL_GAMEPAD_BUTTON_EAST) : T("Échap"), T(inside || sure ? "Retour" : "Reprendre"));
   ImGui::End();
 }
 
@@ -636,5 +685,6 @@ extern "C" void overlay_draw(void) {
     return;
   }
   draw_menu();
+  if (!g_open) ++g_turns;
   g_was_open = g_open;
 }
