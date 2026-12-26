@@ -6315,7 +6315,7 @@ index d1ed04c..f290024 100644
      converted = DecodeTiled<TextureDecoderIA4>(width, height, mips, data);
      break;
 diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
-index 9748556..d956389 100644
+index 9748556..a8589aa 100644
 --- a/lib/gx/command_processor.cpp
 +++ b/lib/gx/command_processor.cpp
 @@ -1,4 +1,12 @@
@@ -7109,7 +7109,7 @@ index 9748556..d956389 100644
        break;
      }
    }
-@@ -1539,9 +1904,726 @@ static u32 calculate_last_vtx_size(GXVtxFmt fmt) {
+@@ -1539,9 +1904,728 @@ static u32 calculate_last_vtx_size(GXVtxFmt fmt) {
  
  static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, gfx::Range vertRange);
  
@@ -7148,18 +7148,20 @@ index 9748556..d956389 100644
 +static u32 s_wsPendingFrame; // g_wsPending draws in this image
 +
 +static float read_comp(const u8* p, GXCompType type, u8 frac, bool le) {
-+  u32 v = 0;
-+  const u32 size = type == GX_F32 ? 4 : type >= GX_U16 ? 2 : 1;
-+  for (u32 i = 0; i < size; ++i) v |= static_cast<u32>(p[le ? i : size - 1 - i]) << (8 * i);
++  const auto u16At = [&] { return static_cast<u16>(le ? p[0] | p[1] << 8 : p[0] << 8 | p[1]); };
 +  float f;
 +  switch (type) {
-+  case GX_U8: f = static_cast<float>(v); break;
-+  case GX_S8: f = static_cast<float>(static_cast<s8>(v)); break;
-+  case GX_U16: f = static_cast<float>(v); break;
-+  case GX_S16: f = static_cast<float>(static_cast<s16>(v)); break;
-+  default: std::memcpy(&f, &v, 4); return f;
++  case GX_U8: f = static_cast<float>(*p); break;
++  case GX_S8: f = static_cast<float>(static_cast<s8>(*p)); break;
++  case GX_U16: f = static_cast<float>(u16At()); break;
++  case GX_S16: f = static_cast<float>(static_cast<s16>(u16At())); break;
++  default: {
++    u32 v;
++    std::memcpy(&v, p, 4);
++    return std::bit_cast<float>(le ? v : bswap(v));
 +  }
-+  return std::ldexp(f, -frac);
++  }
++  return f * std::bit_cast<float>((127u - (frac & 0x3Fu)) << 23); // 2^-frac, exact: ldexp is a library call
 +}
 +
 +// The draw's extent in clip x and y under the current orthographic projection (at most 64 vertices looked at).
@@ -7836,7 +7838,7 @@ index 9748556..d956389 100644
  static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* data, u32& pos, u32 size) {
    ZoneScoped;
    u32 vtxSize;
-@@ -1552,14 +2634,309 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
+@@ -1552,14 +2636,313 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
  
    u32 totalVtxBytes = vtxCount * vtxSize;
    if (pos + totalVtxBytes > size)
@@ -7967,14 +7969,19 @@ index 9748556..d956389 100644
 +    // short of the screen's edges once the 3D sees wider: enlarged at its shape only as much as it takes to reach
 +    // them (shader_info.cpp scales its height with it)
 +    float k = std::max(g_wsK, g_wsCrop3d), shift = 0.f, lo, hi, ylo, yhi;
++    int known = -1;
++    const auto extent = [&] { // its place on the screen, found when first asked for, once a draw
++      if (known < 0) known = ortho_extent(fmt, data + pos, vtxCount, vtxSize, lo, hi, ylo, yhi);
++      return known != 0;
++    };
 +    if (g_wsApart == 6 && g_gxState.logicalViewport.zfar < 0.005f && g_gxState.logicalViewport.height < 300.f &&
-+        ortho_extent(fmt, data + pos, vtxCount, vtxSize, lo, hi, ylo, yhi) && s_wsBehind == 0 && (hi < -1.f || lo > 1.f)) {
++        extent() && s_wsBehind == 0 && (hi < -1.f || lo > 1.f)) {
 +      // Metroid Prime 2, split screen: the parts of the visor its players do not have are parked just off the 4:3 picture
 +      pos += totalVtxBytes;
 +      return;
 +    }
 +    ++s_wsPerspDrawn;
-+    if (s_wsBarsNow && !s_wsSides && ortho_extent(fmt, data + pos, vtxCount, vtxSize, lo, hi, ylo, yhi))
++    if (s_wsBarsNow && !s_wsSides && extent())
 +      s_wsSides = (lo < -1.02f || hi > 1.02f) && ylo < 1.f && yhi > -1.f;
 +    bool ring = false, wide = false;
 +    if (g_wsHudson && g_gxState.numTexGens > 0 && !g_gxState.wholePictureCopies.empty()) {
@@ -7983,13 +7990,13 @@ index 9748556..d956389 100644
 +      const void* tex = g_gxState.loadedTextures[0].data;
 +      if (g_gxState.wholePictureCopies.contains(tex)) {
 +        const auto src = g_gxState.tcgs[0].src;
-+        const bool over = !ortho_extent(fmt, data + pos, vtxCount, vtxSize, lo, hi, ylo, yhi) || (lo < -0.9f && hi > 0.9f);
++        const bool over = !extent() || (lo < -0.9f && hi > 0.9f);
 +        if (src >= GX_TG_TEX0 && src <= GX_TG_TEX7 && !over) g_gxState.modelCopies.insert(tex);
 +        else g_gxState.modelCopies.erase(tex);
 +      }
 +    }
 +    if (g_wsCrop3d < 1.f && vtxCount > 4 && vtxCount < 64 && g_gxState.numTexGens > 0 &&
-+        ortho_extent(fmt, data + pos, vtxCount, vtxSize, lo, hi, ylo, yhi) && s_wsBehind == 0 && lo < 0.f &&
++        extent() && s_wsBehind == 0 && lo < 0.f &&
 +        hi > 0.f && ylo < 0.f && yhi > 0.f && hi - lo > 0.5f) {
 +      const WsRing r{vtxCount, (lo + hi) / 2, (ylo + yhi) / 2, (hi - lo) / 2, (yhi - ylo) / 2};
 +      if (s_wsRings.size() < 64) s_wsRings.push_back(r);
@@ -7999,7 +8006,7 @@ index 9748556..d956389 100644
 +    if (s_wsTunnelOpen) {
 +      // the tunnel's layer (its centre disc, side pieces, rings and glow) ends with a depth clear over the picture
 +      if (s_wsTunnelRing && vtxCount == 4 && g_gxState.numTexGens == 0 &&
-+          ortho_extent(fmt, data + pos, vtxCount, vtxSize, lo, hi, ylo, yhi) && lo < -0.99f && hi > 0.99f &&
++          extent() && lo < -0.99f && hi > 0.99f &&
 +          ylo < -0.99f && yhi > 0.99f)
 +        s_wsTunnelOpen = false;
 +      else if (s_wsPerspDrawn > 40) // shortcut: no clear seen early in the picture, so not that layer
@@ -8008,10 +8015,10 @@ index 9748556..d956389 100644
 +        tunnel = true, s_wsTunnelRing |= ring;
 +    }
 +    bool picture = false, spread = false;
-+    if (g_wsPictures && vtxCount == 4 && ortho_extent(fmt, data + pos, vtxCount, vtxSize, lo, hi, ylo, yhi) && s_wsBehind == 0 &&
++    if (g_wsPictures && vtxCount == 4 && extent() && s_wsBehind == 0 &&
 +        std::fabs(lo + 1.f) < 0.02f && std::fabs(hi - 1.f) < 0.02f && std::fabs(ylo + 1.f) < 0.02f && std::fabs(yhi - 1.f) < 0.02f) {
 +      if (const u64 key = picture_key()) picture = s_wsWallpapers.contains(key), s_wsPicture = picture ? 0 : key;
-+    } else if (s_wsPicture && ortho_extent(fmt, data + pos, vtxCount, vtxSize, lo, hi, ylo, yhi) && s_wsBehind == 0 &&
++    } else if (s_wsPicture && extent() && s_wsBehind == 0 &&
 +               (lo < -1.1f || hi > 1.1f) && lo < 0.9f && hi > -0.9f && ylo < 0.98f && yhi > -0.98f) {
 +      if (s_wsWallpapers.size() > 256) s_wsWallpapers.clear();
 +      s_wsWallpapers.insert(s_wsPicture), s_wsPicture = 0;
@@ -8019,14 +8026,14 @@ index 9748556..d956389 100644
 +    // what is drawn right on it, leaning like it, is part of it (Mario Power Tennis: the court shown on its tournaments' board)
 +    static bool s_onPicture = false;
 +    if (s_onPicture && vtxCount == 4 && !g_gxState.depthUpdate && !g_gxState.depthCompare && g_gxState.numTexGens > 0 &&
-+        ortho_extent(fmt, data + pos, vtxCount, vtxSize, lo, hi, ylo, yhi) && s_wsBehind == 0 && s_wsFar - s_wsNear > 0.01f * s_wsNear)
++        extent() && s_wsBehind == 0 && s_wsFar - s_wsNear > 0.01f * s_wsNear)
 +      picture = true;
 +    s_onPicture = picture;
 +    if (vtxCount != 4 || g_gxState.depthUpdate || g_gxState.depthCompare || g_gxState.numTexGens == 0) s_wsMenuTunnel = false;
 +    // Mario Power Tennis's title bar, one tile as wide as the 4:3 picture three times over, sliding to the right: all moved
 +    // one tile on when the last one stops before the screen's edge
 +    const bool slide = g_wsPictures && vtxCount == 4 && g_gxState.numTexGens > 0 && !g_gxState.depthUpdate && tex_size(16, 16) &&
-+                       ortho_extent(fmt, data + pos, vtxCount, vtxSize, lo, hi, ylo, yhi) && s_wsBehind == 0 && yhi - ylo < 0.2f &&
++                       extent() && s_wsBehind == 0 && yhi - ylo < 0.2f &&
 +                       std::fabs(hi - lo - 2.193f) < 0.02f;
 +    if (slide) {
 +      const float w = hi - lo, right = hi - w * std::floor((hi - w / 2 + 0.01f) / w); // the last one's right side: from the 4:3 edge on
@@ -8034,32 +8041,32 @@ index 9748556..d956389 100644
 +    } else if (g_wsCrop3d >= 1.f || tunnel || g_wsCover3d || picture || s_wsMenuTunnel) {
 +      k = 1.f; // the tunnel: enlarged at its shape (ws_find_tunnel); a cover the game names
 +    } else if (vtxCount == 4 && !s_wsBars && (plain_draw()) &&
-+               ortho_extent(fmt, data + pos, vtxCount, vtxSize, lo, hi, ylo, yhi) && s_wsBehind == 0 && lo < -0.98f &&
++               extent() && s_wsBehind == 0 && lo < -0.98f &&
 +               hi > 0.98f && ylo < -0.98f && yhi > 0.98f) {
 +      k = 1.f; // a plain colour over the whole picture, drawn in 3D (Melee clears the picture that way before a layer)
 +    } else if ((vtxCount == 4 || vtxCount == 8) && !s_wsBars && !g_gxState.depthUpdate && plain_draw() &&
-+               ortho_extent(fmt, data + pos, vtxCount, vtxSize, lo, hi, ylo, yhi) && s_wsBehind == 0 && lo < -0.98f &&
++               extent() && s_wsBehind == 0 && lo < -0.98f &&
 +               hi > 0.98f && hi - lo < 2.6f && (ylo < -0.98f || yhi > 0.98f) && s_wsFar - s_wsNear < 1e-3f * s_wsNear) {
 +      k = 1.f, wide = true; // film bars, one or both, flat before a 3D camera (Paper Mario)
 +    } else if (g_wsHud3d == 1 && vtxCount == 4 && !s_wsBars && !g_gxState.depthUpdate && g_gxState.numTexGens == 0 &&
-+               ortho_extent(fmt, data + pos, vtxCount, vtxSize, lo, hi, ylo, yhi) && s_wsBehind == 0 && std::fabs(lo + 1.f) < 0.02f &&
++               extent() && s_wsBehind == 0 && std::fabs(lo + 1.f) < 0.02f &&
 +               std::fabs(hi - 1.f) < 0.02f) {
 +      k = 1.f, wide = true; // Sonic Adventure 2: the strip under its messages, the Chao Race entry's shade (its foot leans to the eye)
 +    } else if (vtxCount == 4 && g_gxState.numTexGens > 0 &&
 +               g_gxState.wholePictureCopies.contains(g_gxState.loadedTextures[0].data) &&
-+               ortho_extent(fmt, data + pos, vtxCount, vtxSize, lo, hi, ylo, yhi) && lo < -0.9f && hi > 0.9f &&
++               extent() && lo < -0.9f && hi > 0.9f &&
 +               ylo < -0.9f && yhi > 0.9f) {
 +      // the whole picture copied and drawn back over it as a quad in 3D (MP6's staff roll blur): as wide as the copy,
 +      // or each picture would nest the last one in its 4:3 middle, and as high; one of a 4:3 picture (Mario Power Tennis's
 +      // title, fading to its menu) without its black sides
 +      if (!g_gxState.flatCopies.contains(g_gxState.loadedTextures[0].data)) k = 1.f, wide = true;
 +    } else if (g_wsPictures && vtxCount == 4 && !g_gxState.depthUpdate && spread_texture() &&
-+               ortho_extent(fmt, data + pos, vtxCount, vtxSize, lo, hi, ylo, yhi) && s_wsBehind == 0 && std::fabs(lo + 1.f) < 0.02f &&
++               extent() && s_wsBehind == 0 && std::fabs(lo + 1.f) < 0.02f &&
 +               std::fabs(hi - 1.f) < 0.02f && s_wsFar - s_wsNear < 1e-3f * s_wsNear) {
 +      k = 1.f, wide = spread = true; // Mario Power Tennis: the panel under its saved games, from side to side
 +    } else if (g_wsApart == 6 && vtxCount <= 32 && !g_gxState.depthUpdate && g_gxState.blendMode == GX_BM_BLEND && g_gxState.numTexGens > 0 &&
 +               g_gxState.loadedTextures[0].width() <= 16 && g_gxState.loadedTextures[0].height() >= 4 * g_gxState.loadedTextures[0].width() &&
-+               ortho_extent(fmt, data + pos, vtxCount, vtxSize, lo, hi, ylo, yhi) && s_wsBehind == 0 &&
++               extent() && s_wsBehind == 0 &&
 +               ((lo > 0.3f && hi > 1.02f && hi < 1.33f) || (hi < -0.3f && lo < -1.02f && lo > -1.33f))) {
 +      // Metroid Prime 2: the glow at the top of the visor, its two end pieces stopping just past the 4:3 picture: carried
 +      // on from their inner edge to the screen's
@@ -8067,7 +8074,7 @@ index 9748556..d956389 100644
 +      const float s = (1.004f - k * in) / (out - in);
 +      shift = side * (k - s) * in, k = s, wide = true;
 +    } else if (g_wsApart == 7 && g_wsPage && vtxCount == 4 && !g_gxState.depthUpdate && g_gxState.numTexGens > 0 &&
-+               ortho_extent(fmt, data + pos, vtxCount, vtxSize, lo, hi, ylo, yhi) && s_wsBehind == 0 && lo < -1.f && hi > 1.f &&
++               extent() && s_wsBehind == 0 && lo < -1.f && hi > 1.f &&
 +               lo > -2.f && hi < 2.f && yhi - ylo > 1.5f && !g_gxState.depthCompare && g_gxState.loadedTextures[1].width() == 512 &&
 +               g_gxState.loadedTextures[1].height() == 512) { // its models' first texture is map 1
 +      k = 1.f, s_wsMenuTunnel = true; // F-Zero GX's menus: the blue at the end of their tunnel, then its rings
@@ -8075,12 +8082,11 @@ index 9748556..d956389 100644
 +    } else if (g_gxState.logicalViewport.znear > 0.1f && g_gxState.logicalViewport.zfar > 0.99f) {
 +      // Metroid Prime draws its world in the far part of the depth range, its visor and gun nearer: what covers the picture
 +      // there is a thing of the world (Prime 2's pillars of light, whose size pulses around the 4:3 picture's), no backdrop
-+    } else if (vtxCount == 4 && g_gxState.numTexGens > 0 && ortho_extent(fmt, data + pos, vtxCount, vtxSize, lo, hi, ylo, yhi) &&
++    } else if (vtxCount == 4 && g_gxState.numTexGens > 0 && extent() &&
 +        ylo < -1.f && yhi > 1.f && lo < -1.02f && hi > 1.02f)
 +      k = std::min(1.f, std::max(k, std::max(-1.f / lo, 1.f / hi)));
-+    else if (vtxCount > 4 && !ring && g_gxState.numTexGens > 0 && ortho_extent(fmt, data + pos, vtxCount, vtxSize, lo, hi, ylo, yhi) &&
-+             s_wsBehind == 0 && ylo < -1.f && yhi > 1.f && lo < -1.02f && hi > 1.02f && hi - lo < 6.f &&
-+             (!g_gxState.depthUpdate || g_wsBackdropsZ)) {
++    else if (vtxCount > 4 && !ring && g_gxState.numTexGens > 0 && (!g_gxState.depthUpdate || g_wsBackdropsZ) && extent() &&
++             s_wsBehind == 0 && ylo < -1.f && yhi > 1.f && lo < -1.02f && hi > 1.02f && hi - lo < 6.f) {
 +      // a textured model in front of the eye covering the whole 4:3 picture (MP5's round title and board-preview
 +      // backdrops): its edge would show at the sides, so it is enlarged to the screen's width, top and bottom cut. A sky
 +      // around the eye has vertices behind it and sees wider like the rest. Nor does a tunnel's ring (ws_find_tunnel).
@@ -8092,7 +8098,7 @@ index 9748556..d956389 100644
 +      if (dbg && said++ < 40)
 +        fprintf(stderr, "ws: perspective backdrop %u vertices x %.2f..%.2f y %.2f..%.2f\n", vtxCount, lo, hi, ylo, yhi);
 +    }
-+    if (s_wsCount && vtxCount > 4 && ortho_extent(fmt, data + pos, vtxCount, vtxSize, lo, hi, ylo, yhi) && s_wsBehind == 0 &&
++    if (s_wsCount && vtxCount > 4 && extent() && s_wsBehind == 0 &&
 +        ylo < 1.f && yhi > -1.f) {
 +      if ((lo > 0.667f && hi < 1.f) || (hi < -0.667f && lo > -1.f)) ++s_wsInside;
 +      if ((lo > 1.f && hi < 1.333f) || (hi < -1.f && lo > -1.333f)) ++s_wsPast;
@@ -8105,7 +8111,7 @@ index 9748556..d956389 100644
 +    const bool over = g_wsHud3d < 0 && g_gxState.depthFunc == GX_ALWAYS && g_gxState.depthUpdate;
 +    if (g_wsHud3d && !slide && k < 0.999f && vtxCount <= 256 && (flat || (g_wsHud3d < 0 ? over : !g_gxState.depthUpdate)) &&
 +        g_gxState.logicalViewport.width >= 0.9f * picture_width() &&
-+        ortho_extent(fmt, data + pos, vtxCount, vtxSize, lo, hi, ylo, yhi) && s_wsBehind == 0 && s_wsFar - s_wsNear < 1e-3f * s_wsNear &&
++        extent() && s_wsBehind == 0 && s_wsFar - s_wsNear < 1e-3f * s_wsNear &&
 +        (!flat || g_wsPage || std::fabs(s_wsNear - static_cast<float>(g_wsHud3d)) < 0.5f || std::fabs(s_wsNear - 2.f) < 0.001f)) {
 +      if (flat && lo < -0.98f && hi > 0.98f && plain_texture()) { // its shades come in bands, one row of quads each
 +        k = 1.f, wide = true;
@@ -8121,9 +8127,9 @@ index 9748556..d956389 100644
 +        g_gxState.stateDirty = true;
 +      }
 +    }
-+    if (s_trace2d && vtxCount <= 4 && ortho_extent(fmt, data + pos, vtxCount, vtxSize, lo, hi, ylo, yhi))
++    if (s_trace2d && vtxCount <= 4 && extent())
 +      trace_2d("persp", lo, hi, ylo, yhi, k, shift, 0, data + pos, vtxCount);
-+    if (g_traceDraws && vtxCount <= 1024 && ortho_extent(fmt, data + pos, vtxCount, vtxSize, lo, hi, ylo, yhi))
++    if (g_traceDraws && vtxCount <= 1024 && extent())
 +      Log.warn("  persp x {:.3f}..{:.3f} y {:.3f}..{:.3f} k {:.3f} behind {} near {:.3f} far {:.3f} verts {}", lo, hi, ylo, yhi, k, s_wsBehind, s_wsNear, s_wsFar, vtxCount);
 +    if (k != g_wsPerspK || wide != g_wsPerspWide || shift != g_wsPerspOff || spread != g_wsSpread) {
 +      g_wsPerspK = k, g_wsPerspWide = wide, g_wsPerspOff = shift, g_wsSpread = spread;
@@ -8149,7 +8155,7 @@ index 9748556..d956389 100644
    pos += totalVtxBytes;
  
    // Try to merge with previous draw call
-@@ -1598,11 +2975,29 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
+@@ -1598,11 +2981,29 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
    }
  
    handle_draw_unmerged(prim, fmt, vtxCount, vertRange);
@@ -8179,7 +8185,7 @@ index 9748556..d956389 100644
  
    CHECK(pos + 2 <= size, "draw vtxCount read overrun");
    u16 vtxCount = read_u16(data + pos, bigEndian);
-@@ -1633,21 +3028,103 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
+@@ -1633,21 +3034,103 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
        continue;
      }
      auto& array = g_gxState.arrays[i];
@@ -8292,7 +8298,7 @@ index 9748556..d956389 100644
  
    uint32_t instanceCount = 1;
    if (prim == GX_LINES) {
-@@ -1661,13 +3138,16 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
+@@ -1661,13 +3144,16 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
        .pipeline = pipeline,
        .vertRange = vertRange,
        .idxRange = idxRange,
@@ -8310,7 +8316,7 @@ index 9748556..d956389 100644
  }
  
  std::string read_string(const u8* data, u32& pos, u32 size, bool bigEndian) {
-@@ -1732,16 +3212,7 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1732,16 +3218,7 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
      bool le = data[pos] == 1;
      pos += 1;
  
@@ -8328,7 +8334,7 @@ index 9748556..d956389 100644
    } else if (subCmd == GX_LOAD_AURORA_TEXOBJ) {
      CHECK(pos + 34 <= size, "GX_LOAD_AURORA_TEXOBJ read overrun");
      const auto texMapId = data[pos];
-@@ -1821,6 +3292,7 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1821,6 +3298,7 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
      pos += 4;
      GXVtxFmt fmt = static_cast<GXVtxFmt>(cmd & CP_VAT_MASK);
      GXPrimitive prim = static_cast<GXPrimitive>(cmd & CP_OPCODE_MASK);
@@ -8336,7 +8342,7 @@ index 9748556..d956389 100644
      if (byteLen != 0) {
        u32 vtxSize;
        if (g_gxState.lastVtxFmt == fmt) {
-@@ -1850,3 +3322,78 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1850,3 +3328,78 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
  }
  
  } // namespace aurora::gx::fifo
