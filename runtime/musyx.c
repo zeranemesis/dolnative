@@ -582,6 +582,11 @@ static void mix_ai(s16* dest, u32 frames) {
     ppc_guest_leave();
 }
 
+/* SND_ADPCMSTREAM_INFO: s16 coefTab[8][2], big-endian in the game */
+static void adpcm_info(uint32_t g, SND_ADPCMSTREAM_INFO* out) {
+    for (int i = 0; i < 16; i++) ((s16*)out->coefTab)[i] = (s16)ld16(g + 2 * i);
+}
+
 /* sndStreamAllocEx(prio, buffer, samples, frq, vol, pan, span, auxa | stack: auxb, studio, flags,
    updateFunction, user, adpcmInfo) */
 PPC_NATIVE(sndStreamAllocEx) {
@@ -591,14 +596,20 @@ PPC_NATIVE(sndStreamAllocEx) {
     if (!irq_stack) irq_stack = native_alloc(0x8000) + 0x8000 - 0x40;
     int idx = -1;
     for (int i = 0; i < 64; i++) if (!streams[i].func) { idx = i; break; }
-    if (idx < 0 || adpcm) { c->r[3] = SND_ID_ERROR; return; } /* shortcut: adpcmInfo at alloc time: none in MP4 */
+    TRACE("stream alloc prio %u samples %u frq %u vol %u pan %u span %u auxa %u auxb %u studio %u flags %X adpcm %08X\n",
+          (u8)c->r[3], c->r[5], c->r[6], (u8)c->r[7], (u8)c->r[8], (u8)c->r[9], (u8)c->r[10], (u8)auxb, (u8)studio, flags, adpcm);
+    if (idx < 0) { TRACE("no stream left\n"); c->r[3] = SND_ID_ERROR; return; }
+    /* the coefficients may come here instead of by sndStreamADPCMParameter: refused, such a game had no music. Only read
+       for an ADPCM stream: otherwise nobody looks at that argument */
+    SND_ADPCMSTREAM_INFO info;
+    int coefs = (flags & SND_STREAM_ADPCM) && adpcm >= 0x80000000u && adpcm < 0x81800000u;
+    if (coefs) adpcm_info(adpcm, &info);
     streams[idx] = (Stream){SND_ID_ERROR, c->r[4], func, user, host(c->r[4])};
     c->r[3] = MX(sndStreamAllocEx((u8)c->r[3], streams[idx].host_buf, c->r[5], c->r[6], (u8)c->r[7], (u8)c->r[8],
-                                  (u8)c->r[9], (u8)c->r[10], (u8)auxb, (u8)studio, flags, stream_update, (u32)idx, NULL));
+                                  (u8)c->r[9], (u8)c->r[10], (u8)auxb, (u8)studio, flags, stream_update, (u32)idx, coefs ? &info : NULL));
     if (c->r[3] == SND_ID_ERROR) streams[idx].func = 0;
     else streams[idx].id = c->r[3];
-    TRACE("stream alloc prio %u samples %u frq %u vol %u pan %u span %u auxa %u auxb %u studio %u flags %X -> %08X\n",
-          (u8)c->r[3], c->r[5], c->r[6], (u8)c->r[7], (u8)c->r[8], (u8)c->r[9], (u8)c->r[10], (u8)auxb, (u8)studio, flags, c->r[3]);
+    TRACE("stream alloc -> %08X\n", c->r[3]);
 }
 PPC_NATIVE(sndStreamFree) {
     SND_STREAMID id = c->r[3];
@@ -616,10 +627,9 @@ PPC_NATIVE(sndStreamMixParameterEx) {
     TRACE("stream mix %08X vol %u pan %u span %u auxa %u auxb %u\n", c->r[3], (u8)c->r[4], (u8)c->r[5], (u8)c->r[6], (u8)c->r[7], (u8)c->r[8]);
     MXV(sndStreamMixParameterEx(c->r[3], (u8)c->r[4], (u8)c->r[5], (u8)c->r[6], (u8)c->r[7], (u8)c->r[8]));
 }
-/* SND_ADPCMSTREAM_INFO: s16 coefTab[8][2], big-endian in the game */
 PPC_NATIVE(sndStreamADPCMParameter) {
     SND_ADPCMSTREAM_INFO info;
-    for (int i = 0; i < 16; i++) ((s16*)info.coefTab)[i] = (s16)ld16(c->r[4] + 2 * i);
+    adpcm_info(c->r[4], &info);
     MXV(sndStreamADPCMParameter(c->r[3], &info));
 }
 PPC_NATIVE(sndStreamARAMUpdate) { MXV(sndStreamARAMUpdate(c->r[3], c->r[4], c->r[5], c->r[6], c->r[7])); }
