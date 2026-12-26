@@ -1524,6 +1524,7 @@ def rel_functions(rel, data, data_relocs, code_relocs, jumptables):
         if a is not None:
             run.append(a)
     relocated = set(code_relocs)
+    cases = {t for table in jumptables for t in table}
     tails = set()
     for a, w in word.items():
         if w >> 26 == 18 and w & 1 and a not in relocated:  # bl inside the section
@@ -1536,8 +1537,8 @@ def rel_functions(rel, data, data_relocs, code_relocs, jumptables):
             t = (a + (li - (1 << 26) if li & 0x02000000 else li)) & 0xFFFFFFFF
             if t in word and ENDS(word.get(t - 4, 0)) and not t - 4 <= a <= t:
                 tails.add(t)
-        if ENDS(w) and a + 4 in word and (PROLOGUE(word[a + 4]) or w == word[a + 4] == 0x4E800020):
-            starts.add(a + 4)  # (a blr after a blr: an empty callback, Tennis's cam_A_N_V)
+        if ENDS(w) and a + 4 in word and (PROLOGUE(word[a + 4]) or w == word[a + 4] == 0x4E800020 and a + 4 not in cases):
+            starts.add(a + 4)  # (a blr after a blr: an empty callback, Tennis's cam_A_N_V; not a switch's empty case: WarioWare's Tidal Cave)
         if w == 0 and a + 4 in word and word[a + 4] != 0 and ENDS(word.get(a - 4, 0)):
             starts.add(a + 4)
         # the runtime's _savevr/_restorevr (blr; li r12,-0xC0; stvx/lvx...; blr), never called on the Gekko: apart from
@@ -1585,6 +1586,19 @@ def rel_functions(rel, data, data_relocs, code_relocs, jumptables):
             e -= 4
         out.append((x, e - x))
     return out
+
+
+def _empty_cases():  # lis r3; addi r3; lwzx r0,r3,r0; mtctr; bctr; three cases: blr; blr; li r3,1 blr
+    code = [0x3C600000, 0x38630000, 0x7C03002E, 0x7C0903A6, 0x4E800420, 0x4E800020, 0x4E800020, 0x38600001, 0x4E800020]
+    data = bytes(76) + struct.pack(">9I", *code)
+    rel = {"vbase": {1: 0x90000000, 2: 0x90000100}, "sections": [(0, 0, 0), (76, 36, 1), (0, 12, 0)]}
+    tables = []
+    funcs = rel_functions(rel, data, {0x90000100 + 4 * k: Reloc(R_ADDR32, 1, 1, 0, 0x90000014 + 4 * k) for k in range(3)},
+                          {0x90000004: Reloc(R_ADDR16_LO, 1, 2, 0, 0x90000100)}, tables)
+    return funcs, tables
+
+
+assert _empty_cases() == ([(0x90000000, 36)], [[0x90000014, 0x90000018, 0x9000001C]])
 
 
 def find_jumptables(img, funcs):
