@@ -49,6 +49,8 @@ void dtk_poll(void) {
             out = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
             if (out) SDL_ResumeAudioStreamDevice(out);
         }
+        extern void host_volume_on(SDL_AudioStream* s); /* natives_ai_dsp.c */
+        if (out) host_volume_on(out);
         while (out && cur.len && SDL_GetAudioStreamQueued(out) < 48000 * 4 / 10) {
             uint8_t raw[32 * 16];
             int16_t pcm[16 * 56];

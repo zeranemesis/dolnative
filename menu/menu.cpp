@@ -270,7 +270,7 @@ static std::vector<Game> find_games(std::vector<std::wstring> folders) {
 }
 
 // ---- the settings, kept in menu.json; each one an index into its values, 0 the console's look ----
-enum { LANGUAGE, SCALE, ASPECT, SIDES, MSAA, ANISOTROPY, FULLSCREEN, VSYNC, PAL60, TARGET_FPS, FPS, BACKEND, RA, RA_HARDCORE, CONSOLE, PRESET, kChoices };
+enum { LANGUAGE, SCALE, ASPECT, SIDES, MSAA, ANISOTROPY, FULLSCREEN, VSYNC, PAL60, TARGET_FPS, FPS, BACKEND, RA, RA_HARDCORE, CONSOLE, PRESET, VOLUME, QUIET_AWAY, kChoices };
 struct Choice {
   const char* key;                    // in menu.json
   const wchar_t* label;
@@ -325,6 +325,11 @@ static const Choice kChoiceList[kChoices] = {
   {"preset", L"Configuration", {"custom", "eco", "balanced", "ultra"}, {L"Personnalisée", L"Éco (2×)", L"Équilibré (3×)", L"Ultra (4×)"},
    L"Règle d'un coup la résolution, l'anticrénelage et le filtrage, pour tous les jeux. Éco convient aux petits PC. "
    L"Les mêmes choix sont dans le menu en jeu (F1)."},
+  {"volume", L"Volume", {"100", "0", "10", "20", "30", "40", "50", "60", "70", "80", "90"},
+   {L"100 %", L"0 %", L"10 %", L"20 %", L"30 %", L"40 %", L"50 %", L"60 %", L"70 %", L"80 %", L"90 %"},
+   L"Le son de tous les jeux, sans toucher au volume de Windows."},
+  {"quiet_away", L"Muet en arrière-plan", {"0", "1"}, {L"Non", L"Oui"},
+   L"Coupe le son du jeu quand une autre fenêtre est devant."},
 };
 // the presets, as the in-game menu sets them (overlay.cpp): SCALE, MSAA and ANISOTROPY; 0: none of them
 static constexpr int kPresets[][3] = {{1, 0, 2}, {2, 1, 3}, {3, 0, 4}};
@@ -706,6 +711,7 @@ int main(int argc, char** argv) {
     {L"Mode de jeu", CONSOLE},
     {L"Affichage", PRESET}, {nullptr, ASPECT}, {nullptr, SIDES}, {nullptr, SCALE}, {nullptr, MSAA}, {nullptr, ANISOTROPY}, {nullptr, FULLSCREEN},
     {L"Fluidité", TARGET_FPS}, {nullptr, VSYNC}, {nullptr, PAL60}, {nullptr, FPS}, {nullptr, BACKEND},
+    {L"Son", VOLUME}, {nullptr, QUIET_AWAY},
     {L"Succès", RA}, {nullptr, RA_HARDCORE},
     {L"Général", LANGUAGE}, {nullptr, kChoices}, {nullptr, kChoices + 1}};
   static_assert(std::size(kSettingsShown) == kChoices + 2);
@@ -930,6 +936,8 @@ int main(int argc, char** argv) {
     pass(L"DOLN_ANISOTROPY", c[ANISOTROPY] ? kChoiceList[ANISOTROPY].names[c[ANISOTROPY]] : nullptr);
     pass(L"DOLN_FULLSCREEN", c[FULLSCREEN] ? "1" : nullptr);
     pass(L"DOLN_VSYNC", c[VSYNC] ? "1" : nullptr);
+    pass(L"DOLN_VOLUME", c[VOLUME] ? kChoiceList[VOLUME].names[c[VOLUME]] : nullptr);
+    pass(L"DOLN_QUIET_AWAY", c[QUIET_AWAY] ? "1" : nullptr);
     pass(L"DOLN_PAL60", c[PAL60] ? "1" : nullptr);
     pass(L"DOLN_TARGET_FPS", c[TARGET_FPS] ? kChoiceList[TARGET_FPS].names[c[TARGET_FPS]] : nullptr);
     pass(L"DOLN_SMS_FPS", c[TARGET_FPS] ? kChoiceList[TARGET_FPS].names[c[TARGET_FPS]] : nullptr);

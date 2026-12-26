@@ -60,6 +60,8 @@ static u8 salOutputIndex = 0;
 
 // SDL3 audio
 static SDL_AudioStream* salAudioStream = NULL;
+static volatile float salOutputGain = 1.f; // dolnative: the volume asked by the player
+void salSetOutputGain(float gain) { salOutputGain = gain; }
 static SDL_Thread* salAudioThread = NULL;
 static SDL_AtomicInt salAudioThreadRunning;
 static SDL_Mutex* globalMutex;
@@ -1723,6 +1725,8 @@ static int salAudioThreadFunc(void* data) {
     /* Push rendered buffer to SDL audio stream */
     s16* buf = salOutputBuffers[salOutputIndex];
     if (salAudioStream) {
+      if (SDL_GetAudioStreamGain(salAudioStream) != salOutputGain)
+        SDL_SetAudioStreamGain(salAudioStream, salOutputGain);
       if (!SDL_PutAudioStreamData(salAudioStream, buf, SAL_BUFFER_BYTES))
         ++diagnosticPutFailures;
     }

@@ -164,6 +164,8 @@ qu'il lit aussi lancé à la main :
 | Filtrage anisotrope | `DOLN_ANISOTROPY` | 1 à 16 |
 | Plein écran | `DOLN_FULLSCREEN` | 0, 1 |
 | Synchronisation verticale | `DOLN_VSYNC` | 0, 1 |
+| Volume, en pour cent | `DOLN_VOLUME` | 0 à 100 par 10 (défaut 100) |
+| Muet quand une autre fenêtre est devant | `DOLN_QUIET_AWAY` | 0, 1 |
 | Jeux PAL en 60 Hz (si le jeu le propose : Sunshine passe à 30 i/s, même vitesse de jeu) | `DOLN_PAL60` | 0, 1 |
 | Fréquence d'images : des images ajoutées entre celles du jeu, à la même vitesse. Éditions européennes de Mario Kart, Sunshine, Luigi's Mansion, The Wind Waker, Twilight Princess, Metroid Prime, Mario Party 5 à 7, et Mario Party 4 ; sans effet sur les autres. Un jeu à 25 i/s passe à 50 | `DOLN_TARGET_FPS` | 0 (console), 60, 120, 144, 240 |
 | Compteur d'images par seconde | `DOLN_FPS` | 0, 1 |
@@ -173,7 +175,7 @@ qu'il lit aussi lancé à la main :
 En jeu, **F1** (ou **Select + Start** à la manette, **Z + Start** sur une manette
 GameCube) met en pause et ouvre un menu par-dessus la dernière image :
 reprendre, changer tout de suite la résolution, le format, le plein écran,
-la fréquence d'images et le compteur d'images, régler l'anticrénelage et l'anisotrope pour le
+la fréquence d'images, le compteur d'images et le volume, voir les commandes, régler l'anticrénelage et l'anisotrope pour le
 prochain lancement, ou quitter le jeu (retour au menu des jeux). Flèches ou
 croix pour se déplacer, ←→ pour changer une valeur, Entrée/A pour valider,
 F1, Échap ou B pour reprendre. Ces changements sont gardés dans `menu.json`.

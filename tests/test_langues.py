@@ -17,7 +17,7 @@ TOKEN = re.compile(r'//[^\n]*|/\*.*?\*/|R"\((?:.*?)\)"|(?:L|u8)?"(?:[^"\\\n]|\\.
 # texts of static tables, put through T where they are shown
 TABLES = re.compile(r"kChoiceList\[kChoices\] =|kList\[kSettings\] =|kRegions\[\] =|names\[\] = \{\n|k\w+Shown\[\] =|bucket_name\(const")
 # shown as they are: names, and the languages, each in its own
-NAMES = {"OS names", "Select", "Consolas", "Software\\Dolphin Emulator", "Français", "English", "Deutsch", "Español", "Italiano", "Nederlands", "RetroAchievements", "Segoe UI", "DolphinTool", "Dolphin Emulator"}
+NAMES = {"OS names", "Select", "Start", "Stick", "Stick C", "Menu", "Consolas", "Software\\Dolphin Emulator", "Français", "English", "Deutsch", "Español", "Italiano", "Nederlands", "RetroAchievements", "Segoe UI", "DolphinTool", "Dolphin Emulator"}
 # what mods.py and the menu tell each other
 WORDS = {"installé", "retiré", "libéré", "nettoyé", "erreur", "place", "objet", "fiche"}
 

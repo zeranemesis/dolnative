@@ -36,6 +36,8 @@ int redraw_absent(void); // redraw.c: images asked for that this game cannot giv
 void vi_set_target_fps(double fps); // natives_vi.c: live FPS selector (0=native, 60/120/144/240)
 void aurora_enable_vsync(bool enabled);
 void aurora_set_side_fill(int on);
+void host_volume(float gain); // natives_ai_dsp.c: every output
+void host_volume_on(SDL_AudioStream* s);
 extern int console_mode; // host.c: the original console, nothing to choose for its picture
 }
 
@@ -65,6 +67,7 @@ static const char* kAnisoShown[] = {"Désactivé", "2×", "4×", "8×", "16×"};
 static const char* kPresetShown[] = {"Personnalisée", "Éco (2×)", "Équilibré (3×)", "Ultra (4×)"};
 static const char* kBackendNames[] = {"d3d12", "d3d11", "vulkan"};
 static const char* kBackendShown[] = {"Automatique", "Direct3D 11", "Vulkan"};
+static const char* kVolumeNames[] = {"100", "0", "10", "20", "30", "40", "50", "60", "70", "80", "90"}; // the first one: nothing asked
 static const char* kSwitchNames[] = {"0", "1"};
 
 template <size_t N> static int index_of(const char* const (&names)[N], const char* value) {
@@ -99,7 +102,7 @@ static void save_setting(const char* key, const char* value) {
 }
 
 // ---- the settings: those of the game menu, kept for every game ----
-enum { PRESET, SCALE, ASPECT, SIDES, FULLSCREEN, MSAA, ANISOTROPY, CONSOLE, TARGET_FPS, VSYNC, PAL60, FPS, BACKEND, kSettings };
+enum { PRESET, SCALE, ASPECT, SIDES, FULLSCREEN, MSAA, ANISOTROPY, CONSOLE, TARGET_FPS, VSYNC, PAL60, FPS, BACKEND, VOLUME, QUIET_AWAY, kSettings };
 static int g_set[kSettings]; // indexes into their values
 struct Setting {
   const char *key, *label;
@@ -129,6 +132,8 @@ static const Setting kList[kSettings] = {
   toggled("pal60", "Jeux PAL en 60 Hz", true, "Les jeux européens qui ont un mode 60 Hz le prennent. Sans effet sur les autres jeux."),
   toggled("fps", "Images par seconde", false, "Un compteur d'images par seconde dans le coin de l'image."),
   listed("backend", "Interface graphique", kBackendNames, kBackendShown, true, "À changer seulement si un jeu est lent ou s'affiche mal : essayez alors Direct3D 11, puis Vulkan."),
+  listed("volume", "Volume", kVolumeNames, kVolumeNames, false, "Le son de tous les jeux, sans toucher au volume de Windows."),
+  toggled("quiet_away", "Muet en arrière-plan", false, "Coupe le son du jeu quand une autre fenêtre est devant."),
 };
 static constexpr int kPresets[][3] = {{1, 0, 2}, {2, 1, 3}, {3, 0, 4}}; // as in the game menu: SCALE, MSAA, ANISOTROPY
 static int preset_of() {
@@ -148,12 +153,17 @@ static void apply(int o) {
   if (o == FULLSCREEN && g_window) SDL_SetWindowFullscreen(g_window, v);
   if (o == TARGET_FPS) vi_set_target_fps(std::atof(kTargetFpsNames[v]));
   if (o == VSYNC) aurora_enable_vsync(v), g_vsync = v;
-  if (o == FPS) g_fps = v;
+  if (o == FPS) g_fps = v; // the sound: overlay_draw
   save_setting(kList[o].key, kList[o].names[v]);
 }
 static void change(int o, int delta) {
   if (ruled(o)) return;
   const int n = kList[o].count;
+  if (o == VOLUME) { // from 0 to 100, stopping at both ends
+    const int tens = std::clamp(std::atoi(kVolumeNames[g_set[o]]) / 10 + delta, 0, 10);
+    g_set[o] = tens == 10 ? 0 : tens + 1;
+    return apply(o);
+  }
   g_set[o] = (g_set[o] + delta + n) % n;
   if (o == PRESET) {
     if (!g_set[o]) g_set[o] = delta < 0 ? n - 1 : 1; // "custom" is seen, not chosen
@@ -231,6 +241,7 @@ extern "C" void overlay_start(SDL_Window* window) {
   if (!tfps || !*tfps) tfps = std::getenv("DOLN_SMS_FPS");
   g_set[TARGET_FPS] = index_of(kTargetFpsNames, tfps);
   g_set[BACKEND] = index_of(kBackendNames, std::getenv("DOLN_BACKEND"));
+  g_set[VOLUME] = index_of(kVolumeNames, std::getenv("DOLN_VOLUME")), g_set[QUIET_AWAY] = flag("DOLN_QUIET_AWAY");
   g_set[PAL60] = flag("DOLN_PAL60"), g_set[FULLSCREEN] = flag("DOLN_FULLSCREEN");
   g_set[CONSOLE] = console_mode != 0;
   g_set[FPS] = flag("DOLN_FPS"), g_set[VSYNC] = flag("DOLN_VSYNC");
@@ -306,6 +317,7 @@ static void battery_beep() {
                ? SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr) : nullptr;
   }();
   if (!out) return;
+  host_volume_on(out);
   SDL_PutAudioStreamData(out, pcm.data(), int(pcm.size() * sizeof pcm[0]));
   SDL_FlushAudioStream(out);
   SDL_ResumeAudioStreamDevice(out);
@@ -342,12 +354,91 @@ static ImU32 mix(uint32_t a, uint32_t b, float t) {
 }
 // the game menu's colours (menu/look.hpp)
 enum : uint32_t { kInk = 0x0C0E1A, kPanel = 0x1A1D31, kSilver = 0xF1F4FA, kDark = 0x23244A, kAzure = 0x27A9F0, kText = 0xFFFFFF, kSoft = 0xD5D9EA,
-                  kMuted = 0x9FA5C2, kReady = 0x4FD1A5, kTodo = 0xF5B041, kViolet = 0x8B7BFF, kRed = 0xFF7A7A };
-enum { RESUME, IMAGE, SMOOTH, SUCCESS, QUIT, kPages };
-static const char* kPageShown[] = {"Reprendre", "Affichage", "Fluidité", "Succès", "Quitter le jeu"};
-static constexpr uint32_t kPageColor[] = {kReady, kAzure, kViolet, kTodo, kRed};
+                  kMuted = 0x9FA5C2, kReady = 0x4FD1A5, kTodo = 0xF5B041, kViolet = 0x8B7BFF, kRed = 0xFF7A7A, kPink = 0xFF8AC4, kTeal = 0x5AD7E0 };
+// the same menu, in the same order, is in the launchers of the other consoles, which have more pages
+enum { RESUME, IMAGE, SMOOTH, SOUND, KEYS, SUCCESS, QUIT, kPages };
+static const char* kPageShown[] = {"Reprendre", "Affichage", "Fluidité", "Son", "Commandes", "Succès", "Quitter le jeu"};
+static constexpr uint32_t kPageColor[] = {kReady, kAzure, kViolet, kPink, kTeal, kTodo, kRed};
 static constexpr int kImageRows[] = {PRESET, SCALE, ASPECT, SIDES, FULLSCREEN, MSAA, ANISOTROPY, CONSOLE};
 static constexpr int kSmoothRows[] = {TARGET_FPS, VSYNC, PAL60, FPS, BACKEND};
+static constexpr int kSoundRows[] = {VOLUME, QUIET_AWAY};
+struct Rows { const int* at; int count; };
+static Rows rows_of(int page) {
+  if (page == IMAGE) return {kImageRows, int(std::size(kImageRows))};
+  if (page == SMOOTH) return {kSmoothRows, int(std::size(kSmoothRows))};
+  if (page == SOUND) return {kSoundRows, int(std::size(kSoundRows))};
+  return {nullptr, 0};
+}
+
+// ---- the page of the controls: what the keyboard and the controller of the first player do, as they are set ----
+static std::string key_name(s32 code) { // as written on the keys: the place of Q holds A on a French keyboard
+  if (code == SDL_SCANCODE_RETURN) return T("Entrée");
+  if (code <= 0 || code >= SDL_SCANCODE_COUNT) return "–";
+  return SDL_GetKeyName(SDL_GetKeyFromScancode(SDL_Scancode(code), SDL_KMOD_NONE, false));
+}
+static std::string key_of(PADButton b) {
+  u32 n = 0;
+  const PADKeyButtonBinding* keys = PADGetKeyButtonBindings(0, &n);
+  for (u32 i = 0; keys && i < n; ++i)
+    if (keys[i].padButton == b) return key_name(keys[i].scancode);
+  return "–";
+}
+static std::string keys_of_stick(int first) { // PAD_AXIS_..._X_POS, then X_NEG, Y_POS, Y_NEG
+  u32 n = 0;
+  const PADKeyAxisBinding* keys = PADGetKeyAxisBindings(0, &n);
+  s32 code[4] = {};
+  for (u32 i = 0; keys && i < n; ++i)
+    if (keys[i].padAxis >= first && keys[i].padAxis < first + 4) code[keys[i].padAxis - first] = keys[i].scancode;
+  if (code[0] == SDL_SCANCODE_RIGHT && code[1] == SDL_SCANCODE_LEFT && code[2] == SDL_SCANCODE_UP && code[3] == SDL_SCANCODE_DOWN) return T("Flèches");
+  if (code[0] <= 0 || code[1] <= 0 || code[2] <= 0 || code[3] <= 0) return "–";
+  return key_name(code[2]) + " " + key_name(code[1]) + " " + key_name(code[3]) + " " + key_name(code[0]);
+}
+static std::string native_name(u32 b) {
+  const SDL_GamepadType type = g_pad_type;
+  const bool sony = type == SDL_GAMEPAD_TYPE_PS3 || type == SDL_GAMEPAD_TYPE_PS4 || type == SDL_GAMEPAD_TYPE_PS5;
+  const bool nintendo = type == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO || type == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR;
+  switch (b) {
+  case SDL_GAMEPAD_BUTTON_START: return "Start";
+  case SDL_GAMEPAD_BUTTON_BACK: return "Select";
+  case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return sony ? "L1" : nintendo ? "L" : "LB";
+  case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return gamecube(type) ? "Z" : sony ? "R1" : nintendo ? "R" : "RB";
+  case SDL_GAMEPAD_BUTTON_LEFT_STICK: return "L3";
+  case SDL_GAMEPAD_BUTTON_RIGHT_STICK: return "R3";
+  case SDL_GAMEPAD_BUTTON_MISC3: return "L";
+  case SDL_GAMEPAD_BUTTON_MISC4: return "R";
+  default: break;
+  }
+  if (b > SDL_GAMEPAD_BUTTON_NORTH) return "–";
+  switch (SDL_GetGamepadButtonLabelForType(type, SDL_GamepadButton(b))) {
+  case SDL_GAMEPAD_BUTTON_LABEL_A: return "A";
+  case SDL_GAMEPAD_BUTTON_LABEL_B: return "B";
+  case SDL_GAMEPAD_BUTTON_LABEL_X: return "X";
+  case SDL_GAMEPAD_BUTTON_LABEL_Y: return "Y";
+  case SDL_GAMEPAD_BUTTON_LABEL_CROSS: return "×";
+  case SDL_GAMEPAD_BUTTON_LABEL_CIRCLE: return "O";
+  case SDL_GAMEPAD_BUTTON_LABEL_SQUARE: return T("Carré");
+  case SDL_GAMEPAD_BUTTON_LABEL_TRIANGLE: return T("Triangle");
+  default: return std::string(1, "ABXY"[b]); // SOUTH, EAST, WEST, NORTH
+  }
+}
+static std::string button_of(PADButton b) {
+  static constexpr PADButtonMapping usual[] = { // no controller yet: Aurora's own choice for most of them
+    {SDL_GAMEPAD_BUTTON_SOUTH, PAD_BUTTON_A}, {SDL_GAMEPAD_BUTTON_EAST, PAD_BUTTON_B}, {SDL_GAMEPAD_BUTTON_WEST, PAD_BUTTON_X},
+    {SDL_GAMEPAD_BUTTON_NORTH, PAD_BUTTON_Y}, {SDL_GAMEPAD_BUTTON_START, PAD_BUTTON_START}, {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, PAD_TRIGGER_Z}};
+  u32 n = 0;
+  const PADButtonMapping* list = PADGetButtonMappings(0, &n);
+  if (!list) list = usual, n = u32(std::size(usual));
+  for (u32 i = 0; i < n; ++i)
+    if (list[i].padButton == b && list[i].nativeButton != PAD_NATIVE_BUTTON_INVALID) return native_name(list[i].nativeButton);
+  if (b != PAD_TRIGGER_L && b != PAD_TRIGGER_R) return "–";
+  const std::string left = b == PAD_TRIGGER_L ? "L" : "R"; // the analog triggers
+  switch (g_pad_type) {
+  case SDL_GAMEPAD_TYPE_GAMECUBE: return left;
+  case SDL_GAMEPAD_TYPE_PS3: case SDL_GAMEPAD_TYPE_PS4: case SDL_GAMEPAD_TYPE_PS5: return left + "2";
+  case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO: case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR: return "Z" + left;
+  default: return left + "T";
+  }
+}
 
 static void icon(ImDrawList* d, int page, ImVec2 c, float r, ImU32 color) { // c: its middle, r: half its height
   const auto at = [&](float x, float y) { return ImVec2(c.x + x * r, c.y + y * r); };
@@ -355,6 +446,17 @@ static void icon(ImDrawList* d, int page, ImVec2 c, float r, ImU32 color) { // c
   if (page == RESUME) d->AddTriangleFilled(at(-.7f, -.95f), at(-.7f, .95f), at(.95f, 0), color);
   if (page == IMAGE) d->AddRect(at(-1.1f, -.85f), at(1.1f, .55f), color, r * .2f, 0, w), d->AddLine(at(-.55f, .95f), at(.55f, .95f), color, w);
   if (page == SMOOTH) for (int i = 0; i < 3; ++i) d->AddRectFilled(at(-1 + i * .75f, .3f - i * .6f), at(-.5f + i * .75f, .95f), color, r * .12f);
+  if (page == SOUND) { // a loudspeaker
+    d->AddRectFilled(at(-1, -.35f), at(-.5f, .35f), color, r * .1f);
+    const ImVec2 cone[] = {at(-.55f, -.35f), at(0, -.9f), at(0, .9f), at(-.55f, .35f)};
+    d->AddConvexPolyFilled(cone, 4, color);
+    for (int i = 0; i < 2; ++i) d->PathArcTo(at(.1f, 0), r * (.45f + i * .45f), -.8f, .8f), d->PathStroke(color, 0, w * .8f);
+  }
+  if (page == KEYS) { // a controller
+    d->AddRect(at(-1.15f, -.6f), at(1.15f, .65f), color, r * .55f, 0, w * .8f);
+    d->AddLine(at(-.75f, 0), at(-.2f, 0), color, w * .8f), d->AddLine(at(-.47f, -.28f), at(-.47f, .28f), color, w * .8f);
+    d->AddCircleFilled(at(.3f, .18f), r * .15f, color), d->AddCircleFilled(at(.7f, -.15f), r * .15f, color);
+  }
   if (page == SUCCESS) { // a cup
     d->AddRectFilled(at(-.6f, -.95f), at(.6f, .2f), color, r * .45f, ImDrawFlags_RoundCornersBottom);
     d->AddCircle(at(-.62f, -.5f), r * .34f, color, 0, w * .8f), d->AddCircle(at(.62f, -.5f), r * .34f, color, 0, w * .8f);
@@ -425,8 +527,7 @@ static void draw_menu() {
   const bool click = ImGui::IsMouseClicked(0), moved = io.MouseDelta.x != 0 || io.MouseDelta.y != 0;
   const auto over = [&](float x, float y, float w, float h) { return io.MousePos.x >= x && io.MousePos.x < x + w && io.MousePos.y >= y && io.MousePos.y < y + h; };
 
-  const int* rows = page == IMAGE ? kImageRows : page == SMOOTH ? kSmoothRows : nullptr;
-  const int count = page == IMAGE ? int(std::size(kImageRows)) : page == SMOOTH ? int(std::size(kSmoothRows)) : 0;
+  const auto [rows, count] = rows_of(page);
   int pressed = -1; // a page entered, by the keyboard, the gamepad or the mouse
   if (back) {
     if (inside) inside = false;
@@ -439,6 +540,7 @@ static void draw_menu() {
     if (dy) page = (page + dy + kPages) % kPages, row = 0, row_y = -1, sure = false;
     if (ok || (dx > 0 && page != RESUME && page != QUIT)) pressed = page;
   }
+  if (pressed == KEYS) pressed = -1; // to be read: nothing to choose there
 
   ImGui::SetNextWindowPos(ImVec2(0, 0));
   ImGui::SetNextWindowSize(io.DisplaySize);
@@ -484,7 +586,7 @@ static void draw_menu() {
   }
   const float named = cover ? 52 * u + picture : 46 * u;
   const float large = cover || width(title, 24, g_name) > inner ? 17.f : 24.f; // two lines then
-  const float top = 180 * u, tall = 48 * u;
+  const float top = 172 * u, tall = std::clamp((H - foot - top - 130 * u) / kPages, 40 * u, 48 * u); // the pages, then the game so far
   d->PushClipRect(ImVec2(away, 0), ImVec2(left + away - 12 * u, top - 4 * u), true);
   text(title, large, x, named, rgb(kText), g_name, inner);
   d->PopClipRect();
@@ -495,17 +597,17 @@ static void draw_menu() {
     const float y = top + p * tall;
     if (over(0, y, left, tall)) {
       if (moved && !inside && page != p) page = p, row = 0, row_y = -1, sure = false;
-      if (click) inside = false, sure = sure && page == p, page = pressed = p, row = 0, row_y = -1;
+      if (click) pressed = -1, inside = false, sure = sure && page == p, page = p, pressed = p == KEYS ? -1 : p, row = 0, row_y = -1;
     }
     const bool on = p == page && !inside;
-    d->AddRectFilled(ImVec2(21 * u + away, y + 6 * u), ImVec2(51 * u + away, y + 36 * u), rgb(kPageColor[p], on || p == page ? 1.f : .22f), 8 * u);
-    icon(d, p, ImVec2(36 * u + away, y + 21 * u), 7.5f * u, on || p == page ? rgb(kInk) : rgb(kPageColor[p]));
-    text(bold, 18, 62 * u + away, y + 9 * u, rgb(on ? kDark : p == page ? kText : kSoft), T(p == QUIT && sure ? "Vraiment quitter ?" : kPageShown[p]));
-    if (p == RESUME && !g_pad) text(bold, 14, left - 24 * u + away - width(bold, 14, "F1"), y + 11 * u, rgb(on ? kDark : kMuted), "F1");
+    const float mid = y + (tall - 6 * u) / 2;
+    d->AddRectFilled(ImVec2(22 * u + away, mid - 14 * u), ImVec2(50 * u + away, mid + 14 * u), rgb(kPageColor[p], on || p == page ? 1.f : .22f), 8 * u);
+    icon(d, p, ImVec2(36 * u + away, mid), 7.5f * u, on || p == page ? rgb(kInk) : rgb(kPageColor[p]));
+    text(bold, 18, 62 * u + away, mid - 12 * u, rgb(on ? kDark : p == page ? kText : kSoft), T(p == QUIT && sure ? "Vraiment quitter ?" : kPageShown[p]));
+    if (p == RESUME && !g_pad) text(bold, 14, left - 24 * u + away - width(bold, 14, "F1"), mid - 10 * u, rgb(on ? kDark : kMuted), "F1");
   }
   if (sure) text(regular, 15, x, top + kPages * tall + 10 * u, rgb(kTodo), T("Ce qui n'est pas sauvegardé dans le jeu sera perdu."), left - 48 * u);
-  else { // the game so far
-    float y = top + kPages * tall + 8 * u;
+  else if (float y = top + kPages * tall + 4 * u; y + 122 * u <= H - foot) { // the game so far
     int won = 0, all = 0;
     const bool goals = ra_progress(&won, &all) != 0;
     d->AddRectFilled(ImVec2(12 * u + away, y), ImVec2(left - 12 * u + away, y + (goals ? 122 : 82) * u), rgb(0x1A1D31, .9f), 10 * u);
@@ -543,7 +645,7 @@ static void draw_menu() {
     d->AddRectFilled(ImVec2(px, 59 * u), ImVec2(px + 48 * u, 63 * u), rgb(tint), 2 * u);
   }
   // the rows of the page as it was at the beginning of this image: a page just changed waits for the next one
-  if (rows && paged && (page == IMAGE ? rows == kImageRows : rows == kSmoothRows)) {
+  if (rows && paged && rows == rows_of(page).at) {
     // the presets are three cards; the other settings one line each
     const bool cards = rows[0] == PRESET;
     const float line = 44 * u, deck = cards ? 96 * u : line, first = 76 * u + deck - line;
@@ -584,7 +686,8 @@ static void draw_menu() {
       const float y = first + i * line, right = px + pw;
       if (over(px - 14 * u, y, pw + 28 * u, line)) {
         if (moved && inside) row = i;
-        if (click) inside = true, row = i, change(o, s.shown && io.MousePos.x < right - 150 * u && io.MousePos.x > right - 230 * u ? -1 : 1);
+        if (click && o == VOLUME) inside = true, row = i; // its bar: below
+        else if (click) inside = true, row = i, change(o, s.shown && io.MousePos.x < right - 150 * u && io.MousePos.x > right - 230 * u ? -1 : 1);
       }
       const bool on = inside && i == row, off = ruled(o);
       const ImU32 color = rgb(off ? kMuted : on ? kDark : kText, off ? .55f : 1);
@@ -599,6 +702,18 @@ static void draw_menu() {
         const float h = 22 * u, w = 42 * u, sy = y + 9 * u;
         d->AddRectFilled(ImVec2(right - w, sy), ImVec2(right, sy + h), mix(on ? 0xA9AEC8 : 0x454A70, kReady, a), h / 2);
         d->AddCircleFilled(ImVec2(right - w + h / 2 + a * (w - h), sy + h / 2), h / 2 - 3 * u, rgb(kText));
+      } else if (o == VOLUME) {
+        const int percent = std::atoi(kVolumeNames[g_set[o]]);
+        const std::string v = std::to_string(percent) + " %";
+        const float w = 170 * u, l = right - w - 62 * u, m = y + line / 2 - 2 * u;
+        text(bold, 16, right - width(bold, 16, v), y + 9 * u, rgb(on ? kDark : percent ? kPink : kSoft), v);
+        d->AddRectFilled(ImVec2(l, m - 4 * u), ImVec2(l + w, m + 4 * u), rgb(on ? 0xC3C8DE : 0x34395F), 4 * u);
+        if (percent) d->AddRectFilled(ImVec2(l, m - 4 * u), ImVec2(l + w * percent / 100, m + 4 * u), rgb(kPink), 4 * u);
+        d->AddCircleFilled(ImVec2(l + w * percent / 100, m), 8 * u, rgb(on ? kDark : kText));
+        if (ImGui::IsMouseDown(0) && over(l - 10 * u, y, w + 20 * u, line)) { // the bar taken with the mouse
+          const int wanted = std::clamp(int(std::lround((io.MousePos.x - l) / w * 10)), 0, 10);
+          if (wanted * 10 != percent) change(o, wanted - percent / 10);
+        }
       } else {
         const std::string v = T(s.shown[g_set[o]]);
         const float pad = on ? 18 * u : 0, vw = width(bold, 16, v);
@@ -632,6 +747,28 @@ static void draw_menu() {
       d->AddRectFilled(ImVec2(px, base - 8 * u), ImVec2(px + pw, base), rgb(0x34395F), 4 * u);
       d->AddRectFilled(ImVec2(px, base - 8 * u), ImVec2(px + pw * std::clamp(g_rate / most, .02f, 1.f), base), rgb(kViolet), 4 * u);
     }
+  } else if (page == KEYS) {
+    struct Line { std::string label, key, button; };
+    const std::string cross = key_of(PAD_BUTTON_UP) + " " + key_of(PAD_BUTTON_LEFT) + " " + key_of(PAD_BUTTON_DOWN) + " " + key_of(PAD_BUTTON_RIGHT);
+    const auto both = [](const char* label, PADButton b) { return Line{label, key_of(b), button_of(b)}; };
+    const Line lines[] = {
+      both("A", PAD_BUTTON_A), both("B", PAD_BUTTON_B), both("X", PAD_BUTTON_X), both("Y", PAD_BUTTON_Y), both("L", PAD_TRIGGER_L),
+      both("R", PAD_TRIGGER_R), both("Z", PAD_TRIGGER_Z), both("Start", PAD_BUTTON_START),
+      {"Stick", keys_of_stick(PAD_AXIS_LEFT_X_POS), T("Stick gauche")}, {"Stick C", keys_of_stick(PAD_AXIS_RIGHT_X_POS), T("Stick droit")},
+      {T("Croix"), cross, T("Croix")}, {"Menu", "F1", cube ? "Z + Start" : "Select + Start"}};
+    const float keys_x = px + 170 * u, pad_x = px + 310 * u, line = 34 * u;
+    float y = 78 * u;
+    text(bold, 14, px, y, rgb(kMuted), "GameCube");
+    text(bold, 14, keys_x, y, rgb(g_pad ? kMuted : kTeal), T("Clavier"));
+    text(bold, 14, pad_x, y, rgb(g_pad ? kTeal : kMuted), T("Manette"));
+    y += 26 * u;
+    for (const Line& l : lines) { // one line in two on a lighter band
+      if ((&l - lines) % 2 == 0) d->AddRectFilled(ImVec2(px - 14 * u, y), ImVec2(px + pw + 14 * u, y + line), rgb(kText, .04f), 6 * u);
+      text(bold, 16, px, y + 6 * u, rgb(kText), l.label);
+      text(g_pad ? regular : bold, 16, keys_x, y + 6 * u, rgb(g_pad ? kMuted : kText), l.key);
+      text(g_pad ? bold : regular, 16, pad_x, y + 6 * u, rgb(g_pad ? kText : kMuted), l.button);
+      y += line;
+    }
   } else if (page == SUCCESS) {
     ImGui::SetCursorPos(ImVec2(px, 88 * u));
     ImGui::PushFont(regular);
@@ -660,7 +797,7 @@ static void draw_menu() {
   };
   key(!g_pad ? "F1" : cube ? "Z + Start" : "Select + Start", T("Reprendre"));
   if (inside && rows) key("← →", T("Changer"));
-  else if (!inside) key(g_pad ? button(SDL_GAMEPAD_BUTTON_SOUTH) : T("Entrée"), T("Choisir"));
+  else if (!inside && page != KEYS) key(g_pad ? button(SDL_GAMEPAD_BUTTON_SOUTH) : T("Entrée"), T("Choisir"));
   key(g_pad ? button(SDL_GAMEPAD_BUTTON_EAST) : T("Échap"), T(inside || sure ? "Retour" : "Reprendre"));
   ImGui::End();
 }
@@ -710,6 +847,8 @@ extern "C" int overlay_prepare(unsigned done, unsigned total, double left) {
 
 extern "C" void overlay_draw(void) {
   check_batteries();
+  const bool away = g_set[QUIET_AWAY] && g_window && !(SDL_GetWindowFlags(g_window) & SDL_WINDOW_INPUT_FOCUS);
+  host_volume(away ? 0.f : float(std::atoi(kVolumeNames[g_set[VOLUME]])) / 100);
   ImGuiIO& io = ImGui::GetIO();
   ra_draw_popups();
   if (g_fps && !g_open) {

@@ -81,6 +81,18 @@ static int out_rate;
 static LONGLONG next_block;
 volatile LONGLONG ai_due; /* when the next block's interrupt is due, 0: none (natives_thread.c, late_watch) */
 
+/* the volume asked in the menus (overlay.cpp), over what the game does with its own: 0 to 1, on each output as it is fed */
+static volatile float host_gain = 1;
+void host_volume(float gain) {
+    extern void salSetOutputGain(float gain); /* third_party/musyx, hw_pc.c */
+    if (gain == host_gain) return;
+    host_gain = gain;
+    salSetOutputGain(gain);
+}
+void host_volume_on(SDL_AudioStream* s) {
+    if (SDL_GetAudioStreamGain(s) != host_gain) SDL_SetAudioStreamGain(s, host_gain);
+}
+
 static void play(uint32_t addr, uint32_t len, int rate) {
     if (out_rate != rate) {
         if (out) SDL_DestroyAudioStream(out);
@@ -103,7 +115,7 @@ static void play(uint32_t addr, uint32_t len, int rate) {
     static int16_t buf[8192];
     uint32_t n = len / 2 > 8192 ? 8192 : len / 2;
     for (uint32_t i = 0; i < n; i++) buf[i] = (int16_t)ld16(addr + 2 * i);
-    if (out) SDL_PutAudioStreamData(out, buf, (int)(n * 2));
+    if (out) host_volume_on(out), SDL_PutAudioStreamData(out, buf, (int)(n * 2));
     vi_perf_audio += qpc() - t0;
     static FILE* dump; /* DOLN_AUDIO_DUMP=<file.raw>: what is played, 16-bit stereo at the AI rate (debugging) */
     static int dump_checked;
