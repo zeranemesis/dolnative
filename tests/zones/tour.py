@@ -1,10 +1,12 @@
 """Every zone of a game (runtime/zones.c), each seen in 4:3 and in widescreen with the adaptive HUD.
 
 python tour.py <dolnative.exe> <disc.iso> <list.zones> <out folder> [--secs 14] [--from N] [--to N] [--card FILE.raw]
-               [--env NAME=VALUE] [--cardname MemoryCardA.EUR.raw] [--real]
+               [--env NAME=VALUE] [--cardname MemoryCardA.EUR.raw] [--real] [--cores N]
 
 The games' waits are skipped (DOLN_SKIP_IDLE: same logic, several times faster), their windows out of the screen and silent.
 --real: at the console's speed, for the sound of games on MusyX and to measure how fast the PC really is.
+--cores N: the game may only use the PC's last N logical cores (the small ones where there are two kinds), as on a small PC. Its
+memory and its graphics card stay this PC's: compare two builds with it, do not promise a speed.
 
 The game is started again after a zone that crashes, hangs or stays black, and the zone is tried once more, alone: one that
 passes then is "PLANTAGE PUIS ok SEULE", not ok (what was visited before it matters). In <out>: <n>_<name>_fit.png and _wide.png,
@@ -213,6 +215,19 @@ def sheets(out, rows):
         page.save(os.path.join(out, f"sheet-{k // 8 + 1:02d}.png"))
 
 
+def keep_cores(count):
+    """Leaves this program the last `count` logical cores; the games it starts inherit that, from their first instruction."""
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.GetCurrentProcess.restype = ctypes.c_void_p
+    me, mine, system = ctypes.c_void_p(k.GetCurrentProcess()), ctypes.c_size_t(), ctypes.c_size_t()
+    if not k.GetProcessAffinityMask(me, ctypes.byref(mine), ctypes.byref(system)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    bits = [1 << i for i in range(64) if mine.value >> i & 1][-count:]
+    if not k.SetProcessAffinityMask(me, ctypes.c_size_t(sum(bits))):
+        raise ctypes.WinError(ctypes.get_last_error())
+    print(f"cores: {len(bits)} (mask {sum(bits):#x})", flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser()
     for a in ("exe", "iso", "list", "out"):
@@ -224,8 +239,11 @@ def main():
     ap.add_argument("--cardname", default="MemoryCardA.EUR.raw")
     ap.add_argument("--env", action="append", default=[])
     ap.add_argument("--real", action="store_true", help="the console's speed")
+    ap.add_argument("--cores", type=int, default=0, help="logical cores left to the game")
     ap.add_argument("--boot", type=int, default=240, help="seconds allowed before the first zone, and for one zone to load")
     a = ap.parse_args()
+    if a.cores > 0:
+        keep_cores(a.cores)
     a.out = os.path.abspath(a.out)
     os.makedirs(a.out, exist_ok=True)
     zones = names(a.list)
