@@ -234,7 +234,7 @@ static void present(void) {
         last_present = retrace_count;
         overlay_draw();
         LONGLONG t0 = qpc();
-        if (console_mode) { /* at the first retrace that finds it handed over (VISetNextFrameBuffer), not as soon as it is drawn */
+        if (console_mode && !host_skips_idle()) { /* (tests: that clock is ahead) at the first retrace that finds it handed over (VISetNextFrameBuffer), not as soon as it is drawn */
             extern void aurora_show_at(int64_t when);
             extern uint32_t vi_last_copy;
             extern int vi_in_retrace(void);
