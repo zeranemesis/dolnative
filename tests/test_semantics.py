@@ -132,6 +132,7 @@ uint32_t ppc_rel_virtual(uint32_t a) {{ (void)a; return 0; }}
 void ppc_gx_pipe(uint32_t a, uint64_t v, int size) {{ (void)v; (void)size; ppc_hardware_access(a); }}
 /* natives_thread.c's yield at a loop's back-edge: one thread here, nothing to yield to */
 void ppc_loop(PPCContext* c, long long seen[2]) {{ (void)c; (void)seen; }}
+void ppc_clock_read(PPCContext* c, uint64_t now) {{ (void)c; (void)now; }}
 static int failed;
 static void check(int ok, const char* name) {{ printf("%s  %s\\n", ok ? "ok  " : "FAIL", name); failed += !ok; }}
 
