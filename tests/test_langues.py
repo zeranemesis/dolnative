@@ -11,13 +11,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import texts  # noqa: E402
 
-CPP = ("menu/menu.cpp", "menu/look.hpp", "menu/cards_page.hpp", "menu/mod_card.hpp", "menu/card.hpp", "runtime/overlay.cpp", "runtime/achievements.cpp")
+CPP = ("menu/menu.cpp", "menu/windows.hpp", "menu/linux.hpp", "menu/look.hpp", "menu/cards_page.hpp", "menu/mod_card.hpp", "menu/card.hpp", "runtime/overlay.cpp", "runtime/achievements.cpp")
 PYTHON = ("mods.py", "xdelta.py", "nkit.py", "dolnative.py")
 TOKEN = re.compile(r'//[^\n]*|/\*.*?\*/|R"\((?:.*?)\)"|(?:L|u8)?"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\]|\\.)+\'|\w+|\s+|.', re.S)
 # texts of static tables, put through T where they are shown
 TABLES = re.compile(r"kChoiceList\[kChoices\] =|kList\[kSettings\] =|kRegions\[\] =|names\[\] = \{\n|k\w+Shown\[\] =|bucket_name\(const")
 # shown as they are: names, and the languages, each in its own
-NAMES = {"OS names", "Select", "Start", "Stick", "Stick C", "Menu", "Consolas", "Software\\Dolphin Emulator", "Français", "English", "Deutsch", "Español", "Italiano", "Nederlands", "RetroAchievements", "Segoe UI", "DolphinTool", "Dolphin Emulator"}
+NAMES = {"OS names", "Select", "Start", "Stick", "Stick C", "Menu", "Consolas", "Software\\Dolphin Emulator", "Français", "English", "Deutsch", "Español", "Italiano", "Nederlands", "RetroAchievements", "Segoe UI", "DejaVu Sans Mono", "Noto Sans Mono", "Selawik", "Open Sans", "Noto Sans", "Ubuntu", "Cantarell", "Liberation Sans", "DolphinTool", "Dolphin Emulator"}
 # what mods.py and the menu tell each other
 WORDS = {"installé", "retiré", "libéré", "nettoyé", "erreur", "place", "objet", "fiche"}
 

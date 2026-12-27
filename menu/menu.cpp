@@ -8,10 +8,11 @@
 // off the screen).
 // Settings: %LOCALAPPDATA%\dolnative\menu.json. The game reads the enhancements from DOLN_* variables
 // (runtime/natives_vi.c): none set = the game as the console shows it.
+#ifdef _WIN32 // before SDL's
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
-#include <shobjidl.h>
+#endif
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <algorithm>
@@ -28,19 +29,16 @@
 #include <utility>
 #include <vector>
 
-#include "../runtime/texts.hpp"
 namespace fs = std::filesystem;
+#ifdef _WIN32
+#include "windows.hpp"
+#else
+#include "linux.hpp"
+#endif
+#include "../runtime/texts.hpp"
 
-static std::wstring widen(const std::string& s, UINT codepage = CP_UTF8) {
-  std::wstring w(MultiByteToWideChar(codepage, 0, s.data(), int(s.size()), nullptr, 0), L'\0');
-  MultiByteToWideChar(codepage, 0, s.data(), int(s.size()), w.data(), int(w.size()));
-  return w;
-}
-static std::string narrow(const std::wstring& w) {
-  std::string s(WideCharToMultiByte(CP_UTF8, 0, w.data(), int(w.size()), nullptr, 0, nullptr, nullptr), '\0');
-  WideCharToMultiByte(CP_UTF8, 0, w.data(), int(w.size()), s.data(), int(s.size()), nullptr, nullptr);
-  return s;
-}
+static std::wstring widen(const std::string& s, unsigned codepage = CP_UTF8) { return sys::widen(s, codepage); }
+using sys::narrow;
 // a text of runtime/texts.inc, by its French one
 static std::string value(const std::wstring& s) { return narrow(s); }
 template <class N> static std::enable_if_t<std::is_integral_v<N>, std::string> value(N n) { return std::to_string(n); }
@@ -58,10 +56,8 @@ static fs::path cache_dir() {
 // tools/, runtime/...: next to the launcher in the package for players, else the sources it was built from
 static const fs::path& root_dir() {
   static const fs::path root = [] {
-    wchar_t exe[MAX_PATH] = L"";
-    GetModuleFileNameW(nullptr, exe, MAX_PATH);
     std::error_code e;
-    const fs::path here = fs::path(exe).parent_path();
+    const fs::path here = sys::program().parent_path();
     return fs::exists(here / "tools" / "dolnative.py", e) ? here : fs::path(DOLN_ROOT);
   }();
   return root;
@@ -181,7 +177,7 @@ static bool is_ready(const Game& g) {
   if (g.key.empty()) return false;
   std::error_code e;
   for (const auto& d : fs::directory_iterator(cache_dir() / "games", e))
-    if (d.path().filename().string().starts_with(g.key) && fs::is_regular_file(d.path() / "dolnative.exe", e)) return true;
+    if (d.path().filename().string().starts_with(g.key) && fs::is_regular_file(d.path() / sys::kGame, e)) return true;
   return false;
 }
 
@@ -195,7 +191,7 @@ static bool wants_shaders(const Game& g) {
   const bool bundled = !e;
   for (const auto& d : fs::directory_iterator(cache_dir() / "games", e)) {
     if (!d.path().filename().string().starts_with(g.key)) continue;
-    const auto exe = fs::last_write_time(d.path() / "dolnative.exe", e);
+    const auto exe = fs::last_write_time(d.path() / sys::kGame, e);
     if (e && fs::exists(d.path() / "freed", e)) return false; // its room was wanted: made again when it is launched
     if (e) continue;
     const auto seed = fs::last_write_time(d.path() / "initial_pipeline_cache.db", e);
@@ -270,6 +266,11 @@ static std::vector<Game> find_games(std::vector<std::wstring> folders) {
 }
 
 // ---- the settings, kept in menu.json; each one an index into its values, 0 the console's look ----
+#ifdef _WIN32
+static const wchar_t kAutomaticShown[] = {L"Automatique (Windows)"};
+#else
+static const wchar_t kAutomaticShown[] = {L"Automatique"};
+#endif
 enum { LANGUAGE, SCALE, ASPECT, SIDES, FILTER, MSAA, ANISOTROPY, FULLSCREEN, VSYNC, PAL60, TARGET_FPS, FPS, BACKEND, RA, RA_HARDCORE, CONSOLE, PRESET, VOLUME, QUIET_AWAY, kChoices };
 struct Choice {
   const char* key;                    // in menu.json
@@ -280,7 +281,7 @@ struct Choice {
 };
 static const Choice kChoiceList[kChoices] = {
   {"language", L"Langue", {"auto", "fr", "en", "de", "es", "it", "nl"},
-   {L"Automatique (Windows)", L"Français", L"English", L"Deutsch", L"Español", L"Italiano", L"Nederlands"},
+   {kAutomaticShown, L"Français", L"English", L"Deutsch", L"Español", L"Italiano", L"Nederlands"},
    L"La langue des menus de dolnative. Celle des jeux ne change pas : elle se choisit dans chaque jeu."},
   {"scale", L"Résolution du rendu", {"1", "2", "3", "4", "window"}, {L"Console 640×480", L"2× (1280×960)", L"3× (1920×1440)", L"4× (2560×1920)", L"Taille de la fenêtre"},
    L"La résolution des images 3D, en multiple de celle de la console. « Console » garde les pixels d'origine ; "
@@ -329,7 +330,7 @@ static const Choice kChoiceList[kChoices] = {
    L"Les mêmes choix sont dans le menu en jeu (F1)."},
   {"volume", L"Volume", {"100", "0", "10", "20", "30", "40", "50", "60", "70", "80", "90"},
    {L"100 %", L"0 %", L"10 %", L"20 %", L"30 %", L"40 %", L"50 %", L"60 %", L"70 %", L"80 %", L"90 %"},
-   L"Le son de tous les jeux, sans toucher au volume de Windows."},
+   L"Le son de tous les jeux, sans toucher au volume de l'ordinateur."},
   {"quiet_away", L"Muet en arrière-plan", {"0", "1"}, {L"Non", L"Oui"},
    L"Coupe le son du jeu quand une autre fenêtre est devant."},
 };
@@ -345,23 +346,18 @@ static int preset_of(const int* choice) {
 static bool console_rules(const int* choice, int o) {
   return choice[CONSOLE] && (o == PRESET || o == SCALE || o == ASPECT || o == SIDES || o == MSAA || o == ANISOTROPY || o == TARGET_FPS);
 }
+#ifdef _WIN32
+static const wchar_t kDolphinTool[] = L"DolphinTool.exe";
+static const wchar_t kDolphinToolShown[] = {L"cherché dans Program Files"};
+#else
+static const wchar_t kDolphinTool[] = L"*";
+static const wchar_t kDolphinToolShown[] = {L"dolphin-tool, s'il est installé"};
+#endif
 struct Settings {
   int choice[kChoices] = {}; // all 0: the game as the console shows it
   std::vector<std::wstring> folders; // none yet: asked at the first launch
   std::wstring dolphintool;  // DolphinTool.exe, to convert .rvz discs (empty: DOLPHINTOOL or Program Files)
 };
-// The Python that runs the tools: the launcher's own (DOLN_PYTHON, or the package's), else the py launcher of python.org's
-// installer, else python on PATH (Microsoft Store builds have no py)
-static const std::wstring& python() {
-  static const std::wstring p = [] {
-    if (const wchar_t* e = _wgetenv(L"DOLN_PYTHON"); e && *e) return L"\"" + std::wstring(e) + L"\"";
-    std::error_code none;
-    if (const fs::path own = root_dir() / "python" / "python.exe"; fs::exists(own, none)) return L"\"" + own.wstring() + L"\"";
-    wchar_t found[MAX_PATH];
-    return std::wstring(SearchPathW(nullptr, L"py.exe", nullptr, MAX_PATH, found, nullptr) ? L"py -3" : L"python");
-  }();
-  return p;
-}
 static fs::path settings_path() { return cache_dir() / "menu.json"; }
 
 // the value of "key" in a flat JSON object: a string's text (\\ and \" undone)
@@ -415,37 +411,22 @@ static void save_settings(const Settings& s) {
 
 static void apply_language(const Settings& s) { // here, and in the tools and the games started from here
   texts::language = texts::find_language(kChoiceList[LANGUAGE].names[s.choice[LANGUAGE]]);
-  SetEnvironmentVariableW(L"DOLN_LANG", widen(texts::kCodes[texts::language]).c_str());
+  sys::set_env(L"DOLN_LANG", widen(texts::kCodes[texts::language]).c_str());
 }
 
-// a folder or a file chosen in the Windows dialog (empty: cancelled)
-static std::wstring pick(bool folder, HWND owner, const std::wstring& title = T(L"Choisissez le dossier de vos jeux GameCube"),
-                         COMDLG_FILTERSPEC filter = {L"DolphinTool", L"DolphinTool.exe"}) {
-  std::wstring out;
-  IFileOpenDialog* dialog = nullptr;
-  if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog)))) return out;
-  FILEOPENDIALOGOPTIONS options = 0;
-  dialog->GetOptions(&options);
-  dialog->SetOptions(options | FOS_FORCEFILESYSTEM | (folder ? FOS_PICKFOLDERS : 0));
-  if (folder) dialog->SetTitle(title.c_str());
-  else dialog->SetFileTypes(1, &filter);
-  IShellItem* item = nullptr;
-  if (SUCCEEDED(dialog->Show(owner)) && SUCCEEDED(dialog->GetResult(&item))) {
-    wchar_t* path = nullptr;
-    if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path))) out = path, CoTaskMemFree(path);
-    item->Release();
-  }
-  dialog->Release();
-  return out;
+// a folder or a file chosen in the system's dialog (empty: cancelled)
+static std::wstring pick(bool folder, SDL_Window* owner, const std::wstring& title = T(L"Choisissez le dossier de vos jeux GameCube"),
+                         const sys::Filter& filter = {L"DolphinTool", kDolphinTool}) {
+  const auto chosen = sys::choose(folder ? sys::FOLDER : sys::ONE_FILE, owner, folder ? title : L"", folder ? std::vector<sys::Filter>{} : std::vector{filter});
+  return chosen.empty() ? std::wstring() : chosen[0].wstring();
 }
 
-// ---- text: drawn by GDI (any character of the titles, smoothed) into textures, kept by content ----
+// ---- text: drawn by the system (any character of the titles, smoothed) into textures, kept by content ----
 struct Label { SDL_Texture* texture = nullptr; int w = 0, h = 0; };
 struct Texts {
   SDL_Renderer* renderer = nullptr;
-  HDC dc = CreateCompatibleDC(nullptr);
+  sys::Letters letters;
   std::map<std::wstring, Label> labels;
-  std::map<std::wstring, HFONT> fonts;
 
   void clear() {
     for (auto& [_, l] : labels) SDL_DestroyTexture(l.texture);
@@ -453,66 +434,36 @@ struct Texts {
   }
   // width > 0: the text's room in pixels (cut with "…" on one line, wrapped when wrap)
   const Label& get(const std::wstring& s, int px, bool bold, bool mono, int width, bool wrap) {
-    const std::wstring face = mono ? L"Consolas" : L"Segoe UI";
-    const std::wstring font_key = face + L"|" + std::to_wstring(px) + (bold ? L"b" : L"");
-    const std::wstring key = font_key + L"|" + std::to_wstring(width) + (wrap ? L"w|" : L"|") + s;
+    const std::wstring key = std::to_wstring(px) + (bold ? L"b" : L"") + (mono ? L"m|" : L"|") + std::to_wstring(width) + (wrap ? L"w|" : L"|") + s;
     if (auto it = labels.find(key); it != labels.end()) return it->second;
     if (labels.size() > 4000) clear(); // the log lines of a long preparation
-    HFONT& font = fonts[font_key];
-    if (!font)
-      font = CreateFontW(-px, 0, 0, 0, bold ? FW_SEMIBOLD : FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-                         CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, face.c_str());
-    SelectObject(dc, font);
-    const UINT flags = DT_NOPREFIX | (wrap ? DT_WORDBREAK : DT_SINGLELINE | DT_END_ELLIPSIS);
-    RECT r{0, 0, width > 0 ? width : 1 << 20, 0};
-    DrawTextW(dc, s.c_str(), -1, &r, flags | DT_CALCRECT);
+    const sys::Picture p = letters.draw(s, px, bold, mono, width, wrap);
     Label& l = labels[key];
-    l.w = width > 0 ? std::min<int>(r.right, width) : r.right, l.h = r.bottom;
-    if (l.w <= 0 || l.h <= 0) return l;
-    BITMAPINFO info{};
-    info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    info.bmiHeader.biWidth = l.w, info.bmiHeader.biHeight = -l.h;
-    info.bmiHeader.biPlanes = 1, info.bmiHeader.biBitCount = 32, info.bmiHeader.biCompression = BI_RGB;
-    void* bits = nullptr;
-    HBITMAP bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
-    if (!bitmap) return l;
-    HGDIOBJ old = SelectObject(dc, bitmap);
-    SetBkMode(dc, TRANSPARENT);
-    SetTextColor(dc, RGB(255, 255, 255));
-    RECT area{0, 0, l.w, l.h};
-    DrawTextW(dc, s.c_str(), -1, &area, flags);
-    GdiFlush();
-    auto* p = static_cast<uint32_t*>(bits);
-    for (int i = 0; i < l.w * l.h; ++i) { // white on black: the coverage becomes the alpha
-      const uint32_t c = p[i], a = std::max({c & 0xFF, c >> 8 & 0xFF, c >> 16 & 0xFF});
-      p[i] = a << 24 | 0xFFFFFF;
-    }
+    l.w = p.w, l.h = p.h;
+    if (p.pixels.empty()) return l;
     l.texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, l.w, l.h);
-    SDL_UpdateTexture(l.texture, nullptr, bits, l.w * 4);
+    SDL_UpdateTexture(l.texture, nullptr, p.pixels.data(), l.w * 4);
     SDL_SetTextureBlendMode(l.texture, SDL_BLENDMODE_BLEND);
-    SelectObject(dc, old);
-    DeleteObject(bitmap);
     return l;
   }
 };
 
-// ---- a game being prepared or played: tools/dolnative.py in a job (its compilers and the game die with
-// it), its output kept. dolnative.py prints "<step>..." when a step starts and "<step>: N s" when it ends.
+// ---- a game being prepared or played: tools/dolnative.py (its compilers and the game die with it), its output kept. dolnative.py prints "<step>..." when a step starts and "<step>: N s" when it ends.
 struct Step { std::wstring name; int seconds = -1; }; // -1: running
 struct Run {
-  HANDLE process = nullptr, job = nullptr;
+  std::unique_ptr<sys::Process> process;
   std::thread reader;
   std::mutex lock;
   std::vector<std::wstring> recent; // the output's last lines
   std::vector<Step> steps;
   std::string partial;              // a line not ended yet
-  bool finished = false, playing = false, cancelled = false;
+  bool finished = false, playing = false, shown = false, cancelled = false; // shown: the game has its window
   std::wstring shaders;             // "done/all", while a game's shaders are compiled
-  DWORD code = 0;
+  uint32_t code = 0;
   uint64_t start = 0, step_start = 0;
 
   void line(std::string text) { // under the lock
-    if (text.starts_with("the game made a module")) playing = false, steps.clear(); // dolnative.py translates it, then plays again
+    if (text.starts_with("the game made a module")) playing = shown = false, steps.clear(); // dolnative.py translates it, then plays again
     if (!text.empty() && text.back() == '\r') text.pop_back();
     const std::wstring w = widen(text);
     if (text.size() > 3 && text.ends_with("...") && text.find(' ') != 0 && !playing) {
@@ -525,82 +476,48 @@ struct Run {
       return;
     } else if (text.starts_with("dolnative: entry ")) {
       playing = true; // the game's own first line
+    } else if (text == "dolnative: frame 1 presented") {
+      shown = true;
     }
     recent.push_back(w);
     if (recent.size() > 4000) recent.erase(recent.begin(), recent.begin() + 2000);
   }
 
-  bool begin(std::wstring command, const fs::path& folder, DWORD priority = NORMAL_PRIORITY_CLASS) {
-    SECURITY_ATTRIBUTES inherit{sizeof inherit, nullptr, TRUE};
-    HANDLE read = nullptr, write = nullptr;
-    if (!CreatePipe(&read, &write, &inherit, 0)) return false;
-    SetHandleInformation(read, HANDLE_FLAG_INHERIT, 0);
-    HANDLE nul = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &inherit, OPEN_EXISTING, 0, nullptr);
-    STARTUPINFOW si{};
-    si.cb = sizeof si;
-    si.dwFlags = STARTF_USESTDHANDLES;
-    si.hStdInput = nul, si.hStdOutput = si.hStdError = write;
-    PROCESS_INFORMATION pi{};
-    // a console without a window: python's children (cmake, clang, the game) share it instead of opening theirs
-    const bool started = CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED | priority,
-                                        nullptr, folder.c_str(), &si, &pi);
-    CloseHandle(write);
-    CloseHandle(nul);
-    if (!started) return CloseHandle(read), false;
-    job = CreateJobObjectW(nullptr, nullptr);
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
-    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-    SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof limits);
-    AssignProcessToJobObject(job, pi.hProcess);
-    ResumeThread(pi.hThread);
-    CloseHandle(pi.hThread);
-    process = pi.hProcess;
+  // a tool of dolnative and its arguments. low: gives way to everything else
+  bool begin(const char* tool, std::vector<std::wstring> arguments, bool low = false) {
+    arguments.insert(arguments.begin(), (root_dir() / "tools" / tool).wstring());
+    process = std::make_unique<sys::Process>();
+    if (!process->start(root_dir(), arguments, low)) return process.reset(), false;
     start = step_start = SDL_GetTicks();
-    reader = std::thread([this, read] {
+    reader = std::thread([this] {
       char buffer[4096];
-      DWORD n = 0;
-      while (ReadFile(read, buffer, sizeof buffer, &n, nullptr) && n) {
+      while (const size_t n = process->read(buffer, sizeof buffer)) {
         std::lock_guard<std::mutex> hold(lock);
         partial.append(buffer, n);
         for (size_t end; (end = partial.find('\n')) != std::string::npos; partial.erase(0, end + 1)) line(partial.substr(0, end));
       }
-      CloseHandle(read);
     });
     return true;
   }
   // true once dolnative.py has stopped
   bool poll() {
-    if (finished || !process || WaitForSingleObject(process, 0) != WAIT_OBJECT_0) return finished;
-    GetExitCodeProcess(process, &code);
-    TerminateJobObject(job, 1); // anything left (the pipe's other writers)
+    if (finished || !process || !process->ended(0)) return finished;
+    code = process->code();
+    process->kill(); // anything left (the pipe's other writers)
     if (reader.joinable()) reader.join();
     return finished = true;
   }
   void cancel() {
     cancelled = true;
-    if (job) TerminateJobObject(job, 1);
+    if (process) process->kill();
   }
-  // a visible window of a process of the job: the game's
-  bool game_window() const {
-    struct Search { HANDLE job; bool found; } search{job, false};
-    EnumWindows([](HWND w, LPARAM p) -> BOOL {
-      auto* s = reinterpret_cast<Search*>(p);
-      DWORD pid = 0;
-      if (!IsWindowVisible(w) || !GetWindowThreadProcessId(w, &pid)) return TRUE;
-      if (HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) {
-        BOOL in = FALSE;
-        s->found = IsProcessInJob(h, s->job, &in) && in;
-        CloseHandle(h);
-      }
-      return !s->found;
-    }, reinterpret_cast<LPARAM>(&search));
-    return search.found;
+  bool game_window() {
+    std::lock_guard<std::mutex> hold(lock);
+    return process->window(shown);
   }
   ~Run() {
-    if (job) TerminateJobObject(job, 1);
+    if (process) process->kill();
     if (reader.joinable()) reader.join();
-    if (process) CloseHandle(process);
-    if (job) CloseHandle(job);
   }
 };
 
@@ -659,8 +576,7 @@ int main(int argc, char** argv) {
     if (!std::strcmp(argv[i], "--at") && i + 1 < argc) std::sscanf(argv[++i], "%d,%d", &at_x, &at_y);
   }
   if (list_only || list_saves) {
-    const HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE); // a pipe or a file: the CRT already writes there
-    if ((!out || out == INVALID_HANDLE_VALUE) && AttachConsole(ATTACH_PARENT_PROCESS)) freopen("CONOUT$", "w", stdout);
+    sys::console();
     if (list_saves) {
       if (!bring_files.empty()) {
         const Gathered g = gather(bring_files);
@@ -689,7 +605,7 @@ int main(int argc, char** argv) {
     return 0;
   }
 
-  CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+  sys::start();
   if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) return 1;
   SDL_Window* window = SDL_CreateWindow("dolnative", 1280, 720, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
   if (!window || !(g_renderer = SDL_CreateRenderer(window, nullptr))) return 1;
@@ -698,26 +614,27 @@ int main(int argc, char** argv) {
   SDL_SetRenderDrawBlendMode(g_renderer, SDL_BLENDMODE_BLEND);
   g_texts.renderer = g_renderer;
   load_logo(window);
-  HWND hwnd = static_cast<HWND>(SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
   auto make_textures = [&] {
     for (Game& g : games)
       if (!g.banner.empty() && !g.texture) g.texture = banner_texture(g.banner);
   };
   make_textures();
 
-  const fs::path root = root_dir();
   enum class Page { Home, Settings, Launch, Mods, Cards, Space } page = Page::Home;
   int selected = 0, option = CONSOLE;
-  const int kColumns = 6, kOptions = kChoices + 2; // the choices, the folders, DolphinTool
+  const int kColumns = 6;
   // the settings as they are shown: a title (null: under the one before), then the setting
   static const struct { const wchar_t* title; int option; } kSettingsShown[] = {
     {L"Mode de jeu", CONSOLE},
     {L"Affichage", PRESET}, {nullptr, ASPECT}, {nullptr, SIDES}, {nullptr, FILTER}, {nullptr, SCALE}, {nullptr, MSAA}, {nullptr, ANISOTROPY}, {nullptr, FULLSCREEN},
-    {L"Fluidité", TARGET_FPS}, {nullptr, VSYNC}, {nullptr, PAL60}, {nullptr, FPS}, {nullptr, BACKEND},
+    {L"Fluidité", TARGET_FPS}, {nullptr, VSYNC}, {nullptr, PAL60}, {nullptr, FPS},
+#ifdef _WIN32
+    {nullptr, BACKEND}, // Linux: Vulkan alone
+#endif
     {L"Son", VOLUME}, {nullptr, QUIET_AWAY},
     {L"Succès", RA}, {nullptr, RA_HARDCORE},
-    {L"Général", LANGUAGE}, {nullptr, kChoices}, {nullptr, kChoices + 1}};
-  static_assert(std::size(kSettingsShown) == kChoices + 2);
+    {L"Général", LANGUAGE}, {nullptr, kChoices}, {nullptr, kChoices + 1}}; // the folders, DolphinTool
+  static const int kOptions = int(std::size(kSettingsShown));
   float grid_at = 0, settings_at = 0; // where the lists are scrolled to, following the selection smoothly
   const auto follow = [](float& at, float to) { at = std::abs(to - at) < .3f ? to : at + (to - at) * .28f; return at; };
   Backdrop backdrop;
@@ -728,7 +645,7 @@ int main(int argc, char** argv) {
     return y;
   };
   CardsPage cards;
-  cards.owner = hwnd;
+  cards.owner = window;
   auto open_cards = [&] { // on the card of the chosen game's region
     page = Page::Cards;
     const Game* g = games.empty() ? nullptr : &games[size_t(selected)];
@@ -753,35 +670,33 @@ int main(int argc, char** argv) {
   std::unique_ptr<Run> background;
   size_t background_game = 0;
   std::vector<std::string> background_tried; // once per opening of the menu: a failure is not repeated
-  const HANDLE stop_shaders = CreateEventW(nullptr, TRUE, FALSE, L"Local\\dolnative-shaders-stop");
+  sys::StopShaders stop_shaders(cache_dir());
   size_t next_background = 0; // scan once per library refresh, never once per rendered frame
   auto start_background = [&] {
-    _wputenv_s(L"DOLN_BACKEND", settings.choice[BACKEND] ? widen(kChoiceList[BACKEND].names[size_t(settings.choice[BACKEND])]).c_str() : L"");
+    sys::set_env(L"DOLN_BACKEND", settings.choice[BACKEND] ? widen(kChoiceList[BACKEND].names[size_t(settings.choice[BACKEND])]).c_str() : nullptr);
     while (next_background < games.size() && !background) {
       const size_t i = next_background++;
       const std::string& key = games[i].key;
       if (games[i].disc || std::find(background_tried.begin(), background_tried.end(), key) != background_tried.end() || !wants_shaders(games[i])) continue;
       background_tried.push_back(key);
-      ResetEvent(stop_shaders);
-      if (!settings.dolphintool.empty()) SetEnvironmentVariableW(L"DOLPHINTOOL", settings.dolphintool.c_str());
-      SetEnvironmentVariableW(L"PYTHONIOENCODING", L"utf-8");
-      for (const wchar_t* name : {L"DOLN_SCALE", L"DOLN_MSAA", L"DOLN_FULLSCREEN"}) SetEnvironmentVariableW(name, nullptr);
+      stop_shaders.clear();
+      if (!settings.dolphintool.empty()) sys::set_env(L"DOLPHINTOOL", settings.dolphintool.c_str());
+      sys::set_env(L"PYTHONIOENCODING", L"utf-8");
+      for (const wchar_t* name : {L"DOLN_SCALE", L"DOLN_MSAA", L"DOLN_FULLSCREEN"}) sys::set_env(name, nullptr);
       background = std::make_unique<Run>();
       background_game = i;
-      if (!background->begin(python() + L" -u \"" + (root / "tools" / "dolnative.py").wstring() + L"\" --shaders \"" + games[i].file.wstring() + L"\"",
-                             root, BELOW_NORMAL_PRIORITY_CLASS))
-        background.reset();
+      if (!background->begin("dolnative.py", {L"--shaders", games[i].file.wstring()}, true)) background.reset();
     }
   };
   auto stop_background = [&] {
     if (!background) return;
-    SetEvent(stop_shaders);
+    stop_shaders.ask();
     bool compiling;
     {
       std::lock_guard<std::mutex> hold(background->lock);
       compiling = !background->shaders.empty();
     }
-    if (compiling) WaitForSingleObject(background->process, 5000);
+    if (compiling) background->process->ended(5000);
     if (background->process && !background->poll()) background->cancel();
     background.reset();
     next_background = background_game;
@@ -798,12 +713,12 @@ int main(int argc, char** argv) {
   std::string to_remove; // a patched game takes minutes to make again: asked twice
   bool games_changed = false;
   auto begin_mods = [&](std::unique_ptr<Run>& r, const std::string& command, std::initializer_list<std::wstring> arguments) {
-    if (!settings.dolphintool.empty()) SetEnvironmentVariableW(L"DOLPHINTOOL", settings.dolphintool.c_str());
-    SetEnvironmentVariableW(L"PYTHONIOENCODING", L"utf-8");
-    std::wstring line = python() + L" -u \"" + (root / "tools" / "mods.py").wstring() + L"\" " + widen(command);
-    for (const std::wstring& a : arguments) line += L" \"" + a + L"\"";
+    if (!settings.dolphintool.empty()) sys::set_env(L"DOLPHINTOOL", settings.dolphintool.c_str());
+    sys::set_env(L"PYTHONIOENCODING", L"utf-8");
+    std::vector<std::wstring> all{widen(command)};
+    all.insert(all.end(), arguments);
     r = std::make_unique<Run>();
-    if (!r->begin(line, root)) r.reset(), mods_message = T(L"Python introuvable : installez Python 3 et ajoutez-le au PATH.");
+    if (!r->begin("mods.py", all)) r.reset(), mods_message = T(L"Python introuvable : installez Python 3 et ajoutez-le au PATH.");
   };
   auto run_mods = [&](const std::string& command, const std::string& argument) { // for the chosen game
     if (mods_run) return; // one thing at a time
@@ -926,10 +841,9 @@ int main(int argc, char** argv) {
   auto launch = [&](int i) {
     stop_background();
     const Game& g = games[size_t(i)];
-    std::wstring command = python() + L" -u \"" + (root / "tools" / "dolnative.py").wstring() + L"\" \"" + g.file.wstring() + L"\"";
     const int* c = settings.choice;
     auto pass = [](const wchar_t* name, const char* value) {
-      SetEnvironmentVariableW(name, value && *value ? widen(value).c_str() : nullptr);
+      sys::set_env(name, value && *value ? widen(value).c_str() : nullptr);
     };
     // a setting at its first value passes nothing: the game as it is
     pass(L"DOLN_SCALE", c[SCALE] ? kChoiceList[SCALE].names[c[SCALE]] : nullptr);
@@ -948,21 +862,21 @@ int main(int argc, char** argv) {
     pass(L"DOLN_FPS", c[FPS] ? "1" : nullptr);
     pass(L"DOLN_BACKEND", c[BACKEND] ? kChoiceList[BACKEND].names[c[BACKEND]] : nullptr);
     pass(L"DOLN_CONSOLE", c[CONSOLE] ? "1" : nullptr);
-    SetEnvironmentVariableW(L"DOLN_TITLE", g.title.empty() ? nullptr : g.title.c_str()); // shown by the in-game menu
+    sys::set_env(L"DOLN_TITLE", g.title.empty() ? nullptr : g.title.c_str()); // shown by the in-game menu
     pass(L"DOLN_RA", c[RA] ? "0" : nullptr);
     pass(L"DOLN_RA_HARDCORE", c[RA_HARDCORE] ? "1" : nullptr);
     std::error_code none;
     fs::create_directories(picture_wanted.parent_path(), none);
     fs::remove(picture_made, none), fs::remove(picture_wanted, none); // of a game closed before it answered
-    SetEnvironmentVariableW(L"AURORA_SHOT_REQ", picture_wanted.c_str());
+    sys::set_env(L"AURORA_SHOT_REQ", picture_wanted.wstring().c_str());
     next_picture = 0;
-    if (!settings.dolphintool.empty()) SetEnvironmentVariableW(L"DOLPHINTOOL", settings.dolphintool.c_str());
-    SetEnvironmentVariableW(L"PYTHONIOENCODING", L"utf-8");
+    if (!settings.dolphintool.empty()) sys::set_env(L"DOLPHINTOOL", settings.dolphintool.c_str());
+    sys::set_env(L"PYTHONIOENCODING", L"utf-8");
     run = std::make_unique<Run>();
     running = i;
     page = Page::Launch;
     error.clear(), stop_asked = false;
-    if (!run->begin(command, root)) error = T(L"Python introuvable : installez Python 3 et ajoutez-le au PATH."), run->finished = true;
+    if (!run->begin("dolnative.py", {g.file.wstring()})) error = T(L"Python introuvable : installez Python 3 et ajoutez-le au PATH."), run->finished = true;
   };
   auto back_home = [&] {
     if (running >= 0) games[size_t(running)].ready = is_ready(games[size_t(running)]);
@@ -990,7 +904,7 @@ int main(int argc, char** argv) {
   };
 
   auto add_folder = [&] {
-    const std::wstring d = pick(true, hwnd);
+    const std::wstring d = pick(true, window);
     if (!d.empty() && std::find(settings.folders.begin(), settings.folders.end(), d) == settings.folders.end())
       settings.folders.push_back(d), save_settings(settings), rescan();
     deaf_until = SDL_GetTicks() + 300;
@@ -1062,7 +976,7 @@ int main(int argc, char** argv) {
       if (a == DEL && option == kChoices && !settings.folders.empty())
         settings.folders.pop_back(), save_settings(settings), rescan();
       if (a == A && option == kChoices + 1) {
-        const std::wstring f = pick(false, hwnd);
+        const std::wstring f = pick(false, window);
         if (!f.empty()) settings.dolphintool = f, save_settings(settings);
         deaf_until = SDL_GetTicks() + 300;
       }
@@ -1105,7 +1019,7 @@ int main(int argc, char** argv) {
         std::wstring all;
         const std::wstring kind = T(L"Patchs et archives de mods");
         for (const wchar_t* x : kModExts) all += (all.empty() ? L"*" : L";*") + std::wstring(x);
-        const std::wstring f = pick(false, hwnd, {}, {kind.c_str(), all.c_str()});
+        const std::wstring f = pick(false, window, {}, {kind, all});
         deaf_until = SDL_GetTicks() + 300;
         if (!f.empty()) install_file(f);
         return;
@@ -1422,7 +1336,7 @@ int main(int argc, char** argv) {
           if (value.empty()) value = T(L"aucun");
         } else {
           label = T(L"DolphinTool (disques .rvz)");
-          value = settings.dolphintool.empty() ? T(L"cherché dans Program Files") : settings.dolphintool;
+          value = settings.dolphintool.empty() ? T(kDolphinToolShown) : settings.dolphintool;
         }
         text(40, y + 6, label, {14, on ? kDark : kText, true}, 262);
         text(574, y + 6, value, {14, on ? kDark : changed ? kAzure : kSoft, on || changed, false, false, RIGHT}, 262);
@@ -1566,7 +1480,7 @@ int main(int argc, char** argv) {
     SDL_RenderPresent(g_renderer);
     if (ask_folder) { // over the menu, drawn once
       ask_folder = false;
-      const std::wstring d = pick(true, hwnd);
+      const std::wstring d = pick(true, window);
       if (!d.empty()) settings.folders.push_back(d), save_settings(settings), rescan();
       deaf_until = SDL_GetTicks() + 300;
     }

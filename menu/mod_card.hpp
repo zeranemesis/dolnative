@@ -1,7 +1,5 @@
 // The card of a mod, as tools/mods.py card wrote it: "label<TAB>value" lines, an empty one, the description
-// (plain text already), and beside it its picture, decoded by Windows. Included by menu.cpp.
-#include <wincodec.h>
-
+// (plain text already), and beside it its picture, decoded by the system. Included by menu.cpp.
 struct ModCard {
   std::string id;
   std::vector<std::pair<std::wstring, std::wstring>> rows;
@@ -28,26 +26,9 @@ struct ModCard {
   }
 
   static SDL_Texture* picture(const fs::path& file) {
-    SDL_Texture* made = nullptr;
-    IWICImagingFactory* factory = nullptr;
-    IWICBitmapDecoder* decoder = nullptr;
-    IWICBitmapFrameDecode* frame = nullptr;
-    IWICFormatConverter* pixels = nullptr;
-    UINT w = 0, h = 0;
-    if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory))) &&
-        SUCCEEDED(factory->CreateDecoderFromFilename(file.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &decoder)) &&
-        SUCCEEDED(decoder->GetFrame(0, &frame)) && SUCCEEDED(frame->GetSize(&w, &h)) && w && h && w <= 4096 && h <= 4096 &&
-        SUCCEEDED(factory->CreateFormatConverter(&pixels)) &&
-        SUCCEEDED(pixels->Initialize(frame, GUID_WICPixelFormat32bppBGRA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom))) {
-      std::vector<uint8_t> data(size_t(w) * h * 4);
-      if (SUCCEEDED(pixels->CopyPixels(nullptr, w * 4, UINT(data.size()), data.data())) &&
-          (made = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, int(w), int(h)))) {
-        SDL_UpdateTexture(made, nullptr, data.data(), int(w) * 4);
-        SDL_SetTextureScaleMode(made, SDL_SCALEMODE_LINEAR);
-      }
-    }
-    for (IUnknown* u : {static_cast<IUnknown*>(pixels), static_cast<IUnknown*>(frame), static_cast<IUnknown*>(decoder), static_cast<IUnknown*>(factory)})
-      if (u) u->Release();
+    const sys::Picture p = sys::read_picture(file);
+    SDL_Texture* made = p.w ? SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, p.w, p.h) : nullptr;
+    if (made) SDL_UpdateTexture(made, nullptr, p.pixels.data(), p.w * 4), SDL_SetTextureScaleMode(made, SDL_SCALEMODE_LINEAR);
     return made;
   }
 

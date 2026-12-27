@@ -718,12 +718,14 @@ static void wait_for_pipelines(AuroraInfo info) {
 }
 
 static void compile_shaders(void) {
-    HANDLE stop = OpenEventA(SYNCHRONIZE, FALSE, "Local\\dolnative-shaders-stop");
+    HANDLE stop = OpenEventA(SYNCHRONIZE, FALSE, "Local\\dolnative-shaders-stop"); /* the menu asks: an event, on Linux a file */
+    const char* file = getenv("DOLN_SHADERS_STOP");
     uint32_t total = 0, left;
     while ((left = pending_pipelines()) != 0) {
         if (left > total) total = left;
         printf("shaders: %u/%u\n", total - left, total);
         if (stop ? WaitForSingleObject(stop, 250) == WAIT_OBJECT_0 : (Sleep(250), 0)) break;
+        if (file && GetFileAttributesA(file) != INVALID_FILE_ATTRIBUTES) break;
     }
     aurora_shutdown();
     ExitProcess(left ? 3 : 0);

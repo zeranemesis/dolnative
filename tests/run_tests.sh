@@ -35,8 +35,10 @@ run rel_stale "$root/tests/test_rel_stale.c"
 run flush "$root/tests/test_texture_flush.c"
 cpp="${clang%clang*}clang++${clang##*clang} -std=c++20 -O2 -w -include $root/runtime/linux/crt.h -I$root/runtime/linux"
 if [ -f "$root/extern/aurora/lib/gfx/copy_history.hpp" ]; then # the patch is applied by the first build
-    $cpp "$root/tests/test_copy_history.cpp" -o "$out/copy_history" && "$out/copy_history"
+    $cpp "$root/tests/test_copy_history.cpp" -o "$out/copy_history"
+    "$out/copy_history"
 fi
 $c -c "$root/runtime/linux/windows.c" -o "$out/windows.o"
-$cpp "$root/tests/test_card.cpp" "$out/windows.o" -lm -lpthread -ldl -o "$out/card" && "$out/card"
+$cpp "$root/tests/test_card.cpp" "$out/windows.o" -lm -lpthread -ldl -o "$out/card"
+"$out/card"
 run semantics "$out/semantics.c" "$root/runtime/runtime.c"

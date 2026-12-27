@@ -15,6 +15,9 @@
 #define _stricmp strcasecmp
 #define _putenv putenv
 #define _wcsdup wcsdup
+#define _wcsicmp wcscasecmp
+#define _wtoi(s) ((int)wcstol(s, NULL, 10))
+#define _wtof(s) wcstod(s, NULL)
 #ifndef __cplusplus
 #define canonicalize gx_canonicalize /* gx_bridge.c has its own, that of <math.h> is not used */
 #endif
@@ -29,4 +32,6 @@ FILE* _wfopen(const wchar_t* path, const wchar_t* mode);
 void host_about_to_write(void* at, size_t size);
 #ifdef __cplusplus
 }
+/* of a std::filesystem::path, whose own characters are not wide here */
+inline FILE* _wfopen(const char* path, const wchar_t* mode) { return fopen(path, *mode == L'w' ? "wb" : *mode == L'a' ? "ab" : "rb"); }
 #endif

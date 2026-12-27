@@ -148,7 +148,7 @@ static const Setting kList[kSettings] = {
   toggled("pal60", "Jeux PAL en 60 Hz", true, "Les jeux européens qui ont un mode 60 Hz le prennent. Sans effet sur les autres jeux."),
   toggled("fps", "Images par seconde", false, "Un compteur d'images par seconde dans le coin de l'image."),
   listed("backend", "Interface graphique", kBackendNames, kBackendShown, true, "À changer seulement si un jeu est lent ou s'affiche mal : essayez alors Direct3D 11, puis Vulkan."),
-  listed("volume", "Volume", kVolumeNames, kVolumeNames, false, "Le son de tous les jeux, sans toucher au volume de Windows."),
+  listed("volume", "Volume", kVolumeNames, kVolumeNames, false, "Le son de tous les jeux, sans toucher au volume de l'ordinateur."),
   toggled("quiet_away", "Muet en arrière-plan", false, "Coupe le son du jeu quand une autre fenêtre est devant."),
 };
 static constexpr int kPresets[][3] = {{1, 0, 2}, {2, 0, 3}, {3, 0, 4}}; // as in the game menu: SCALE, MSAA, ANISOTROPY

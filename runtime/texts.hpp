@@ -9,7 +9,11 @@
 #include <type_traits>
 #include <unordered_map>
 
+#ifdef _WIN32
 extern "C" __declspec(dllimport) unsigned short __stdcall GetUserDefaultUILanguage(void);
+#else
+extern "C" unsigned short GetUserDefaultUILanguage(void); // linux/windows.c
+#endif
 
 namespace texts {
 enum { FR, EN, DE, ES, IT, NL, kLanguages };

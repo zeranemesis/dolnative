@@ -14,6 +14,12 @@
 #include <iterator>
 #include <sstream>
 
+#ifdef _WIN32
+#define DOLPHIN_USER "Dolphin Emulator"
+#else
+#define DOLPHIN_USER "dolphin-emu"
+#endif
+
 namespace fs = std::filesystem;
 extern "C" {
 extern uint8_t* ppc_mem;
@@ -303,7 +309,7 @@ void codes_load() {
   const std::string id = game_id();
   if (!id.empty() && !_wgetenv(L"DOLN_CODES")) { // Dolphin's: the player's, then those it comes with
     std::vector<fs::path> folders;
-    if (const wchar_t* base = _wgetenv(L"APPDATA")) folders.push_back(fs::path(base) / "Dolphin Emulator" / "GameSettings");
+    if (const wchar_t* base = _wgetenv(L"APPDATA")) folders.push_back(fs::path(base) / DOLPHIN_USER / "GameSettings");
     if (const wchar_t* tool = _wgetenv(L"DOLPHINTOOL"))
       folders.push_back(fs::path(tool).parent_path() / "User" / "GameSettings"), folders.push_back(fs::path(tool).parent_path() / "Sys" / "GameSettings");
     for (const fs::path& folder : folders)
