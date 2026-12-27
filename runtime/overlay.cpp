@@ -21,6 +21,7 @@
 #include <iterator>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 #include "texts.hpp"
 using texts::T;
@@ -302,25 +303,46 @@ extern "C" int overlay_turns(void) { return g_turns; }
 extern "C" int overlay_select_held(void) { return g_selects != 0; }
 extern "C" void overlay_close(void) { g_open = false; }
 
+constexpr int kRate = 48000; // of the sounds made here
 // between Aurora's begin and end of a frame
 // a warning when a pad's battery falls to 20, 10 and 5 %, with two beeps at 5; again only after it has been charged.
 // DOLN_BATTERY=n plays a pad 1 that starts at n % and loses 1 % per second (to test)
 void popup(std::string title, std::string text); // achievements.cpp
-static void battery_beep() {
-  constexpr int rate = 48000;
-  static std::vector<int16_t> pcm;
-  for (int i = pcm.empty() ? 0 : rate; i < rate * 6 / 10; ++i)
-    pcm.push_back(i / (rate / 5) == 1 ? 0 : int16_t((i / (rate / 1760) & 1 ? 1 : -1) * 6000)); // beep, silence, beep
+static void play(const std::vector<int16_t>& pcm) {
   static SDL_AudioStream* out = [] {
-    const SDL_AudioSpec spec = {SDL_AUDIO_S16, 1, rate};
+    const SDL_AudioSpec spec = {SDL_AUDIO_S16, 1, kRate};
     return SDL_InitSubSystem(SDL_INIT_AUDIO)
                ? SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr) : nullptr;
   }();
   if (!out) return;
   host_volume_on(out);
+  SDL_ClearAudioStream(out); // the sound before is cut, not followed
   SDL_PutAudioStreamData(out, pcm.data(), int(pcm.size() * sizeof pcm[0]));
   SDL_FlushAudioStream(out);
   SDL_ResumeAudioStreamDevice(out);
+}
+static void battery_beep() {
+  static std::vector<int16_t> pcm;
+  for (int i = pcm.empty() ? 0 : kRate; i < kRate * 6 / 10; ++i)
+    pcm.push_back(i / (kRate / 5) == 1 ? 0 : int16_t((i / (kRate / 1760) & 1 ? 1 : -1) * 6000)); // beep, silence, beep
+  play(pcm);
+}
+// the menu opens: two soft notes, D then A. The same sound as in the in-game menus of the other consoles' projects
+static void menu_chime() {
+  static const std::vector<int16_t> pcm = [] {
+    constexpr double kLength = .26, kTurn = 6.283185307179586;
+    std::vector<int16_t> v(size_t(kRate * kLength));
+    for (size_t i = 0; i < v.size(); ++i) {
+      const double t = double(i) / kRate;
+      double sum = 0;
+      for (const auto& [hz, start] : {std::pair{587.33, 0.}, std::pair{880., .06}})
+        if (const double u = t - start; u > 0)
+          sum += (std::sin(kTurn * hz * u) + .2 * std::sin(2 * kTurn * hz * u)) * std::min(u / .004, 1.) * std::exp(-u / .05);
+      v[i] = int16_t(std::lround(sum * .16 * std::min((kLength - t) / .02, 1.) * 32767));
+    }
+    return v;
+  }();
+  play(pcm);
 }
 static void check_batteries() {
   static Uint64 next;
@@ -508,6 +530,7 @@ static void draw_menu() {
   static float shown, bar_y, row_y, dim, turn, knob[kSettings]; // what slides
   static int last;
   ImGuiIO& io = ImGui::GetIO();
+  if (!g_was_open) menu_chime();
   if (!g_was_open) page = RESUME, row = 0, inside = sure = false, shown = turn = 0, bar_y = row_y = -1, dim = 0, last = -1;
   const float u = std::clamp(std::min(io.DisplaySize.y / 640.f, io.DisplaySize.x / 900.f), .6f, 4.f), step = std::min(io.DeltaTime, .05f);
   const auto slide = [&](float& at, float to, float speed) { at = at < 0 || std::abs(to - at) < .5f ? to : at + (to - at) * std::min(1.f, step * speed); };
