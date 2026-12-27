@@ -199,6 +199,7 @@ volatile LONGLONG vi_profile_present;
 LONGLONG vi_perf_pad, vi_perf_audio; /* PADRead (natives_pad.c), audio out (natives_ai_dsp.c) */
 LONGLONG qpc(void) { LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart; }
 
+static int adding; /* the image is one added between two steps (redraw.c) */
 /* Frame boundary for Aurora: present what was copied, read window events, open the next frame. */
 static void present(void) {
     static unsigned frames;
@@ -308,8 +309,8 @@ static void present(void) {
     window_events();
     LONGLONG t1 = qpc();
     while (!aurora_begin_frame()) window_events();
-    extern void aurora_wait_copy_readbacks(void); /* copies to RAM of the frame just ended, in the game's memory */
-    aurora_wait_copy_readbacks();
+    extern void aurora_wait_copy_readbacks(int step); /* copies to RAM of the frame just ended, in the game's memory */
+    aurora_wait_copy_readbacks(!adding);
     perf_events += t1 - t0;
     perf_render += qpc() - t1;
     if (overlay_is_open()) pause();
@@ -398,14 +399,14 @@ void vi_check_frame_capacity(void) {
 static void show_again(void) { /* the last image shown, again; what is being drawn goes on into the EFB */
     extern void aurora_carry_efb(void);
     extern void aurora_keep_frame(bool keep);
-    extern void aurora_wait_copy_readbacks(void);
+    extern void aurora_wait_copy_readbacks(int step);
     aurora_keep_frame(true);
     aurora_end_frame();
     window_events();
     while (!aurora_begin_frame()) window_events();
     aurora_carry_efb();
     aurora_keep_frame(false);
-    aurora_wait_copy_readbacks();
+    aurora_wait_copy_readbacks(1);
 }
 
 /* The picture as drawn so far, to the CPU (gx_bridge.c, GXPeekARGB) */
@@ -1024,12 +1025,12 @@ PPC_NATIVE(VIWaitForRetrace) {
 LONGLONG vi_field_time(uint32_t retrace) { return field_time(retrace); }
 extern void aurora_hold_frame(int what);
 void vi_hold_image(void) {
-    extern void aurora_wait_copy_readbacks(void);
+    extern void aurora_wait_copy_readbacks(int step);
     gx_frame_copied = 0;
     aurora_hold_frame(1);
     aurora_end_frame();
     while (!aurora_begin_frame()) window_events();
-    aurora_wait_copy_readbacks();
+    aurora_wait_copy_readbacks(0);
 }
 extern void aurora_show_at(int64_t when);
 /* the one drawn since goes to the render thread, which shows it at `when` */
@@ -1037,7 +1038,9 @@ void vi_show_added(LONGLONG when) {
     aurora_show_at(when);
     aurora_hold_frame(3); /* an added one, for the pictures taken in tests */
     gx_frame_copied = 1;
+    adding = 1;
     present();
+    adding = 0;
 }
 /* and the game's own after it: the one kept, or the one just copied when none was added */
 void vi_show_own(int held, LONGLONG when) {

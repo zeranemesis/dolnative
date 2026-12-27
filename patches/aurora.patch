@@ -4400,7 +4400,7 @@ index 2f87117..1570745 100644
  
  constexpr uint32_t ClearPipelineConfigVersion = 2;
 diff --git a/lib/gfx/common.cpp b/lib/gfx/common.cpp
-index eff0c65..b96c1ed 100644
+index eff0c65..8d9e85e 100644
 --- a/lib/gfx/common.cpp
 +++ b/lib/gfx/common.cpp
 @@ -18,6 +18,8 @@
@@ -5076,7 +5076,7 @@ index eff0c65..b96c1ed 100644
        tex_copy_conv::run(cmd, convReq);
      } else if (needsScaling) {
        tex_copy_conv::blit(cmd, convReq);
-@@ -1350,16 +1716,119 @@ static void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& pa
+@@ -1350,16 +1716,120 @@ static void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& pa
        };
        cmd.CopyTextureToTexture(&src, &dst, &size);
      }
@@ -5128,11 +5128,12 @@ index eff0c65..b96c1ed 100644
 +}
 +
 +// Waits until the copies of the frames already ended are in the game's memory (the late ones: of the frames before the last)
-+extern "C" void aurora_wait_copy_readbacks() {
++// step: 0 for an image that is not a new step of the game (redraw.c)
++extern "C" void aurora_wait_copy_readbacks(int step) {
 +  using namespace aurora::gfx;
 +  {
 +    std::lock_guard lock{g_readbackMutex};
-+    for (const auto& rb : g_readbacks) ++rb->age;
++    for (const auto& rb : g_readbacks) rb->age += step;
 +  }
 +  if (!copies_awaited()) return;
 +  gpu_synchronize();
@@ -5197,7 +5198,7 @@ index eff0c65..b96c1ed 100644
  #ifdef AURORA_GFX_DEBUG_GROUPS
    std::vector<std::string> lastDebugGroupStack;
  #endif
-@@ -1392,7 +1861,8 @@ static void render_pass(const wgpu::RenderPassEncoder& pass, FramePacket& frame,
+@@ -1392,7 +1862,8 @@ static void render_pass(const wgpu::RenderPassEncoder& pass, FramePacket& frame,
        const auto& vp = cmd.data.setViewport;
        const float minDepth = gx::UseReversedZ ? 1.f - vp.zfar : vp.znear;
        const float maxDepth = gx::UseReversedZ ? 1.f - vp.znear : vp.zfar;
@@ -5207,7 +5208,7 @@ index eff0c65..b96c1ed 100644
      } break;
      case CommandType::SetScissor: {
        const auto& sc = cmd.data.setScissor;
-@@ -1439,13 +1909,21 @@ void render_pass(const wgpu::RenderPassEncoder& pass, u32 idx) {
+@@ -1439,13 +1910,21 @@ void render_pass(const wgpu::RenderPassEncoder& pass, u32 idx) {
    render_pass(pass, frame, frame.renderPasses[idx]);
  }
  
@@ -5232,7 +5233,7 @@ index eff0c65..b96c1ed 100644
    }
    pass.SetPipeline(pipeline);
    g_currentPipeline = ref;
-@@ -1527,17 +2005,24 @@ std::pair<ByteBuffer, Range> map_storage(size_t length) {
+@@ -1527,17 +2006,24 @@ std::pair<ByteBuffer, Range> map_storage(size_t length) {
  
  BindGroupRef bind_group_ref(const WGPUBindGroupDescriptor& descriptor) {
    const auto id = xxh3_hash(descriptor);
