@@ -880,8 +880,10 @@ class Recompiler:
     def is_tick_wait(self, target, addr):
         """Soulcalibur II's wait for the next frame: it draws random numbers until a volatile s8 counter, read through a
         copy on the stack, moves: bl, lbz, stb (r1), lbz (r1), extsb, cmpw with a saved register, beq back. It kept a core busy"""
+        if addr - target != 24:  # (a branch back to another module of Mario Golf: hundreds of MB to read)
+            return False
         w = [self.img.word(a) for a in range(target, addr + 4, 4)]
-        return len(w) == 7 and None not in w and (
+        return None not in w and (
             w[0] & 0xFC000003 == 0x48000001 and w[1] >> 26 == 34 and (w[1] >> 16) & 31 >= 14
             and w[2] >> 16 == 0x9801 and w[3] >> 16 == 0x8801 and w[2] & 0xFFFF == w[3] & 0xFFFF
             and w[4] == 0x7C000774 and w[5] & 0xFFFF07FF == 0x7C000000 and (w[5] >> 11) & 31 >= 14 and w[6] >> 16 == 0x4182)
