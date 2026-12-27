@@ -16,6 +16,12 @@ static inline BOOL host_counter(LARGE_INTEGER* t) {
 }
 #define QueryPerformanceCounter host_counter
 #endif
+#ifdef _WIN32
+#define DIR_SEP "\\"
+#define host_about_to_write(at, size) ((void)0) /* (runtime/linux/crt.h) */
+#else
+#define DIR_SEP "/"
+#endif
 int host_skips_idle(void);
 #define aram (ppc_mem + PPC_ARAM_OFF) /* the 16 MiB of ARAM (natives_ar.c), in guest memory for the games that map it */
 

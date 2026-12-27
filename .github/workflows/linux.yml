@@ -1,0 +1,45 @@
+# The tests on Linux, then a free program (tests/demo) prepared, shown and closed as a game is, and the menu.
+name: linux
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env: { DOLN_LANG: fr }
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: recursive }
+      - name: Paquets
+        run: | # those of the README, and what a screen asks for
+          sudo apt-get update -q
+          sudo apt-get install -qy $(sed -n '/^sudo apt install/,/[^\\]$/p' README.md | sed 's/^sudo apt install//; s/\\$//') xvfb imagemagick
+          python3 -m pip install --break-system-packages -q numpy pillow
+      - run: git apply ../../patches/aurora.patch
+        working-directory: extern/aurora
+      - run: ./tests/run_tests.sh
+      - name: Programme d'essai
+        run: |
+          python3 tests/demo/make.py ../demo
+          game=$HOME/.local/share/dolnative/games/DEMO01-$(sha1sum ../demo/main.dol | cut -c1-12)
+          mkdir -p "$game" shots
+          cp ../demo/symbols.txt "$game/symbols.aligned.txt"
+          python3 tools/dolnative.py ../demo/demo.iso --no-run || { tail -50 "$game/build.log"; exit 1; }
+          SDL_AUDIODRIVER=dummy xvfb-run -s "-screen 0 1280x1024x24" sh -c '
+            python3 tools/dolnative.py ../demo/demo.iso > shots/demo.txt 2>&1 &
+            sleep 45; import -window root shots/demo.png'
+          tail -20 shots/demo.txt
+          grep -q "frame 600 presented" shots/demo.txt
+      - name: Lanceur
+        run: |
+          export LOCALAPPDATA=$HOME/.local/share
+          cmake -S menu -B ../lanceur -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+          cmake --build ../lanceur
+          printf '{"folders": "%s"}' "$(realpath ../demo)" > "$LOCALAPPDATA/dolnative/menu.json"
+          ../lanceur/dolnative_menu --list | tee shots/list.txt
+          grep -q "^DEMO01 .*pret" shots/list.txt
+          xvfb-run -s "-screen 0 1280x1024x24" sh -c '../lanceur/dolnative_menu & sleep 8; import -window root shots/menu.png; kill $!'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: linux, path: shots, retention-days: 14 }

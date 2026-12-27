@@ -7,11 +7,12 @@ import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
 import dolnative
+import system
 
 
 class Profiles(unittest.TestCase):
     def test_features(self):
-        compiler = shutil.which("clang-cl") or r"C:\Program Files\LLVM\bin\clang-cl.exe"
+        compiler = [shutil.which("clang-cl") or r"C:\Program Files\LLVM\bin\clang-cl.exe", "--driver-mode=gcc"] if system.WINDOWS else [system.clang()[0]]
         probe = pathlib.Path(dolnative.ROOT) / "tools" / "cpu_profile.c"
         for flags, expected in [
             (["-march=x86-64"], "sse2"),
@@ -22,7 +23,7 @@ class Profiles(unittest.TestCase):
         ]:
             with self.subTest(flags=flags):
                 output = subprocess.check_output(
-                    [compiler, "--driver-mode=gcc", *flags, "-E", "-P", probe], text=True)
+                    [*compiler, *flags, "-E", "-P", probe], text=True)
                 self.assertEqual(output.strip(), expected)
 
 

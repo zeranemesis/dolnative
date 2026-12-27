@@ -2,7 +2,8 @@
 Without a disc: the game menu (menu/), built then opened.
 
 First run: reads the DOL and RELs from the disc, translates them to C, compiles them with the runtime into
-an executable kept in %LOCALAPPDATA%\\dolnative\\games\\<game id>-<DOL hash>. Later runs start it at once.
+an executable kept in %LOCALAPPDATA%\\dolnative\\games\\<game id>-<DOL hash>
+(Linux: ~/.local/share/dolnative/games). Later runs start it at once.
 The decomp provides function names and boundaries (symbols.txt, config.yml); its version is chosen by the
 DOL's SHA-1 against config/*/build.sha1.
 """
@@ -24,6 +25,7 @@ PACKAGED = os.path.isdir(ENGINE)  # the package for players: the engine and the 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import disc  # noqa: E402
 import port_symbols  # noqa: E402
+import system  # noqa: E402
 from texts import T  # noqa: E402
 
 
@@ -102,6 +104,9 @@ def llvm_bin(vs=None):
     """The folder of clang-cl: on PATH, LLVM's installer folder, or the one Visual Studio ships (C++ Clang tools)."""
     if PACKAGED:
         return os.path.join(ROOT, "llvm", "bin")
+    if not system.WINDOWS:
+        found = system.clang()
+        return found and os.path.dirname(found[0])
     found = shutil.which("clang-cl")
     if found:
         return os.path.dirname(found)
@@ -113,8 +118,13 @@ def llvm_bin(vs=None):
 
 
 def msvc_env():
-    """The environment vcvars64.bat sets up (Windows SDK headers and libraries), plus LLVM on PATH."""
+    """The environment vcvars64.bat sets up (Windows SDK headers and libraries), plus LLVM on PATH. Linux: its own."""
     env = dict(os.environ)
+    if not system.WINDOWS:
+        missing = [n for n in ("cmake", "ninja") if not shutil.which(n)] + ([] if system.clang() else ["clang, lld"])
+        if missing:
+            fail(T("Pour préparer un jeu, il manque : {0}. Le README donne la commande qui les installe.", ", ".join(missing)))
+        return env
     if env.get("VSCMD_ARG_TGT_ARCH") == "x64" and env.get("INCLUDE") and shutil.which("clang-cl"):
         return env  # already in that environment (several games built from one process)
     vs = visual_studio()
@@ -133,6 +143,11 @@ def msvc_env():
                  "\"C++ Clang tools for Windows\" of Visual Studio")
     env["PATH"] = llvm + os.pathsep + env["PATH"]
     return env
+
+
+def compilers():
+    """Of C and of C++, for CMake."""
+    return ("clang-cl", "clang-cl") if system.WINDOWS else system.clang()
 
 
 def install(f, folder, name=None):
@@ -171,7 +186,6 @@ def dependencies_stamp():
 def lock_builds(path):
     """One build at a time in the shared engine folder: a second launch (menu, two windows) waits its turn
     instead of breaking the first one's CMake files. Released by unlock_builds, or when the process ends."""
-    import msvcrt
     f = open(path, "a+b")
     said = False
     # a whole collection being built (DOLN_BATCH=1) lets a game someone is waiting for go first
@@ -182,7 +196,7 @@ def lock_builds(path):
         try:
             if batch and os.path.exists(asked) and time.time() - os.path.getmtime(asked) < 1800:
                 raise OSError
-            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            system.lock(f)
             if not batch and os.path.exists(asked):
                 os.remove(asked)
             return f
@@ -194,9 +208,7 @@ def lock_builds(path):
 
 
 def unlock_builds(f):
-    import msvcrt
-    f.seek(0)
-    msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+    system.unlock(f)
     f.close()
 
 
@@ -248,8 +260,8 @@ def unpack(path, cache):
                     shutil.copyfileobj(src, dst, 1 << 22)
                 os.replace(dest + ".part", dest)
             return dest
-    seven = shutil.which("7z") or os.path.join(os.environ.get("ProgramFiles", ""), "7-Zip", "7z.exe")
-    if not os.path.exists(seven):
+    seven = system.seven_zip()
+    if not seven:
         fail(T("Il faut 7-Zip (7-zip.org) pour ouvrir une archive .7z. Installez-le, ou extrayez vous-même le disque, puis réessayez."))
     listing = subprocess.run([seven, "l", "-slt", "-sccUTF-8", path], capture_output=True, encoding="utf-8", errors="replace",
                              check=True).stdout
@@ -267,14 +279,11 @@ def unpack(path, cache):
 
 def compile_jobs():
     """How many files are compiled at once: about 1 GB of memory each, and never more than the processor's threads."""
-    import ctypes
-    memory = (ctypes.c_uint64 * 8)(64)  # MEMORYSTATUSEX: its size first, then the whole memory
-    ctypes.windll.kernel32.GlobalMemoryStatusEx(memory)
-    return max(1, min(os.cpu_count() or 1, memory[1] >> 30))
+    return max(1, min(os.cpu_count() or 1, system.memory() >> 30))
 
 
 def dolphin_tool():
-    return os.environ.get("DOLPHINTOOL") or shutil.which("DolphinTool") or next(iter(
+    return os.environ.get("DOLPHINTOOL") or shutil.which("DolphinTool") or shutil.which("dolphin-tool") or next(iter(
         glob.glob(os.path.join(os.environ.get("ProgramFiles", ""), "Dolphin*", "DolphinTool.exe"))), None)
 
 
@@ -324,11 +333,11 @@ def host_cpu_profile():
             llvm = llvm_bin(visual_studio())
         except SystemExit:
             pass  # no compiler left on this PC: a game already built for sse2 still starts
-    compiler = llvm and os.path.join(llvm, "clang-cl.exe")
+    compiler = llvm and (os.path.join(llvm, "clang-cl.exe") if system.WINDOWS else system.clang()[0])
     if not compiler:
         return None
     try:
-        result = subprocess.run([compiler, "--driver-mode=gcc", "-march=native", "-E", "-P",
+        result = subprocess.run([compiler, *["--driver-mode=gcc"][:system.WINDOWS], "-march=native", "-E", "-P",
                                  os.path.join(ROOT, "tools", "cpu_profile.c")], capture_output=True, text=True)
     except OSError:
         return None
@@ -347,8 +356,8 @@ def game_creation_flags():
 
 def shaders_mark(game):
     # what is compiled for one graphics interface is of no use to another
-    backend = os.environ.get("DOLN_BACKEND", "d3d12")
-    return os.path.join(game, "shaders.done" if backend == "d3d12" else f"shaders-{backend}.done")
+    backend = os.environ.get("DOLN_BACKEND", system.BACKEND)
+    return os.path.join(game, "shaders.done" if backend == system.BACKEND else f"shaders-{backend}.done")
 
 
 def shaders_prepared(game, exe, seed):
@@ -369,7 +378,7 @@ def supports(exe, marker):
 
 def unfinished(folder):
     """A module the game made (runtime/rel.c) whose translation was stopped: newer than the game compiled."""
-    built, rels = os.path.join(folder, "game.dll" if PACKAGED else "dolnative.exe"), os.path.join(folder, "rels")
+    built, rels = os.path.join(folder, "game.dll" if PACKAGED else system.EXE), os.path.join(folder, "rels")
     return os.path.exists(built) and os.path.isdir(rels) and any(
         os.path.getmtime(os.path.join(rels, n)) > os.path.getmtime(built) for n in os.listdir(rels))
 
@@ -430,9 +439,9 @@ def main():
     if not args.iso:  # the menu: built (incrementally), then opened apart from this console
         build, env = os.path.join(cache, "build-menu"), msvc_env()
         step("menu configuration", ["cmake", "-S", os.path.join(ROOT, "menu"), "-B", build, "-G", "Ninja",
-                                    "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_CXX_COMPILER=clang-cl"], env=env)
+                                    "-DCMAKE_BUILD_TYPE=Release", *map("-DCMAKE_{}_COMPILER={}".format, ("C", "CXX"), compilers())], env=env)
         step("menu compilation", ["cmake", "--build", build], env=env)
-        subprocess.Popen([os.path.join(build, "dolnative_menu.exe")], cwd=build, close_fds=True,
+        subprocess.Popen([os.path.join(build, "dolnative_menu" + (".exe" if system.WINDOWS else ""))], cwd=build, close_fds=True,
                          env=dict(os.environ, DOLN_PYTHON=sys.executable))  # the menu runs the tools with this Python
         return
     args.iso = plain_iso(os.path.abspath(args.iso), cache)
@@ -458,7 +467,7 @@ def main():
     game = os.path.join(cache, "games", f"{made['key']}~{sha1[:12]}" if made else f"{game_id}-{sha1[:12]}")
     if args.program:  # not "ID-...": that one is the disc's own
         game = os.path.join(cache, "games", f"{made['key'] if made else game_id}.program-{sha1[:12]}")
-    exe = os.path.join(game, "dolnative.exe")
+    exe = os.path.join(game, system.EXE)
     cpu = host_cpu_profile()
     if PACKAGED:
         cpu = "avx2" if cpu == "avx512" else cpu
@@ -621,14 +630,14 @@ def main():
         stamp, stamp_file = dependencies_stamp(), os.path.join(build, "dependencies.stamp")
         have_libs = os.path.exists(stamp_file) and open(stamp_file).read() == stamp
         step("configuration", ["cmake", f"-DFETCHCONTENT_FULLY_DISCONNECTED={'ON' if have_libs else 'OFF'}", "-S", ROOT, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
-                               "-DCMAKE_C_COMPILER=clang-cl", "-DCMAKE_CXX_COMPILER=clang-cl",
+                               *map("-DCMAKE_{}_COMPILER={}".format, ("C", "CXX"), compilers()),
                                "-DDOLN_TRAIN=OFF", "-DDOLN_PROFILE=", "-DDOLN_FAST_FLUSH=OFF", f"-DGEN_DIR={gen}", f"-DDOLN_CPU={cpu}"],
              env=env, log=log)
         if not have_libs:
             with open(stamp_file, "w") as f:
                 f.write(stamp)
         step("compilation", ["cmake", "--build", build], env=env, log=log)
-        for f in glob.glob(os.path.join(build, "*.exe")) + glob.glob(os.path.join(build, "*.dll")) + glob.glob(os.path.join(build, "*.pdb")):
+        for f in [f for kind in (("*.exe", "*.dll", "*.pdb") if system.WINDOWS else (system.EXE,)) for f in glob.glob(os.path.join(build, kind))]:
             install(f, game)
         for f in glob.glob(os.path.join(ROOT, "runtime", "data", "*")):  # replacement IPL fonts and their license
             shutil.copy2(f, game)
@@ -641,7 +650,7 @@ def main():
             code = program_dol(args.iso, at)
             folder = os.path.join(cache, "games", f"{made['key'] if made else game_id}.program-{hashlib.sha1(code).hexdigest()[:12]}")
             said = os.path.join(folder, "version.txt")
-            whole = os.path.exists(os.path.join(folder, "dolnative.exe")) and not unfinished(folder) and (
+            whole = os.path.exists(os.path.join(folder, system.EXE)) and not unfinished(folder) and (
                 not PACKAGED or os.path.exists(said) and open(said).read() == open(VERSION).read())
             if code in done or whole and not again:
                 continue
@@ -788,7 +797,7 @@ def main():
                 at = int.from_bytes(f.read(4), "little")
             code = hashlib.sha1(program_dol(args.iso, at) if at else disc.dol_bytes(args.iso)).hexdigest()[:12]
             owner = made["key"] if made else game_id
-            exe = os.path.join(cache, "games", f"{owner}.program-{code}" if at else f"{owner}{'~' if made else '-'}{code}", "dolnative.exe")
+            exe = os.path.join(cache, "games", f"{owner}.program-{code}" if at else f"{owner}{'~' if made else '-'}{code}", system.EXE)
             if not os.path.exists(exe):
                 sys.exit(f"the program at 0x{at:X} of the disc is not built: --rebuild the game")
         if code == 3:  # the game made a module itself (runtime/rel.c saved it in rels): translate it, then play again

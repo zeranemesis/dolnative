@@ -1,19 +1,20 @@
 """T("texte français", valeurs...): a text shown by a tool, in the language of DOLN_LANG (set by the menu), else of
-Windows. The table is the menu's: runtime/texts.inc (see runtime/texts.hpp)."""
-import ctypes
+the system. The table is the menu's: runtime/texts.inc (see runtime/texts.hpp)."""
 import functools
 import json
 import os
 import re
 
+import system
+
 CODES = ("fr", "en", "de", "es", "it", "nl")
-WINDOWS = {0x0C: "fr", 0x09: "en", 0x07: "de", 0x0A: "es", 0x10: "it", 0x13: "nl"}
 TABLE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime", "texts.inc")
 
 
 def language():
     code = os.environ.get("DOLN_LANG")
-    return code if code in CODES else WINDOWS.get(ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF, "en")
+    code = code if code in CODES else system.language()
+    return code if code in CODES else "en"
 
 
 @functools.cache

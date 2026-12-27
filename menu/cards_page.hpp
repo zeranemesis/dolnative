@@ -3,8 +3,6 @@
 // from files, folders or Dolphin, and export them. Included by menu.cpp, after its drawing functions.
 #pragma once
 #include <functional>
-#include <shlobj.h>
-#include <shellapi.h>
 #include "card.hpp"
 
 // where the games keep their cards (runtime/natives_vi.c: the user folder); a game made by a patch has its own
@@ -69,14 +67,9 @@ static Gathered gather(const std::vector<fs::path>& paths) {
 }
 // Dolphin's cards and save folders, wherever its user folder is
 static std::vector<fs::path> dolphin_folders() {
-  std::vector<fs::path> roots, out;
-  wchar_t path[MAX_PATH];
-  DWORD size = sizeof path;
-  if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Dolphin Emulator", L"UserConfigPath", RRF_RT_REG_SZ, nullptr, path, &size) == ERROR_SUCCESS) roots.push_back(path);
-  if (const wchar_t* d = _wgetenv(L"APPDATA")) roots.push_back(fs::path(d) / "Dolphin Emulator");
-  if (PWSTR d = nullptr; SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents, 0, nullptr, &d))) roots.push_back(fs::path(d) / "Dolphin Emulator"), CoTaskMemFree(d);
+  std::vector<fs::path> out;
   std::error_code e;
-  for (const fs::path& r : roots) {
+  for (const fs::path& r : sys::dolphin_roots()) {
     const fs::path gc = fs::weakly_canonical(r / "GC", e);
     if (fs::is_directory(gc, e) && std::find(out.begin(), out.end(), gc) == out.end()) out.push_back(gc);
   }
@@ -144,7 +137,7 @@ struct CardsPage {
   std::optional<Ask> ask;
   std::wstring message;
   bool good = true; // the message's colour
-  HWND owner = nullptr;
+  SDL_Window* owner = nullptr;
   bool leave = false;
 
   void say(const std::wstring& s, bool ok = true) { message = s, good = ok; }
@@ -282,29 +275,8 @@ struct CardsPage {
   }
 
   std::vector<fs::path> pick_files() {
-    std::vector<fs::path> out;
-    IFileOpenDialog* dialog = nullptr;
-    if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog)))) return out;
-    const std::wstring saves = T(L"Sauvegardes GameCube"), all = T(L"Tous les fichiers");
-    const COMDLG_FILTERSPEC filters[] = {{saves.c_str(), L"*.gci;*.gcs;*.sav;*.raw;*.gcp"}, {all.c_str(), L"*.*"}};
-    dialog->SetFileTypes(2, filters);
-    dialog->SetTitle(T(L"Choisissez les sauvegardes à importer").c_str());
-    dialog->SetOptions(FOS_FORCEFILESYSTEM | FOS_ALLOWMULTISELECT | FOS_FILEMUSTEXIST);
-    IShellItemArray* items = nullptr;
-    DWORD n = 0;
-    if (SUCCEEDED(dialog->Show(owner)) && SUCCEEDED(dialog->GetResults(&items))) {
-      items->GetCount(&n);
-      for (DWORD i = 0; i < n; ++i) {
-        IShellItem* item = nullptr;
-        wchar_t* path = nullptr;
-        if (FAILED(items->GetItemAt(i, &item))) continue;
-        if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path))) out.push_back(path), CoTaskMemFree(path);
-        item->Release();
-      }
-      items->Release();
-    }
-    dialog->Release();
-    return out;
+    return sys::choose(sys::FILES, owner, T(L"Choisissez les sauvegardes à importer"),
+                       {{T(L"Sauvegardes GameCube"), L"*.gci;*.gcs;*.sav;*.raw;*.gcp"}, {T(L"Tous les fichiers"), L"*.*"}});
   }
   void export_to_folder(const std::vector<card::Save>& saves) {
     const std::wstring folder = pick(true, owner, T(L"Choisissez où enregistrer les sauvegardes"));

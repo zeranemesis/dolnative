@@ -1,9 +1,7 @@
 /* Runtime pieces the generated code calls. */
 #include <stdio.h>
 #include <stdlib.h>
-#ifdef _WIN32
-#include <windows.h>
-#endif
+#include <windows.h> /* (runtime/linux has its own) */
 #include "runtime.h"
 
 uint8_t* ppc_mem;
@@ -327,7 +325,6 @@ void ppc_hardware_access(uint32_t addr) {
 
 /* Gekko timebase runs at bus clock / 4 = 40.5 MHz. */
 uint64_t ppc_clock(void) { /* the time base, for the runtime itself */
-#ifdef _WIN32
     static LARGE_INTEGER freq, start;
     LARGE_INTEGER now;
     if (!freq.QuadPart) {
@@ -336,7 +333,4 @@ uint64_t ppc_clock(void) { /* the time base, for the runtime itself */
     }
     QueryPerformanceCounter(&now);
     return (uint64_t)((double)(now.QuadPart - start.QuadPart) * 40500000.0 / (double)freq.QuadPart);
-#else
-#error "ppc_timebase: add a clock for this platform"
-#endif
 }

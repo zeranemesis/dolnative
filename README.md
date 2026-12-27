@@ -83,12 +83,42 @@ Les images RVZ, WIA et GCZ sont converties une fois en ISO par le
 `DolphinTool.exe` de Dolphin (dans le PATH, `Program Files\Dolphin*` ou la
 variable `DOLPHINTOOL`), dans `%LOCALAPPDATA%\dolnative\discs`.
 
-Il faut Windows, Python 3, LLVM (clang-cl), Visual Studio (SDK Windows),
+Sous Windows, il faut Python 3, LLVM (clang-cl), Visual Studio (SDK Windows),
 CMake et Ninja. Toute édition de Visual Studio avec les outils C++ x64
 convient, Build Tools et préversions comprises. clang-cl est cherché dans le
 PATH, puis dans `Program Files\LLVM`, puis dans le LLVM livré avec Visual
 Studio. Le code est compilé pour le processeur de la machine (AVX2 ou non).
 Deux compilations lancées en même temps se suivent au lieu de se gêner.
+
+### Sous Linux
+
+Il n'y a pas encore de paquet prêt à jouer : dolnative se lance depuis les
+sources, avec clang et lld (16 ou plus récents), et une carte graphique qui a
+Vulkan. Sur Ubuntu 24.04 ou Debian 13 :
+
+```
+sudo apt install git python3 clang lld cmake ninja-build pkg-config zenity 7zip \
+  libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev \
+  libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev libdecor-0-dev \
+  libegl-dev libgl-dev libasound2-dev libpulse-dev libpipewire-0.3-dev \
+  libudev-dev libdbus-1-dev libfreetype-dev libfontconfig-dev libpng-dev \
+  zlib1g-dev libsqlite3-dev libcurl4 mesa-vulkan-drivers
+git clone --recursive https://github.com/zeranemesis/dolnative
+python3 dolnative/tools/dolnative.py
+```
+
+La première préparation d'un jeu compile aussi le moteur, et demande une
+connexion Internet. Les dossiers nommés plus haut `%LOCALAPPDATA%\dolnative` et
+`%APPDATA%\dolnative` sont tous deux `~/.local/share/dolnative`
+(`$XDG_DATA_HOME/dolnative`). Direct3D n'existe pas ici : le jeu passe toujours
+par Vulkan. Les appels à Windows du moteur ont leur réponse dans
+`runtime/linux/`, ceux du menu dans `menu/linux.hpp`.
+
+`tests/run_tests.sh` lance les tests ; `python3 tests/demo/make.py DOSSIER`
+fabrique un disque d'essai libre (un cube qui tourne), à lancer comme un jeu.
+
+Essayé sans carte graphique ni manette, avec ce disque d'essai seulement : ni
+jeu du commerce, ni son à l'oreille, ni Wayland.
 
 Mesurer la fluidité, comparer deux versions et vérifier les zones d'un jeu :
 voir [docs/MESURES.md](docs/MESURES.md).

@@ -372,6 +372,9 @@ static u8 loadDspPolyphaseTable(void) {
     if (path && *path)
       file = _wfopen(path, L"rb");
   }
+#else
+  if (file == NULL && getenv("DOLN_DSP_COEF"))
+    file = fopen(getenv("DOLN_DSP_COEF"), "rb");
 #endif
 
   if (file == NULL)

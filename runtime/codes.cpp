@@ -14,6 +14,12 @@
 #include <iterator>
 #include <sstream>
 
+#ifdef _WIN32
+#define DOLPHIN_USER "Dolphin Emulator"
+#else
+#define DOLPHIN_USER "dolphin-emu"
+#endif
+
 namespace fs = std::filesystem;
 extern "C" {
 extern uint8_t* ppc_mem;
@@ -271,13 +277,8 @@ static std::string game_id() {
   return id;
 }
 static fs::path own_file() {
-#ifdef _WIN32
   if (const wchar_t* file = _wgetenv(L"DOLN_CODES")) return file; // tests
-  const wchar_t* base = _wgetenv(L"APPDATA");
-#else
-  if (const char* file = std::getenv("DOLN_CODES")) return file;
-  const char* base = std::getenv("APPDATA");
-#endif
+  const wchar_t* base = _wgetenv(L"APPDATA"); // (Linux: linux/windows.c, and host.c gives it its place)
   const std::string id = game_id();
   if (!base || id.empty()) return {};
   return fs::path(base) / "dolnative" / "codes" / (id + ".txt");
@@ -306,10 +307,9 @@ void codes_load() {
     for (Cheat& c : g_list) c.ours = true;
   }
   const std::string id = game_id();
-#ifdef _WIN32
   if (!id.empty() && !_wgetenv(L"DOLN_CODES")) { // Dolphin's: the player's, then those it comes with
     std::vector<fs::path> folders;
-    if (const wchar_t* base = _wgetenv(L"APPDATA")) folders.push_back(fs::path(base) / "Dolphin Emulator" / "GameSettings");
+    if (const wchar_t* base = _wgetenv(L"APPDATA")) folders.push_back(fs::path(base) / DOLPHIN_USER / "GameSettings");
     if (const wchar_t* tool = _wgetenv(L"DOLPHINTOOL"))
       folders.push_back(fs::path(tool).parent_path() / "User" / "GameSettings"), folders.push_back(fs::path(tool).parent_path() / "Sys" / "GameSettings");
     for (const fs::path& folder : folders)
@@ -319,7 +319,6 @@ void codes_load() {
             if (!c.why && !c.name.empty() && std::none_of(g_list.begin(), g_list.end(), [&](const Cheat& o) { return o.name == c.name && o.replay == c.replay; }))
               g_list.push_back(std::move(c));
   }
-#endif
   for (Cheat& c : g_list)
     c.on = !c.why && std::find(enabled.begin(), enabled.end(), std::pair{c.replay, c.name}) != enabled.end();
   for (const Cheat& c : g_list)

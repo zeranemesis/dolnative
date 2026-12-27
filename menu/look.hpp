@@ -238,12 +238,7 @@ struct Backdrop {
 
 static SDL_Texture* g_logo = nullptr;
 static void load_logo(SDL_Window* window) {
-  HMODULE app = GetModuleHandleW(nullptr);
-  HRSRC res = FindResourceW(app, MAKEINTRESOURCEW(101), RT_RCDATA);
-  if (!res) return;
-  const void* data = LockResource(LoadResource(app, res));
-  if (!data) return;
-  SDL_Surface* logo = SDL_LoadPNG_IO(SDL_IOFromConstMem(data, SizeofResource(app, res)), true);
+  SDL_Surface* logo = sys::logo(root_dir());
   if (!logo) return;
 
   // The leftmost square below the top margin contains the standalone cube.

@@ -12,7 +12,12 @@
 #include <optional>
 #include <string>
 #include <vector>
+#ifdef _WIN32
 #include <io.h>
+#else
+#include <unistd.h>
+#include "../runtime/linux/crt.h"
+#endif
 
 namespace card {
 namespace fs = std::filesystem;
@@ -117,6 +122,13 @@ inline Bytes read_file(const fs::path& path, size_t limit = 17u << 20) {
   fclose(f);
   return out;
 }
+inline bool to_disk(FILE* f) {
+#ifdef _WIN32
+  return _commit(_fileno(f)) == 0;
+#else
+  return fsync(fileno(f)) == 0;
+#endif
+}
 // written aside, then put in place: a write cut short never leaves half a file. keep: the old one stays as .bak
 inline bool write_file(const fs::path& path, const Bytes& bytes, bool keep = false) {
   std::error_code e;
@@ -125,7 +137,7 @@ inline bool write_file(const fs::path& path, const Bytes& bytes, bool keep = fal
   FILE* f = _wfopen(aside.c_str(), L"wb");
   if (!f) return false;
   bool ok = fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
-  ok = ok && fflush(f) == 0 && _commit(_fileno(f)) == 0; // on the disk before it takes the old one's place
+  ok = ok && fflush(f) == 0 && to_disk(f); // on the disk before it takes the old one's place
   ok = fclose(f) == 0 && ok;
   if (ok && keep && fs::exists(path, e)) {
     fs::copy_file(path, path.wstring() + L".bak", fs::copy_options::overwrite_existing, e);
