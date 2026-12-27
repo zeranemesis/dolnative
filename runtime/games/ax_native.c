@@ -5,10 +5,11 @@
    Parameter blocks: the layout of the SDK of 2001-2002 (ax.h in the Melee decomp, 0xC0 bytes); later SDKs only add
    fields after it (pb_size).
    The 4-tap resampler's coefficients are in the DSP's own ROM, which cannot come with dolnative: with the player's
-   dsp_coef.bin (DOLN_DSP_COEF, or beside the game) it is the console's, without it linear.
+   dsp_coef.bin (DOLN_DSP_COEF, or beside the game) it is the console's, without it computed (dsp_taps.h).
    shortcut: the delay between the ears acts on the main bus only; no Pro Logic II (AXSetMode 2 plays as stereo). */
 #include <stdlib.h>
 #include "../runtime.h"
+#include "../dsp_taps.h"
 
 extern uint32_t dsp_task; /* natives_ai_dsp.c: the task AX gave DSPAddTask */
 enum { FRAME = 160, MS = 32, VOICES = 64, ARAM_BYTES = 0x01000000,
@@ -73,7 +74,7 @@ static int16_t next_sample(uint32_t pb, int* ended) {
 /* The resampler's 3 filters (8, 12 and 16 kHz) of 128 phases of 4 taps, at the start of the DSP's coefficient ROM */
 static const int16_t (*taps(void))[128][4] {
     static int16_t table[3][128][4];
-    static int state; /* 1: read, -1: none */
+    static int state; /* 1: read, -1: computed */
     if (!state) {
         const char* path = getenv("DOLN_DSP_COEF");
         FILE* f = fopen(path && *path ? path : "dsp_coef.bin", "rb");
@@ -81,8 +82,9 @@ static const int16_t (*taps(void))[128][4] {
         state = f && fread(raw, 1, sizeof raw, f) == sizeof raw ? 1 : -1;
         if (f) fclose(f);
         for (unsigned i = 0; state > 0 && i < sizeof raw / 2; i++) ((int16_t*)table)[i] = (int16_t)(raw[2 * i] << 8 | raw[2 * i + 1]);
+        if (state < 0) dsp_taps_compute(table);
     }
-    return state > 0 ? (const int16_t (*)[128][4])table : NULL;
+    return (const int16_t (*)[128][4])table;
 }
 
 static void mix_voice(uint32_t pb, uint32_t size, int32_t heard[32]) { /* heard: its last 32 samples, for the delay */
@@ -101,7 +103,7 @@ static void mix_voice(uint32_t pb, uint32_t size, int32_t heard[32]) { /* heard:
         if (ld16(pb + PB_STATE) != 1) continue;
         uint32_t ratio = ld32(pb + PB_RATIO), frac = ld16(pb + PB_FRAC), mixer = ld16(pb + PB_MIXER);
         uint32_t src = ld16(pb + PB_SRC), pick = ld16(pb + PB_TAPS); /* 0: 4 taps, 1: linear, 2: as it is */
-        const int16_t (*fir)[4] = !src && pick < 3 && taps() ? taps()[pick] : NULL;
+        const int16_t (*fir)[4] = !src && pick < 3 ? taps()[pick] : NULL;
         int16_t h[4]; /* its last 4 samples, oldest first */
         for (int k = 0; k < 4; k++) h[k] = (int16_t)ld16(pb + PB_LAST + 2 * k);
         if (src == 2) ratio = 0x10000, frac = 0;
