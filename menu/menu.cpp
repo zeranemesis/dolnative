@@ -332,7 +332,8 @@ static const Choice kChoiceList[kChoices] = {
    L"Coupe le son du jeu quand une autre fenêtre est devant."},
 };
 // the presets, as the in-game menu sets them (overlay.cpp): SCALE, MSAA and ANISOTROPY; 0: none of them
-static constexpr int kPresets[][3] = {{1, 0, 2}, {2, 1, 3}, {3, 0, 4}};
+// (no MSAA in Balanced: 3x with it asked more of the graphics card than Ultra, and games slowed down)
+static constexpr int kPresets[][3] = {{1, 0, 2}, {2, 0, 3}, {3, 0, 4}};
 static int preset_of(const int* choice) {
   for (int p = 0; p < int(std::size(kPresets)); ++p)
     if (choice[SCALE] == kPresets[p][0] && choice[MSAA] == kPresets[p][1] && choice[ANISOTROPY] == kPresets[p][2]) return p + 1;

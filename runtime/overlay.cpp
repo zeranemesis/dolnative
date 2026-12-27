@@ -135,7 +135,7 @@ static const Setting kList[kSettings] = {
   listed("volume", "Volume", kVolumeNames, kVolumeNames, false, "Le son de tous les jeux, sans toucher au volume de Windows."),
   toggled("quiet_away", "Muet en arrière-plan", false, "Coupe le son du jeu quand une autre fenêtre est devant."),
 };
-static constexpr int kPresets[][3] = {{1, 0, 2}, {2, 1, 3}, {3, 0, 4}}; // as in the game menu: SCALE, MSAA, ANISOTROPY
+static constexpr int kPresets[][3] = {{1, 0, 2}, {2, 0, 3}, {3, 0, 4}}; // as in the game menu: SCALE, MSAA, ANISOTROPY
 static int preset_of() {
   for (int p = 0; p < int(std::size(kPresets)); ++p)
     if (g_set[SCALE] == kPresets[p][0] && g_set[MSAA] == kPresets[p][1] && g_set[ANISOTROPY] == kPresets[p][2]) return p + 1;
