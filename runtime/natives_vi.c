@@ -258,7 +258,7 @@ static void present(void) {
             if (path && *path) {
                 timings = _wfopen(path, L"wx");
                 if (!timings) fprintf(stderr, "dolnative: cannot create frame timing file\n");
-                else fputs("qpc_ticks,frequency,retrace,pad_ticks\n", timings);
+                else fputs("qpc_ticks,frequency,retrace,pad_ticks,cycles\n", timings);
             }
             perf = timings || getenv("DOLN_PERF") != NULL;
         }
@@ -267,7 +267,9 @@ static void present(void) {
             QueryPerformanceCounter(&now);
             QueryPerformanceFrequency(&f);
             if (timings) {
-                fprintf(timings, "%lld,%lld,%u,%lld\n", now.QuadPart, f.QuadPart, retrace_count, vi_last_pad);
+                ULONG64 cycles = 0; /* of the game's thread: what an image costs, its waits left out */
+                QueryThreadCycleTime(GetCurrentThread(), &cycles);
+                fprintf(timings, "%lld,%lld,%u,%lld,%llu\n", now.QuadPart, f.QuadPart, retrace_count, vi_last_pad, cycles);
                 vi_last_pad = 0; /* no new PADRead means no sample on the next frame */
             }
             if (!t_sec.QuadPart) t_sec = t_prev = now;
