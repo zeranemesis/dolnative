@@ -14343,7 +14343,7 @@ index 02adbe1..96d5591 100644
  
  // C bindings
 diff --git a/lib/webgpu/gpu.cpp b/lib/webgpu/gpu.cpp
-index a969465..05e5bd5 100644
+index a969465..b741ee8 100644
 --- a/lib/webgpu/gpu.cpp
 +++ b/lib/webgpu/gpu.cpp
 @@ -1,7 +1,11 @@
@@ -14624,7 +14624,7 @@ index a969465..05e5bd5 100644
  
      let first_pixel = vec2<i32>(floor(source_min));
      let last_pixel = vec2<i32>(ceil(source_max));
-@@ -153,12 +340,145 @@ fn sample_area(frag_position: vec4<f32>) -> vec4<f32> {
+@@ -153,12 +340,148 @@ fn sample_area(frag_position: vec4<f32>) -> vec4<f32> {
  
  // END AREA SAMPLER REGION
  
@@ -14703,12 +14703,15 @@ index a969465..05e5bd5 100644
 +    let lo = min(m, min(min(nw, ne), min(sw, se)));
 +    let hi = max(m, max(max(nw, ne), max(sw, se)));
 +    if (hi - lo < max(0.03, hi * 0.1)) { return middle; }
++    let reach = clamp(size.y / 160.0, 2.0, 8.0); // no further than the small letters of a picture at the console's size
 +    var d = vec2<f32>(sw + se - nw - ne, nw + sw - ne - se);
-+    d = clamp(d / (min(abs(d.x), abs(d.y)) + max((nw + ne + sw + se) * 0.03125, 0.0078125)), vec2<f32>(-8.0), vec2<f32>(8.0)) * px;
++    d = clamp(d / (min(abs(d.x), abs(d.y)) + max((nw + ne + sw + se) * 0.03125, 0.0078125)), vec2<f32>(-reach), vec2<f32>(reach)) * px;
 +    let a = 0.5 * (picture_at(uv - d / 6.0) + picture_at(uv + d / 6.0));
 +    let b = 0.5 * a + 0.25 * (picture_at(uv - d * 0.5) + picture_at(uv + d * 0.5));
 +    let l = dot(b, w);
-+    return select(b, a, l < lo || l > hi);
++    // a stroke thinner than two pixels (letters) stands out from all its corners: not the stairs of an edge
++    let thin = smoothstep(0.55, 0.75, abs(m - 0.25 * (nw + ne + sw + se)) / (hi - lo));
++    return mix(select(b, a, l < lo || l > hi), middle, thin);
 +}
 +// 3: a tube: the lines, the three colours beside each other, and light spreading from what is bright
 +fn television(uv: vec2<f32>, position: vec2<f32>) -> vec3<f32> {
@@ -14771,7 +14774,7 @@ index a969465..05e5bd5 100644
      return vec4(color.rgb, 1.0);
  }
  )"sv;
-@@ -173,17 +493,17 @@ wgpu::PresentMode best_present_mode(bool vsync) {
+@@ -173,17 +496,17 @@ wgpu::PresentMode best_present_mode(bool vsync) {
      return false;
    };
    if (vsync) {
@@ -14796,7 +14799,7 @@ index a969465..05e5bd5 100644
    }
    return wgpu::PresentMode::Fifo;
  }
-@@ -500,7 +820,7 @@ void create_resample_pipeline() {
+@@ -500,7 +823,7 @@ void create_resample_pipeline() {
    const std::array bindGroupLayoutEntries{
        wgpu::BindGroupLayoutEntry{
            .binding = 0,
@@ -14805,7 +14808,7 @@ index a969465..05e5bd5 100644
            .buffer =
                wgpu::BufferBindingLayout{
                    .type = wgpu::BufferBindingType::Uniform,
-@@ -508,7 +828,7 @@ void create_resample_pipeline() {
+@@ -508,7 +831,7 @@ void create_resample_pipeline() {
        },
        wgpu::BindGroupLayoutEntry{
            .binding = 1,
@@ -14814,7 +14817,7 @@ index a969465..05e5bd5 100644
            .sampler =
                wgpu::SamplerBindingLayout{
                    .type = wgpu::SamplerBindingType::Filtering,
-@@ -516,7 +836,7 @@ void create_resample_pipeline() {
+@@ -516,7 +839,7 @@ void create_resample_pipeline() {
        },
        wgpu::BindGroupLayoutEntry{
            .binding = 2,
@@ -14823,7 +14826,7 @@ index a969465..05e5bd5 100644
            .texture =
                wgpu::TextureBindingLayout{
                    .sampleType = wgpu::TextureSampleType::Float,
-@@ -582,44 +902,136 @@ wgpu::BindGroup create_copy_bind_group(const TextureWithSampler& source) {
+@@ -582,44 +905,136 @@ wgpu::BindGroup create_copy_bind_group(const TextureWithSampler& source) {
    return g_device.CreateBindGroup(&bindGroupDescriptor);
  }
  
@@ -14985,7 +14988,7 @@ index a969465..05e5bd5 100644
  
    const std::array attachments{
        wgpu::RenderPassColorAttachment{
-@@ -635,7 +1047,7 @@ const TextureWithSampler& resample_present_source(const wgpu::CommandEncoder& en
+@@ -635,7 +1050,7 @@ const TextureWithSampler& resample_present_source(const wgpu::CommandEncoder& en
    };
    const auto pass = encoder.BeginRenderPass(&renderPassDescriptor);
    pass.SetPipeline(g_ResamplePipeline);
@@ -14994,7 +14997,7 @@ index a969465..05e5bd5 100644
    pass.SetViewport(0.f, 0.f, static_cast<float>(width), static_cast<float>(height), 0.f, 1.f);
    pass.Draw(3);
    pass.End();
-@@ -876,6 +1288,21 @@ bool initialize(AuroraBackend auroraBackend, bool allowCpu) {
+@@ -876,6 +1291,21 @@ bool initialize(AuroraBackend auroraBackend, bool allowCpu) {
          wgpu::CallbackMode::AllowSpontaneous,
          [](const wgpu::Device& device, wgpu::DeviceLostReason reason, wgpu::StringView message) {
            if (!g_shuttingDown) {
@@ -15016,7 +15019,7 @@ index a969465..05e5bd5 100644
              FATAL("Device lost: {}", message);
            }
          });
-@@ -965,10 +1392,14 @@ void shutdown() {
+@@ -965,10 +1395,14 @@ void shutdown() {
    g_CopyBindGroupLayout = {};
    g_CopyPipeline = {};
    g_CopyBindGroup = {};
@@ -15031,7 +15034,7 @@ index a969465..05e5bd5 100644
    g_frameBuffer = {};
    g_frameBufferResolved = {};
    g_depthBuffer = {};
-@@ -1019,29 +1450,36 @@ bool refresh_surface(bool recreate) {
+@@ -1019,29 +1453,36 @@ bool refresh_surface(bool recreate) {
  }
  
  void resize_swapchain(uint32_t width, uint32_t height, uint32_t native_width, uint32_t native_height, bool force) {

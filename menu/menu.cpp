@@ -289,7 +289,7 @@ static const Choice kChoiceList[kChoices] = {
    L"4:3 garde l'image d'origine avec des bandes sur les côtés. Le 16:9 adaptatif remplit l'écran large sans jamais "
    L"déformer l'image : plus de décor sur les côtés, le HUD suivant les bords de l'écran (une scène sans décor hors "
    L"cadre est recadrée, ou ses côtés sont remplis)."},
-  {"side_fill", L"Côtés des scènes en 4:3", {"fill", "black"}, {L"Prolongés depuis l'image", L"Bandes noires"},
+  {"side_fill", L"Côtés des scènes 4:3", {"fill", "black"}, {L"Prolongés depuis l'image", L"Bandes noires"},
    L"En 16:9, quand une scène ne peut pas être élargie (menus, images plein écran, flipper…) : côtés "
    L"remplis en prolongeant les bords de l'image, ou bandes noires."},
   {"filter", L"Filtre d'image", {"none", "pixels", "smooth", "tv"}, {L"Aucun", L"Pixels nets", L"Lissé", L"Télé"},

@@ -132,7 +132,7 @@ static const Setting kList[kSettings] = {
    "Règle d'un coup la résolution, l'anticrénelage et le filtrage, pour tous les jeux. Éco convient aux petits PC."},
   listed("scale", "Résolution du rendu", kScaleNames, kScaleShown, false, "Plus elle est haute, plus la 3D est nette, et plus la carte graphique travaille."),
   listed("aspect", "Format de l'image", kAspectNames, kAspectShown, false, "Le 16:9 adaptatif montre plus de décor sur les côtés, sans déformer l'image."),
-  listed("side_fill", "Côtés des scènes en 4:3", kSidesNames, kSidesShown, false, "En 16:9, ce qui entoure une scène qui ne peut pas être élargie."),
+  listed("side_fill", "Côtés des scènes 4:3", kSidesNames, kSidesShown, false, "En 16:9, ce qui entoure une scène qui ne peut pas être élargie."),
   listed("filter", "Filtre d'image", kFilterNames, kFilterShown, false, "Pixels nets : l'image découpée en gros pixels. Lissé : les bords adoucis, à peu de frais. Télé : les lignes d'une télé à tube."),
   toggled("fullscreen", "Plein écran", false, "Pour ce jeu et les suivants."),
   listed("msaa", "Anticrénelage (MSAA)", kMsaaNames, kMsaaShown, true, "Adoucit les bords en escalier des objets 3D. La carte graphique travaille nettement plus."),
