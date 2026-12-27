@@ -41,7 +41,8 @@ regardé en 4:3 et en 16:9. Les défauts d'image connus restants sont entre pare
 - **En cours :** Mario Power Tennis (courts, jeux spéciaux et menus chargés ; lent sur certains courts).
 - **Démarrent, pas encore parcourus en entier :** Donkey Konga 1 à 3, Sonic Adventure DX, Super Monkey Ball 1, 2 et
   Adventure, Mario Superstar Baseball, Crash Nitro Kart, Soulcalibur II, SSX Tricky, 3 et On Tour, Spider-Man 1 et 2,
-  Pac-Man World 2 et 3, Puyo Pop Fever, Bomberman Generation, Jetters et Land 2, Dragon Ball Z: Budokai 1 et 2, et d'autres.
+  Pac-Man World 2 et 3, Puyo Pop Fever, Bomberman Generation, Jetters et Land 2, Dragon Ball Z: Budokai 1 et 2,
+  Mario Golf: Toadstool Tour, WarioWare, et d'autres.
 - **Ne marchent pas encore :** Super Mario Sunshine américain, Sonic Gems Collection (trois
   des jeux), The Legend of Zelda: Collector's Edition.
 
