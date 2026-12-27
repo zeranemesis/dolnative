@@ -152,7 +152,7 @@ est la moyenne par période de diagnostic, d’environ une seconde. Ces nombres
 ne mesurent ni les changements de contexte Windows ni le temps CPU. Comparer
 des séquences de même longueur avec les mêmes commandes.
 
-## PGO expérimental du moteur natif
+## Profil du moteur natif (PGO)
 
 Avec clang-cl et lld-link, ThinLTO est déjà actif. Pour tester le PGO dans
 un dossier neuf, ouvrir une session PowerShell à la racine du dépôt. Définir
@@ -175,7 +175,17 @@ cmake -S . -B $build -DDOLN_TRAIN=OFF "-DDOLN_PROFILE=$build/runtime.profdata"
 cmake --build $build --parallel 8
 ```
 
-Les compteurs couvrent le moteur et MusyX. Les sources générées ne sont pas
+Le profil livré, `runtime/profile.zip`, contient `engine.proftext` (la forme
+texte, lue par toutes les versions de LLVM). Il sert à toutes les
+constructions, sauf avec `-DDOLN_PROFILE=none`. Pour le refaire, réunir les
+compteurs de plusieurs jeux, choisis avec des bibliothèques différentes :
+
+```powershell
+llvm-profdata merge -text -o engine.proftext $raw
+Compress-Archive engine.proftext runtime/profile.zip -Force
+```
+
+Les compteurs couvrent le moteur, Aurora et MusyX. Les sources générées ne sont pas
 instrumentées. Un compteur élevé indique une fréquence, sans indiquer le temps
 CPU. Refaire le profil après modification du code. Pour revenir au témoin,
 reconfigurer avec `-DDOLN_TRAIN=OFF -DDOLN_PROFILE=` et recompiler. Les
