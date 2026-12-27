@@ -151,11 +151,12 @@ void gx_pipe_cp(uint32_t reg, uint32_t v);
 void gx_pipe_xf(uint32_t addr, uint32_t v);
 PPC_ENGINE_DATA uint32_t gx_pipe_dl_addr; /* CALL_DL: its address, kept until its size is written */
 void gx_pipe_call_dl(uint32_t addr, uint32_t size);
-#define PPC_PIPE(a) __builtin_expect((a >> 24) == 0xCC, 0)
-static inline void st8(uint32_t a, uint8_t v)   { if (PPC_PIPE(a)) { ppc_gx_pipe(a, v, 1); return; } *ppc_host(a) = v; }
-static inline void st16(uint32_t a, uint16_t v) { if (PPC_PIPE(a)) { ppc_gx_pipe(a, v, 2); return; } v = __builtin_bswap16(v); memcpy(ppc_host(a), &v, 2); }
-static inline void st32(uint32_t a, uint32_t v) { if (PPC_PIPE(a)) { ppc_gx_pipe(a, v, 4); return; } v = __builtin_bswap32(v); memcpy(ppc_host(a), &v, 4); }
-static inline void st64(uint32_t a, uint64_t v) { if (PPC_PIPE(a)) { ppc_gx_pipe(a, v, 8); return; } v = __builtin_bswap64(v); memcpy(ppc_host(a), &v, 8); }
+/* one test for both: 0xCC, and 0xC8 (the EFB), which ppc_host sends to ppc_hardware_host */
+#define PPC_PIPE(a, v, n) if (__builtin_expect(((a >> 24) | 4) == 0xCC, 0) && (a >> 24) == 0xCC) { ppc_gx_pipe(a, v, n); return; }
+static inline void st8(uint32_t a, uint8_t v)   { PPC_PIPE(a, v, 1) *ppc_host(a) = v; }
+static inline void st16(uint32_t a, uint16_t v) { PPC_PIPE(a, v, 2) v = __builtin_bswap16(v); memcpy(ppc_host(a), &v, 2); }
+static inline void st32(uint32_t a, uint32_t v) { PPC_PIPE(a, v, 4) v = __builtin_bswap32(v); memcpy(ppc_host(a), &v, 4); }
+static inline void st64(uint32_t a, uint64_t v) { PPC_PIPE(a, v, 8) v = __builtin_bswap64(v); memcpy(ppc_host(a), &v, 8); }
 
 static inline float    u2f(uint32_t u) { float f; memcpy(&f, &u, 4); return f; }
 static inline uint32_t f2u(float f)    { uint32_t u; memcpy(&u, &f, 4); return u; }
@@ -279,6 +280,12 @@ static inline void psq_st1(uint32_t a, double v, uint32_t type, uint32_t scale) 
 }
 static inline void psq_l(PPCContext* c, int fd, uint32_t a, int w, int i) {
     uint32_t g = c->gqr[i], type = (g >> 16) & 7, scale = (g >> 24) & 0x3F;
+    if (type < 4) { /* floats, nearly always: every function that saves registers */
+        double p = u2f(ld32(a));
+        c->ps1[fd] = w ? 1.0 : u2f(ld32(a + 4));
+        c->f[fd].d = p;
+        return;
+    }
     double p0 = psq_ld1(a, type, scale);
     double p1 = w ? 1.0 : psq_ld1(a + psq_size(type), type, scale);
     c->f[fd].d = p0;
@@ -286,6 +293,11 @@ static inline void psq_l(PPCContext* c, int fd, uint32_t a, int w, int i) {
 }
 static inline void psq_st(PPCContext* c, int fs, uint32_t a, int w, int i) {
     uint32_t g = c->gqr[i], type = g & 7, scale = (g >> 8) & 0x3F;
+    if (type < 4) {
+        st32(a, f2u((float)c->f[fs].d));
+        if (!w) st32(a + 4, f2u((float)c->ps1[fs]));
+        return;
+    }
     psq_st1(a, c->f[fs].d, type, scale);
     if (!w) psq_st1(a + psq_size(type), c->ps1[fs], type, scale);
 }
