@@ -1,17 +1,25 @@
 /* Entry point: load the game's DOL from the disc image into guest memory, set up what the IPL and
    apploader leave in low memory, then run the translated __start. */
 #include <stdlib.h>
-#include "runtime.h"
-
+#include <windows.h> /* (runtime/linux has its own) */
 #ifdef _WIN32
-#include <windows.h>
 #include <tlhelp32.h>
+#else
+#include <errno.h>
+#include <execinfo.h>
+#include <fcntl.h>
+#include <pthread.h>
+#include <signal.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #endif
+#include "runtime.h"
 
 static FILE* disc;
 
 int disc_read(void* dst, uint64_t offset, uint32_t size) {
     if (offset >= MODS_BASE) return mod_read(dst, offset, size);
+    host_about_to_write(dst, size);
     if (_fseeki64(disc, (long long)offset, SEEK_SET)) return 0;
     size_t n = fread(dst, 1, size, disc);
     if (n == size) return 1;
@@ -60,7 +68,7 @@ void boot_next(PPCContext* c, uint32_t at, uint32_t reset_code, uint32_t argc, u
     static BootParams p;
     char path[MAX_PATH], first[16];
     DWORD len = GetModuleFileNameA(NULL, path, sizeof path);
-    char* slash = len && len < sizeof path ? strrchr(path, '\\') : NULL;
+    char* slash = len && len < sizeof path ? strrchr(path, *DIR_SEP) : NULL;
     if (!slash || slash - path + sizeof "boot.next" >= sizeof path) ppc_fatal(c, at, "no folder for boot.next");
     strcpy(slash + 1, "boot.next");
     p.at = at, p.reset_code = reset_code, p.exec = argc != 0, p.save_lo = save_lo, p.save_hi = save_hi;
@@ -142,15 +150,11 @@ static void setup_low_memory(void) {
     st32(0x800000FC, 486000000);                 /* CPU clock */
 }
 
-/* A host crash (bad pointer in a native, guest address out of range...): say where the game was. */
-static LONG WINAPI on_crash(EXCEPTION_POINTERS* e) {
+volatile unsigned vi_frames_shown;
+
+/* Where the game was, for the report of a crash. `data`: the address the host could not reach */
+static void game_state(uintptr_t data) {
     PPCContext* c = ppc_current;
-    fprintf(stderr, "dolnative: host exception 0x%08lX at exe+0x%llx (data %p); game lr 0x%08X in %s, r1 0x%08X\n",
-            e->ExceptionRecord->ExceptionCode,
-            (unsigned long long)((uintptr_t)e->ExceptionRecord->ExceptionAddress - (uintptr_t)GetModuleHandleA(NULL)),
-            (void*)(e->ExceptionRecord->NumberParameters > 1 ? e->ExceptionRecord->ExceptionInformation[1] : 0),
-            c ? c->lr : 0, c ? ppc_func_name_at(c->lr) : "?", c ? c->r[1] : 0);
-    uintptr_t data = e->ExceptionRecord->NumberParameters > 1 ? e->ExceptionRecord->ExceptionInformation[1] : 0;
     if (data - (uintptr_t)ppc_mem < 0x10000000u) /* past guest memory: which offset the game reached */
         fprintf(stderr, "dolnative: that is guest memory offset 0x%llX (memory ends at 0x%X)\n",
                 (unsigned long long)(data - (uintptr_t)ppc_mem), PPC_MEM_SIZE);
@@ -166,6 +170,19 @@ static LONG WINAPI on_crash(EXCEPTION_POINTERS* e) {
         }
         sp = next;
     }
+}
+
+#ifdef _WIN32
+/* A host crash (bad pointer in a native, guest address out of range...): say where the game was. */
+static LONG WINAPI on_crash(EXCEPTION_POINTERS* e) {
+    PPCContext* c = ppc_current;
+    fprintf(stderr, "dolnative: host exception 0x%08lX at exe+0x%llx (data %p); game lr 0x%08X in %s, r1 0x%08X\n",
+            e->ExceptionRecord->ExceptionCode,
+            (unsigned long long)((uintptr_t)e->ExceptionRecord->ExceptionAddress - (uintptr_t)GetModuleHandleA(NULL)),
+            (void*)(e->ExceptionRecord->NumberParameters > 1 ? e->ExceptionRecord->ExceptionInformation[1] : 0),
+            c ? c->lr : 0, c ? ppc_func_name_at(c->lr) : "?", c ? c->r[1] : 0);
+    uintptr_t data = e->ExceptionRecord->NumberParameters > 1 ? e->ExceptionRecord->ExceptionInformation[1] : 0;
+    game_state(data);
     /* the host stack of the fault, unwound from its context (llvm-symbolizer --relative-address names them) */
     CONTEXT ctx = *e->ContextRecord;
     DWORD64 last = 0; /* a function calling itself counts once: the calls that led to it matter more */
@@ -227,7 +244,6 @@ static void on_bad_parameter(const wchar_t* expr, const wchar_t* fn, const wchar
     ppc_fatal(ppc_current, ppc_current ? ppc_current->lr : 0, "invalid argument to a C library call");
 }
 
-volatile unsigned vi_frames_shown;
 static HANDLE game_thread;
 
 /* DOLN_BREAK=<guest address>[=<value>] (hex): who writes that word (only when it becomes the value, if given), with the
@@ -329,18 +345,6 @@ static void count(uint64_t a, int self) {
     }
 }
 /* per function: the symbol (the PDB names the translated g_* functions too; system DLLs by their exports) */
-const char* host_disc_path; /* the disc image, as given on the command line (RetroAchievements hashes it) */
-
-/* A file shipped next to the executable (the replacement IPL fonts...). */
-FILE* host_open_data(const char* name) {
-    char path[MAX_PATH];
-    DWORD n = GetModuleFileNameA(NULL, path, sizeof path);
-    char* slash = n ? strrchr(path, '\\') : NULL;
-    if (!slash || (size_t)(slash + 1 - path) + strlen(name) >= sizeof path) return NULL;
-    strcpy(slash + 1, name);
-    return fopen(path, "rb");
-}
-
 typedef struct { char name[200]; unsigned self, total; } FnSample;
 static FnSample fn_samples[4096];
 static int fn_count;
@@ -445,17 +449,6 @@ static DWORD WINAPI profiler(void* arg) {
     }
 }
 
-/* DOLN_CONSOLE=1, the original console: its picture (640x480, 4:3, its own filter, nothing added), no image between two of
-   the game's, its drive's speed, its pads read once a field, each image shown at the retrace that showed it there. What
-   else was chosen for these gives way */
-int console_mode;
-static void console_start(void) {
-    static const char* const as[] = {"DOLN_SCALE=1", "DOLN_ASPECT=fit", "DOLN_MSAA=1", "DOLN_ANISOTROPY=1", "DOLN_TARGET_FPS=0", "DOLN_SMS_FPS=0"};
-    const char* on = getenv("DOLN_CONSOLE");
-    console_mode = on && atoi(on);
-    for (unsigned i = 0; console_mode && i < sizeof as / sizeof *as; i++) _putenv(as[i]);
-}
-
 /* The program read from the disk ahead of its use: Windows reads a page of code the first time it runs, and a scene that
    uses much code for the first time waited for all of it (Twilight Princess links 16 modules at once: up to 1.4 s).
    A hint only: the pages go to the memory Windows takes back when it needs it. DOLN_CODE_AHEAD=0: without it */
@@ -477,13 +470,119 @@ static DWORD WINAPI code_ahead(void* arg) {
     return arg != NULL;
 }
 
+#else /* Linux */
+
+/* The host's own calls, as program + offset (llvm-symbolizer or addr2line name them) and the names it knows. */
+static void host_stack(void) {
+    void* frames[48];
+    int n = backtrace(frames, 48);
+    fflush(stderr);
+    backtrace_symbols_fd(frames, n, STDERR_FILENO);
+}
+
+/* A host crash (bad pointer in a native, guest address out of range...): say where the game was. */
+static void on_crash(int sig, siginfo_t* i, void* context) {
+    (void)context;
+    static volatile sig_atomic_t again;
+    signal(sig, SIG_DFL); /* the next time, it stops there: a fault comes back by itself, abort() raises its own again */
+    if (again) return;
+    again = 1;
+    PPCContext* c = ppc_current;
+    fprintf(stderr, "dolnative: host signal %d (%s), data %p; last native %s; game lr 0x%08X in %s, r1 0x%08X\n", sig, strsignal(sig),
+            sig == SIGABRT ? NULL : i->si_addr, ppc_last_native ? ppc_last_native : "?", c ? c->lr : 0, c ? ppc_func_name_at(c->lr) : "?", c ? c->r[1] : 0);
+    if (sig == SIGABRT) {
+        extern void gx_pipe_writers(void);
+        gx_pipe_writers();
+    } else game_state((uintptr_t)i->si_addr);
+    host_stack();
+}
+static void watch_crashes(void) {
+    static char room[256 * 1024]; /* so that on_crash can still run after a stack overflow */
+    stack_t s = {.ss_sp = room, .ss_size = sizeof room};
+    sigaltstack(&s, NULL);
+    void* one[1];
+    backtrace(one, 1); /* loads what it needs now, not in the middle of a crash */
+    struct sigaction a = {.sa_sigaction = on_crash, .sa_flags = SA_SIGINFO | SA_ONSTACK};
+    for (const int* sig = (const int[]){SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT, 0}; *sig; sig++) sigaction(*sig, &a, NULL);
+}
+
+/* DOLN_WATCHDOG: when no image was shown for 5 s, print where the game thread is, every 5 s while it stays stuck.
+   (Who writes a word: gdb's watch. Where the time goes: perf.) */
+static pthread_t game_thread;
+static void on_question(int sig) { (void)sig; int kept = errno; host_stack(); errno = kept; }
+static DWORD WINAPI watchdog(void* arg) {
+    unsigned last = 0;
+    int always = atoi(getenv("DOLN_WATCHDOG")) == 2; /* 2: even while images come (a blank game that runs) */
+    for (int still = 0;; Sleep(1000)) {
+        if (!always && vi_frames_shown != last) { last = vi_frames_shown; still = 0; continue; }
+        if (++still % 5) continue;
+        PPCContext* c = ppc_current;
+        fprintf(stderr, "watchdog: no image for %d s; last native %s; guest lr 0x%08X in %s\n", still, ppc_last_native,
+                c ? c->lr : 0, c ? ppc_func_name_at(c->lr) : "?");
+        extern void thread_dump(void);
+        thread_dump();
+        pthread_kill(game_thread, SIGUSR2);
+    }
+    return arg != NULL;
+}
+
+/* The program read from the disk ahead of its use, as on Windows (above) */
+static DWORD WINAPI code_ahead(void* arg) {
+    const char* v = getenv("DOLN_CODE_AHEAD");
+    int f = v && *v == '0' ? -1 : open("/proc/self/exe", O_RDONLY | O_CLOEXEC);
+    if (f < 0) return arg != NULL;
+    struct stat s;
+    for (off_t done = 0; !fstat(f, &s) && done < s.st_size; done += 4 << 20) readahead(f, done, 4 << 20);
+    close(f);
+    return 0;
+}
+
+/* Where the player's files go: Linux says it with its own names. APPDATA: codes.cpp */
+static void own_folders(void) {
+    const char *data = getenv("XDG_DATA_HOME"), *home = getenv("HOME");
+    char path[MAX_PATH];
+    if (data && *data == '/') snprintf(path, sizeof path, "%s", data);
+    else if (home && *home) snprintf(path, sizeof path, "%s/.local/share", home);
+    else return;
+    setenv("APPDATA", path, 0);
+}
+#endif
+
+const char* host_disc_path; /* the disc image, as given on the command line (RetroAchievements hashes it) */
+
+/* A file shipped next to the executable (the replacement IPL fonts...). */
+FILE* host_open_data(const char* name) {
+    char path[MAX_PATH];
+    DWORD n = GetModuleFileNameA(NULL, path, sizeof path);
+    char* slash = n ? strrchr(path, *DIR_SEP) : NULL;
+    if (!slash || (size_t)(slash + 1 - path) + strlen(name) >= sizeof path) return NULL;
+    strcpy(slash + 1, name);
+    return fopen(path, "rb");
+}
+
+/* DOLN_CONSOLE=1, the original console: its picture (640x480, 4:3, its own filter, nothing added), no image between two of
+   the game's, its drive's speed, its pads read once a field, each image shown at the retrace that showed it there. What
+   else was chosen for these gives way */
+int console_mode;
+static void console_start(void) {
+    static const char* const as[] = {"DOLN_SCALE=1", "DOLN_ASPECT=fit", "DOLN_MSAA=1", "DOLN_ANISOTROPY=1", "DOLN_TARGET_FPS=0", "DOLN_SMS_FPS=0"};
+    const char* on = getenv("DOLN_CONSOLE");
+    console_mode = on && atoi(on);
+    for (unsigned i = 0; console_mode && i < sizeof as / sizeof *as; i++) _putenv(as[i]);
+}
+
 int main(int argc, char** argv) {
+#ifdef _WIN32
     ULONG kept = 256 * 1024; /* so that on_crash can still run after a stack overflow */
     SetThreadStackGuarantee(&kept);
     SetUnhandledExceptionFilter(on_crash);
     AddVectoredExceptionHandler(1, on_heap_corruption);
     _set_invalid_parameter_handler(on_bad_parameter);
     signal(SIGABRT, on_abort);
+#else
+    watch_crashes();
+    own_folders();
+#endif
     setvbuf(stdout, NULL, _IONBF, 0); /* nothing lost when the process is stopped */
     setvbuf(stderr, NULL, _IONBF, 0);
     console_start();
@@ -515,10 +614,16 @@ int main(int argc, char** argv) {
     setup_low_memory();
     extern void vi_start(void);
     ppc_guest_lock_init(); /* this thread runs the game */
+#ifdef _WIN32
     if (getenv("DOLN_WATCHDOG") || getenv("DOLN_PROFILE") || getenv("DOLN_BREAK"))
         DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &game_thread, 0, FALSE,
                         DUPLICATE_SAME_ACCESS);
+#else
+    game_thread = pthread_self();
+    signal(SIGUSR2, on_question);
+#endif
     if (getenv("DOLN_WATCHDOG")) CreateThread(NULL, 0, watchdog, NULL, 0, NULL);
+#ifdef _WIN32
     if (getenv("DOLN_BREAK")) {
         char* end;
         break_at = (uint32_t)strtoul(getenv("DOLN_BREAK"), &end, 16) & ~3u;
@@ -528,6 +633,7 @@ int main(int argc, char** argv) {
         CreateThread(NULL, 0, set_break, NULL, 0, NULL);
     }
     if (getenv("DOLN_PROFILE")) CreateThread(NULL, 0, profiler, NULL, 0, NULL);
+#endif
     CloseHandle(CreateThread(NULL, 0, code_ahead, NULL, 0, NULL));
     vi_start();
 

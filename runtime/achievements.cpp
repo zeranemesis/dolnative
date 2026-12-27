@@ -8,8 +8,10 @@
 #define _CRT_SECURE_NO_WARNINGS
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
+#ifdef _WIN32
 #include <windows.h>
 #include <winhttp.h>
+#endif
 #include <imgui.h>
 #include <rc_client.h>
 #include <rc_consoles.h>
@@ -72,6 +74,14 @@ struct Answer { rc_client_server_callback_t callback; void* data; std::string bo
 static std::mutex g_lock;
 static std::vector<Answer> g_answers;
 
+#ifndef _WIN32
+#define SecureZeroMemory explicit_bzero
+int linux_http(const std::string& agent, const std::string& url, const std::string& post, const std::string& type, std::string& body); // linux/net.cpp
+static int http(const std::string& url, const std::string& post, const std::string& type, std::string& body) {
+  const int status = linux_http(g_user_agent, url, post, type, body);
+  return status ? status : RC_API_SERVER_RESPONSE_RETRYABLE_CLIENT_ERROR;
+}
+#else
 static std::wstring widen(const std::string& s) {
   std::wstring w(MultiByteToWideChar(CP_UTF8, 0, s.data(), int(s.size()), nullptr, 0), L'\0');
   MultiByteToWideChar(CP_UTF8, 0, s.data(), int(s.size()), &w[0], int(w.size()));
@@ -114,6 +124,7 @@ static int http(const std::string& url, const std::string& post, const std::stri
   if (session) WinHttpCloseHandle(session);
   return status;
 }
+#endif
 static void RC_CCONV server_call(const rc_api_request_t* r, rc_client_server_callback_t callback, void* data, rc_client_t*) {
   std::string url = r->url, post = r->post_data ? r->post_data : "", type = r->content_type ? r->content_type : "";
   std::thread([url, post, type, callback, data] {

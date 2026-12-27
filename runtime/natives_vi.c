@@ -214,6 +214,7 @@ static void present(void) {
     static int heapcheck = -1;
     if (heapcheck < 0) heapcheck = getenv("DOLN_HEAPCHECK") != NULL;
     if (heapcheck) {
+#ifdef _WIN32 /* (Linux: valgrind, or MALLOC_CHECK_=3) */
         HANDLE heaps[64];
         DWORD n = GetProcessHeaps(64, heaps);
         for (DWORD i = 0; i < n && i < 64; i++)
@@ -221,6 +222,7 @@ static void present(void) {
                 fprintf(stderr, "dolnative: heap %lu of %lu corrupted\n", i, n);
                 ppc_fatal(ppc_current, 0, "host heap corrupted during the last image");
             }
+#endif
     }
     if (gx_frame_copied) {
         extern size_t gx_pipe_bytes;
@@ -479,7 +481,7 @@ static int env_int(const char* name, int fallback) {
     return v && *v ? atoi(v) : fallback;
 }
 extern void VISetFrameBufferScale(float scale);   /* Aurora extensions (dolphin/vi.h, dolphin/gx/GXAurora.h) */
-extern void AuroraSetViewportPolicy(int policy); /* 0 fit, 1 stretch */
+extern void AuroraSetViewportPolicy(AuroraViewportPolicy policy); /* 0 fit, 1 stretch */
 
 /* The picture's shape (DOLN_ASPECT): 0 "fit" 4:3 with bars, 1 "wide-hud" (widescreen, HUD near the sides carried to
    the screen's edges). Widescreen fills the window and patched Aurora widens the 3D and places the 2D
@@ -747,6 +749,10 @@ void vi_start(void) {
     /* RE:CV's title menu: its text and the backdrop drawn after it get the same depth under D3D12 (DXC and FXC alike,
        right under Vulkan), so the text is hidden there */
     if (!memcmp(ppc_host(0x80000000), "GCD", 3)) config.desiredBackend = BACKEND_VULKAN;
+#ifndef _WIN32 /* no Direct3D; a processor that draws (Mesa's llvmpipe) is slow, but better than no picture */
+    config.desiredBackend = BACKEND_VULKAN;
+    config.allowCpuAdapter = true;
+#endif
     const char* backend = getenv("DOLN_BACKEND"); /* tried first, then the others as usual */
     if (backend) config.desiredBackend = !strcmp(backend, "d3d11") ? BACKEND_D3D11 : !strcmp(backend, "vulkan") ? BACKEND_VULKAN : BACKEND_D3D12;
     /* Aurora's user folder: settings, shader caches, memory card images */
@@ -758,14 +764,14 @@ void vi_start(void) {
         config.userPath = user;
         config.cachePath = user; /* its own shader cache: a killed test once corrupted the shared one */
     } else if (appdata) {
-        snprintf(user, sizeof user, "%s\\dolnative", appdata);
+        snprintf(user, sizeof user, "%s" DIR_SEP "dolnative", appdata);
         CreateDirectoryA(user, NULL);
         config.userPath = user;
         /* each game its own shader cache: Aurora compiles all of it at every start */
         static char shaders[MAX_PATH];
-        snprintf(shaders, sizeof shaders, "%s\\shaders", user);
+        snprintf(shaders, sizeof shaders, "%s" DIR_SEP "shaders", user);
         CreateDirectoryA(shaders, NULL);
-        snprintf(shaders, sizeof shaders, "%s\\shaders\\%.6s", user, (const char*)ppc_host(0x80000000));
+        snprintf(shaders, sizeof shaders, "%s" DIR_SEP "shaders" DIR_SEP "%.6s", user, (const char*)ppc_host(0x80000000));
         CreateDirectoryA(shaders, NULL);
         config.cachePath = shaders;
     }

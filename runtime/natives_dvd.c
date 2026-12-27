@@ -48,6 +48,7 @@ int mod_read(uint8_t* dst, uint64_t offset, uint32_t size) {
         if (offset < mods[i].start || offset >= mods[i].end) continue;
         FILE* f = _wfopen(mods[i].file, L"rb");
         if (!f) return 0;
+        host_about_to_write(dst, size);
         size_t n = fseek(f, (long)(offset - mods[i].start), SEEK_SET) ? 0 : fread(dst, 1, size, f);
         fclose(f);
         memset(dst + n, 0, size - n); /* the padding a read of whole blocks meets */

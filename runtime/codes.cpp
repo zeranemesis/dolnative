@@ -271,13 +271,8 @@ static std::string game_id() {
   return id;
 }
 static fs::path own_file() {
-#ifdef _WIN32
   if (const wchar_t* file = _wgetenv(L"DOLN_CODES")) return file; // tests
-  const wchar_t* base = _wgetenv(L"APPDATA");
-#else
-  if (const char* file = std::getenv("DOLN_CODES")) return file;
-  const char* base = std::getenv("APPDATA");
-#endif
+  const wchar_t* base = _wgetenv(L"APPDATA"); // (Linux: linux/windows.c, and host.c gives it its place)
   const std::string id = game_id();
   if (!base || id.empty()) return {};
   return fs::path(base) / "dolnative" / "codes" / (id + ".txt");
@@ -306,7 +301,6 @@ void codes_load() {
     for (Cheat& c : g_list) c.ours = true;
   }
   const std::string id = game_id();
-#ifdef _WIN32
   if (!id.empty() && !_wgetenv(L"DOLN_CODES")) { // Dolphin's: the player's, then those it comes with
     std::vector<fs::path> folders;
     if (const wchar_t* base = _wgetenv(L"APPDATA")) folders.push_back(fs::path(base) / "Dolphin Emulator" / "GameSettings");
@@ -319,7 +313,6 @@ void codes_load() {
             if (!c.why && !c.name.empty() && std::none_of(g_list.begin(), g_list.end(), [&](const Cheat& o) { return o.name == c.name && o.replay == c.replay; }))
               g_list.push_back(std::move(c));
   }
-#endif
   for (Cheat& c : g_list)
     c.on = !c.why && std::find(enabled.begin(), enabled.end(), std::pair{c.replay, c.name}) != enabled.end();
   for (const Cheat& c : g_list)

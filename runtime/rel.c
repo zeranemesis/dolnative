@@ -76,11 +76,11 @@ static void unknown_module(uint32_t m) {
     }
     char path[MAX_PATH], name[64];
     DWORD n = GetModuleFileNameA(NULL, path, sizeof path);
-    char* slash = n ? strrchr(path, '\\') : NULL;
+    char* slash = n ? strrchr(path, *DIR_SEP) : NULL;
     if (!slash || end > 0x01000000u) return;
     strcpy(slash + 1, "rels");
     CreateDirectoryA(path, NULL);
-    snprintf(name, sizeof name, "\\%u-%u.rel", id, text);
+    snprintf(name, sizeof name, DIR_SEP "%u-%u.rel", id, text);
     strncat(path, name, sizeof path - strlen(path) - 1);
     if (GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES) return; /* saved before and still not translated: no loop */
     FILE* f = fopen(path, "wb");

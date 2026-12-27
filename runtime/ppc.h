@@ -102,12 +102,21 @@ PPC_ENGINE_DATA const char* ppc_last_native; /* for crash reports: the native th
 /* A native added after games were translated: an older translation keeps its own g_name (no duplicate symbol),
    a newer one, which leaves g_name out, gets this one through the linker's alternate name. g_name_orig only has to link
    where g_name is not this one: it is never called there */
+#ifdef _WIN32
 #define PPC_NATIVE_LATE(name)                                                    \
     static void name##_native(PPCContext* __restrict c);                         \
     void dn_##name(PPCContext* __restrict c) { ppc_last_native = #name; name##_native(c); } \
     __pragma(comment(linker, "/alternatename:g_" #name "=dn_" #name))            \
     __pragma(comment(linker, "/alternatename:g_" #name "_orig=dn_" #name))       \
     static void name##_native(PPCContext* __restrict c)
+#else /* weak names: the game's own come first */
+#define PPC_NATIVE_LATE(name)                                                    \
+    static void name##_native(PPCContext* __restrict c);                         \
+    void dn_##name(PPCContext* __restrict c) { ppc_last_native = #name; name##_native(c); } \
+    void g_##name(PPCContext* __restrict c) __attribute__((weak, alias("dn_" #name)));      \
+    void g_##name##_orig(PPCContext* __restrict c) __attribute__((weak, alias("dn_" #name))); \
+    static void name##_native(PPCContext* __restrict c)
+#endif
 
 #if defined(_MSC_VER) && !defined(__clang__)
 #error "use clang-cl: the generated code relies on __builtin_bswap and __builtin_clz"
