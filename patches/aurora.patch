@@ -6288,10 +6288,19 @@ index 013afc0..b44ee44 100644
        .size = size,
        .format = wgpuFormat,
 diff --git a/lib/gfx/texture.hpp b/lib/gfx/texture.hpp
-index ac7c91c..8dc4a45 100644
+index ac7c91c..69f3759 100644
 --- a/lib/gfx/texture.hpp
 +++ b/lib/gfx/texture.hpp
-@@ -81,8 +81,8 @@ struct GXTexObj_ {
+@@ -1,6 +1,8 @@
+ #pragma once
+ #include <dolphin/gx.h>
+ 
++#include <algorithm>
++#include <bit>
+ #include <utility>
+ 
+ #include "common.hpp"
+@@ -81,8 +83,8 @@ struct GXTexObj_ {
  
    static constexpr u32 get_bits(u32 reg, u32 size, u32 shift) noexcept { return (reg >> shift) & ((1u << size) - 1); }
  
@@ -6302,8 +6311,20 @@ index ac7c91c..8dc4a45 100644
    u32 raw_format() const noexcept { return get_bits(image0, 4, 20); }
    u32 format() const noexcept { return mFormat != aurora::gfx::InvalidTextureFormat ? mFormat : raw_format(); }
    GXTexWrapMode wrap_s() const noexcept { return static_cast<GXTexWrapMode>(get_bits(mode0, 2, 0)); }
+@@ -95,7 +97,10 @@ struct GXTexObj_ {
+   }
+   GXTexFilter mag_filter() const noexcept { return get_bits(mode0, 1, 4) != 0 ? GX_LINEAR : GX_NEAR; }
+   GXBool has_mips() const noexcept { return (flags & 1u) != 0 ? GX_TRUE : GX_FALSE; }
+-  u32 mip_count() const noexcept { return has_mips() ? std::max<u32>(static_cast<u32>(max_lod()) + 1, 1u) : 1; }
++  // dolnative: no level past 1x1, whatever the object says (up to 16: the arrays of arb_mip_check overflowed)
++  u32 mip_count() const noexcept {
++    return has_mips() ? std::min<u32>(static_cast<u32>(max_lod()) + 1, std::bit_width(std::max(width(), height()))) : 1;
++  }
+   GXBool do_edge_lod() const noexcept { return get_bits(mode0, 1, 8) == 0 ? GX_TRUE : GX_FALSE; }
+   float lod_bias() const noexcept { return static_cast<float>(static_cast<int8_t>(get_bits(mode0, 8, 9))) / 32.0f; }
+   GXAnisotropy max_aniso() const noexcept { return static_cast<GXAnisotropy>(get_bits(mode0, 2, 19)); }
 diff --git a/lib/gfx/texture_convert.cpp b/lib/gfx/texture_convert.cpp
-index d1ed04c..f290024 100644
+index d1ed04c..495c02a 100644
 --- a/lib/gfx/texture_convert.cpp
 +++ b/lib/gfx/texture_convert.cpp
 @@ -7,6 +7,10 @@
@@ -6317,6 +6338,19 @@ index d1ed04c..f290024 100644
  #include <tracy/Tracy.hpp>
  
  namespace aurora::gfx {
+@@ -82,9 +86,9 @@ bool arb_mip_check(uint32_t width, uint32_t height, uint32_t mips, ArrayRef<uint
+     return false;
+   }
+ 
+-  std::array<const uint8_t*, 10> levels{};
+-  std::array<uint32_t, 10> widths{};
+-  std::array<uint32_t, 10> heights{};
++  std::array<const uint8_t*, 11> levels{};
++  std::array<uint32_t, 11> widths{};
++  std::array<uint32_t, 11> heights{};
+   CHECK(mips <= levels.size(), "arb_mip_check: unsupported mip count {}", mips);
+ 
+   size_t offset = 0;
 @@ -169,6 +173,13 @@ static ByteBuffer DecodeTiled(uint32_t width, uint32_t height, uint32_t mips, Ar
        const uint32_t numRows = std::min(h - baseY, T::BlockHeight);
        for (uint32_t bx = 0; bx < bwidth; ++bx) {
