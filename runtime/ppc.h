@@ -184,8 +184,7 @@ static inline void cr_put(PPCContext* c, int bi, uint32_t v) {
 
 static inline uint32_t rotl32(uint32_t v, uint32_t n) { n &= 31; return n ? (v << n) | (v >> (32 - n)) : v; }
 
-/* Floating point. Gekko computes single ops in double and rounds once to single.
-   shortcut: fres returns the exact value, not Gekko's table estimate; compare against the decomp if a game diverges. */
+/* Floating point. Gekko computes single ops in double and rounds once to single. */
 static inline double rs(double x) { return (double)(float)x; }
 #if !defined(__FMA__) && !defined(__cplusplus)
 /* sse2 profile: fma() is a call into the C library, 100 times the cost of the instruction. The product of two singles
@@ -219,6 +218,23 @@ static inline double frsqrte(double x) {
     memcpy(&u, &x, 8);
     uint32_t e = (uint32_t)(u >> 52), i = (uint32_t)(u >> 37) & 0x7FFF, k = i >> 11 | (e & 1 ? 0 : 16);
     u = (uint64_t)((3068 - e) >> 1) << 52 | (uint64_t)(seg[k].base - seg[k].slope * (i & 2047)) << 26;
+    memcpy(&x, &u, 8);
+    return x;
+}
+/* Its estimate of 1 / x, the same way (each segment within 1/4096 of the exact value, as the manual says) */
+static inline double fres(double x) {
+    static const struct { uint32_t base, slope; } seg[32] = {
+        {0x7FF800, 0x3E1}, {0x783800, 0x3A7}, {0x70EA00, 0x371}, {0x6A0800, 0x340}, {0x638800, 0x313}, {0x5D6200, 0x2EA},
+        {0x579000, 0x2C4}, {0x520800, 0x2A0}, {0x4CC800, 0x27F}, {0x47CA00, 0x261}, {0x430800, 0x245}, {0x3E8000, 0x22A},
+        {0x3A2C00, 0x212}, {0x360800, 0x1FB}, {0x321400, 0x1E5}, {0x2E4A00, 0x1D1}, {0x2AA800, 0x1BE}, {0x272C00, 0x1AC},
+        {0x23D600, 0x19B}, {0x209E00, 0x18B}, {0x1D8800, 0x17C}, {0x1A9000, 0x16E}, {0x17AE00, 0x15B}, {0x14F800, 0x15B},
+        {0x124400, 0x143}, {0x0FBE00, 0x143}, {0x0D3800, 0x12D}, {0x0ADE00, 0x12D}, {0x088400, 0x11A}, {0x065000, 0x11A},
+        {0x041C00, 0x108}, {0x020C00, 0x106}};
+    uint64_t u;
+    memcpy(&u, &x, 8);
+    uint32_t e = (uint32_t)(u >> 52) & 0x7FF, i = (uint32_t)(u >> 37) & 0x7FFF;
+    if (e - 898 > 250) return 1.0 / x; /* 0, infinite, not a number, or a result a normal single does not hold */
+    u = (u & 1ull << 63) | (uint64_t)(2045 - e) << 52 | (uint64_t)(seg[i >> 10].base - (seg[i >> 10].slope * (i & 1023) + 1) / 2) << 29;
     memcpy(&x, &u, 8);
     return x;
 }
