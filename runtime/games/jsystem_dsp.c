@@ -4,14 +4,13 @@
      0x82ssLLLL  mix ss subframes of 80 samples into two output buffers (left, then right, big-endian 16-bit),
                  at mixer level LLLL (4096 x 4 x the DSP level); the DSP mails F355FF00 after each subframe and
                  the audio thread updates the channels (JASDriver::updateDSP) between them.
-   The mixing is native (mix_frame): each active JASDsp::TChannel (0x180 bytes, JASDSPInterface.h) is read
+   The mixing is native (j1_frame): each active JASDsp::TChannel (0x180 bytes, JASDSPInterface.h) is read
    from its ARAM samples (ADPCM 4 or 2 bits in 16-sample blocks, PCM 8 or 16), resampled by its pitch
    (4096 = 1), and added to the buses its outputs connect to with their volume ramps; the fields the game
    reads back are written as the DSP would: finished, remaining samples (0x74, streams) and the ARAM address
    being read (0x70, streams).
    shortcut: the whole frame is mixed when the command comes, so channel updates apply per frame, not per
-   subframe; effect buses (reverb sends), filters and oscillator channels are left out (JAudio1 has them,
-   below: the same voice fields, another ucode). */
+   subframe. */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -25,7 +24,7 @@ static uint32_t channel_table, channel_count;
 
 /* ---- the native mixer */
 #define ARAM_BYTES 0x01000000u
-enum { SUBFRAME = 80, CH_SIZE = 0x180, BUS_LEFT = 0x0D00, BUS_RIGHT = 0x0D60 };
+enum { SUBFRAME = 80, CH_SIZE = 0x180 };
 /* TChannel fields (byte offsets) */
 enum { C_ACTIVE = 0x000, C_FINISHED = 0x002, C_PITCH = 0x004, C_START = 0x008, C_PAUSE = 0x00C, C_OUT = 0x010,
        C_BLOCK_SAMPLES = 0x064, C_POSITION = 0x068, C_STREAM_ADDR = 0x070, C_REMAINING = 0x074,
@@ -167,94 +166,8 @@ static int render_source(uint32_t ch, Voice* v, int16_t* out, uint32_t count) {
     return 1;
 }
 
-static void mix_channel(uint32_t ch, Voice* v, int32_t* left, int32_t* right, uint32_t count) {
-    if (!ld16(ch + C_ACTIVE) || ld16(ch + C_FINISHED)) return;
-    if (ld16(ch + C_FORCED_STOP)) { st16(ch + C_FINISHED, 1); return; }
-    static int16_t smp[10 * SUBFRAME];
-    if (!render_source(ch, v, smp, count)) return;
-    int32_t* bus[6];
-    int32_t vol[6] = {0}, dvol[6] = {0};
-    if (ld16(ch + C_AUTO_SET)) {
-        /* auto mixer (JAudio2's "Dolby" mode, setAutoMixer): one volume and a pan 0-127, split here into left
-           and right with a constant-power law; the outputs per bus are not used then.
-           shortcut: the dolby (surround) and effect parts of the auto mixer are left out */
-        int32_t target = ld16(ch + C_AUTO_VOLUME), current = ld16(ch + C_AUTO_INIT_VOLUME);
-        int pan = ld16(ch + C_AUTO_PAN_DOLBY) >> 8;
-        if (pan > 127) pan = 127;
-        double angle = pan / 127.0 * 1.5707963267948966;
-        double gain[2] = {cos(angle), sin(angle)};
-        for (int o = 0; o < 6; o++) bus[o] = NULL;
-        for (int o = 0; o < 2; o++) {
-            bus[o] = o ? right : left;
-            vol[o] = (int32_t)(current * gain[o] * 256);
-            dvol[o] = ((int32_t)(target * gain[o] * 256) - vol[o]) / (int32_t)count;
-        }
-        st16(ch + C_AUTO_INIT_VOLUME, (uint16_t)target); /* the ramp ends with the frame */
-    } else {
-        for (int o = 0; o < 6; o++) {
-            uint32_t oc = ch + C_OUT + 8 * o, b = ld16(oc);
-            bus[o] = b == BUS_LEFT ? left : b == BUS_RIGHT ? right : NULL;
-            int32_t target = (int16_t)ld16(oc + 2), current = (int16_t)ld16(oc + 4);
-            vol[o] = current * 256;
-            dvol[o] = (target - current) * 256 / (int32_t)count;
-            st16(oc + 4, (uint16_t)target); /* the ramp ends with the frame */
-        }
-    }
-    for (uint32_t i = 0; i < count; i++) {
-        int32_t s = smp[i];
-        for (int o = 0; o < 6; o++) {
-            if (bus[o]) bus[o][i] += (s * (vol[o] >> 8)) >> 15;
-            vol[o] += dvol[o];
-        }
-    }
-}
-
-/* one frame: every channel into the left and right buffers (guest, big-endian), at the mixer level */
-static void mix_frame(uint32_t subframes, uint32_t out_left, uint32_t out_right, uint32_t level) {
-    static int32_t left[10 * SUBFRAME], right[10 * SUBFRAME];
-    uint32_t n = subframes * SUBFRAME;
-    if (n > 10 * SUBFRAME || !out_left || !out_right) return;
-    memset(left, 0, n * sizeof *left);
-    memset(right, 0, n * sizeof *right);
-    for (uint32_t k = 0; channel_table && k < channel_count && k < 64; k++)
-        mix_channel(channel_table + k * CH_SIZE, &voices[k], left, right, n);
-    static int trace = -1; /* DOLN_TRACE_SND: a line every 60 frames (debugging) */
-    if (trace < 0) trace = getenv("DOLN_TRACE_SND") != NULL;
-    static unsigned frames;
-    if (trace && ++frames % 60 == 0) {
-        unsigned active = 0, paused = 0, finished = 0;
-        for (uint32_t k = 0; channel_table && k < channel_count && k < 64; k++) {
-            uint32_t ch = channel_table + k * CH_SIZE;
-            active += ld16(ch + C_ACTIVE) != 0;
-            paused += ld16(ch + C_ACTIVE) && ld16(ch + C_PAUSE);
-            finished += ld16(ch + C_FINISHED) != 0;
-        }
-        int64_t sum = 0;
-        for (uint32_t i = 0; i < n; i++) sum += left[i] < 0 ? -left[i] : left[i];
-        fprintf(stderr, "jaudio: frame %u, %u channels (table %08X), active %u paused %u finished %u, level %u, mean |left| %d\n",
-                frames, channel_count, channel_table, active, paused, finished, level, (int)(sum / n));
-        static unsigned from = 0; /* DOLN_TRACE_SND_FROM=<frame>: from there, the channels at every line */
-        if (!from) from = getenv("DOLN_TRACE_SND_FROM") ? (unsigned)atoi(getenv("DOLN_TRACE_SND_FROM")) : ~0u;
-        if (getenv("DOLN_TRACE_SND")[0] == '2' && (frames % 600 == 0 || (frames >= from && frames < from + 600)))
-            for (uint32_t k = 0; channel_table && k < channel_count && k < 64; k++) {
-                uint32_t ch = channel_table + k * CH_SIZE;
-                if (!ld16(ch + C_ACTIVE)) continue;
-                fprintf(stderr, "jaudio:   ch %2u bytes %u base %06X pitch %04X loop %u end %u left %u out", k,
-                        ld16(ch + C_BLOCK_BYTES), ld32(ch + C_BASE), ld16(ch + C_PITCH), ld16(ch + C_LOOP),
-                        ld32(ch + C_END), ld32(ch + C_REMAINING));
-                for (int o = 0; o < 6; o++)
-                    fprintf(stderr, " %04X:%04X", ld16(ch + C_OUT + 8 * o), ld16(ch + C_OUT + 8 * o + 2));
-                fprintf(stderr, " auto %u pan/dolby %04X vol %04X\n", ld16(ch + C_AUTO_SET), ld16(ch + C_AUTO_PAN_DOLBY),
-                        ld16(ch + C_AUTO_VOLUME));
-            }
-    }
-    for (uint32_t i = 0; i < n; i++) { /* level 0x4000 = 1 (DSP level 1, times 4) */
-        st16(out_left + 2 * i, (uint16_t)clamp16((int32_t)(((int64_t)left[i] * level) >> 14)));
-        st16(out_right + 2 * i, (uint16_t)clamp16((int32_t)(((int64_t)right[i] * level) >> 14)));
-    }
-}
-
-/* ---- JAudio1 (Super Mario Sunshine, through DSPSendCommands2): the SMS ucode's mixing, after its disassembly in the decomp
+/* ---- Every JAudio (Sunshine, The Wind Waker, Mario Kart, Twilight Princess: one family of ucodes, the same tables, buses
+   and voice fields): the SMS ucode's mixing, after its disassembly in the decomp
    (libs/JSystem/src/sms_jdsp.ds), 80-sample block by block. The buses are the DSP's data memory (the
    game names them by address): front L/R, rear L/R folded into the fronts (rear right 40 samples later),
    aux center into both, aux right subtracted from R, and four effects lines, delay rings in main memory
@@ -263,6 +176,7 @@ static void mix_frame(uint32_t subframes, uint32_t out_left, uint32_t out_right,
    block, delays of a few samples) or the auto mixer (pan, surround, effects part).
    shortcut: the 4-tap resampler even at pitch >= 4 (the ucode picks samples there), no oscillators, the modulated delay left out
    (no send reaches its bus); the CPU's updates apply per frame, not per block. */
+static int louder; /* JAudio2: the auto mixer keeps the bit the older ucodes drop at each product */
 static uint32_t j1_tables, j1_fx;  /* setup: render tables (resampler, auto mixer sine), effects lines */
 static int32_t dram[0x1000];       /* DSP data memory, the buses (word addresses), samples saturated */
 enum { J1_FL = 0x0D00, J1_FR = 0x0D60, J1_FX0 = 0x0DC0, J1_FX2 = 0x0E80, J1_FX3 = 0x0EE0, J1_RL = 0x0F40,
@@ -345,13 +259,14 @@ static void j1_voice(unsigned k, uint32_t ch) {
         unsigned idx[4] = {pan, 127 - pan, sur, 127 - sur};
         for (int j = 0; j < 4; j++)
             sn[j] = j1_tables ? (int16_t)ld16(j1_tables + 0x400 + 2 * idx[j]) : (int32_t)(32767 * sin(idx[j] / 127.0 * 1.5707963));
-        int32_t dir[4] = {sn[1] * sn[3] >> 16, sn[0] * sn[3] >> 16, sn[1] * sn[2] >> 16, sn[0] * sn[2] >> 16};
-        int32_t fx = (int16_t)ld16(ch + 0x052), wet = (int16_t)((fx * cur) >> 15), g[8], dg[8];
+        int q = louder ? 15 : 16;
+        int32_t dir[4] = {sn[1] * sn[3] >> q, sn[0] * sn[3] >> q, sn[1] * sn[2] >> q, sn[0] * sn[2] >> q};
+        int32_t fx = (int16_t)ld16(ch + 0x052), wet = (int16_t)((fx * cur) >> (q - 1)), g[8], dg[8];
         for (int j = 0; j < 4; j++) {
-            g[j] = dir[j] * cur >> 16;
-            g[4 + j] = g[j] * wet >> 16;
-            dg[j] = dir[j] * (tgt - cur) >> 16;
-            dg[4 + j] = dg[j] * fx >> 16;
+            g[j] = dir[j] * cur >> q;
+            g[4 + j] = g[j] * wet >> q;
+            dg[j] = dir[j] * (tgt - cur) >> q;
+            dg[4 + j] = dg[j] * fx >> q;
         }
         st16(ch + C_AUTO_INIT_VOLUME, (uint16_t)tgt);
         static const uint16_t dst[8] = {J1_FL, J1_FR, J1_RL, J1_RR, J1_FX2, J1_FX3, J1_RLFX, J1_RRFX};
@@ -535,12 +450,12 @@ PPC_NATIVE(DSPSendCommands2__FPUlUlPFUs_v) {
         break;
     case 0x82: { /* one frame of `ss` subframes: one mail, one interrupt each */
         uint32_t subframes = (cmd >> 16) & 0xFF;
-        /* Sunshine, The Wind Waker and Pikmin send JAudio1's commands this way: its ucode's mixing (j1_frame) */
+        /* Sunshine, The Wind Waker and Pikmin send JAudio1's commands this way; the others are JAudio2 */
         static int sms = -1;
         if (sms < 0) sms = !memcmp(ppc_host(0x80000000), "GMS", 3) || !memcmp(ppc_host(0x80000000), "GZL", 3)
                            || !memcmp(ppc_host(0x80000000), "GPI", 3);
-        if (sms) j1_frame(subframes, n > 1 ? ld32(cmds + 4) : 0, n > 2 ? ld32(cmds + 8) : 0, (int16_t)(cmd & 0xFFFF));
-        else mix_frame(subframes, n > 1 ? ld32(cmds + 4) : 0, n > 2 ? ld32(cmds + 8) : 0, cmd & 0xFFFF);
+        louder = !sms;
+        j1_frame(subframes, n > 1 ? ld32(cmds + 4) : 0, n > 2 ? ld32(cmds + 8) : 0, (int16_t)(cmd & 0xFFFF));
         for (uint32_t i = 0; i < subframes; i++) {
             dsp_mail_push(0xF355FF00);
             if (request_cb) ppc_defer(request_cb, 0, 0);
