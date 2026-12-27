@@ -23,6 +23,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "codes.hpp"
 #include "texts.hpp"
 using texts::T;
 
@@ -30,6 +31,7 @@ extern "C" {
 void ra_draw_popups(void); // achievements.cpp
 void ra_draw_menu(void (*save_setting)(const char*, const char*));
 int ra_progress(int* won, int* all);
+int ra_is_hardcore(void);
 extern const char* host_disc_path; // host.c
 void VISetFrameBufferScale(float scale);
 void vi_set_aspect(int mode); // natives_vi.c: 4:3, or widescreen with the HUD at the edges
@@ -37,6 +39,7 @@ int redraw_absent(void); // redraw.c: images asked for that this game cannot giv
 void vi_set_target_fps(double fps); // natives_vi.c: live FPS selector (0=native, 60/120/144/240)
 void aurora_enable_vsync(bool enabled);
 void aurora_set_side_fill(int on);
+void aurora_set_picture_filter(int mode);
 void host_volume(float gain); // natives_ai_dsp.c: every output
 void host_volume_on(SDL_AudioStream* s);
 extern int console_mode; // host.c: the original console, nothing to choose for its picture
@@ -46,6 +49,7 @@ static bool g_open, g_was_open, g_fps, g_vsync;
 static bool g_pad;          // the last thing touched was a controller: its buttons are shown, not the keyboard's keys
 static SDL_GamepadType g_pad_type;
 static unsigned g_selects;  // the controllers whose Select is held, a bit each
+static bool g_restart;      // asked in the menu
 static int g_turns;         // times the menu was opened or closed
 static SDL_Window* g_window;
 static std::string g_name = "dolnative"; // the game's, given by the game menu
@@ -61,6 +65,8 @@ static const char* kSidesNames[] = {"fill", "black"};
 static const char* kSidesShown[] = {"Prolongés depuis l'image", "Bandes noires"};
 static const char* kTargetFpsNames[] = {"0", "60", "120", "144", "240"};
 static const char* kTargetFpsShown[] = {"Natif (console)", "60 i/s", "120 i/s", "144 i/s", "240 i/s"};
+static const char* kFilterNames[] = {"none", "pixels", "smooth", "tv"};
+static const char* kFilterShown[] = {"Aucun", "Pixels nets", "Lissé", "Télé"};
 static const char* kMsaaNames[] = {"1", "4"};
 static const char* kMsaaShown[] = {"Désactivé", "4×"};
 static const char* kAnisoNames[] = {"1", "2", "4", "8", "16"};
@@ -103,8 +109,9 @@ static void save_setting(const char* key, const char* value) {
 }
 
 // ---- the settings: those of the game menu, kept for every game ----
-enum { PRESET, SCALE, ASPECT, SIDES, FULLSCREEN, MSAA, ANISOTROPY, CONSOLE, TARGET_FPS, VSYNC, PAL60, FPS, BACKEND, VOLUME, QUIET_AWAY, kSettings };
+enum { PRESET, SCALE, ASPECT, SIDES, FILTER, FULLSCREEN, MSAA, ANISOTROPY, CONSOLE, TARGET_FPS, VSYNC, PAL60, FPS, BACKEND, VOLUME, QUIET_AWAY, kSettings };
 static int g_set[kSettings]; // indexes into their values
+static bool g_changed[kSettings]; // here, since the game started
 struct Setting {
   const char *key, *label;
   const char* const* names;
@@ -124,6 +131,7 @@ static const Setting kList[kSettings] = {
   listed("scale", "Résolution du rendu", kScaleNames, kScaleShown, false, "Plus elle est haute, plus la 3D est nette, et plus la carte graphique travaille."),
   listed("aspect", "Format de l'image", kAspectNames, kAspectShown, false, "Le 16:9 adaptatif montre plus de décor sur les côtés, sans déformer l'image."),
   listed("side_fill", "Côtés des scènes en 4:3", kSidesNames, kSidesShown, false, "En 16:9, ce qui entoure une scène qui ne peut pas être élargie."),
+  listed("filter", "Filtre d'image", kFilterNames, kFilterShown, false, "Pixels nets : l'image découpée en gros pixels. Lissé : les bords adoucis, à peu de frais. Télé : les lignes d'une télé à tube."),
   toggled("fullscreen", "Plein écran", false, "Pour ce jeu et les suivants."),
   listed("msaa", "Anticrénelage (MSAA)", kMsaaNames, kMsaaShown, true, "Adoucit les bords en escalier des objets 3D. La carte graphique travaille nettement plus."),
   listed("anisotropy", "Filtrage anisotrope", kAnisoNames, kAnisoShown, true, "Des textures plus nettes quand on les voit de biais (sols, routes, murs)."),
@@ -151,10 +159,12 @@ static void apply(int o) {
   if (o == SCALE) VISetFrameBufferScale(v == 4 ? 0.f : float(v + 1)); // 0: the window's pixels
   if (o == ASPECT) vi_set_aspect(v);
   if (o == SIDES) aurora_set_side_fill(!v);
+  if (o == FILTER) aurora_set_picture_filter(v);
   if (o == FULLSCREEN && g_window) SDL_SetWindowFullscreen(g_window, v);
   if (o == TARGET_FPS) vi_set_target_fps(std::atof(kTargetFpsNames[v]));
   if (o == VSYNC) aurora_enable_vsync(v), g_vsync = v;
   if (o == FPS) g_fps = v; // the sound: overlay_draw
+  g_changed[o] = true;
   save_setting(kList[o].key, kList[o].names[v]);
 }
 static void change(int o, int delta) {
@@ -236,6 +246,8 @@ extern "C" void overlay_start(SDL_Window* window) {
   const char* aspect = std::getenv("DOLN_ASPECT");
   g_set[ASPECT] = aspect && !std::strcmp(aspect, "wide") ? 1 : index_of(kAspectNames, aspect); // "wide": the old HUD-centred one
   g_set[SIDES] = index_of(kSidesNames, std::getenv("DOLN_SIDES"));
+  g_set[FILTER] = index_of(kFilterNames, std::getenv("DOLN_FILTER"));
+  aurora_set_picture_filter(g_set[FILTER]);
   g_set[MSAA] = index_of(kMsaaNames, std::getenv("DOLN_MSAA"));
   g_set[ANISOTROPY] = index_of(kAnisoNames, std::getenv("DOLN_ANISOTROPY"));
   const char* tfps = std::getenv("DOLN_TARGET_FPS");
@@ -302,6 +314,19 @@ extern "C" int overlay_is_open(void) { return g_open; }
 extern "C" int overlay_turns(void) { return g_turns; }
 extern "C" int overlay_select_held(void) { return g_selects != 0; }
 extern "C" void overlay_close(void) { g_open = false; }
+// the player asked for the game to start again: the settings changed here are left for tools/dolnative.py, which passed the first ones
+extern "C" int overlay_restarts(void) {
+  if (!g_restart) return 0;
+  const char* folder = SDL_GetBasePath();
+  std::ofstream out(std::string(folder ? folder : "") + "boot.env", std::ios::binary);
+  for (int o = SCALE; o < kSettings; ++o) {
+    if (!g_changed[o]) continue;
+    std::string name = o == SIDES ? "SIDES" : kList[o].key; // the first value: nothing asked
+    for (char& c : name) c = char(std::toupper(static_cast<unsigned char>(c)));
+    out << "DOLN_" << name << "=" << (g_set[o] ? kList[o].names[g_set[o]] : "") << "\n";
+  }
+  return 1;
+}
 
 constexpr int kRate = 48000; // of the sounds made here
 // between Aurora's begin and end of a frame
@@ -376,12 +401,13 @@ static ImU32 mix(uint32_t a, uint32_t b, float t) {
 }
 // the game menu's colours (menu/look.hpp)
 enum : uint32_t { kInk = 0x0C0E1A, kPanel = 0x1A1D31, kSilver = 0xF1F4FA, kDark = 0x23244A, kAzure = 0x27A9F0, kText = 0xFFFFFF, kSoft = 0xD5D9EA,
-                  kMuted = 0x9FA5C2, kReady = 0x4FD1A5, kTodo = 0xF5B041, kViolet = 0x8B7BFF, kRed = 0xFF7A7A, kPink = 0xFF8AC4, kTeal = 0x5AD7E0 };
+                  kMuted = 0x9FA5C2, kReady = 0x4FD1A5, kTodo = 0xF5B041, kViolet = 0x8B7BFF, kRed = 0xFF7A7A, kPink = 0xFF8AC4, kTeal = 0x5AD7E0,
+                  kGold = 0xFFD36B, kOrange = 0xFF9F6B };
 // the same menu, in the same order, is in the launchers of the other consoles, which have more pages
-enum { RESUME, IMAGE, SMOOTH, SOUND, KEYS, SUCCESS, QUIT, kPages };
-static const char* kPageShown[] = {"Reprendre", "Affichage", "Fluidité", "Son", "Commandes", "Succès", "Quitter le jeu"};
-static constexpr uint32_t kPageColor[] = {kReady, kAzure, kViolet, kPink, kTeal, kTodo, kRed};
-static constexpr int kImageRows[] = {PRESET, SCALE, ASPECT, SIDES, FULLSCREEN, MSAA, ANISOTROPY, CONSOLE};
+enum { RESUME, IMAGE, SMOOTH, SOUND, KEYS, CODES, SUCCESS, RESTART, QUIT, kPages };
+static const char* kPageShown[] = {"Reprendre", "Affichage", "Fluidité", "Son", "Commandes", "Codes", "Succès", "Redémarrer", "Quitter le jeu"};
+static constexpr uint32_t kPageColor[] = {kReady, kAzure, kViolet, kPink, kTeal, kGold, kTodo, kOrange, kRed};
+static constexpr int kImageRows[] = {PRESET, SCALE, ASPECT, SIDES, FILTER, FULLSCREEN, MSAA, ANISOTROPY, CONSOLE};
 static constexpr int kSmoothRows[] = {TARGET_FPS, VSYNC, PAL60, FPS, BACKEND};
 static constexpr int kSoundRows[] = {VOLUME, QUIET_AWAY};
 struct Rows { const int* at; int count; };
@@ -484,6 +510,14 @@ static void icon(ImDrawList* d, int page, ImVec2 c, float r, ImU32 color) { // c
     d->AddCircle(at(-.62f, -.5f), r * .34f, color, 0, w * .8f), d->AddCircle(at(.62f, -.5f), r * .34f, color, 0, w * .8f);
     d->AddRectFilled(at(-.12f, .1f), at(.12f, .75f), color), d->AddRectFilled(at(-.55f, .7f), at(.55f, .98f), color, r * .1f);
   }
+  if (page == CODES) { // < / >
+    const ImVec2 l[] = {at(-.55f, -.6f), at(-1.1f, 0), at(-.55f, .6f)}, g[] = {at(.55f, -.6f), at(1.1f, 0), at(.55f, .6f)};
+    d->AddPolyline(l, 3, color, 0, w), d->AddPolyline(g, 3, color, 0, w), d->AddLine(at(.22f, -.8f), at(-.22f, .8f), color, w);
+  }
+  if (page == RESTART) { // an arrow going round
+    d->PathArcTo(c, r * .8f, -.9f, 4.1f), d->PathStroke(color, 0, w);
+    d->AddTriangleFilled(at(.05f, -.85f), at(.95f, -.95f), at(.8f, -.05f), color);
+  }
   if (page == QUIT) d->AddLine(at(-.7f, -.7f), at(.7f, .7f), color, w), d->AddLine(at(-.7f, .7f), at(.7f, -.7f), color, w);
 }
 
@@ -524,13 +558,32 @@ static ImTextureID banner() {
   return made;
 }
 
+// ---- the page of the cheat codes: those of the game, then what adds some ----
+static std::string g_codes_said; // what the last action gave
+static void code_pressed(int row) {
+  const int codes = int(codes_list().size());
+  g_codes_said.clear();
+  if (row < codes) codes_toggle(size_t(row));
+  else if (row == codes) { // several lines each: copied from a page, not typed
+    char* text = SDL_GetClipboardText();
+    const int n = text ? codes_add(text) : 0;
+    SDL_free(text);
+    g_codes_said = n ? T("Codes ajoutés : {0}. Activez-les dans la liste.", n) : T("Aucun code à coller : copiez d'abord un code Gecko ou Action Replay.");
+  } else if (std::string path = codes_path(); !path.empty()) {
+    std::string url = "file:///";
+    for (char c : path) c == ' ' ? url += "%20" : url += c == '\\' ? '/' : c;
+    SDL_OpenURL(url.c_str());
+  }
+}
+
 static void draw_menu() {
   static int page, row;       // the page chosen, the setting chosen in it
   static bool inside, sure;   // in the page's settings; "quit" asked once
   static float shown, bar_y, row_y, dim, turn, knob[kSettings]; // what slides
   static int last;
   ImGuiIO& io = ImGui::GetIO();
-  if (!g_was_open) menu_chime();
+  static int codes_top; // the first code in sight
+  if (!g_was_open) menu_chime(), codes_load(), g_codes_said.clear();
   if (!g_was_open) page = RESUME, row = 0, inside = sure = false, shown = turn = 0, bar_y = row_y = -1, dim = 0, last = -1;
   const float u = std::clamp(std::min(io.DisplaySize.y / 640.f, io.DisplaySize.x / 900.f), .6f, 4.f), step = std::min(io.DeltaTime, .05f);
   const auto slide = [&](float& at, float to, float speed) { at = at < 0 || std::abs(to - at) < .5f ? to : at + (to - at) * std::min(1.f, step * speed); };
@@ -551,6 +604,7 @@ static void draw_menu() {
   const auto over = [&](float x, float y, float w, float h) { return io.MousePos.x >= x && io.MousePos.x < x + w && io.MousePos.y >= y && io.MousePos.y < y + h; };
 
   const auto [rows, count] = rows_of(page);
+  const int codes = int(codes_list().size()) + 2;
   int pressed = -1; // a page entered, by the keyboard, the gamepad or the mouse
   if (back) {
     if (inside) inside = false;
@@ -559,9 +613,12 @@ static void draw_menu() {
   } else if (inside && rows) {
     row = (row + dy + count) % count;
     if (dx || ok) change(rows[row], dx ? dx : 1);
+  } else if (inside && page == CODES) {
+    row = (row + dy + codes) % codes;
+    if (ok || (dx && row < codes - 2)) code_pressed(row);
   } else if (!inside) {
     if (dy) page = (page + dy + kPages) % kPages, row = 0, row_y = -1, sure = false;
-    if (ok || (dx > 0 && page != RESUME && page != QUIT)) pressed = page;
+    if (ok || (dx > 0 && page != RESUME && page != RESTART && page != QUIT)) pressed = page;
   }
   if (pressed == KEYS) pressed = -1; // to be read: nothing to choose there
 
@@ -589,7 +646,7 @@ static void draw_menu() {
   slide(dim, inside && page == IMAGE ? 1.f : 60.f, 12);
   d->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), rgb(kInk, dim / 100 * shown));
   const float left = 278 * u, wide = 500 * u;
-  const bool paged = page != RESUME && page != QUIT;
+  const bool paged = page != RESUME && page != RESTART && page != QUIT;
   d->AddRectFilled(ImVec2(0, 0), ImVec2(left + away, H), rgb(kInk, .95f));
   if (paged) d->AddRectFilled(ImVec2(left + away, 0), ImVec2(left + wide + away, H), rgb(kPanel, .95f));
   const float edge = (paged ? left + wide : left) + away;
@@ -609,7 +666,7 @@ static void draw_menu() {
   }
   const float named = cover ? 52 * u + picture : 46 * u;
   const float large = cover || width(title, 24, g_name) > inner ? 17.f : 24.f; // two lines then
-  const float top = 172 * u, tall = std::clamp((H - foot - top - 130 * u) / kPages, 40 * u, 48 * u); // the pages, then the game so far
+  const float top = 172 * u, tall = std::clamp((H - foot - top - 130 * u) / kPages, 37 * u, 48 * u); // the pages, then the game so far
   d->PushClipRect(ImVec2(away, 0), ImVec2(left + away - 12 * u, top - 4 * u), true);
   text(title, large, x, named, rgb(kText), g_name, inner);
   d->PopClipRect();
@@ -626,13 +683,13 @@ static void draw_menu() {
     const float mid = y + (tall - 6 * u) / 2;
     d->AddRectFilled(ImVec2(22 * u + away, mid - 14 * u), ImVec2(50 * u + away, mid + 14 * u), rgb(kPageColor[p], on || p == page ? 1.f : .22f), 8 * u);
     icon(d, p, ImVec2(36 * u + away, mid), 7.5f * u, on || p == page ? rgb(kInk) : rgb(kPageColor[p]));
-    text(bold, 18, 62 * u + away, mid - 12 * u, rgb(on ? kDark : p == page ? kText : kSoft), T(p == QUIT && sure ? "Vraiment quitter ?" : kPageShown[p]));
+    text(bold, 18, 62 * u + away, mid - 12 * u, rgb(on ? kDark : p == page ? kText : kSoft), T(!sure || p != page ? kPageShown[p] : p == QUIT ? "Vraiment quitter ?" : "Vraiment redémarrer ?"));
     if (p == RESUME && !g_pad) text(bold, 14, left - 24 * u + away - width(bold, 14, "F1"), mid - 10 * u, rgb(on ? kDark : kMuted), "F1");
   }
   if (sure) text(regular, 15, x, top + kPages * tall + 10 * u, rgb(kTodo), T("Ce qui n'est pas sauvegardé dans le jeu sera perdu."), left - 48 * u);
-  else if (float y = top + kPages * tall + 4 * u; y + 122 * u <= H - foot) { // the game so far
+  else if (float y = top + kPages * tall + 4 * u; y + 82 * u <= H - foot) { // the game so far
     int won = 0, all = 0;
-    const bool goals = ra_progress(&won, &all) != 0;
+    const bool goals = ra_progress(&won, &all) != 0 && y + 122 * u <= H - foot;
     d->AddRectFilled(ImVec2(12 * u + away, y), ImVec2(left - 12 * u + away, y + (goals ? 122 : 82) * u), rgb(0x1A1D31, .9f), 10 * u);
     const auto line = [&](const std::string& what, const std::string& value) {
       y += 14 * u;
@@ -650,9 +707,10 @@ static void draw_menu() {
     }
   }
   if (pressed == RESUME) g_open = false;
-  else if (pressed == QUIT && !sure) sure = true;
-  else if (pressed == QUIT) {
-    std::fprintf(stderr, "dolnative: quit from the in-game menu\n");
+  else if ((pressed == QUIT || pressed == RESTART) && !sure) sure = true;
+  else if (pressed == QUIT || pressed == RESTART) {
+    g_restart = pressed == RESTART;
+    std::fprintf(stderr, "dolnative: %s from the in-game menu\n", g_restart ? "restart" : "quit");
     SDL_Event quit{}; // as when the window is closed; the game menu, if it launched the game, comes back
     quit.type = SDL_EVENT_QUIT;
     SDL_PushEvent(&quit);
@@ -671,7 +729,7 @@ static void draw_menu() {
   if (rows && paged && rows == rows_of(page).at) {
     // the presets are three cards; the other settings one line each
     const bool cards = rows[0] == PRESET;
-    const float line = 44 * u, deck = cards ? 96 * u : line, first = 76 * u + deck - line;
+    const float line = (cards ? 39 : 44) * u, deck = cards ? 96 * u : line, first = 76 * u + deck - line;
     if (inside && !(cards && !row)) slide(row_y, first + row * line, 24);
     else row_y = -1;
     if (cards) {
@@ -770,6 +828,47 @@ static void draw_menu() {
       d->AddRectFilled(ImVec2(px, base - 8 * u), ImVec2(px + pw, base), rgb(0x34395F), 4 * u);
       d->AddRectFilled(ImVec2(px, base - 8 * u), ImVec2(px + pw * std::clamp(g_rate / most, .02f, 1.f), base), rgb(kViolet), 4 * u);
     }
+  } else if (page == CODES) {
+    const std::vector<Cheat>& list = codes_list();
+    const float line = 40 * u, first = 78 * u, box = H - foot - 104 * u;
+    const int fit = std::max(1, int((box - first - 6 * u) / line));
+    row = std::clamp(row, 0, codes - 1);
+    codes_top = std::clamp(codes_top, std::max(0, inside ? row - fit + 1 : 0), std::max(0, inside ? std::min(row, codes - fit) : 0));
+    const int most = std::min(codes, codes_top + fit);
+    for (int i = codes_top; i < most; ++i) {
+      const float y = first + (i - codes_top) * line, right = px + pw;
+      if (over(px - 14 * u, y, pw + 28 * u, line)) {
+        if (moved && inside) row = i;
+        if (click) inside = true, row = i, code_pressed(i);
+      }
+      const bool on = inside && i == row;
+      if (on) d->AddRectFilled(ImVec2(px - 14 * u, y), ImVec2(px + pw + 14 * u, y + line - 4 * u), rgb(kSilver), 8 * u);
+      if (i >= int(list.size())) {
+        text(on ? bold : regular, 17, px, y + 6 * u, rgb(on ? kDark : kGold), T(i == codes - 2 ? "Coller un code copié" : "Ouvrir le fichier des codes"));
+        continue;
+      }
+      const Cheat& c = list[size_t(i)];
+      const bool off = c.why || ra_is_hardcore();
+      d->PushClipRect(ImVec2(px, y), ImVec2(right - 54 * u, y + line), true);
+      text(on ? bold : regular, 17, px, y + 6 * u, rgb(off ? kMuted : on ? kDark : kText, off ? .7f : 1), c.name.empty() ? T("Sans nom") : c.name);
+      d->PopClipRect();
+      if (c.why) { text(regular, 15, right - width(regular, 15, "–"), y + 7 * u, rgb(kMuted), "–"); continue; }
+      const float h = 22 * u, w = 42 * u, sy = y + 7 * u, a = c.on ? 1.f : 0.f;
+      d->AddRectFilled(ImVec2(right - w, sy), ImVec2(right, sy + h), rgb(c.on ? kGold : on ? 0xA9AEC8 : 0x454A70, off ? .5f : 1), h / 2);
+      d->AddCircleFilled(ImVec2(right - w + h / 2 + a * (w - h), sy + h / 2), h / 2 - 3 * u, rgb(kText));
+    }
+    if (codes > fit) { // where the list is
+      const float all = fit * line, bar = all * fit / codes;
+      d->AddRectFilled(ImVec2(px + pw + 18 * u, first), ImVec2(px + pw + 21 * u, first + all), rgb(0x34395F), 2 * u);
+      d->AddRectFilled(ImVec2(px + pw + 18 * u, first + all * codes_top / codes), ImVec2(px + pw + 21 * u, first + all * codes_top / codes + bar), rgb(kGold), 2 * u);
+    }
+    d->AddRectFilled(ImVec2(px - 14 * u, box), ImVec2(px + pw + 14 * u, H - foot - 12 * u), rgb(kInk, .55f), 10 * u);
+    d->AddRectFilled(ImVec2(px - 14 * u, box + 10 * u), ImVec2(px - 11 * u, H - foot - 22 * u), rgb(kGold), 2 * u);
+    const std::string about = ra_is_hardcore() ? T("Le mode hardcore est activé : les codes sont coupés.")
+                              : !g_codes_said.empty() ? g_codes_said
+                              : inside && row < int(list.size()) && list[size_t(row)].why ? T(list[size_t(row)].why)
+                              : T("Codes Gecko ou Action Replay déchiffrés. Ceux qui modifient le programme du jeu ne marchent pas ici.");
+    text(regular, 15, px, box + 11 * u, rgb(kSoft), about, pw);
   } else if (page == KEYS) {
     struct Line { std::string label, key, button; };
     const std::string cross = key_of(PAD_BUTTON_UP) + " " + key_of(PAD_BUTTON_LEFT) + " " + key_of(PAD_BUTTON_DOWN) + " " + key_of(PAD_BUTTON_RIGHT);
@@ -820,7 +919,7 @@ static void draw_menu() {
   };
   key(!g_pad ? "F1" : cube ? "Z + Start" : "Select + Start", T("Reprendre"));
   if (inside && rows) key("← →", T("Changer"));
-  else if (!inside && page != KEYS) key(g_pad ? button(SDL_GAMEPAD_BUTTON_SOUTH) : T("Entrée"), T("Choisir"));
+  else if (inside ? page == CODES : page != KEYS) key(g_pad ? button(SDL_GAMEPAD_BUTTON_SOUTH) : T("Entrée"), T("Choisir"));
   key(g_pad ? button(SDL_GAMEPAD_BUTTON_EAST) : T("Échap"), T(inside || sure ? "Retour" : "Reprendre"));
   ImGui::End();
 }

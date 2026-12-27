@@ -30,6 +30,7 @@ extern "C" uint8_t* ppc_mem;
 
 static rc_client_t* g_client;
 static bool g_hardcore, g_logging_in, g_loading;
+extern "C" int ra_is_hardcore(void) { return g_client && g_hardcore; }
 static bool g_ask_login;
 static std::string g_error, g_user_agent;
 static char g_name[128], g_password[128]; // the login form; the password is wiped once sent

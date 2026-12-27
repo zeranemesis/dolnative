@@ -14307,7 +14307,7 @@ index 02adbe1..96d5591 100644
  
  // C bindings
 diff --git a/lib/webgpu/gpu.cpp b/lib/webgpu/gpu.cpp
-index a969465..fe9bdc9 100644
+index a969465..05e5bd5 100644
 --- a/lib/webgpu/gpu.cpp
 +++ b/lib/webgpu/gpu.cpp
 @@ -1,7 +1,11 @@
@@ -14349,7 +14349,7 @@ index a969465..fe9bdc9 100644
  static Module Log("aurora::gpu");
  
  wgpu::Device g_device;
-@@ -41,16 +56,22 @@ GraphicsConfig g_graphicsConfig;
+@@ -41,16 +56,24 @@ GraphicsConfig g_graphicsConfig;
  TextureWithSampler g_frameBuffer;
  TextureWithSampler g_frameBufferResolved;
  TextureWithSampler g_depthBuffer;
@@ -14361,6 +14361,8 @@ index a969465..fe9bdc9 100644
  wgpu::RenderPipeline g_CopyPipeline;
  wgpu::BindGroup g_CopyBindGroup;
 +static wgpu::BindGroup g_ResampleBindGroup;
++std::atomic<float> g_pictureFilter = 0.f; // dolnative: the player's filter: 1 sharp pixels, 2 smooth edges, 3 a television
++static float g_filterShown = -1.f; // that of g_resampledFrameBuffer
  static AuroraSampler g_Resampler = SAMPLER_BILINEAR;
  static wgpu::BindGroupLayout g_ResampleBindGroupLayout;
  static wgpu::RenderPipeline g_ResamplePipeline;
@@ -14372,7 +14374,7 @@ index a969465..fe9bdc9 100644
  
  static wgpu::Adapter g_adapter;
  wgpu::Instance g_instance;
-@@ -67,6 +88,15 @@ struct ResampleUniformBlock {
+@@ -67,6 +90,15 @@ struct ResampleUniformBlock {
    uint32_t samplerMode = 0;
    float frameWidth = 0.f;
    float frameHeight = 0.f;
@@ -14383,12 +14385,12 @@ index a969465..fe9bdc9 100644
 +  float inset = 0.f; // dolnative: the sides start this far inside the picture (a black frame around it)
 +  float bandA[16] = {}; // per band: target y0, y1, source offset from the edge, source width
 +  float bandB[16] = {}; // per band: source y, source height
-+  float rows[4] = {1.f}; // dolnative: the share of the texture's rows the picture takes (g_efbSpare); g_sideAuto; g_sideHoles
++  float rows[4] = {1.f}; // dolnative: the share of the texture's rows the picture takes (g_efbSpare); g_sideAuto; g_sideHoles; g_pictureFilter
 +  float copyFilter[4] = {0.f, 1.f, 0.f};
  };
  
  constexpr std::string_view resampleShaderSource = R"(
-@@ -74,11 +104,22 @@ struct Uniforms {
+@@ -74,11 +106,22 @@ struct Uniforms {
      sampler_mode: u32,
      frame_width: f32,
      frame_height: f32,
@@ -14411,7 +14413,7 @@ index a969465..fe9bdc9 100644
  };
  
  @group(0) @binding(0) var<uniform> uniforms: Uniforms;
-@@ -101,11 +142,155 @@ fn vs_main(@builtin(vertex_index) vtxIdx: u32) -> VertexOutput {
+@@ -101,11 +144,155 @@ fn vs_main(@builtin(vertex_index) vtxIdx: u32) -> VertexOutput {
      var out: VertexOutput;
      out.position = vec4<f32>(pos[vtxIdx], 0.0, 1.0);
      out.uv = uvs[vtxIdx];
@@ -14567,7 +14569,7 @@ index a969465..fe9bdc9 100644
  fn sample_by_pixel(pixel: vec2<i32>) -> vec4<f32> {
      let source_dims = textureDimensions(t);
      let max_coord = vec2<i32>(source_dims) - vec2<i32>(1, 1);
-@@ -114,13 +299,13 @@ fn sample_by_pixel(pixel: vec2<i32>) -> vec4<f32> {
+@@ -114,13 +301,13 @@ fn sample_by_pixel(pixel: vec2<i32>) -> vec4<f32> {
  }
  
  fn sample_area(frag_position: vec4<f32>) -> vec4<f32> {
@@ -14586,7 +14588,7 @@ index a969465..fe9bdc9 100644
  
      let first_pixel = vec2<i32>(floor(source_min));
      let last_pixel = vec2<i32>(ceil(source_max));
-@@ -153,12 +338,84 @@ fn sample_area(frag_position: vec4<f32>) -> vec4<f32> {
+@@ -153,12 +340,145 @@ fn sample_area(frag_position: vec4<f32>) -> vec4<f32> {
  
  // END AREA SAMPLER REGION
  
@@ -14634,6 +14636,64 @@ index a969465..fe9bdc9 100644
 +    return vec4<f32>(textureSampleLevel(t, s, vec2<f32>(tx(0.5 - fk * 0.5 + px * fk), ty(py)), 0.0).rgb, 1.0);
 +}
 +
++// dolnative: the player's filters (rows.w)
++fn picture_at(uv: vec2<f32>) -> vec3<f32> { return textureSampleLevel(t, s, vec2<f32>(tx(uv.x), ty(uv.y)), 0.0).rgb; }
++// 1: squares of whole screen pixels, about as many as the console's; its own pixels when it is drawn at its size
++fn sharp(uv: vec2<f32>, position: vec2<f32>) -> vec3<f32> {
++    let frame = vec2<f32>(uniforms.frame_width, uniforms.frame_height);
++    let size = vec2<f32>(textureDimensions(t)) * vec2<f32>(1.0, uniforms.rows.x);
++    if (size.y < 600.0) {
++        let p = vec2<f32>(tx(uv.x), uv.y) * size;
++        let grown = max(frame / size, vec2<f32>(1.0)); // the edges between two of them one screen pixel wide
++        let f = fract(p) - 0.5;
++        let near = floor(p) + 0.5 + sign(f) * max(abs(f) - 0.5 + 0.5 / grown, vec2<f32>(0.0)) * grown;
++        return textureSampleLevel(t, s, vec2<f32>(near.x / size.x, ty(near.y / size.y)), 0.0).rgb;
++    }
++    let n = max(2.0, round(frame.y / 480.0));
++    let q = 0.25 * n / frame;
++    let c = uniforms.trim + (1.0 - 2.0 * uniforms.trim) * (floor(position / n) + 0.5) * n / frame;
++    return (picture_at(c + vec2<f32>(-q.x, -q.y)) + picture_at(c + vec2<f32>(q.x, -q.y)) + picture_at(c + vec2<f32>(-q.x, q.y)) + picture_at(c + q)) * 0.25;
++}
++// 2: the stairs along edges blurred in their direction (Timothy Lottes's FXAA, its short form)
++fn smooth_edges(uv: vec2<f32>, middle: vec3<f32>) -> vec3<f32> {
++    let size = vec2<f32>(textureDimensions(t)) * vec2<f32>(uniforms.pack, uniforms.rows.x);
++    let px = max(1.0 / size, 1.0 / vec2<f32>(uniforms.frame_width, uniforms.frame_height));
++    let w = vec3<f32>(0.299, 0.587, 0.114);
++    let nw = dot(picture_at(uv + px * vec2<f32>(-1.0, -1.0)), w);
++    let ne = dot(picture_at(uv + px * vec2<f32>(1.0, -1.0)), w);
++    let sw = dot(picture_at(uv + px * vec2<f32>(-1.0, 1.0)), w);
++    let se = dot(picture_at(uv + px), w);
++    let m = dot(middle, w);
++    let lo = min(m, min(min(nw, ne), min(sw, se)));
++    let hi = max(m, max(max(nw, ne), max(sw, se)));
++    if (hi - lo < max(0.03, hi * 0.1)) { return middle; }
++    var d = vec2<f32>(sw + se - nw - ne, nw + sw - ne - se);
++    d = clamp(d / (min(abs(d.x), abs(d.y)) + max((nw + ne + sw + se) * 0.03125, 0.0078125)), vec2<f32>(-8.0), vec2<f32>(8.0)) * px;
++    let a = 0.5 * (picture_at(uv - d / 6.0) + picture_at(uv + d / 6.0));
++    let b = 0.5 * a + 0.25 * (picture_at(uv - d * 0.5) + picture_at(uv + d * 0.5));
++    let l = dot(b, w);
++    return select(b, a, l < lo || l > hi);
++}
++// 3: a tube: the lines, the three colours beside each other, and light spreading from what is bright
++fn television(uv: vec2<f32>, position: vec2<f32>) -> vec3<f32> {
++    let frame = vec2<f32>(uniforms.frame_width, uniforms.frame_height);
++    let px = 1.0 / vec2<f32>(frame.y / 0.75, frame.y) * (frame.y / 480.0);
++    var c = picture_at(uv) * 0.5 + (picture_at(uv - vec2<f32>(px.x * 0.5, 0.0)) + picture_at(uv + vec2<f32>(px.x * 0.5, 0.0))) * 0.25;
++    var glow = vec3<f32>(0.0);
++    for (var i: i32 = 0; i < 8; i = i + 1) {
++        let a = f32(i) * 0.785398;
++        glow += picture_at(uv + vec2<f32>(cos(a), sin(a)) * px * select(2.0, 4.0, (i & 1) == 1));
++    }
++    c = c + glow * glow / 64.0 * 0.1;
++    let pitch = max(3.0, round(frame.y / 400.0)); // whole screen pixels: no moire
++    let light = max(c.r, max(c.g, c.b));
++    let line = 0.5 + 0.5 * cos(6.283185 * (floor(position.y) % pitch) / pitch);
++    c = c * mix(mix(0.5, 0.74, light), 1.1, line); // bright lines are wider
++    let column = i32(floor(position.x)) % 3;
++    let stripes = select(select(vec3<f32>(0.9, 0.9, 1.1), vec3<f32>(0.9, 1.1, 0.9), column == 1), vec3<f32>(1.1, 0.9, 0.9), column == 0);
++    return clamp(c * stripes * 1.08, vec3<f32>(0.0), vec3<f32>(1.0));
++}
++
  @fragment
  fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
 -    var color = textureSample(t, s, in.uv);
@@ -14659,6 +14719,9 @@ index a969465..fe9bdc9 100644
 +              + textureSampleLevel(t, s, vec2<f32>(at.x, max(at.y - line, 0.0)), 0.0) * uniforms.copy_filter.x
 +              + textureSampleLevel(t, s, vec2<f32>(at.x, min(at.y + line, uniforms.rows.x)), 0.0) * uniforms.copy_filter.z;
 +    }
++    if (uniforms.rows.w == 1.0) { color = vec4<f32>(sharp(uv, in.position.xy), 1.0); }
++    if (uniforms.rows.w == 2.0) { color = vec4<f32>(smooth_edges(uv, color.rgb), 1.0); }
++    if (uniforms.rows.w == 3.0) { color = vec4<f32>(television(uv, in.position.xy), 1.0); }
 +    let sure = select(in.holes.x, in.holes.y, uv.x > 0.5);
 +    if (sure > 0.0 && uv.y > in.holes.z && uv.y < in.holes.w && abs(uv.x - 0.5) > uniforms.rows.y * 0.5 - 0.014) {
 +        // (the 4:3 picture's last column, half black, goes with the hole beside it)
@@ -14672,7 +14735,7 @@ index a969465..fe9bdc9 100644
      return vec4(color.rgb, 1.0);
  }
  )"sv;
-@@ -173,17 +430,17 @@ wgpu::PresentMode best_present_mode(bool vsync) {
+@@ -173,17 +493,17 @@ wgpu::PresentMode best_present_mode(bool vsync) {
      return false;
    };
    if (vsync) {
@@ -14697,7 +14760,7 @@ index a969465..fe9bdc9 100644
    }
    return wgpu::PresentMode::Fifo;
  }
-@@ -500,7 +757,7 @@ void create_resample_pipeline() {
+@@ -500,7 +820,7 @@ void create_resample_pipeline() {
    const std::array bindGroupLayoutEntries{
        wgpu::BindGroupLayoutEntry{
            .binding = 0,
@@ -14706,7 +14769,7 @@ index a969465..fe9bdc9 100644
            .buffer =
                wgpu::BufferBindingLayout{
                    .type = wgpu::BufferBindingType::Uniform,
-@@ -508,7 +765,7 @@ void create_resample_pipeline() {
+@@ -508,7 +828,7 @@ void create_resample_pipeline() {
        },
        wgpu::BindGroupLayoutEntry{
            .binding = 1,
@@ -14715,7 +14778,7 @@ index a969465..fe9bdc9 100644
            .sampler =
                wgpu::SamplerBindingLayout{
                    .type = wgpu::SamplerBindingType::Filtering,
-@@ -516,7 +773,7 @@ void create_resample_pipeline() {
+@@ -516,7 +836,7 @@ void create_resample_pipeline() {
        },
        wgpu::BindGroupLayoutEntry{
            .binding = 2,
@@ -14724,7 +14787,7 @@ index a969465..fe9bdc9 100644
            .texture =
                wgpu::TextureBindingLayout{
                    .sampleType = wgpu::TextureSampleType::Float,
-@@ -582,44 +839,133 @@ wgpu::BindGroup create_copy_bind_group(const TextureWithSampler& source) {
+@@ -582,44 +902,136 @@ wgpu::BindGroup create_copy_bind_group(const TextureWithSampler& source) {
    return g_device.CreateBindGroup(&bindGroupDescriptor);
  }
  
@@ -14738,6 +14801,7 @@ index a969465..fe9bdc9 100644
 +extern "C" void aurora_set_copy_filter(float above, float line, float below) {
 +  aurora::webgpu::g_copyFilter[0] = above, aurora::webgpu::g_copyFilter[1] = line, aurora::webgpu::g_copyFilter[2] = below;
 +}
++extern "C" void aurora_set_picture_filter(int mode) { aurora::webgpu::g_pictureFilter = float(mode); }
 +extern "C" void aurora_set_present_trim(float t) { aurora::webgpu::g_presentTrim = t; }
 +namespace aurora::webgpu {
 +static std::mutex g_sideTilesLock;
@@ -14796,7 +14860,8 @@ index a969465..fe9bdc9 100644
 +}
 +
 +const TextureWithSampler& resample_present_source(const wgpu::CommandEncoder& encoder, const Viewport& viewport, bool keep) {
-+  if (keep && g_resampledFrameBuffer.view && g_resampledFrameBuffer.size.width == viewport_extent(viewport.width) &&
++  const float filter = g_pictureFilter.load(std::memory_order_relaxed);
++  if (keep && filter == g_filterShown && g_resampledFrameBuffer.view && g_resampledFrameBuffer.size.width == viewport_extent(viewport.width) &&
 +      g_resampledFrameBuffer.size.height == viewport_extent(viewport.height)) {
 +    return g_resampledFrameBuffer;
 +  }
@@ -14820,6 +14885,7 @@ index a969465..fe9bdc9 100644
 +      .pack = g_sidePack.load(std::memory_order_relaxed),
 +      .inset = g_sideInset.load(std::memory_order_relaxed),
    };
++  uniform.rows[3] = g_filterShown = filter;
 +  if (!g_cpuPictureOn) std::copy_n(g_copyFilter, 3, uniform.copyFilter);
 +  {
 +    std::lock_guard lock(g_sideTilesLock);
@@ -14883,7 +14949,7 @@ index a969465..fe9bdc9 100644
  
    const std::array attachments{
        wgpu::RenderPassColorAttachment{
-@@ -635,7 +981,7 @@ const TextureWithSampler& resample_present_source(const wgpu::CommandEncoder& en
+@@ -635,7 +1047,7 @@ const TextureWithSampler& resample_present_source(const wgpu::CommandEncoder& en
    };
    const auto pass = encoder.BeginRenderPass(&renderPassDescriptor);
    pass.SetPipeline(g_ResamplePipeline);
@@ -14892,7 +14958,7 @@ index a969465..fe9bdc9 100644
    pass.SetViewport(0.f, 0.f, static_cast<float>(width), static_cast<float>(height), 0.f, 1.f);
    pass.Draw(3);
    pass.End();
-@@ -876,6 +1222,21 @@ bool initialize(AuroraBackend auroraBackend, bool allowCpu) {
+@@ -876,6 +1288,21 @@ bool initialize(AuroraBackend auroraBackend, bool allowCpu) {
          wgpu::CallbackMode::AllowSpontaneous,
          [](const wgpu::Device& device, wgpu::DeviceLostReason reason, wgpu::StringView message) {
            if (!g_shuttingDown) {
@@ -14914,7 +14980,7 @@ index a969465..fe9bdc9 100644
              FATAL("Device lost: {}", message);
            }
          });
-@@ -965,10 +1326,14 @@ void shutdown() {
+@@ -965,10 +1392,14 @@ void shutdown() {
    g_CopyBindGroupLayout = {};
    g_CopyPipeline = {};
    g_CopyBindGroup = {};
@@ -14929,7 +14995,7 @@ index a969465..fe9bdc9 100644
    g_frameBuffer = {};
    g_frameBufferResolved = {};
    g_depthBuffer = {};
-@@ -1019,29 +1384,36 @@ bool refresh_surface(bool recreate) {
+@@ -1019,29 +1450,36 @@ bool refresh_surface(bool recreate) {
  }
  
  void resize_swapchain(uint32_t width, uint32_t height, uint32_t native_width, uint32_t native_height, bool force) {

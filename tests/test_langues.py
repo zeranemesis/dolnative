@@ -79,6 +79,7 @@ class Langues(unittest.TestCase):
                     left.append((path, line, text))
         self.assertEqual(missing, [])
         self.assertEqual(left, [])
+        used.update(text for text, _, table, *_ in literals("runtime/codes.cpp") if table)  # shown by overlay.cpp; its file's own words are in two languages
         for name in PYTHON:  # a row that nothing uses: a text that changed in the code
             with open(os.path.join(ROOT, "tools", name), encoding="utf-8") as f:
                 used.update(n.value for n in ast.walk(ast.parse(f.read())) if isinstance(n, ast.Constant))

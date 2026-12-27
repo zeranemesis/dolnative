@@ -145,11 +145,13 @@ void overlay_start(SDL_Window* window);
 int overlay_event(const SDL_Event* e);
 int overlay_is_open(void);
 void overlay_close(void);
+int overlay_restarts(void);
 extern uint64_t card_written; /* natives_card.c */
 void overlay_draw(void);
 void ra_start(const char* disc_path); /* achievements.cpp */
 void ra_frame(uint32_t retraces);
 void ra_idle(void);
+void codes_frame(void); /* codes.cpp */
 
 static void window_events(void) {
     static uint64_t leaving; /* when the player asked to close */
@@ -176,6 +178,7 @@ static void window_events(void) {
         extern int __llvm_profile_write_file(void);
         (void)__llvm_profile_write_file();
 #endif
+        if (overlay_restarts()) boot_next(ppc_current, 0, 0, 0, 0, 0, 0); /* the disc from its beginning (tools/dolnative.py) */
         ExitProcess(0);
     }
     if (trace && freq.QuadPart) {
@@ -314,6 +317,7 @@ static void present(void) {
     perf_events += t1 - t0;
     perf_render += qpc() - t1;
     if (overlay_is_open()) pause();
+    codes_frame();
     if (hud_centre) hud_centre--;
     static const char* shape = (const char*)1;
     if (shape == (const char*)1) shape = getenv("DOLN_ASPECT_REQ");
@@ -424,7 +428,9 @@ static void pause(void) {
     QueryPerformanceCounter(&t0);
     extern void aurora_keep_frame(bool keep); /* patched Aurora: no clear of the game's image */
     aurora_keep_frame(true);
+    extern void aurora_carry_efb(void); /* the scene kept too: a filter chosen in the menu is seen at once */
     while (overlay_is_open()) {
+        aurora_carry_efb();
         ra_idle();
         overlay_draw();
         aurora_end_frame();
@@ -466,6 +472,7 @@ static void aurora_log(AuroraLogLevel level, const char* module, const char* msg
      DOLN_SCALE=1..8  render at that multiple of the console's 640x480, or "window": the window's pixels
      DOLN_ASPECT=wide-hud  the picture's shape (see vi_set_aspect)
      DOLN_SIDES=black in widescreen, a scene kept in 4:3 has black bands (else its sides are drawn from its edges)
+     DOLN_FILTER=pixels|smooth|tv  the picture's filter (overlay.cpp)
      DOLN_MSAA=2|4|8  DOLN_ANISOTROPY=2..16  DOLN_FULLSCREEN=1  DOLN_VSYNC=1  DOLN_FPS=1 (a counter) */
 static int env_int(const char* name, int fallback) {
     const char* v = getenv(name);

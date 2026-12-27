@@ -155,6 +155,7 @@ qu'il lit aussi lancé à la main :
 
 | Réglage | Variable | Valeurs |
 |---|---|---|
+| Filtre d'image (pixels nets, bords lissés ou lignes d'une télé à tube) | `DOLN_FILTER` | pixels, smooth, tv |
 | Console d'origine (640×480 en 4:3 avec son filtre, cadence, chargements et manettes comme sur GameCube ; passe avant les réglages d'image) | `DOLN_CONSOLE` | 0, 1 |
 | Résolution du rendu | `DOLN_SCALE` | 1 (console 640×480) à 4, `window` |
 | Format de l'image | `DOLN_ASPECT` | 4:3 (défaut), `wide-hud` (16:9 adaptatif : écran large, HUD aux bords, jamais étiré) |
@@ -179,6 +180,11 @@ la fréquence d'images, le compteur d'images et le volume, voir les commandes, r
 prochain lancement, ou quitter le jeu (retour au menu des jeux). Flèches ou
 croix pour se déplacer, ←→ pour changer une valeur, Entrée/A pour valider,
 F1, Échap ou B pour reprendre. Ces changements sont gardés dans `menu.json`.
+
+La page **Codes** du même menu active des codes de triche Gecko ou Action Replay (déchiffrés) : « Coller un code copié »
+prend celui du presse-papiers, et `%APPDATA%\dolnative\codes\<identifiant du jeu>.txt` garde ceux de chaque jeu, écrits
+comme dans Dolphin, dont les listes sont lues aussi. Un code qui modifie le programme du jeu (Gecko `C2`, `04` vers des
+instructions) ne marche pas : ce programme est traduit d'avance. **Redémarrer** relance le jeu avec les réglages choisis.
 
 Clavier (port 1) : X = A, C = B, V = X, F = Y, Entrée = Start, Z = Z,
 Q = L, E = R, flèches = stick, I/J/K/L = croix. Les manettes sont reconnues

@@ -765,6 +765,9 @@ def main():
         else:
             at = 0
         hurried = 0
+        changed = os.path.join(os.path.dirname(exe), "boot.env")
+        if os.path.exists(changed):
+            os.remove(changed)
         while True:
             started = time.monotonic()
             code = subprocess.run([exe, os.path.abspath(args.iso)], cwd=os.path.dirname(exe), env=launch_env, creationflags=game_flags).returncode
@@ -774,6 +777,12 @@ def main():
             hurried = hurried + 1 if time.monotonic() - started < 3 else 0
             if hurried > 3:
                 sys.exit("the game keeps starting again")
+            changed = os.path.join(os.path.dirname(exe), "boot.env")
+            if os.path.exists(changed):  # started again from the in-game menu: with the settings chosen there
+                with open(changed, encoding="ascii") as f:
+                    launch_env.update(line.rstrip("\r\n").split("=", 1) for line in f if line.startswith("DOLN_") and "=" in line)
+                launch_env["DOLN_SMS_FPS"] = launch_env.get("DOLN_TARGET_FPS", "")
+                os.remove(changed)
             launch_env["DOLN_BOOT"] = os.path.join(os.path.dirname(exe), "boot.next")
             with open(launch_env["DOLN_BOOT"], "rb") as f:
                 at = int.from_bytes(f.read(4), "little")

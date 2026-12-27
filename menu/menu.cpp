@@ -270,7 +270,7 @@ static std::vector<Game> find_games(std::vector<std::wstring> folders) {
 }
 
 // ---- the settings, kept in menu.json; each one an index into its values, 0 the console's look ----
-enum { LANGUAGE, SCALE, ASPECT, SIDES, MSAA, ANISOTROPY, FULLSCREEN, VSYNC, PAL60, TARGET_FPS, FPS, BACKEND, RA, RA_HARDCORE, CONSOLE, PRESET, VOLUME, QUIET_AWAY, kChoices };
+enum { LANGUAGE, SCALE, ASPECT, SIDES, FILTER, MSAA, ANISOTROPY, FULLSCREEN, VSYNC, PAL60, TARGET_FPS, FPS, BACKEND, RA, RA_HARDCORE, CONSOLE, PRESET, VOLUME, QUIET_AWAY, kChoices };
 struct Choice {
   const char* key;                    // in menu.json
   const wchar_t* label;
@@ -292,6 +292,8 @@ static const Choice kChoiceList[kChoices] = {
   {"side_fill", L"Côtés des scènes en 4:3", {"fill", "black"}, {L"Prolongés depuis l'image", L"Bandes noires"},
    L"En 16:9, quand une scène ne peut pas être élargie (menus, images plein écran, flipper…) : côtés "
    L"remplis en prolongeant les bords de l'image, ou bandes noires."},
+  {"filter", L"Filtre d'image", {"none", "pixels", "smooth", "tv"}, {L"Aucun", L"Pixels nets", L"Lissé", L"Télé"},
+   L"Pixels nets : l'image découpée en gros pixels. Lissé : les bords adoucis, à peu de frais. Télé : les lignes d'une télé à tube."},
   {"msaa", L"Anticrénelage (MSAA)", {"1", "4"}, {L"Désactivé", L"4×"},
    L"Adoucit les bords en escalier des objets 3D. La carte graphique travaille nettement plus."},
   {"anisotropy", L"Filtrage anisotrope", {"1", "2", "4", "8", "16"}, {L"Désactivé", L"2×", L"4×", L"8×", L"16×"},
@@ -710,7 +712,7 @@ int main(int argc, char** argv) {
   // the settings as they are shown: a title (null: under the one before), then the setting
   static const struct { const wchar_t* title; int option; } kSettingsShown[] = {
     {L"Mode de jeu", CONSOLE},
-    {L"Affichage", PRESET}, {nullptr, ASPECT}, {nullptr, SIDES}, {nullptr, SCALE}, {nullptr, MSAA}, {nullptr, ANISOTROPY}, {nullptr, FULLSCREEN},
+    {L"Affichage", PRESET}, {nullptr, ASPECT}, {nullptr, SIDES}, {nullptr, FILTER}, {nullptr, SCALE}, {nullptr, MSAA}, {nullptr, ANISOTROPY}, {nullptr, FULLSCREEN},
     {L"Fluidité", TARGET_FPS}, {nullptr, VSYNC}, {nullptr, PAL60}, {nullptr, FPS}, {nullptr, BACKEND},
     {L"Son", VOLUME}, {nullptr, QUIET_AWAY},
     {L"Succès", RA}, {nullptr, RA_HARDCORE},
@@ -933,6 +935,7 @@ int main(int argc, char** argv) {
     pass(L"DOLN_SCALE", c[SCALE] ? kChoiceList[SCALE].names[c[SCALE]] : nullptr);
     pass(L"DOLN_ASPECT", c[ASPECT] ? kChoiceList[ASPECT].names[c[ASPECT]] : nullptr);
     pass(L"DOLN_SIDES", c[SIDES] ? "black" : nullptr);
+    pass(L"DOLN_FILTER", c[FILTER] ? kChoiceList[FILTER].names[c[FILTER]] : nullptr);
     pass(L"DOLN_MSAA", c[MSAA] ? kChoiceList[MSAA].names[c[MSAA]] : nullptr);
     pass(L"DOLN_ANISOTROPY", c[ANISOTROPY] ? kChoiceList[ANISOTROPY].names[c[ANISOTROPY]] : nullptr);
     pass(L"DOLN_FULLSCREEN", c[FULLSCREEN] ? "1" : nullptr);

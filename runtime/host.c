@@ -90,6 +90,7 @@ void boot_next(PPCContext* c, uint32_t at, uint32_t reset_code, uint32_t argc, u
     ExitProcess(DOLN_EXIT_NEXT_PROGRAM);
 }
 
+uint32_t dol_code[7][2]; /* the program's instructions: first address and end of its text sections (codes.cpp) */
 uint32_t dol_end; /* end of the highest DOL section, bss included: where the arena starts */
 
 static uint32_t load_dol(void) {
@@ -108,6 +109,7 @@ static uint32_t load_dol(void) {
         if (!size) continue;
         if (!disc_read(ppc_host(addr), dol + off, size)) return 0;
         if (addr + size > dol_end) dol_end = addr + size;
+        if (i < 7) dol_code[i][0] = addr, dol_code[i][1] = addr + size;
     }
     uint32_t bss = be32(dh + 0xD8), bss_size = be32(dh + 0xDC);
     if (bss + bss_size > dol_end) dol_end = bss + bss_size;
