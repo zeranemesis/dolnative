@@ -10482,7 +10482,7 @@ index 474c85c..770836b 100644
    uint32_t version = GXPipelineConfigVersion;
    uint32_t msaaSamples = 1;
 diff --git a/lib/gx/shader.cpp b/lib/gx/shader.cpp
-index 3671ed5..9ab74a0 100644
+index 3671ed5..e1270c5 100644
 --- a/lib/gx/shader.cpp
 +++ b/lib/gx/shader.cpp
 @@ -174,7 +174,8 @@ static std::string color_arg_reg(GXTevColorArg arg, size_t stageIdx, const Shade
@@ -10667,6 +10667,15 @@ index 3671ed5..9ab74a0 100644
    case GX_ALWAYS:
      return alpha_compare_const(true);
    }
+@@ -529,7 +595,7 @@ static inline std::string vtx_attr(const ShaderConfig& config, GXAttr attr) {
+   const auto type = config.attrs[attr].attrType;
+   if (type == GX_NONE) {
+     if (attr == GX_VA_PNMTXIDX) {
+-      return "ubuf.current_pnmtx";
++      return "(ubuf.current_pnmtx & 0xFFu)";
+     }
+     if (attr == GX_VA_NRM) {
+       // Default normal
 @@ -538,6 +604,15 @@ static inline std::string vtx_attr(const ShaderConfig& config, GXAttr attr) {
      if (attr == GX_VA_CLR0 || attr == GX_VA_CLR1) {
        return "vec4f(0.0, 0.0, 0.0, 0.0)"s;
@@ -10766,7 +10775,7 @@ index 3671ed5..9ab74a0 100644
            var dist2 = dot(ldir, ldir);
            var dist = sqrt(dist2);
            ldir = ldir / dist;
-@@ -831,845 +912,121 @@ auto lighting_func(const ShaderConfig& config, const ColorChannelConfig& cc, u8
+@@ -831,1007 +912,283 @@ auto lighting_func(const ShaderConfig& config, const ColorChannelConfig& cc, u8
        {7}{8} = ({4} * clamp(lighting, vec4f(0.0), vec4f(1.0))){8};
      }})""",
                       i, GX::MaxLights, lightAttnFn, lightDiffFn, matSrc, ambSrc, posVar, outVar, swizzle,
@@ -11084,7 +11093,10 @@ index 3671ed5..9ab74a0 100644
 -      fragmentFnPre += fmt::format("\n    var tevreg{0}: vec4f;", i - 1);
 -    }
 -  }
--
++fn load_u32(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> u32 {
++  return bswap32(load_u32_raw(p, byte_off), le);
++}
+ 
 -  if (info.lightingEnabled) {
 -    uniBufAttrs += fmt::format(FMT_STRING(R"""(
 -    lights: array<Light, {}>,
@@ -11109,13 +11121,45 @@ index 3671ed5..9ab74a0 100644
 -    out.mv_pos = mv_pos;
 -    out.mv_nrm = mv_nrm;)"""));
 -    }
--  }
--
++fn load_f32(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> f32 {
++  return bitcast<f32>(load_u32(p, byte_off, le));
++}
++
++fn raw_fetch_u8_1(p: ptr<storage, array<u32>>, byte_off: u32) -> u32 {
++  return load_u8(p, byte_off);
++}
++
++fn raw_fetch_u8_2(p: ptr<storage, array<u32>>, byte_off: u32) -> vec2u {
++  let word_idx = byte_off >> 2u;
++  let sub = byte_off & 3u;
++  let word = load_word(p, word_idx);
++  if (sub <= 2u) {
++    let shift = sub * 8u;
++    return vec2u(
++      extractBits(word, shift + 0u, 8u),
++      extractBits(word, shift + 8u, 8u),
++    );
+   }
++  let next = load_word(p, word_idx + 1u);
++  return vec2u(
++    extractBits(word, 24u, 8u),
++    extractBits(next, 0u, 8u),
++  );
++}
+ 
 -  for (int i = 0; i < info.sampledColorChannels.size(); ++i) {
 -    if (!info.sampledColorChannels.test(i)) {
 -      continue;
 -    }
--
++fn raw_fetch_u8_3(p: ptr<storage, array<u32>>, byte_off: u32) -> vec3u {
++  let raw = load_u32_raw(p, byte_off);
++  return vec3u(
++    extractBits(raw, 0u, 8u),
++    extractBits(raw, 8u, 8u),
++    extractBits(raw, 16u, 8u),
++  );
++}
+ 
 -    const auto& cc = config.colorChannels[i];
 -    const auto& cca = config.colorChannels[i + GX_ALPHA0];
 -    if (cc.lightingEnabled && cc.ambSrc == GX_SRC_REG) {
@@ -11130,7 +11174,16 @@ index 3671ed5..9ab74a0 100644
 -    if (cca.matSrc == GX_SRC_REG) {
 -      uniBufAttrs += fmt::format("\n    cc{0}a_mat: vec4f,", i);
 -    }
--
++fn raw_fetch_u8_4(p: ptr<storage, array<u32>>, byte_off: u32) -> vec4u {
++  let raw = load_u32_raw(p, byte_off);
++  return vec4u(
++    extractBits(raw, 0u, 8u),
++    extractBits(raw, 8u, 8u),
++    extractBits(raw, 16u, 8u),
++    extractBits(raw, 24u, 8u),
++  );
++}
+ 
 -    // Output vertex color if necessary
 -    if (UsePerPixelLighting) {
 -      if ((cc.lightingEnabled && cc.ambSrc == GX_SRC_VTX) || cc.matSrc == GX_SRC_VTX ||
@@ -11139,7 +11192,10 @@ index 3671ed5..9ab74a0 100644
 -        vtxXfrAttrs += fmt::format("\n    out.clr{} = {};", i, vtx_attr(config, static_cast<GXAttr>(GX_VA_CLR0 + i)));
 -      }
 -    }
--
++fn raw_fetch_u16_1(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> u32 {
++  return load_u16(p, byte_off, le);
++}
+ 
 -    if (UsePerPixelLighting) {
 -      fragmentFnPre += fmt::format("\n    var rast{}: vec4f;", i);
 -      fragmentFnPre += lighting_func(config, cc, i, false);
@@ -11310,7 +11366,13 @@ index 3671ed5..9ab74a0 100644
 -    std::string uvIn;
 -    if (needsTevTexCoord) {
 -      fragmentFnPre += fmt::format("\n    // TEV stage {} indirect", i);
--
++fn raw_fetch_u16_2(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec2u {
++  return vec2u(
++    load_u16(p, byte_off + 0u, le),
++    load_u16(p, byte_off + 2u, le),
++  );
++}
+ 
 -      // Apply indirect texture matrix (produces a texel-space offset)
 -      std::string indirectOffsetTexel;
 -      if (needsIndirectCoord && hasIndirectStage) {
@@ -11336,7 +11398,14 @@ index 3671ed5..9ab74a0 100644
 -          fragmentFnPre += fmt::format("\n    var ind{0}_coord = floor(t_IndTexCoord{1}{2});", i,
 -                                       underlying(stage.indTexStage), fmtShift);
 -        }
--
++fn raw_fetch_u16_3(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec3u {
++  return vec3u(
++    load_u16(p, byte_off + 0u, le),
++    load_u16(p, byte_off + 2u, le),
++    load_u16(p, byte_off + 4u, le),
++  );
++}
+ 
 -        if (stage.indTexBiasSel != GX_ITB_NONE) {
 -          auto bias = stage.indTexFormat == GX_ITF_8 ? "-128.0"sv : "1.0"sv;
 -          auto biasS = "0.0"sv, biasT = "0.0"sv, biasU = "0.0"sv;
@@ -11355,7 +11424,15 @@ index 3671ed5..9ab74a0 100644
 -          fragmentFnPre += fmt::format("\n    ind{0}_coord = ind{0}_coord + vec3f({1}, {2}, {3}) * {4};", i, biasS,
 -                                       biasT, biasU, bias);
 -        }
--
++fn raw_fetch_u16_4(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec4u {
++  return vec4u(
++    load_u16(p, byte_off + 0u, le),
++    load_u16(p, byte_off + 2u, le),
++    load_u16(p, byte_off + 4u, le),
++    load_u16(p, byte_off + 6u, le),
++  );
++}
+ 
 -        if (stage.indTexMtxId >= GX_ITM_0 && stage.indTexMtxId <= GX_ITM_2) {
 -          // Static 2x3 matrix: dot(mat_row, vec3(S,T,U)) * scale
 -          u32 mtxIdx = stage.indTexMtxId - GX_ITM_0;
@@ -11387,10 +11464,19 @@ index 3671ed5..9ab74a0 100644
 -              i, regTexCoord, mtxIdx);
 -        }
 -      }
--
++fn raw_fetch_f32_1(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> f32 {
++  return load_f32(p, byte_off, le);
++}
+ 
 -      // Don't convert to/from texel space if we can avoid it
 -      const bool useSimpleCoords = stage.indTexMtxId == GX_ITM_OFF && !stage.indTexAddPrev;
--
++fn raw_fetch_f32_2(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec2f {
++  return vec2f(
++    load_f32(p, byte_off + 0u, le),
++    load_f32(p, byte_off + 4u, le),
++  );
++}
+ 
 -      // Wrap base coord and combine with the indirect translation.
 -      auto wrap_comp = [](GXIndTexWrap wrap, std::string&& coord) -> std::string {
 -        switch (wrap) {
@@ -11428,7 +11514,14 @@ index 3671ed5..9ab74a0 100644
 -        wrappedExpr = fmt::format("vec2f({}, {})", wrap_comp(stage.indTexWrapS, fmt::format("{}.x", baseCoordExpr)),
 -                                  wrap_comp(stage.indTexWrapT, fmt::format("{}.y", baseCoordExpr)));
 -      }
--
++fn raw_fetch_f32_3(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec3f {
++  return vec3f(
++    load_f32(p, byte_off + 0u, le),
++    load_f32(p, byte_off + 4u, le),
++    load_f32(p, byte_off + 8u, le),
++  );
++}
+ 
 -      std::string finalCoord;
 -      if (!wrappedExpr.empty() && !indirectOffsetTexel.empty()) {
 -        finalCoord = fmt::format("{} + ({})", wrappedExpr, indirectOffsetTexel);
@@ -11437,14 +11530,26 @@ index 3671ed5..9ab74a0 100644
 -      } else {
 -        finalCoord = indirectOffsetTexel;
 -      }
--
++fn raw_fetch_f32_4(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec4f {
++  return vec4f(
++    load_f32(p, byte_off + 0u, le),
++    load_f32(p, byte_off + 4u, le),
++    load_f32(p, byte_off + 8u, le),
++    load_f32(p, byte_off + 12u, le),
++  );
++}
+ 
 -      if (info.usedIndStages.any() && !finalCoord.empty()) {
 -        if (stage.indTexAddPrev) {
 -          fragmentFnPre += fmt::format("\n    t_TexCoord += {};", finalCoord);
 -        } else {
 -          fragmentFnPre += fmt::format("\n    t_TexCoord = {};", finalCoord);
 -        }
--
++fn fetch_u8_1(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> f32 {
++  let v = raw_fetch_u8_1(p, byte_off);
++  return f32(v) / f32(1u << frac);
++}
+ 
 -        if (needsTextureSample && hasBaseTexture) {
 -          u32 texMapId = underlying(stage.texMapId);
 -          if (useSimpleCoords) {
@@ -11459,7 +11564,11 @@ index 3671ed5..9ab74a0 100644
 -    if (!needsTextureSample) {
 -      continue;
 -    }
--
++fn fetch_s8_1(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> f32 {
++  let v = (bitcast<i32>(raw_fetch_u8_1(p, byte_off)) << 24) >> 24;
++  return f32(v) / f32(1u << frac);
++}
+ 
 -    CHECK(stage.texMapId != GX_TEXMAP_NULL, "unmapped texture for stage {}", i);
 -    CHECK(stage.texCoordId != GX_TEXCOORD_NULL, "unmapped texcoord for stage {}", i);
 -    if (uvIn.empty()) {
@@ -11483,7 +11592,11 @@ index 3671ed5..9ab74a0 100644
 -        "    pad: f32,\n"
 -        "}";
 -    uniBufAttrs += "\n    fog: Fog,";
--
++fn fetch_u8_2(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec2f {
++  let v = raw_fetch_u8_2(p, byte_off);
++  return vec2f(v) / f32(1u << frac);
++}
+ 
 -    fragmentFn +=
 -        fmt::format("\n    // Fog\n    var fogF = clamp((ubuf.fog.a / (ubuf.fog.b - {})) - ubuf.fog.c, 0.0, 1.0);",
 -                    UseReversedZ ? "(1.0 - in.pos.z)" : "in.pos.z");
@@ -11631,255 +11744,257 @@ index 3671ed5..9ab74a0 100644
 -}}
 -
 -fn load_u32(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> u32 {{
-+fn load_u32(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> u32 {
-   return bswap32(load_u32_raw(p, byte_off), le);
+-  return bswap32(load_u32_raw(p, byte_off), le);
 -}}
-+}
- 
+-
 -fn load_f32(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> f32 {{
-+fn load_f32(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> f32 {
-   return bitcast<f32>(load_u32(p, byte_off, le));
+-  return bitcast<f32>(load_u32(p, byte_off, le));
 -}}
-+}
- 
+-
 -fn raw_fetch_u8_1(p: ptr<storage, array<u32>>, byte_off: u32) -> u32 {{
-+fn raw_fetch_u8_1(p: ptr<storage, array<u32>>, byte_off: u32) -> u32 {
-   return load_u8(p, byte_off);
+-  return load_u8(p, byte_off);
 -}}
-+}
- 
+-
 -fn raw_fetch_u8_2(p: ptr<storage, array<u32>>, byte_off: u32) -> vec2u {{
-+fn raw_fetch_u8_2(p: ptr<storage, array<u32>>, byte_off: u32) -> vec2u {
-   let word_idx = byte_off >> 2u;
-   let sub = byte_off & 3u;
-   let word = load_word(p, word_idx);
+-  let word_idx = byte_off >> 2u;
+-  let sub = byte_off & 3u;
+-  let word = load_word(p, word_idx);
 -  if (sub <= 2u) {{
-+  if (sub <= 2u) {
-     let shift = sub * 8u;
-     return vec2u(
-       extractBits(word, shift + 0u, 8u),
-       extractBits(word, shift + 8u, 8u),
-     );
+-    let shift = sub * 8u;
+-    return vec2u(
+-      extractBits(word, shift + 0u, 8u),
+-      extractBits(word, shift + 8u, 8u),
+-    );
 -  }}
-+  }
-   let next = load_word(p, word_idx + 1u);
-   return vec2u(
-     extractBits(word, 24u, 8u),
-     extractBits(next, 0u, 8u),
-   );
+-  let next = load_word(p, word_idx + 1u);
+-  return vec2u(
+-    extractBits(word, 24u, 8u),
+-    extractBits(next, 0u, 8u),
+-  );
 -}}
-+}
- 
+-
 -fn raw_fetch_u8_3(p: ptr<storage, array<u32>>, byte_off: u32) -> vec3u {{
-+fn raw_fetch_u8_3(p: ptr<storage, array<u32>>, byte_off: u32) -> vec3u {
-   let raw = load_u32_raw(p, byte_off);
-   return vec3u(
-     extractBits(raw, 0u, 8u),
-     extractBits(raw, 8u, 8u),
-     extractBits(raw, 16u, 8u),
-   );
+-  let raw = load_u32_raw(p, byte_off);
+-  return vec3u(
+-    extractBits(raw, 0u, 8u),
+-    extractBits(raw, 8u, 8u),
+-    extractBits(raw, 16u, 8u),
+-  );
 -}}
-+}
- 
+-
 -fn raw_fetch_u8_4(p: ptr<storage, array<u32>>, byte_off: u32) -> vec4u {{
-+fn raw_fetch_u8_4(p: ptr<storage, array<u32>>, byte_off: u32) -> vec4u {
-   let raw = load_u32_raw(p, byte_off);
-   return vec4u(
-     extractBits(raw, 0u, 8u),
-@@ -1677,274 +1034,1199 @@ fn raw_fetch_u8_4(p: ptr<storage, array<u32>>, byte_off: u32) -> vec4u {{
-     extractBits(raw, 16u, 8u),
-     extractBits(raw, 24u, 8u),
-   );
+-  let raw = load_u32_raw(p, byte_off);
+-  return vec4u(
+-    extractBits(raw, 0u, 8u),
+-    extractBits(raw, 8u, 8u),
+-    extractBits(raw, 16u, 8u),
+-    extractBits(raw, 24u, 8u),
+-  );
 -}}
-+}
- 
+-
 -fn raw_fetch_u16_1(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> u32 {{
-+fn raw_fetch_u16_1(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> u32 {
-   return load_u16(p, byte_off, le);
+-  return load_u16(p, byte_off, le);
 -}}
-+}
- 
+-
 -fn raw_fetch_u16_2(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec2u {{
-+fn raw_fetch_u16_2(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec2u {
-   return vec2u(
-     load_u16(p, byte_off + 0u, le),
-     load_u16(p, byte_off + 2u, le),
-   );
+-  return vec2u(
+-    load_u16(p, byte_off + 0u, le),
+-    load_u16(p, byte_off + 2u, le),
+-  );
 -}}
-+}
- 
+-
 -fn raw_fetch_u16_3(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec3u {{
-+fn raw_fetch_u16_3(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec3u {
-   return vec3u(
-     load_u16(p, byte_off + 0u, le),
-     load_u16(p, byte_off + 2u, le),
-     load_u16(p, byte_off + 4u, le),
-   );
+-  return vec3u(
+-    load_u16(p, byte_off + 0u, le),
+-    load_u16(p, byte_off + 2u, le),
+-    load_u16(p, byte_off + 4u, le),
+-  );
 -}}
-+}
- 
+-
 -fn raw_fetch_u16_4(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec4u {{
-+fn raw_fetch_u16_4(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec4u {
-   return vec4u(
-     load_u16(p, byte_off + 0u, le),
-     load_u16(p, byte_off + 2u, le),
-     load_u16(p, byte_off + 4u, le),
-     load_u16(p, byte_off + 6u, le),
-   );
+-  return vec4u(
+-    load_u16(p, byte_off + 0u, le),
+-    load_u16(p, byte_off + 2u, le),
+-    load_u16(p, byte_off + 4u, le),
+-    load_u16(p, byte_off + 6u, le),
+-  );
 -}}
-+}
- 
+-
 -fn raw_fetch_f32_1(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> f32 {{
-+fn raw_fetch_f32_1(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> f32 {
-   return load_f32(p, byte_off, le);
+-  return load_f32(p, byte_off, le);
 -}}
-+}
- 
+-
 -fn raw_fetch_f32_2(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec2f {{
-+fn raw_fetch_f32_2(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec2f {
-   return vec2f(
-     load_f32(p, byte_off + 0u, le),
-     load_f32(p, byte_off + 4u, le),
-   );
+-  return vec2f(
+-    load_f32(p, byte_off + 0u, le),
+-    load_f32(p, byte_off + 4u, le),
+-  );
 -}}
-+}
- 
+-
 -fn raw_fetch_f32_3(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec3f {{
-+fn raw_fetch_f32_3(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec3f {
-   return vec3f(
-     load_f32(p, byte_off + 0u, le),
-     load_f32(p, byte_off + 4u, le),
-     load_f32(p, byte_off + 8u, le),
-   );
+-  return vec3f(
+-    load_f32(p, byte_off + 0u, le),
+-    load_f32(p, byte_off + 4u, le),
+-    load_f32(p, byte_off + 8u, le),
+-  );
 -}}
-+}
- 
+-
 -fn raw_fetch_f32_4(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec4f {{
-+fn raw_fetch_f32_4(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec4f {
-   return vec4f(
-     load_f32(p, byte_off + 0u, le),
-     load_f32(p, byte_off + 4u, le),
-     load_f32(p, byte_off + 8u, le),
-     load_f32(p, byte_off + 12u, le),
-   );
+-  return vec4f(
+-    load_f32(p, byte_off + 0u, le),
+-    load_f32(p, byte_off + 4u, le),
+-    load_f32(p, byte_off + 8u, le),
+-    load_f32(p, byte_off + 12u, le),
+-  );
 -}}
-+}
- 
+-
 -fn fetch_u8_1(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> f32 {{
-+fn fetch_u8_1(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> f32 {
-   let v = raw_fetch_u8_1(p, byte_off);
-   return f32(v) / f32(1u << frac);
+-  let v = raw_fetch_u8_1(p, byte_off);
+-  return f32(v) / f32(1u << frac);
 -}}
-+}
- 
+-
 -fn fetch_s8_1(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> f32 {{
-+fn fetch_s8_1(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> f32 {
-   let v = (bitcast<i32>(raw_fetch_u8_1(p, byte_off)) << 24) >> 24;
-   return f32(v) / f32(1u << frac);
+-  let v = (bitcast<i32>(raw_fetch_u8_1(p, byte_off)) << 24) >> 24;
+-  return f32(v) / f32(1u << frac);
 -}}
-+}
- 
+-
 -fn fetch_u8_2(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec2f {{
-+fn fetch_u8_2(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec2f {
-   let v = raw_fetch_u8_2(p, byte_off);
+-  let v = raw_fetch_u8_2(p, byte_off);
+-  return vec2f(v) / f32(1u << frac);
+-}}
+-
+-fn fetch_s8_2(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec2f {{
++fn fetch_s8_2(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec2f {
+   let v = (bitcast<vec2i>(raw_fetch_u8_2(p, byte_off)) << vec2u(24u)) >> vec2u(24u);
    return vec2f(v) / f32(1u << frac);
 -}}
 +}
-+
-+fn fetch_s8_2(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec2f {
-+  let v = (bitcast<vec2i>(raw_fetch_u8_2(p, byte_off)) << vec2u(24u)) >> vec2u(24u);
-+  return vec2f(v) / f32(1u << frac);
-+}
-+
+ 
+-fn fetch_u8_3(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec3f {{
 +fn fetch_u8_3(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec3f {
-+  let v = raw_fetch_u8_3(p, byte_off);
-+  return vec3f(v) / f32(1u << frac);
+   let v = raw_fetch_u8_3(p, byte_off);
+   return vec3f(v) / f32(1u << frac);
+-}}
 +}
-+
+ 
+-fn fetch_s8_3(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec3f {{
 +fn fetch_s8_3(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec3f {
-+  let v = (bitcast<vec3i>(raw_fetch_u8_3(p, byte_off)) << vec3u(24u)) >> vec3u(24u);
-+  return vec3f(v) / f32(1u << frac);
+   let v = (bitcast<vec3i>(raw_fetch_u8_3(p, byte_off)) << vec3u(24u)) >> vec3u(24u);
+   return vec3f(v) / f32(1u << frac);
+-}}
 +}
-+
+ 
+-fn fetch_u8_4(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec4f {{
 +fn fetch_u8_4(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec4f {
-+  let v = raw_fetch_u8_4(p, byte_off);
-+  return vec4f(v) / f32(1u << frac);
+   let v = raw_fetch_u8_4(p, byte_off);
+   return vec4f(v) / f32(1u << frac);
+-}}
 +}
-+
+ 
+-fn fetch_s8_4(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec4f {{
 +fn fetch_s8_4(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec4f {
-+  let v = (bitcast<vec4i>(raw_fetch_u8_4(p, byte_off)) << vec4u(24u)) >> vec4u(24u);
-+  return vec4f(v) / f32(1u << frac);
+   let v = (bitcast<vec4i>(raw_fetch_u8_4(p, byte_off)) << vec4u(24u)) >> vec4u(24u);
+   return vec4f(v) / f32(1u << frac);
+-}}
 +}
-+
+ 
+-fn fetch_u16_1(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> f32 {{
 +fn fetch_u16_1(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> f32 {
-+  let v = raw_fetch_u16_1(p, byte_off, le);
-+  return f32(v) / f32(1u << frac);
+   let v = raw_fetch_u16_1(p, byte_off, le);
+   return f32(v) / f32(1u << frac);
+-}}
 +}
-+
+ 
+-fn fetch_s16_1(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> f32 {{
 +fn fetch_s16_1(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> f32 {
-+  let v = bitcast<i32>(raw_fetch_u16_1(p, byte_off, le) << 16u) >> 16;
-+  return f32(v) / f32(1u << frac);
+   let v = bitcast<i32>(raw_fetch_u16_1(p, byte_off, le) << 16u) >> 16;
+   return f32(v) / f32(1u << frac);
+-}}
 +}
-+
+ 
+-fn fetch_u16_2(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec2f {{
 +fn fetch_u16_2(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec2f {
-+  let v = raw_fetch_u16_2(p, byte_off, le);
-+  return vec2f(v) / f32(1u << frac);
+   let v = raw_fetch_u16_2(p, byte_off, le);
+   return vec2f(v) / f32(1u << frac);
+-}}
 +}
-+
+ 
+-fn fetch_s16_2(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec2f {{
 +fn fetch_s16_2(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec2f {
-+  let v = (bitcast<vec2i>(raw_fetch_u16_2(p, byte_off, le)) << vec2u(16u)) >> vec2u(16u);
-+  return vec2f(v) / f32(1u << frac);
+   let v = (bitcast<vec2i>(raw_fetch_u16_2(p, byte_off, le)) << vec2u(16u)) >> vec2u(16u);
+   return vec2f(v) / f32(1u << frac);
+-}}
 +}
-+
+ 
+-fn fetch_u16_3(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec3f {{
 +fn fetch_u16_3(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec3f {
-+  let v = raw_fetch_u16_3(p, byte_off, le);
-+  return vec3f(v) / f32(1u << frac);
+   let v = raw_fetch_u16_3(p, byte_off, le);
+   return vec3f(v) / f32(1u << frac);
+-}}
 +}
-+
+ 
+-fn fetch_s16_3(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec3f {{
 +fn fetch_s16_3(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec3f {
-+  let v = (bitcast<vec3i>(raw_fetch_u16_3(p, byte_off, le)) << vec3u(16u)) >> vec3u(16u);
-+  return vec3f(v) / f32(1u << frac);
+   let v = (bitcast<vec3i>(raw_fetch_u16_3(p, byte_off, le)) << vec3u(16u)) >> vec3u(16u);
+   return vec3f(v) / f32(1u << frac);
+-}}
 +}
-+
+ 
+-fn fetch_u16_4(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec4f {{
 +fn fetch_u16_4(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec4f {
-+  let v = raw_fetch_u16_4(p, byte_off, le);
-+  return vec4f(v) / f32(1u << frac);
+   let v = raw_fetch_u16_4(p, byte_off, le);
+   return vec4f(v) / f32(1u << frac);
+-}}
 +}
-+
+ 
+-fn fetch_s16_4(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec4f {{
 +fn fetch_s16_4(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec4f {
-+  let v = (bitcast<vec4i>(raw_fetch_u16_4(p, byte_off, le)) << vec4u(16u)) >> vec4u(16u);
-+  return vec4f(v) / f32(1u << frac);
+   let v = (bitcast<vec4i>(raw_fetch_u16_4(p, byte_off, le)) << vec4u(16u)) >> vec4u(16u);
+   return vec4f(v) / f32(1u << frac);
+-}}
 +}
-+
+ 
+-fn fetch_f32_1(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> f32 {{
 +fn fetch_f32_1(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> f32 {
-+  return raw_fetch_f32_1(p, byte_off, le);
+   return raw_fetch_f32_1(p, byte_off, le);
+-}}
 +}
-+
+ 
+-fn fetch_f32_2(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec2f {{
 +fn fetch_f32_2(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec2f {
-+  return raw_fetch_f32_2(p, byte_off, le);
+   return raw_fetch_f32_2(p, byte_off, le);
+-}}
 +}
-+
+ 
+-fn fetch_f32_3(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec3f {{
 +fn fetch_f32_3(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec3f {
-+  return raw_fetch_f32_3(p, byte_off, le);
+   return raw_fetch_f32_3(p, byte_off, le);
+-}}
 +}
-+
+ 
+-fn fetch_f32_4(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec4f {{
 +fn fetch_f32_4(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec4f {
-+  return raw_fetch_f32_4(p, byte_off, le);
+   return raw_fetch_f32_4(p, byte_off, le);
+-}}
 +}
-+
+ 
+-fn fetch_rgb565(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec4f {{
 +fn fetch_rgb565(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec4f {
-+  let v = load_u16(p, byte_off, le);
-+  return vec4f(
-+    f32((v >> 11u) & 0x1Fu) / f32(0x1Fu),
-+    f32((v >>  5u) & 0x3Fu) / f32(0x3Fu),
-+    f32((v >>  0u) & 0x1Fu) / f32(0x1Fu),
-+    1.0,
-+  );
+   let v = load_u16(p, byte_off, le);
+   return vec4f(
+     f32((v >> 11u) & 0x1Fu) / f32(0x1Fu),
+@@ -1839,112 +1196,1046 @@ fn fetch_rgb565(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec4f {
+     f32((v >>  0u) & 0x1Fu) / f32(0x1Fu),
+     1.0,
+   );
+-}}
 +}
-+
+ 
+-fn fetch_rgb8(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec4f {{
 +fn fetch_rgb8(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec4f {
-+  let v = raw_fetch_u8_3(p, byte_off);
-+  return vec4f(f32(v.x), f32(v.y), f32(v.z), 255.0) / 255.0;
+   let v = raw_fetch_u8_3(p, byte_off);
+   return vec4f(f32(v.x), f32(v.y), f32(v.z), 255.0) / 255.0;
+-}}
 +}
 +
 +fn fetch_rgbx8(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec4f {
@@ -11923,41 +12038,25 @@ index 3671ed5..9ab74a0 100644
 +  let byte_space = in * 255.0;
 +  return (byte_space - floor(byte_space / 256.0) * 256.0) / 255.0;
 +}
- 
--fn fetch_s8_2(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec2f {{
--  let v = (bitcast<vec2i>(raw_fetch_u8_2(p, byte_off)) << vec2u(24u)) >> vec2u(24u);
--  return vec2f(v) / f32(1u << frac);
--}}
++
 +fn tev_overflow_vec3f(in: vec3f) -> vec3f {
 +  let byte_space = in * 255.0;
 +  return (byte_space - floor(byte_space / 256.0) * 256.0) / 255.0;
 +}
- 
--fn fetch_u8_3(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec3f {{
--  let v = raw_fetch_u8_3(p, byte_off);
--  return vec3f(v) / f32(1u << frac);
--}}
++
 +fn tev_overflow_vec4f(in: vec4f) -> vec4f {
 +  let byte_space = in * 255.0;
 +  return (byte_space - floor(byte_space / 256.0) * 256.0) / 255.0;
 +}
 +)""";
- 
--fn fetch_s8_3(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec3f {{
--  let v = (bitcast<vec3i>(raw_fetch_u8_3(p, byte_off)) << vec3u(24u)) >> vec3u(24u);
--  return vec3f(v) / f32(1u << frac);
--}}
++
 +ShaderSource build_shader_source(const ShaderConfig& config) noexcept {
 +  ZoneScoped;
 +  const auto hash = xxh3_hash(config);
 +  const auto info = build_shader_info(config);
 +  if (EnableDebugPrints && !g_seenShaders.contains(hash)) {
 +    g_seenShaders.insert(hash);
- 
--fn fetch_u8_4(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec4f {{
--  let v = raw_fetch_u8_4(p, byte_off);
--  return vec4f(v) / f32(1u << frac);
--}}
++
 +    Log.info("Shader config (hash {:x}):", hash);
 +    {
 +      for (int i = 0; i < config.tevStageCount; ++i) {
@@ -12021,11 +12120,7 @@ index 3671ed5..9ab74a0 100644
 +      Log.info("  fogType: {}", config.fogType);
 +    }
 +  }
- 
--fn fetch_s8_4(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec4f {{
--  let v = (bitcast<vec4i>(raw_fetch_u8_4(p, byte_off)) << vec4u(24u)) >> vec4u(24u);
--  return vec4f(v) / f32(1u << frac);
--}}
++
 +  std::string vtxStructs, fragStructs;
 +  // dolnative: the fragment stage's uniforms come first, the vertex one's after them, and each stage has a source of its own
 +  // that only holds what it reads: many shaders share one of their two halves, compiled once then (pipeline.cpp)
@@ -12036,11 +12131,7 @@ index 3671ed5..9ab74a0 100644
 +  std::string vtxXfrAttrsPre;
 +  std::string vtxXfrAttrs;
 +  size_t vtxOutIdx = 0;
- 
--fn fetch_u16_1(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> f32 {{
--  let v = raw_fetch_u16_1(p, byte_off, le);
--  return f32(v) / f32(1u << frac);
--}}
++
 +  // Load points for line/point expansion
 +  std::string_view vidxAttr = "vidx"sv;
 +  if (config.lineMode != 0) {
@@ -12104,13 +12195,9 @@ index 3671ed5..9ab74a0 100644
 +    }
 +    vidxAttr = "in_vidx"sv;
 +  } else if (info.dynamicMtxIdx && config.attrs[GX_VA_PNMTXIDX].attrType == GX_NONE) {
-+    vtxXfrAttrsPre += "\n    let in_pnmtxidx = ubuf.current_pnmtx;";
++    vtxXfrAttrsPre += "\n    let in_pnmtxidx = ubuf.current_pnmtx & 0xFFu;";
 +  }
- 
--fn fetch_s16_1(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> f32 {{
--  let v = bitcast<i32>(raw_fetch_u16_1(p, byte_off, le) << 16u) >> 16;
--  return f32(v) / f32(1u << frac);
--}}
++
 +  // Load vertex attributes
 +  for (GXAttr attr = GX_VA_PNMTXIDX; attr <= GX_VA_TEX7; attr = static_cast<GXAttr>(attr + 1)) {
 +    const auto attrType = config.attrs[attr].attrType;
@@ -12140,11 +12227,7 @@ index 3671ed5..9ab74a0 100644
 +    vtxXfrAttrsPre += fmt::format("\n    let {} = {};", nbt_slice_local(NbtSlice::T),
 +                                  attr_load_nbt_slice(config, NbtSlice::T, vidxAttr));
 +  }
- 
--fn fetch_u16_2(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec2f {{
--  let v = raw_fetch_u16_2(p, byte_off, le);
--  return vec2f(v) / f32(1u << frac);
--}}
++
 +  if (config.lineMode == 0) {
 +    vtxXfrAttrsPre += fmt::format(
 +        "\n    let mv_pos = vec4f({}, 1.0) * {};"
@@ -12196,6 +12279,15 @@ index 3671ed5..9ab74a0 100644
 +    vtxXfrAttrsPre += "\n    out.pos.z += out.pos.w;"
 +                      "\n    if (out.pos.z < 0.0 && out.pos.z > out.pos.w * -0.0000005) { out.pos.z = 0.0; }";
 +  }
++  // dolnative: a depth range pushed past the end of the console's, which takes it and cuts at the end (Sonic The Fighters
++  // sets its floors 17 steps behind the shadows lying on them); WebGPU's stops there, so the vertices are moved
++  vtxXfrAttrsPre += fmt::format(
++      "\n    let pushed = f32(bitcast<i32>(ubuf.current_pnmtx) >> 8u) / 16777215.0;"
++      "\n    if (pushed != 0.0) {{"
++      "\n      let z = out.pos.z {} pushed * out.pos.w;"
++      "\n      out.pos.z = select(z, clamp(z, min(out.pos.z, 0.0), max(out.pos.z, out.pos.w)), out.pos.w > 0.0);"
++      "\n    }}",
++      UseReversedZ ? "-" : "+");
 +  const std::string_view nrmMtxExpr = info.dynamicMtxIdx ? "ubuf.nrm_mtx[in_pnmtxidx]"sv : "ubuf.nrm_mtx"sv;
 +  vtxXfrAttrsPre += fmt::format(
 +      "\n    let nrm_tmp = vec4f({}, 0.0) * {};"
@@ -12205,11 +12297,7 @@ index 3671ed5..9ab74a0 100644
 +    vtxOutAttrs += fmt::format("\n    @location({}) nrm: vec3f,", vtxOutIdx++);
 +    vtxXfrAttrsPre += "\n    out.nrm = mv_nrm;";
 +  }
- 
--fn fetch_s16_2(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec2f {{
--  let v = (bitcast<vec2i>(raw_fetch_u16_2(p, byte_off, le)) << vec2u(16u)) >> vec2u(16u);
--  return vec2f(v) / f32(1u << frac);
--}}
++
 +  vtxUniforms += "\n    proj: mat4x4f,";
 +  if (info.dynamicMtxIdx) {
 +    vtxUniforms += fmt::format("\n    postex_mtx: array<mat3x4f, {}>,", MaxPnMtx + MaxTexMtx + 1); // GX_IDENTITY last
@@ -12224,11 +12312,7 @@ index 3671ed5..9ab74a0 100644
 +  }
 +  std::string fragmentFnPre;
 +  std::string fragmentFn;
- 
--fn fetch_u16_3(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec3f {{
--  let v = raw_fetch_u16_3(p, byte_off, le);
--  return vec3f(v) / f32(1u << frac);
--}}
++
 +  static std::array regName{"prev"sv, "tevreg0"sv, "tevreg1"sv, "tevreg2"sv};
 +  std::array<bool, 4> rgbUnit{false, false, false, false};
 +  std::array<bool, 4> alphaUnit{false, false, false, false};
@@ -12258,11 +12342,7 @@ index 3671ed5..9ab74a0 100644
 +    rgbUnit[stage.colorOp.outReg] = stage.colorOp.clamp;
 +    alphaUnit[stage.alphaOp.outReg] = stage.alphaOp.clamp;
 +  }
- 
--fn fetch_s16_3(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec3f {{
--  let v = (bitcast<vec3i>(raw_fetch_u16_3(p, byte_off, le)) << vec3u(16u)) >> vec3u(16u);
--  return vec3f(v) / f32(1u << frac);
--}}
++
 +  bool prevOutUnit = false;
 +  {
 +    const auto& lastStage = config.tevStages[config.tevStageCount - 1];
@@ -12276,11 +12356,7 @@ index 3671ed5..9ab74a0 100644
 +    }
 +    prevOutUnit = rgbUnit[0] && alphaUnit[0];
 +  }
- 
--fn fetch_u16_4(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec4f {{
--  let v = raw_fetch_u16_4(p, byte_off, le);
--  return vec4f(v) / f32(1u << frac);
--}}
++
 +  if (info.loadsTevReg.test(0)) {
 +    fragUniforms += "\n    tevprev: vec4f,";
 +    fragmentFnPre += "\n    var prev = ubuf.tevprev;";
@@ -12295,11 +12371,7 @@ index 3671ed5..9ab74a0 100644
 +      fragmentFnPre += fmt::format("\n    var tevreg{0}: vec4f;", i - 1);
 +    }
 +  }
- 
--fn fetch_s16_4(p: ptr<storage, array<u32>>, byte_off: u32, frac: u32, le: bool) -> vec4f {{
--  let v = (bitcast<vec4i>(raw_fetch_u16_4(p, byte_off, le)) << vec4u(16u)) >> vec4u(16u);
--  return vec4f(v) / f32(1u << frac);
--}}
++
 +  if (info.lightingEnabled) {
 +    vtxUniforms += fmt::format(FMT_STRING(R"""(
 +    lights: array<Light, {}>,
@@ -12325,18 +12397,12 @@ index 3671ed5..9ab74a0 100644
 +    out.mv_nrm = mv_nrm;)"""));
 +    }
 +  }
- 
--fn fetch_f32_1(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> f32 {{
--  return raw_fetch_f32_1(p, byte_off, le);
--}}
++
 +  for (int i = 0; i < info.sampledColorChannels.size(); ++i) {
 +    if (!info.sampledColorChannels.test(i)) {
 +      continue;
 +    }
- 
--fn fetch_f32_2(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec2f {{
--  return raw_fetch_f32_2(p, byte_off, le);
--}}
++
 +    const auto& cc = config.colorChannels[i];
 +    const auto& cca = config.colorChannels[i + GX_ALPHA0];
 +    if (cc.lightingEnabled && cc.ambSrc == GX_SRC_REG) {
@@ -12351,10 +12417,7 @@ index 3671ed5..9ab74a0 100644
 +    if (cca.matSrc == GX_SRC_REG) {
 +      vtxUniforms += fmt::format("\n    cc{0}a_mat: vec4f,", i);
 +    }
- 
--fn fetch_f32_3(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec3f {{
--  return raw_fetch_f32_3(p, byte_off, le);
--}}
++
 +    // Output vertex color if necessary
 +    if (UsePerPixelLighting) {
 +      if ((cc.lightingEnabled && cc.ambSrc == GX_SRC_VTX) || cc.matSrc == GX_SRC_VTX ||
@@ -12363,10 +12426,7 @@ index 3671ed5..9ab74a0 100644
 +        vtxXfrAttrs += fmt::format("\n    out.clr{} = {};", i, vtx_attr(config, static_cast<GXAttr>(GX_VA_CLR0 + i)));
 +      }
 +    }
- 
--fn fetch_f32_4(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec4f {{
--  return raw_fetch_f32_4(p, byte_off, le);
--}}
++
 +    if (UsePerPixelLighting) {
 +      fragmentFnPre += fmt::format("\n    var rast{}: vec4f;", i);
 +      fragmentFnPre += lighting_func(config, cc, i, false);
@@ -12553,16 +12613,7 @@ index 3671ed5..9ab74a0 100644
 +    std::string uvIn;
 +    if (needsTevTexCoord) {
 +      fragmentFnPre += fmt::format("\n    // TEV stage {} indirect", i);
- 
--fn fetch_rgb565(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec4f {{
--  let v = load_u16(p, byte_off, le);
--  return vec4f(
--    f32((v >> 11u) & 0x1Fu) / f32(0x1Fu),
--    f32((v >>  5u) & 0x3Fu) / f32(0x3Fu),
--    f32((v >>  0u) & 0x1Fu) / f32(0x1Fu),
--    1.0,
--  );
--}}
++
 +      // Apply indirect texture matrix (produces a texel-space offset)
 +      std::string indirectOffsetTexel;
 +      if (needsIndirectCoord && hasIndirectStage) {
@@ -12588,11 +12639,7 @@ index 3671ed5..9ab74a0 100644
 +          fragmentFnPre += fmt::format("\n    var ind{0}_coord = floor(t_IndTexCoord{1}{2});", i,
 +                                       underlying(stage.indTexStage), fmtShift);
 +        }
- 
--fn fetch_rgb8(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec4f {{
--  let v = raw_fetch_u8_3(p, byte_off);
--  return vec4f(f32(v.x), f32(v.y), f32(v.z), 255.0) / 255.0;
--}}
++
 +        if (stage.indTexBiasSel != GX_ITB_NONE) {
 +          auto bias = stage.indTexFormat == GX_ITF_8 ? "-128.0"sv : "1.0"sv;
 +          auto biasS = "0.0"sv, biasT = "0.0"sv, biasU = "0.0"sv;
@@ -12953,7 +13000,8 @@ index 3671ed5..9ab74a0 100644
 +    return fmt::format(R"""(
  struct Uniform {{
      vtx_start: u32,
-     current_pnmtx: u32,
+-    current_pnmtx: u32,
++    current_pnmtx: u32, // and above its 8 bits, the depth steps the viewport is pushed past the range
      render_viewport_size: vec2f,
      logical_viewport_size: vec2f,
 -    pad: vec2u,
@@ -13051,7 +13099,7 @@ index 3671ed5..9ab74a0 100644
 +}
  } // namespace aurora::gx
 diff --git a/lib/gx/shader_info.cpp b/lib/gx/shader_info.cpp
-index bb9ddec..d61487b 100644
+index bb9ddec..d6b74b2 100644
 --- a/lib/gx/shader_info.cpp
 +++ b/lib/gx/shader_info.cpp
 @@ -1,9 +1,607 @@
@@ -14012,7 +14060,15 @@ index bb9ddec..d61487b 100644
    case GX_TO_ZERO:
      return 0.f;
    case GX_TO_SIXTEENTH:
-@@ -381,10 +1032,53 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
+@@ -376,15 +1027,60 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
+   buf.reserve_extra(info.uniformSize);
+ 
+   buf.append(vtxStart);
+-  buf.append(g_gxState.currentPnMtx);
++  const auto& vp = g_gxState.renderViewport; // what of it is past the console's (shader.cpp), in its steps
++  const float past = vp.zfar > 1.f ? vp.zfar - 1.f : vp.znear < 0.f ? vp.znear : 0.f;
++  buf.append<u32>(g_gxState.currentPnMtx | static_cast<u32>(std::lround(std::clamp(past, -.5f, .49f) * 16777215.f)) << 8);
+   buf.append<f32>(g_gxState.renderViewport.width);
    buf.append<f32>(g_gxState.renderViewport.height);
    buf.append<f32>(g_gxState.logicalViewport.width);
    buf.append<f32>(g_gxState.logicalViewport.height);
@@ -14067,7 +14123,7 @@ index bb9ddec..d61487b 100644
    if (info.lineMode != 0) {
      if (info.lineMode == 3) { // GX_POINTS
        buf.append<f32>(static_cast<f32>(g_gxState.pointSize) / 6.f);
-@@ -398,25 +1092,145 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
+@@ -398,25 +1094,145 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
        buf.append<u32>(line_texcoord_mask());
      }
    }
@@ -14226,7 +14282,7 @@ index bb9ddec..d61487b 100644
    if (info.lightingEnabled) {
      // Lights
      static_assert(sizeof(g_gxState.lights) == 80 * GX::MaxLights);
-@@ -447,41 +1261,36 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
+@@ -447,41 +1263,36 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
        buf.append(ccsa.matColor);
      }
    }
