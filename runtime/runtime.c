@@ -109,6 +109,8 @@ uint64_t ppc_timebase(PPCContext* ctx) {
        the game gives up (F-Zero GX gives AX's callback 100 ms, then drops its sound pack) */
     static long long seen[2];
     ppc_loop(ctx, seen);
+    extern void ppc_clock_read(PPCContext* c, uint64_t now);
+    ppc_clock_read(ctx, ppc_clock());
     return ppc_clock();
 }
 

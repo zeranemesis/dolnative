@@ -522,7 +522,26 @@ void ppc_poll_wait(PPCContext* c, long long* seen) {
     seen[0] = last_wait, seen[1] = 0;
 }
 
-void ppc_spin(PPCContext* c) {
+static void spin(PPCContext* c, int hz); /* sleeps a hz-th of a second at most */
+void ppc_spin(PPCContext* c) { spin(c, 1000); }
+
+/* The time read again and again, less than 3 us apart, for 0.2 ms: a loop that only waits for an hour (Sonic R holds its
+   30 images a second so, 70 % of a processor for nothing). It sleeps until 1 ms before the hour the last two such loops
+   lead to expect, and reads on from there: its end comes no later than on the console */
+void ppc_clock_read(PPCContext* c, uint64_t now) {
+    static uint64_t from, last, in, end, every; /* 40.5 MHz; in: last seen in a loop; end, every: the last one's, and how
+                                                   long after the one before */
+    if (now - last > 120) from = now;
+    last = now;
+    if (now - from < 8100) return;
+    if (now - in > 81000) every = in - end, end = in; /* 2 ms away: another loop, not an interrupt in the same one */
+    in = now;
+    if (now - end + 40500 >= every || inside || !(c->msr & 0x8000)) return;
+    spin(c, 4000);
+    in = last = ppc_clock();
+}
+
+static void spin(PPCContext* c, int hz) {
     if (inside) { ppc_park(); Sleep(0); ppc_unpark(); return; } /* an interrupt handler that spins itself */
     Thread* me = cur;
     if (!me) return;
@@ -539,8 +558,8 @@ void ppc_spin(PPCContext* c) {
     LARGE_INTEGER now, freq;
     QueryPerformanceFrequency(&freq);
     QueryPerformanceCounter(&now);
-    LONGLONG wait = next ? next - now.QuadPart : freq.QuadPart / 1000;
-    if (wait > freq.QuadPart / 1000) wait = freq.QuadPart / 1000; /* a file read or the sound may end sooner */
+    LONGLONG wait = next ? next - now.QuadPart : freq.QuadPart / hz;
+    if (wait > freq.QuadPart / hz) wait = freq.QuadPart / hz; /* a file read or the sound may end sooner */
     ppc_park();
     idle_wait(wait, freq.QuadPart, NULL);
     ppc_unpark();
