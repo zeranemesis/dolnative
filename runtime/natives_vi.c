@@ -1010,11 +1010,11 @@ PPC_NATIVE(VIWaitForRetrace) {
             return;
         }
     }
-    extern void thread_sleep_until(LONGLONG deadline);
+    extern void thread_sleep_until(PPCContext* c, LONGLONG deadline);
     clock_init();
     uint32_t target = retrace_count + 1;
     LONGLONG t0 = qpc();
-    thread_sleep_until(field_time(target)); /* lets go of the guest lock while idle */
+    thread_sleep_until(c, field_time(target)); /* lets go of the guest lock while idle */
     perf_sleep += qpc() - t0;
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
@@ -1074,7 +1074,7 @@ double vi_sim_step(double sim_hz, double target_fps) {
    while keeping the console's VI retrace counter, callbacks, alarms and audio on the authentic 50/59.94 Hz
    real-time clock so game timers, movies and sound never speed up. */
 void vi_wait_target_fps(PPCContext* c, double target_fps) {
-    extern void thread_sleep_until(LONGLONG deadline);
+    extern void thread_sleep_until(PPCContext* c, LONGLONG deadline);
     static LARGE_INTEGER vstart;
     static uint64_t vframe;
     static double vfps;
@@ -1089,7 +1089,7 @@ void vi_wait_target_fps(PPCContext* c, double target_fps) {
     LONGLONG spin_margin = freq.QuadPart / 2500; /* 0.4 ms hybrid spin-wait for rock-solid frame pacing */
     LONGLONG t0 = qpc();
     if (deadline - t0 > spin_margin)
-        thread_sleep_until(deadline - spin_margin);
+        thread_sleep_until(c, deadline - spin_margin);
     LARGE_INTEGER now;
     do {
         QueryPerformanceCounter(&now);

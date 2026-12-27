@@ -25,13 +25,13 @@ PPC_NATIVE(hsd_803AAA48) {
 /* Melee's main loop polls this count of pad samples, which a 60 Hz alarm adds to: a real wait when there are none. */
 extern void g_lb_80019894_orig(PPCContext* c);
 PPC_NATIVE(lb_80019894) {
-    extern void thread_sleep_until(LONGLONG deadline);
+    extern void thread_sleep_until(PPCContext* c, LONGLONG deadline);
     g_lb_80019894_orig(c);
     if (c->r[3]) return;
     LARGE_INTEGER now, freq;
     QueryPerformanceCounter(&now);
     QueryPerformanceFrequency(&freq);
-    thread_sleep_until(now.QuadPart + freq.QuadPart / 1000);
+    thread_sleep_until(c, now.QuadPart + freq.QuadPart / 1000);
     g_lb_80019894_orig(c);
 }
 
@@ -39,7 +39,7 @@ PPC_NATIVE(lb_80019894) {
    game froze loading a fight now and then). */
 extern void g_lb_800195D0_orig(PPCContext* c);
 PPC_NATIVE(lb_800195D0) {
-    extern void thread_sleep_until(LONGLONG deadline);
+    extern void thread_sleep_until(PPCContext* c, LONGLONG deadline);
     static LONGLONG slept;
     unsigned run = ppc_deferred_run; /* counted from here: the game's function asks for the drive's state, which already runs what is due */
     g_lb_800195D0_orig(c);
@@ -52,7 +52,7 @@ PPC_NATIVE(lb_800195D0) {
     /* a read has just ended: the loop looks at once. It slept 2 ms after each file, and a scene reads some twenty of them
        one after the other. The alarms still come every 8 ms */
     if (ppc_deferred_run != run && now.QuadPart - slept < freq.QuadPart / 125) return;
-    thread_sleep_until(now.QuadPart + freq.QuadPart / 1000);
+    thread_sleep_until(c, now.QuadPart + freq.QuadPart / 1000);
     QueryPerformanceCounter(&now);
     slept = now.QuadPart;
 }

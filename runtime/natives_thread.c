@@ -246,7 +246,10 @@ static void idle_wait(LONGLONG ticks, LONGLONG freq, HANDLE event) {
 }
 
 static void waited(void);
-static void block(void) {
+/* c is the sleeping thread's own context, as its natives got it: read through cur->ctx, clang took it for another object
+   than their restrict c and dropped the store of r1 before the call, so an interrupt ran over the frame of the sleeping
+   function (Sonic Gems gave its programs a garbage language) */
+static void block(PPCContext* c) {
     waited();
     static LARGE_INTEGER freq;
     if (!freq.QuadPart) QueryPerformanceFrequency(&freq);
@@ -260,19 +263,19 @@ static void block(void) {
         if (disc_ready()) continue;
         if (!cpu_idle) {
             cpu_idle = 1;
-            call_switch_cb(cur->ctx, cur->guest, 0);
+            call_switch_cb(c, cur->guest, 0);
         }
-        ppc_run_deferred(cur->ctx); /* a DVD or GX callback may wake someone, as an interrupt would */
+        ppc_run_deferred(c); /* a DVD or GX callback may wake someone, as an interrupt would */
         /* the retrace interrupt also comes while every thread waits (TP: the main loop waits for a message
            its retrace callback sends) */
         extern LONGLONG vi_idle(PPCContext* c);
-        LONGLONG field = vi_idle(cur->ctx);
+        LONGLONG field = vi_idle(c);
         if (field && (!next || field < next)) next = field;
         extern LONGLONG ai_poll(PPCContext* c);
-        LONGLONG block_at = ai_poll(cur->ctx); /* the AI interrupt (sound without MusyX) */
+        LONGLONG block_at = ai_poll(c); /* the AI interrupt (sound without MusyX) */
         if (block_at && (!next || block_at < next)) next = block_at;
         extern LONGLONG alarm_poll(PPCContext* c, uint32_t thread_context);
-        LONGLONG alarm_at = alarm_poll(cur->ctx, cur->guest); /* OSAlarm (decrementer) */
+        LONGLONG alarm_at = alarm_poll(c, cur->guest); /* OSAlarm (decrementer) */
         if (alarm_at && (!next || alarm_at < next)) next = alarm_at;
         if (runnable(cur)) {
             switch_to(cur);
@@ -281,7 +284,7 @@ static void block(void) {
         if (pick(cur)) continue;
         if (!next && spins > 1000) {
             thread_dump();
-            ppc_fatal(cur->ctx, cur->guest, "every thread is waiting: deadlock");
+            ppc_fatal(c, cur->guest, "every thread is waiting: deadlock");
         }
         static int initialized;
         static HANDLE wake;
@@ -307,12 +310,12 @@ static void block(void) {
 }
 
 /* The current thread sleeps until a host time (VIWaitForRetrace): the other threads run meanwhile. */
-void thread_sleep_until(LONGLONG deadline) {
+void thread_sleep_until(PPCContext* c, LONGLONG deadline) {
     cur->state = WAITING;
     cur->wait_queue = 0;
     cur->wake_at = deadline;
     sync(cur);
-    block();
+    block(c);
     waited();
 }
 
@@ -350,12 +353,12 @@ static LONGLONG interrupts(PPCContext* c, Thread* me) {
    more than the 1 ms given then). The console takes tens of milliseconds: here until they all wait, 20 ms at most. */
 void thread_disc_wait(PPCContext* c, LONGLONG due) {
     if (inside || !cur || c != cur->ctx || sched_disabled || !(c->msr & 0x8000)) return;
-    if (due) { thread_sleep_until(due); return; } /* the original console's drive */
+    if (due) { thread_sleep_until(c, due); return; } /* the original console's drive */
     LARGE_INTEGER now, freq;
     QueryPerformanceFrequency(&freq);
     QueryPerformanceCounter(&now);
     cur->disc = 1;
-    thread_sleep_until(now.QuadPart + freq.QuadPart / 50);
+    thread_sleep_until(c, now.QuadPart + freq.QuadPart / 50);
     cur->disc = 0;
 }
 
@@ -644,7 +647,7 @@ PPC_NATIVE(OSSuspendThread) {
     if (!t) ppc_fatal(c, c->r[3], "OSSuspendThread on an unknown thread");
     int old = t->suspend++;
     sync(t);
-    if (t == cur) block();
+    if (t == cur) block(c);
     c->r[3] = (uint32_t)old;
 }
 
@@ -652,7 +655,7 @@ PPC_NATIVE(OSSleepThread) {
     cur->state = WAITING;
     cur->wait_queue = c->r[3];
     sync(cur);
-    block();
+    block(c);
 }
 
 PPC_NATIVE(OSWakeupThread) {
@@ -690,7 +693,7 @@ PPC_NATIVE(OSExitThread) {
     sync(cur);
     c->r[3] = cur->guest + T_JOIN;
     g_OSWakeupThread(c);
-    block();
+    block(c);
     ppc_fatal(c, cur->guest, "a finished thread was scheduled again");
 }
 
