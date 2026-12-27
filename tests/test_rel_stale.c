@@ -3,6 +3,11 @@
 #ifndef REL_C
 #define REL_C "../runtime/rel.c"
 #endif
+#ifndef _WIN32 // the game's own functions, below, are in this file too: no weak names to give way to them
+#include "../runtime/ppc.h"
+#undef PPC_NATIVE_LATE
+#define PPC_NATIVE_LATE PPC_NATIVE
+#endif
 #include REL_C
 
 static uint8_t memory[PPC_MEM_SIZE];

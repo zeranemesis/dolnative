@@ -75,7 +75,7 @@ class Langues(unittest.TestCase):
                     words = re.search("[A-Za-z]{2}", text) if inside else for_people(text) and not text[0].islower()  # a step's name in the log
                     if words and not before.endswith("==") and text not in texts.rows():
                         missing.append((path, line, text))
-                elif for_people(text) and not re.search(r"printf\((stderr,)?$|==$|with\($|_wgetenv\($|find\($|include$|getValueW", before):
+                elif for_people(text) and not re.search(r"printf\((stderr,)?$|==$|with\($|_wgetenv\($|popen\($|find\($|include$|getValueW", before):
                     left.append((path, line, text))
         self.assertEqual(missing, [])
         self.assertEqual(left, [])

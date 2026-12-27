@@ -537,14 +537,14 @@ static DWORD WINAPI code_ahead(void* arg) {
     return 0;
 }
 
-/* Where the player's files go: Linux says it with its own names. APPDATA: codes.cpp */
+/* Where the player's files go: Linux says it with its own names. As tools/system.py does. */
 static void own_folders(void) {
     const char *data = getenv("XDG_DATA_HOME"), *home = getenv("HOME");
     char path[MAX_PATH];
     if (data && *data == '/') snprintf(path, sizeof path, "%s", data);
     else if (home && *home) snprintf(path, sizeof path, "%s/.local/share", home);
     else return;
-    setenv("APPDATA", path, 0);
+    setenv("APPDATA", path, 0), setenv("LOCALAPPDATA", path, 0);
 }
 #endif
 

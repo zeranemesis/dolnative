@@ -22,6 +22,9 @@
 #include <deque>
 #include <map>
 #include <mutex>
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
 #include <string>
 #include <thread>
 #include <vector>
@@ -40,10 +43,13 @@ static char g_name[128], g_password[128]; // the login form; the password is wip
 // ---- settings: the session token, never the password
 static std::string ini_path() {
   const char* base = std::getenv("LOCALAPPDATA");
-  return base ? std::string(base) + "\\dolnative\\retroachievements.ini" : std::string();
+  return base ? std::string(base) + "/dolnative/retroachievements.ini" : std::string();
 }
 static void save_login(const char* user, const char* token) {
   if (FILE* f = std::fopen(ini_path().c_str(), "w")) {
+#ifndef _WIN32
+    fchmod(fileno(f), 0600); // the other users of this computer have no business in it, as in Windows' folder
+#endif
     if (user && token) std::fprintf(f, "user=%s\ntoken=%s\n", user, token);
     std::fclose(f);
   }

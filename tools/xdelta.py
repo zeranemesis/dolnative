@@ -6,15 +6,14 @@ header, an Adler-32 per window, LZMA sections).
 
 A patch comes from anywhere: every size and address it gives is checked, and nothing it says names a file to write.
 """
-import ctypes
 import lzma
 import mmap
-import msvcrt
 import os
 import shutil
 import sys
 import zlib
 
+import system
 from texts import T
 
 MAGIC = b"\xd6\xc3\xc4\x00"
@@ -288,9 +287,7 @@ def apply(patch, source, dest, progress=lambda percent: None):
     part, done, shown = dest + ".part", 0, -1
     try:
         with open(source, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m, open(part, "w+b") as out:
-            # FSCTL_SET_SPARSE; refused by a disk that is not NTFS: the holes are then plain zeros
-            ctypes.windll.kernel32.DeviceIoControl(ctypes.c_void_p(msvcrt.get_osfhandle(out.fileno())), 0x900C4, None, 0,
-                                                   None, 0, ctypes.byref(ctypes.c_ulong()), None)
+            system.allow_holes(out)
             for made in decode(patch, m, out):
                 write_sparse(out, made)
                 done += len(made)

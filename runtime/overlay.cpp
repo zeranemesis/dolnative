@@ -74,8 +74,13 @@ static const char* kMsaaShown[] = {"Désactivé", "4×"};
 static const char* kAnisoNames[] = {"1", "2", "4", "8", "16"};
 static const char* kAnisoShown[] = {"Désactivé", "2×", "4×", "8×", "16×"};
 static const char* kPresetShown[] = {"Personnalisée", "Éco (2×)", "Équilibré (3×)", "Ultra (4×)"};
+#ifdef _WIN32
 static const char* kBackendNames[] = {"d3d12", "d3d11", "vulkan"};
 static const char* kBackendShown[] = {"Automatique", "Direct3D 11", "Vulkan"};
+#else
+static const char* kBackendNames[] = {"vulkan"}; // no choice: its row is not shown
+static const char* kBackendShown[] = {"Vulkan"};
+#endif
 static const char* kVolumeNames[] = {"100", "0", "10", "20", "30", "40", "50", "60", "70", "80", "90"}; // the first one: nothing asked
 static const char* kSwitchNames[] = {"0", "1"};
 
@@ -89,7 +94,7 @@ template <size_t N> static int index_of(const char* const (&names)[N], const cha
 static void save_setting(const char* key, const char* value) {
   const char* base = std::getenv("LOCALAPPDATA");
   if (!base) return;
-  const std::string path = std::string(base) + "\\dolnative\\menu.json";
+  const std::string path = std::string(base) + "/dolnative/menu.json";
   std::ifstream in(path, std::ios::binary);
   if (!in) return; // no game menu: the change lasts until the game closes
   std::string text((std::istreambuf_iterator<char>(in)), {});
@@ -189,20 +194,35 @@ static void change(int o, int delta) {
   g_set[PRESET] = preset_of();
 }
 
+// The system's letters, for what the menu's own lack; empty: none found
+static std::string system_font() {
+#ifdef _WIN32
+  const char* windir = std::getenv("WINDIR");
+  return std::string(windir ? windir : "C:\\Windows") + "\\Fonts\\segoeui.ttf";
+#else
+  std::string path;
+  if (FILE* f = popen("fc-match -f '%{file}' 'DejaVu Sans:charset=2190' 2>/dev/null", "r")) {
+    for (int c; (c = std::fgetc(f)) != EOF;) path += char(c);
+    pclose(f);
+  }
+  const size_t dot = path.rfind('.'); // of what ImGui reads
+  return dot != std::string::npos && (path.substr(dot) == ".ttf" || path.substr(dot) == ".ttc") ? path : "";
+#endif
+}
+
 // Aurora's ImGui setup, before its font atlas is built: a font with the accents, keyboard and gamepad navigation
 extern "C" void overlay_imgui_init(const AuroraWindowSize* size) {
   ImGuiIO& io = ImGui::GetIO();
   io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
   io.IniFilename = nullptr; // nothing to remember between sessions
   const float scale = size && size->scale > 0 ? size->scale : 1.f;
-  const char* windir = std::getenv("WINDIR");
-  const std::string font = std::string(windir ? windir : "C:\\Windows") + "\\Fonts\\segoeui.ttf";
+  const std::string font = system_font();
   if (FILE* f = std::fopen(font.c_str(), "rb")) {
     std::fclose(f);
     // Latin-1, the dashes, quotes and ellipsis (U+2010-2030), the arrows, the check mark (achievements)
     static const ImWchar ranges[] = {0x0020, 0x00FF, 0x2010, 0x2030, 0x2190, 0x2192, 0x2713, 0x2713, 0};
     io.Fonts->AddFontFromFileTTF(font.c_str(), 19.f * scale, nullptr, ranges);
-    const std::string symbols = std::string(windir ? windir : "C:\\Windows") + "\\Fonts\\seguisym.ttf";
+    const std::string symbols = font.substr(0, font.find_last_of("/\\") + 1) + "seguisym.ttf"; // (Windows')
     if (FILE* s = std::fopen(symbols.c_str(), "rb")) { // ✓ when Segoe UI lacks it
       std::fclose(s);
       ImFontConfig merge;
@@ -419,7 +439,11 @@ enum { RESUME, IMAGE, SMOOTH, SOUND, KEYS, CODES, SUCCESS, RESTART, QUIT, kPages
 static const char* kPageShown[] = {"Reprendre", "Affichage", "Fluidité", "Son", "Commandes", "Codes", "Succès", "Redémarrer", "Quitter le jeu"};
 static constexpr uint32_t kPageColor[] = {0x54CC88, 0x46D0BE, 0x8A88EE, 0xF27694, 0x54DEDC, 0xD6D65C, 0xF0B44C, 0xFA8E78, 0xF87470};
 static constexpr int kImageRows[] = {PRESET, SCALE, ASPECT, SIDES, FILTER, FULLSCREEN, MSAA, ANISOTROPY, CONSOLE};
+#ifdef _WIN32
 static constexpr int kSmoothRows[] = {TARGET_FPS, VSYNC, PAL60, FPS, BACKEND};
+#else
+static constexpr int kSmoothRows[] = {TARGET_FPS, VSYNC, PAL60, FPS};
+#endif
 static constexpr int kSoundRows[] = {VOLUME, QUIET_AWAY};
 struct Rows { const int* at; int count; };
 static Rows rows_of(int page) {

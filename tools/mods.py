@@ -27,7 +27,6 @@ Room on the disk: never listed for removal, the discs of the user and what is un
 """
 import collections
 import contextlib
-import ctypes
 import hashlib
 import html.parser
 import json
@@ -47,6 +46,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import disc  # noqa: E402
 import nkit  # noqa: E402
 import rarc  # noqa: E402
+import system  # noqa: E402
 from texts import T, language  # noqa: E402
 import xdelta  # noqa: E402
 
@@ -79,9 +79,9 @@ def many(n, one, several):
 
 
 def room(n, what="place nécessaire : {0} ({1} libres sur {2})", *values):
-    """Says what is about to be written, or refuses it. 256 MB are left to Windows."""
+    """Says what is about to be written, or refuses it. 256 MB are left to the system."""
     free = shutil.disk_usage(cache_dir()).free
-    drive = os.path.splitdrive(os.path.abspath(cache_dir()))[0]
+    drive = os.path.splitdrive(os.path.abspath(cache_dir()))[0] or cache_dir()
     if free < n + (1 << 28):
         raise ValueError(T("pas assez de place sur {0} : il faut {1}, il reste {2}. La page Espace disque du menu montre ce qui peut être libéré",
                            drive, size_text(n + (1 << 28)), size_text(free)))
@@ -90,11 +90,7 @@ def room(n, what="place nécessaire : {0} ({1} libres sur {2})", *values):
 
 def on_disk(path):
     """What a file takes: less than its size when it has holes."""
-    high = ctypes.c_ulong()
-    call = ctypes.windll.kernel32.GetCompressedFileSizeW
-    call.restype = ctypes.c_ulong
-    low = call(ctypes.c_wchar_p(os.path.abspath(path)), ctypes.byref(high))
-    return os.path.getsize(path) if low == 0xFFFFFFFF and not high.value else high.value << 32 | low
+    return system.on_disk(path)
 
 
 def tree(folder):
@@ -115,13 +111,11 @@ def tree(folder):
 @contextlib.contextmanager
 def alone(tries):
     """One command that writes at a time: yields whether it is this one. Ends with the process, even killed."""
-    import msvcrt
     os.makedirs(cache_dir(), exist_ok=True)
     with open(os.path.join(cache_dir(), "mods.lock"), "a+b") as f:
         while tries:
             try:
-                f.seek(0)
-                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                system.lock(f)
                 break
             except OSError:
                 tries -= 1
@@ -132,8 +126,7 @@ def alone(tries):
         try:
             yield True
         finally:
-            f.seek(0)
-            msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+            system.unlock(f)
 
 
 def clean():
@@ -484,8 +477,8 @@ def extract(archive, dest):
             room(sum(i.file_size for i in z.infolist()), "extraction, place nécessaire : {0} ({1} libres sur {2})")
             z.extractall(dest)  # drops drives, "..", and links
         return
-    seven = shutil.which("7z") or os.path.join(os.environ.get("ProgramFiles", ""), "7-Zip", "7z.exe")
-    if not os.path.exists(seven):
+    seven = system.seven_zip()
+    if not seven:
         raise ValueError(T("il faut 7-Zip pour ouvrir ce mod"))
     listed = subprocess.run([seven, "l", "-slt", archive], capture_output=True, text=True, errors="replace").stdout
     room(sum(map(int, re.findall(r"^Size = (\d+)", listed, re.M))), "extraction, place nécessaire : {0} ({1} libres sur {2})")
@@ -728,7 +721,7 @@ KEPT = re.compile(r"main\.dol|symbols.*\.txt|initial_pipeline_cache\.db|rels|fre
 
 def free_build(folder):
     names = [n for n in os.listdir(folder) if not KEPT.fullmatch(n)]
-    for n in sorted(names, key=lambda n: n not in ("dolnative.exe", "build.log")):  # first those in use while it runs or is made
+    for n in sorted(names, key=lambda n: n not in (system.EXE, "build.log")):  # first those in use while it runs or is made
         p = os.path.join(folder, n)
         shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
     open(os.path.join(folder, "freed"), "w").close()  # the menu does not make it again by itself
@@ -738,9 +731,7 @@ def free_engine(folder):
     import dolnative
     lock = os.path.join(cache_dir(), "build.lock")
     with open(lock, "a+b") as f:
-        import msvcrt
-        f.seek(0)
-        msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)  # OSError: a game is compiling
+        system.lock(f)  # OSError: a game is compiling
         try:
             shutil.rmtree(folder)
         finally:
