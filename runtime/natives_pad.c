@@ -3,7 +3,7 @@
    DOLN_PRESS="start@1500,a@1800" also presses a button for 10 retraces from a given retrace count:
    a test can walk through menus with no one at the keyboard.
    DOLN_INPUT=<file> drives port 1 live: lines appended to the file are played in order, one per line,
-   "a", "start", "a+b 30", "sleft 20" (stick: sleft/sright/sup/sdown), "wait 60" (retraces; default 8),
+   "a", "start", "a+b 30", "sleft 20" (stick: sleft/sright/sup/sdown, C stick: cleft/cright/cup/cdown), "wait 60" (retraces; default 8),
    each followed by 8 retraces released.
    DOLN_PADS=<n> (tests): controllers in ports 1 to n, which all do what the script does on port 1. */
 #define WIN32_LEAN_AND_MEAN
@@ -46,7 +46,7 @@ static uint16_t scripted_buttons(void) {
     return b;
 }
 
-typedef struct { uint16_t buttons; int8_t sx, sy; uint32_t frames; } Step;
+typedef struct { uint16_t buttons; int8_t sx, sy; uint32_t frames; int8_t cx, cy; } Step;
 static Step queue[256];
 static int q_head, q_tail;
 static uint32_t step_left, gap_left;
@@ -104,6 +104,10 @@ static void add_step(char* line) {
             if (!strcmp(tok, "sright")) st.sx = 100;
             if (!strcmp(tok, "sup")) st.sy = 100;
             if (!strcmp(tok, "sdown")) st.sy = -100;
+            if (!strcmp(tok, "cleft")) st.cx = -100;
+            if (!strcmp(tok, "cright")) st.cx = 100;
+            if (!strcmp(tok, "cup")) st.cy = 100;
+            if (!strcmp(tok, "cdown")) st.cy = -100;
         }
         queue[q_tail] = st;
         q_tail = (q_tail + 1) % 256;
@@ -218,6 +222,8 @@ PPC_NATIVE(PADRead) {
     st[0].button |= live.buttons;
     if (live.sx) st[0].stickX = live.sx;
     if (live.sy) st[0].stickY = live.sy;
+    if (live.cx) st[0].substickX = live.cx;
+    if (live.cy) st[0].substickY = live.cy;
     if (st[0].err != PAD_ERR_NONE && (has_input_env || st[0].button)) st[0].err = PAD_ERR_NONE; /* script without a pad */
     for (int i = 1; i < test_pads() && i < PAD_MAX_CONTROLLERS; i++) st[i] = st[0];
     uint32_t s = c->r[3];
