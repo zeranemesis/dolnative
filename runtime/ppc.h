@@ -185,7 +185,7 @@ static inline void cr_put(PPCContext* c, int bi, uint32_t v) {
 static inline uint32_t rotl32(uint32_t v, uint32_t n) { n &= 31; return n ? (v << n) | (v >> (32 - n)) : v; }
 
 /* Floating point. Gekko computes single ops in double and rounds once to single.
-   shortcut: fres/frsqrte return exact values, not Gekko's table estimates; compare against the decomp if a game diverges. */
+   shortcut: fres returns the exact value, not Gekko's table estimate; compare against the decomp if a game diverges. */
 static inline double rs(double x) { return (double)(float)x; }
 #if !defined(__FMA__) && !defined(__cplusplus)
 /* sse2 profile: fma() is a call into the C library, 100 times the cost of the instruction. The product of two singles
@@ -202,6 +202,25 @@ static inline uint64_t fctiw(double x, int trunc) {
     else if (x <= -2147483648.0) v = INT32_MIN;
     else v = (int32_t)(trunc ? x : nearbyint(x));
     return 0xFFF8000000000000ull | (uint32_t)v;
+}
+/* Gekko's estimate, bit for bit (32 segments: start, slope). The games' own Newton step then rounds as on the console:
+   from an exact root the product of a normalised vector with itself could come out just over 1, and its acos was not a
+   number (Mario Party 7, m724: camera and characters gone, a black picture) */
+static inline double frsqrte(double x) {
+    static const struct { uint32_t base, slope; } seg[32] = {
+        {0x3FFA000, 0x7A4}, {0x3C29000, 0x700}, {0x38AA000, 0x670}, {0x3572000, 0x5F2}, {0x3279000, 0x584}, {0x2FB7000, 0x524},
+        {0x2D26000, 0x4CC}, {0x2AC0000, 0x47E}, {0x2881000, 0x43A}, {0x2665000, 0x3FA}, {0x2468000, 0x3C2}, {0x2287000, 0x38E},
+        {0x20C1000, 0x35E}, {0x1F12000, 0x332}, {0x1D79000, 0x30A}, {0x1BF4000, 0x2E6}, {0x1A7E800, 0x568}, {0x17CB800, 0x4F3},
+        {0x1552800, 0x48D}, {0x130C000, 0x435}, {0x10F2000, 0x3E7}, {0x0EFF000, 0x3A2}, {0x0D2E000, 0x365}, {0x0B7C000, 0x32E},
+        {0x09E5000, 0x2FC}, {0x0867000, 0x2D0}, {0x06FF000, 0x2A8}, {0x05AB800, 0x283}, {0x046A000, 0x261}, {0x0339800, 0x243},
+        {0x0218800, 0x226}, {0x0105800, 0x20B}};
+    if (!(x >= DBL_MIN && x <= DBL_MAX)) return 1.0 / sqrt(x); /* 0, infinite, negative, not a number, denormal */
+    uint64_t u;
+    memcpy(&u, &x, 8);
+    uint32_t e = (uint32_t)(u >> 52), i = (uint32_t)(u >> 37) & 0x7FFF, k = i >> 11 | (e & 1 ? 0 : 16);
+    u = (uint64_t)((3068 - e) >> 1) << 52 | (uint64_t)(seg[k].base - seg[k].slope * (i & 2047)) << 26;
+    memcpy(&x, &u, 8);
+    return x;
 }
 static inline double fsel(double a, double b, double c) { return a >= 0.0 ? b : c; }
 /* FPSCR[FPRF] (bits 15-19) from a result: C FL FG FE FU, read back by mcrfs (recomp.py's self.fprf) */

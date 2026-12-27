@@ -77,15 +77,18 @@ static Twin* twin_find(TwinPool* p, uint32_t guest) {
 }
 void gx_canon_tex(GXTexObj* obj, uint32_t image, uint32_t w, uint32_t h, uint32_t fmt, uint32_t mip);
 /* A GXTexObj in the SDK's own layout (Harvest Moon keeps them ready-made in its files, copied word by word):
-   mode0 wrap bits, image0 width-1/height-1/format, image3 address >> 5, fmt at 0x14, tlut name at 0x18, mipmap flag 0x1F */
+   mode0 wrap, filter and bias, mode1 first and last level, image0 width-1/height-1/format, image3 address >> 5, fmt at 0x14, tlut name at 0x18, mipmap flag 0x1F */
 static void* tex_from_sdk(uint32_t guest) {
-    uint32_t mode0 = ld32(guest) == TAG_TEX ? 0 : ld32(guest), image0 = ld32(guest + 8), /* our tag left there: clamp */ addr = 0x80000000u | (ld32(guest + 12) & 0x1FFFFFu) << 5;
+    uint32_t ours = ld32(guest) == TAG_TEX, mode0 = ours ? 0 : ld32(guest), mode1 = ours ? 0 : ld32(guest + 4); /* our tag left there: clamp */
+    uint32_t image0 = ld32(guest + 8), addr = 0x80000000u | (ld32(guest + 12) & 0x1FFFFFu) << 5;
     uint32_t w = (image0 & 0x3FF) + 1, h = (image0 >> 10 & 0x3FF) + 1, fmt = ld32(guest + 0x14), tlut = ld32(guest + 0x18);
     uint32_t mip = ld8(guest + 0x1F) & 1;
     GXTexObj* t = twin_init(&tex_pool, guest);
     if (fmt >= GX_TF_C4 && fmt <= GX_TF_C14X2)
         GXInitTexObjCI(t, ppc_host(addr), w, h, (GXCITexFmt)fmt, (GXTexWrapMode)(mode0 & 3), (GXTexWrapMode)(mode0 >> 2 & 3), mip, tlut);
     else GXInitTexObj(t, ppc_host(addr), w, h, (GXTexFmt)fmt, (GXTexWrapMode)(mode0 & 3), (GXTexWrapMode)(mode0 >> 2 & 3), mip);
+    /* the filter and the levels it says: past the last one, Soulcalibur II's floor showed the next texture's bytes */
+    if (mode0 | mode1) ((uint32_t*)t)[0] = mode0 & 0xFFFFFF, ((uint32_t*)t)[1] = mode1 & 0xFFFFFF;
     gx_canon_tex(t, addr, w, h, fmt, mip);
     Twin* tw = twin_find(&tex_pool, guest);
     tw->w0 = ld32(guest + 8), tw->w1 = ld32(guest + 12);

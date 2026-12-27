@@ -663,7 +663,7 @@ class Recompiler:
         A, B, C, D = F(a), F(b), F(cc), F(d)
         if xo5 >= 18:
             e = {18: f"{A} / {B}", 20: f"{A} - {B}", 21: f"{A} + {B}", 23: f"fsel({A}, {C}, {B})",
-                 25: f"{A} * {C}", 26: f"1.0 / sqrt({B})", 28: f"fma({A}, {C}, -{B})", 29: f"fma({A}, {C}, {B})",
+                 25: f"{A} * {C}", 26: f"frsqrte({B})", 28: f"fma({A}, {C}, -{B})", 29: f"fma({A}, {C}, {B})",
                  30: f"-fma({A}, {C}, -{B})", 31: f"-fma({A}, {C}, {B})"}.get(xo5)
             if e is None:
                 raise Unsupported(f"op63 xo5 {xo5}")
@@ -715,7 +715,7 @@ class Recompiler:
                 18: (f"{A0} / {B0}", f"{A1} / {B1}", ""), 20: (f"{A0} - {B0}", f"{A1} - {B1}", ""),
                 21: (f"{A0} + {B0}", f"{A1} + {B1}", ""), 23: (f"fsel({A0}, {C0}, {B0})", f"fsel({A1}, {C1}, {B1})", "x"),
                 24: (f"1.0 / {B0}", f"1.0 / {B1}", ""), 25: (f"{A0} * {C0}", f"{A1} * {C1}", ""),
-                26: (f"1.0 / sqrt({B0})", f"1.0 / sqrt({B1})", ""),
+                26: (f"frsqrte({B0})", f"frsqrte({B1})", ""),
                 28: (f"fma({A0}, {C0}, -{B0})", f"fma({A1}, {C1}, -{B1})", ""),
                 29: (f"fma({A0}, {C0}, {B0})", f"fma({A1}, {C1}, {B1})", ""),
                 30: (f"-fma({A0}, {C0}, -{B0})", f"-fma({A1}, {C1}, -{B1})", ""),
@@ -864,7 +864,7 @@ class Recompiler:
     def poll(self, fn, target, addr):
         """what a branch back does before it jumps: a loop that calls functions may be waiting, through them, for
         what an interrupt changes"""
-        if self.is_spin(fn, target, addr):
+        if self.is_spin(fn, target, addr) or self.is_tick_wait(target, addr):
             return "ppc_spin(c); "
         if fn.addr <= target <= addr and self.img.word(addr) is not None and self.img.word(addr) >> 26 == 18 \
                 and not self.img.word(addr) & 1 and self.endless(fn) and not self.leaves(target, addr):
@@ -876,6 +876,15 @@ class Recompiler:
                                           or self.is_spin(fn, target, addr, constants=True)):
             return "{ static long long seen_[2]; ppc_loop(c, seen_); } "  # ends only when an interrupt writes what it reads
         return ""
+
+    def is_tick_wait(self, target, addr):
+        """Soulcalibur II's wait for the next frame: it draws random numbers until a volatile s8 counter, read through a
+        copy on the stack, moves: bl, lbz, stb (r1), lbz (r1), extsb, cmpw with a saved register, beq back. It kept a core busy"""
+        w = [self.img.word(a) for a in range(target, addr + 4, 4)]
+        return len(w) == 7 and None not in w and (
+            w[0] & 0xFC000003 == 0x48000001 and w[1] >> 26 == 34 and (w[1] >> 16) & 31 >= 14
+            and w[2] >> 16 == 0x9801 and w[3] >> 16 == 0x8801 and w[2] & 0xFFFF == w[3] & 0xFFFF
+            and w[4] == 0x7C000774 and w[5] & 0xFFFF07FF == 0x7C000000 and (w[5] >> 11) & 31 >= 14 and w[6] >> 16 == 0x4182)
 
     def leaves(self, start, end):
         """a loop with a way out: work inside the endless one (Mario Superstar Baseball's list of what to draw, taken for
