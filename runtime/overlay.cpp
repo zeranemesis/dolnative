@@ -24,6 +24,7 @@
 #include <utility>
 #include <vector>
 #include "codes.hpp"
+#include "menu_font.inc"
 #include "texts.hpp"
 using texts::T;
 
@@ -56,6 +57,7 @@ static std::string g_name = "dolnative"; // the game's, given by the game menu
 static float g_rate;        // images a second, just before the menu was opened
 static Uint64 g_played;     // milliseconds played since the game started, the menu apart
 static ImFont *g_regular, *g_bold, *g_title; // the menu's, larger than the messages'
+constexpr float kLetters = 1.395f; // their line's height, ImGui's size of a font, for an em of 1; .0925 of it is spare at the top
 
 static const char* kScaleNames[] = {"1", "2", "3", "4", "window"};
 static const char* kScaleShown[] = {"Console 640×480", "2× (1280×960)", "3× (1920×1440)", "4× (2560×1920)", "Taille de la fenêtre"};
@@ -208,28 +210,38 @@ extern "C" void overlay_imgui_init(const AuroraWindowSize* size) {
       static const ImWchar check[] = {0x2713, 0x2713, 0};
       io.Fonts->AddFontFromFileTTF(symbols.c_str(), 19.f * scale, &merge, check);
     }
-    g_regular = io.Fonts->AddFontFromFileTTF(font.c_str(), 24.f * scale, nullptr, ranges);
-    const std::string semibold = std::string(windir ? windir : "C:\\Windows") + "\\Fonts\\seguisb.ttf";
-    if (FILE* b = std::fopen(semibold.c_str(), "rb")) {
-      std::fclose(b);
-      g_bold = io.Fonts->AddFontFromFileTTF(semibold.c_str(), 24.f * scale, nullptr, ranges);
-      g_title = io.Fonts->AddFontFromFileTTF(semibold.c_str(), 40.f * scale, nullptr, ranges);
-    }
   }
+  // the menu's: the rounded letters of the launcher Decompii, then Segoe UI for what they lack (arrows, other alphabets' signs)
+  static const ImWchar ours[] = {0x0020, 0x017F, 0x2010, 0x2030, 0};
+  static const ImWchar others[] = {0x00D7, 0x00D7, 0x0100, 0x017F, 0x2010, 0x2030, 0x2190, 0x2192, 0x2713, 0x2713, 0};
+  const auto rounded = [&](const char* data, float size) {
+    ImFont* f = io.Fonts->AddFontFromMemoryCompressedBase85TTF(data, size * kLetters * scale, nullptr, ours);
+    if (FILE* there = f ? std::fopen(font.c_str(), "rb") : nullptr) {
+      std::fclose(there);
+      ImFontConfig merge;
+      merge.MergeMode = true;
+      io.Fonts->AddFontFromFileTTF(font.c_str(), size * kLetters * scale, &merge, others);
+    }
+    return f;
+  };
+  g_regular = rounded(menu_regular_compressed_data_base85, 26);
+  g_bold = rounded(menu_bold_compressed_data_base85, 26);
+  g_title = rounded(menu_bold_compressed_data_base85, 44);
   ImGui::StyleColorsDark(); // the messages, and the fields of the achievements' page
   ImGuiStyle& st = ImGui::GetStyle();
-  st.WindowRounding = 10, st.FrameRounding = 6, st.GrabRounding = 6, st.WindowPadding = ImVec2(18, 16);
+  st.WindowRounding = 18, st.FrameRounding = 12, st.GrabRounding = 12, st.WindowPadding = ImVec2(18, 16);
   st.ItemSpacing = ImVec2(10, 10), st.FramePadding = ImVec2(10, 6);
   st.ScaleAllSizes(scale);
   ImVec4* c = st.Colors;
-  c[ImGuiCol_WindowBg] = ImVec4(0.09f, 0.08f, 0.22f, 0.94f);
-  c[ImGuiCol_TitleBgActive] = c[ImGuiCol_TitleBg] = ImVec4(0.17f, 0.15f, 0.39f, 1);
-  c[ImGuiCol_Button] = c[ImGuiCol_FrameBg] = ImVec4(0.17f, 0.15f, 0.39f, 1);
-  c[ImGuiCol_ButtonHovered] = c[ImGuiCol_FrameBgHovered] = c[ImGuiCol_HeaderHovered] = ImVec4(0.48f, 0.42f, 0.96f, 1);
-  c[ImGuiCol_ButtonActive] = c[ImGuiCol_FrameBgActive] = c[ImGuiCol_Header] = ImVec4(0.38f, 0.33f, 0.85f, 1);
-  c[ImGuiCol_CheckMark] = ImVec4(1, 1, 1, 1);
-  c[ImGuiCol_SliderGrab] = c[ImGuiCol_SliderGrabActive] = ImVec4(0.48f, 0.42f, 0.96f, 0.35f);
-  c[ImGuiCol_NavHighlight] = ImVec4(1, 1, 1, 0.8f);
+  c[ImGuiCol_WindowBg] = ImVec4(0.12f, 0.09f, 0.17f, 0.94f);
+  c[ImGuiCol_TitleBgActive] = c[ImGuiCol_TitleBg] = ImVec4(0.24f, 0.21f, 0.33f, 1);
+  c[ImGuiCol_Text] = ImVec4(0.96f, 0.94f, 0.98f, 1), c[ImGuiCol_TextDisabled] = ImVec4(0.72f, 0.68f, 0.78f, 1);
+  c[ImGuiCol_Button] = c[ImGuiCol_FrameBg] = ImVec4(0.24f, 0.21f, 0.33f, 1);
+  c[ImGuiCol_ButtonHovered] = c[ImGuiCol_FrameBgHovered] = c[ImGuiCol_HeaderHovered] = ImVec4(0.55f, 0.29f, 0.42f, 1);
+  c[ImGuiCol_ButtonActive] = c[ImGuiCol_FrameBgActive] = c[ImGuiCol_Header] = ImVec4(0.72f, 0.35f, 0.47f, 1);
+  c[ImGuiCol_CheckMark] = ImVec4(0.95f, 0.46f, 0.58f, 1);
+  c[ImGuiCol_SliderGrab] = c[ImGuiCol_SliderGrabActive] = ImVec4(0.95f, 0.46f, 0.58f, 0.6f);
+  c[ImGuiCol_NavHighlight] = ImVec4(0.27f, 0.82f, 0.75f, 1);
 }
 
 // the window and the settings the game started with (natives_vi.c, after aurora_initialize)
@@ -399,14 +411,13 @@ static ImU32 mix(uint32_t a, uint32_t b, float t) {
   const auto one = [&](int shift) { return uint32_t((a >> shift & 255) + (float(b >> shift & 255) - float(a >> shift & 255)) * t) << shift; };
   return rgb(one(16) | one(8) | one(0));
 }
-// the game menu's colours (menu/look.hpp)
-enum : uint32_t { kInk = 0x0C0E1A, kPanel = 0x1A1D31, kSilver = 0xF1F4FA, kDark = 0x23244A, kAzure = 0x27A9F0, kText = 0xFFFFFF, kSoft = 0xD5D9EA,
-                  kMuted = 0x9FA5C2, kReady = 0x4FD1A5, kTodo = 0xF5B041, kViolet = 0x8B7BFF, kRed = 0xFF7A7A, kPink = 0xFF8AC4, kTeal = 0x5AD7E0,
-                  kGold = 0xFFD36B, kOrange = 0xFF9F6B };
+// those of the launcher Decompii: ground and plates from top to bottom, the button chosen, then the cursor's two
+enum : uint32_t { kNight = 0x1E182C, kInk = 0x0D0A16, kPlate = 0x3E3654, kPlateLow = 0x2C263E, kButton = 0xF489A3, kCoral = 0xF27694, kTurquoise = 0x46D0BE,
+                  kDark = 0x261A2C, kText = 0xF5F0FA, kSoft = 0xD9D1E4, kMuted = 0xB8AEC8, kAmber = 0xF0B44C };
 // the same menu, in the same order, is in the launchers of the other consoles, which have more pages
 enum { RESUME, IMAGE, SMOOTH, SOUND, KEYS, CODES, SUCCESS, RESTART, QUIT, kPages };
 static const char* kPageShown[] = {"Reprendre", "Affichage", "Fluidité", "Son", "Commandes", "Codes", "Succès", "Redémarrer", "Quitter le jeu"};
-static constexpr uint32_t kPageColor[] = {kReady, kAzure, kViolet, kPink, kTeal, kGold, kTodo, kOrange, kRed};
+static constexpr uint32_t kPageColor[] = {0x54CC88, 0x46D0BE, 0x8A88EE, 0xF27694, 0x54DEDC, 0xD6D65C, 0xF0B44C, 0xFA8E78, 0xF87470};
 static constexpr int kImageRows[] = {PRESET, SCALE, ASPECT, SIDES, FILTER, FULLSCREEN, MSAA, ANISOTROPY, CONSOLE};
 static constexpr int kSmoothRows[] = {TARGET_FPS, VSYNC, PAL60, FPS, BACKEND};
 static constexpr int kSoundRows[] = {VOLUME, QUIET_AWAY};
@@ -510,9 +521,14 @@ static void icon(ImDrawList* d, int page, ImVec2 c, float r, ImU32 color) { // c
     d->AddCircle(at(-.62f, -.5f), r * .34f, color, 0, w * .8f), d->AddCircle(at(.62f, -.5f), r * .34f, color, 0, w * .8f);
     d->AddRectFilled(at(-.12f, .1f), at(.12f, .75f), color), d->AddRectFilled(at(-.55f, .7f), at(.55f, .98f), color, r * .1f);
   }
-  if (page == CODES) { // < / >
-    const ImVec2 l[] = {at(-.55f, -.6f), at(-1.1f, 0), at(-.55f, .6f)}, g[] = {at(.55f, -.6f), at(1.1f, 0), at(.55f, .6f)};
-    d->AddPolyline(l, 3, color, 0, w), d->AddPolyline(g, 3, color, 0, w), d->AddLine(at(.22f, -.8f), at(-.22f, .8f), color, w);
+  if (page == CODES) { // a star: a pentagon and its points
+    ImVec2 out[5], in[5];
+    for (int i = 0; i < 5; ++i) {
+      const float a = float(i) * 1.256637f - 1.570796f, b = a + .628319f;
+      out[i] = at(std::cos(a) * 1.1f, std::sin(a) * 1.1f + .08f), in[i] = at(std::cos(b) * .48f, std::sin(b) * .48f + .08f);
+    }
+    d->AddConvexPolyFilled(in, 5, color);
+    for (int i = 0; i < 5; ++i) d->AddTriangleFilled(in[(i + 4) % 5], out[i], in[i], color);
   }
   if (page == RESTART) { // an arrow going round
     d->PathArcTo(c, r * .8f, -.9f, 4.1f), d->PathStroke(color, 0, w);
@@ -576,18 +592,139 @@ static void code_pressed(int row) {
   }
 }
 
+// ---- what the menu is made of, in the look of Decompii. Sizes are in 640ths of the picture's height ----
+struct Box { float x, y, w, h; };
+struct Pen {
+  ImDrawList* d;
+  float u;
+  ImVec2 at(float x, float y) const { return ImVec2(x * u, y * u); }
+  void rect(Box b, float r, uint32_t c, float a = 1) const { d->AddRectFilled(at(b.x, b.y), at(b.x + b.w, b.y + b.h), rgb(c, a), std::min({r, b.w / 2, b.h / 2}) * u); }
+  void plate(Box b, float r, ImU32 top, ImU32 bottom) const {
+    const int from = d->VtxBuffer.Size;
+    d->AddRectFilled(at(b.x, b.y), at(b.x + b.w, b.y + b.h), top | IM_COL32_BLACK, std::min({r, b.w / 2, b.h / 2}) * u);
+    ImGui::ShadeVertsLinearColorGradientKeepAlpha(d, from, d->VtxBuffer.Size, at(b.x, b.y), at(b.x, b.y + b.h), top, bottom);
+    const uint32_t alpha = top >> IM_COL32_A_SHIFT; // (the shading keeps that of each corner: whole, or 0 at its soft edge)
+    for (int i = from; alpha < 255 && i < d->VtxBuffer.Size; ++i) {
+      ImU32& c = d->VtxBuffer[i].col;
+      c = (c & ~IM_COL32_A_MASK) | ((c >> IM_COL32_A_SHIFT) * alpha / 255) << IM_COL32_A_SHIFT;
+    }
+  }
+  void frame(Box b, float r, float w, uint32_t c, float a) const { d->AddRect(at(b.x, b.y), at(b.x + b.w, b.y + b.h), rgb(c, a), std::min({r, b.w / 2, b.h / 2}) * u, 0, w * u); }
+  void tile(Box b, float r, ImU32 top, ImU32 bottom) const { plate(b, r, top, bottom), frame(b, r, 1, kText, .13f); }
+  void tile(Box b, float r) const { tile(b, r, rgb(kPlate), rgb(kPlateLow)); }
+  void shadow(Box b, float r, float blur) const { // what a panel leaves in the dark around it
+    for (float i = -blur / 5; i < blur; i += 1.5f) { // (from under the panel: it is a little lower)
+      const float k = std::min(1 - i / blur, 1.f);
+      d->AddRect(at(b.x - i, b.y + blur / 5 - i), at(b.x + b.w + i, b.y + blur / 5 + b.h + i), rgb(0, .5f * k * k), std::max(r + i, 0.f) * u, 0, 1.6f * u);
+    }
+  }
+  void part(Box b, float done, uint32_t c, uint32_t under) const {
+    rect(b, b.h / 2, under);
+    if (done > 0) rect({b.x, b.y, std::max(b.h, b.w * std::min(done, 1.f)), b.h}, b.h / 2, c);
+  }
+  void point(float x, float y, float length, uint32_t c) const { d->AddTriangleFilled(at(x, y - 5), at(x, y + 5), at(x + length, y), rgb(c)); }
+  // the cursor: a ring of two colours that turn, and its glow, a little off what it surrounds
+  void ring(Box b, float r, float time) const {
+    static constexpr float kOut[] = {-.6f, .4f, 2.6f, 3.6f, 5, 7, 9}; // from its edge
+    constexpr int kBands = int(std::size(kOut));
+    const float g = 2.5f, x0 = b.x - g, y0 = b.y - g, w = b.w + 2 * g, h = b.h + 2 * g;
+    r = std::min({r, b.w / 2, b.h / 2}) + g;
+    struct Point { float x, y, nx, ny; };
+    static std::vector<Point> way;
+    way.clear();
+    const float cx[] = {x0 + w - r, x0 + w - r, x0 + r, x0 + r}, cy[] = {y0 + r, y0 + h - r, y0 + h - r, y0 + r};
+    for (int q = 0; q < 4; ++q) { // a corner, then the side after it
+      for (int i = 0; i <= 10; ++i) {
+        const float a = (float(q - 1) + float(i) / 10) * 1.570796f, c = std::cos(a), s = std::sin(a);
+        way.push_back({cx[q] + c * r, cy[q] + s * r, c, s});
+      }
+      const Point from = way.back(), to = {cx[(q + 1) % 4] + from.nx * r, cy[(q + 1) % 4] + from.ny * r, 0, 0};
+      const int steps = int(std::hypot(to.x - from.x, to.y - from.y) / 14);
+      for (int i = 1; i <= steps; ++i) {
+        const float t = float(i) / float(steps + 1);
+        way.push_back({from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t, from.nx, from.ny});
+      }
+    }
+    const int n = int(way.size());
+    d->PrimReserve(n * (kBands - 1) * 6, n * kBands);
+    const auto first = d->_VtxCurrentIdx;
+    const ImVec2 white = d->_Data->TexUvWhitePixel;
+    for (const Point& p : way) {
+      const float two = .5f + .5f * std::sin(std::atan2(p.y - y0 - h / 2, p.x - x0 - w / 2) + time * 1.4f);
+      for (int k = 0; k < kBands; ++k) {
+        const float glow = 1 - std::max(kOut[k], 0.f) / 9;
+        const ImU32 c = k == 1 || k == 2 ? mix(kCoral, kTurquoise, two) : rgb(kCoral, k ? .42f * glow * glow : 0);
+        d->PrimWriteVtx(at(p.x + p.nx * kOut[k], p.y + p.ny * kOut[k]), white, c);
+      }
+    }
+    for (int i = 0; i < n; ++i)
+      for (int k = 0; k + 1 < kBands; ++k) {
+        const auto a = first + i * kBands + k, e = first + (i + 1) % n * kBands + k;
+        for (const auto v : {a, a + 1, e + 1, a, e + 1, e}) d->PrimWriteIdx(ImDrawIdx(v));
+      }
+  }
+  // the ribbons that sway at the bottom of a panel
+  void waves(Box b, float r, float time, uint32_t tint) const {
+    constexpr float kTurn = 6.283185f;
+    static constexpr float kRibbons[][4] = {{.30f, .16f, .8f, .05f}, {.20f, -.22f, 1.1f, .065f}, {.11f, .30f, 1.4f, .08f}}; // height, speed, turns, opacity
+    const int columns = int(b.w / 5);
+    const ImVec2 white = d->_Data->TexUvWhitePixel;
+    for (const auto& [high, speed, turns, much] : kRibbons) {
+      d->PrimReserve(columns * 6, (columns + 1) * 2);
+      const auto first = d->_VtxCurrentIdx;
+      for (int i = 0; i <= columns; ++i) {
+        const float x = float(i) / float(columns), away = x * b.w, c = std::max(r - std::min(away, b.w - away), 0.f);
+        const float end = b.y + b.h - r + std::sqrt(r * r - c * c);
+        const float top = b.y + b.h * (1 - high - (std::sin(x * kTurn * turns + time * speed * kTurn) * .035f + std::cos(x * 9 - time * speed) * .012f));
+        d->PrimWriteVtx(at(b.x + away, std::min(top, end)), white, rgb(tint, much));
+        d->PrimWriteVtx(at(b.x + away, end), white, rgb(tint, much));
+      }
+      for (int i = 0; i < columns; ++i) {
+        const auto a = first + i * 2;
+        for (const auto v : {a, a + 2, a + 3, a, a + 3, a + 1}) d->PrimWriteIdx(ImDrawIdx(v));
+      }
+    }
+  }
+  float width(ImFont* f, float size, const std::string& t) const { return f->CalcTextSizeA(size * kLetters * u, FLT_MAX, 0, t.c_str()).x / u; }
+  void text(ImFont* f, float size, float x, float y, ImU32 c, const std::string& t, float wrap = 0) const {
+    d->AddText(f, size * kLetters * u, ImVec2(std::floor(x * u), std::floor((y - .0925f * size) * u)), c, t.c_str(), nullptr, wrap * u);
+  }
+  float high(ImFont* f, float size, const std::string& t, float wrap) const { return f->CalcTextSizeA(size * kLetters * u, FLT_MAX, wrap * u, t.c_str()).y / u; }
+  void ends(ImFont* f, float size, float x, float y, ImU32 c, const std::string& t) const { text(f, size, x - width(f, size, t), y, c, t); }
+  float fitted(ImFont* f, float size, float x, float y, ImU32 c, std::string t, float room) const { // smaller, then cut
+    float w = width(f, size, t);
+    if (w > room) {
+      const float small = std::max(size * room / w, size * .8f);
+      y += (size - small) / 2, size = small, w = width(f, size, t);
+      if (w > room) {
+        while (!t.empty() && width(f, size, t + "…") > room) {
+          while (!t.empty() && (t.back() & 0xC0) == 0x80) t.pop_back();
+          if (!t.empty()) t.pop_back();
+        }
+        t += "…", w = width(f, size, t);
+      }
+    }
+    text(f, size, x, y, c, t);
+    return w;
+  }
+};
+
 static void draw_menu() {
+  constexpr float kEdge = 12, kRound = 26, kLeft = 278, kWide = 500, kTop = 176, kFirst = 82, kAcross = kWide - 56;
   static int page, row;       // the page chosen, the setting chosen in it
-  static bool inside, sure;   // in the page's settings; "quit" asked once
-  static float shown, bar_y, row_y, dim, turn, knob[kSettings]; // what slides
+  static bool inside, sure;   // in the page's settings; "quit" or "restart" asked once
+  static float shown, bar_y, dim, turn, scroll, seconds, knob[kSettings]; // what slides
+  static Box ring;
+  static float ring_round;
   static int last;
   ImGuiIO& io = ImGui::GetIO();
-  static int codes_top; // the first code in sight
   if (!g_was_open) menu_chime(), codes_load(), g_codes_said.clear();
-  if (!g_was_open) page = RESUME, row = 0, inside = sure = false, shown = turn = 0, bar_y = row_y = -1, dim = 0, last = -1;
+  if (!g_was_open) page = RESUME, row = 0, inside = sure = false, shown = turn = scroll = 0, bar_y = -1, dim = 0, last = -1, ring = {};
   const float u = std::clamp(std::min(io.DisplaySize.y / 640.f, io.DisplaySize.x / 900.f), .6f, 4.f), step = std::min(io.DeltaTime, .05f);
-  const auto slide = [&](float& at, float to, float speed) { at = at < 0 || std::abs(to - at) < .5f ? to : at + (to - at) * std::min(1.f, step * speed); };
+  const float W = io.DisplaySize.x / u, H = io.DisplaySize.y / u, end = H - 52, box = end - 104; // the panels' end; the words about a setting
+  const auto slide = [&](float& at, float to, float speed) { at = at < 0 || std::abs(to - at) < .4f ? to : at + (to - at) * std::min(1.f, step * speed); };
   shown += (1 - shown) * std::min(1.f, step * 16);
+  seconds += step;
 
   const auto down = [](ImGuiKey a, ImGuiKey b, ImGuiKey c = ImGuiKey_None) {
     return ImGui::IsKeyPressed(a) || ImGui::IsKeyPressed(b) || (c != ImGuiKey_None && ImGui::IsKeyPressed(c));
@@ -601,9 +738,11 @@ static void draw_menu() {
   const int dy = typing ? 0 : down(ImGuiKey_DownArrow, ImGuiKey_GamepadDpadDown, ImGuiKey_GamepadLStickDown) - down(ImGuiKey_UpArrow, ImGuiKey_GamepadDpadUp, ImGuiKey_GamepadLStickUp);
   const int dx = typing ? 0 : down(ImGuiKey_RightArrow, ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadLStickRight) - down(ImGuiKey_LeftArrow, ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadLStickLeft);
   const bool click = ImGui::IsMouseClicked(0), moved = io.MouseDelta.x != 0 || io.MouseDelta.y != 0;
-  const auto over = [&](float x, float y, float w, float h) { return io.MousePos.x >= x && io.MousePos.x < x + w && io.MousePos.y >= y && io.MousePos.y < y + h; };
+  const float mx = io.MousePos.x / u, my = io.MousePos.y / u;
+  const auto over = [&](float x, float y, float w, float h) { return mx >= x && mx < x + w && my >= y && my < y + h; };
 
   const auto [rows, count] = rows_of(page);
+  const auto acts = [](int p) { return p == RESUME || p == RESTART || p == QUIT; }; // at once, instead of opening beside the list
   const int codes = int(codes_list().size()) + 2;
   int pressed = -1; // a page entered, by the keyboard, the gamepad or the mouse
   if (back) {
@@ -617,8 +756,8 @@ static void draw_menu() {
     row = (row + dy + codes) % codes;
     if (ok || (dx && row < codes - 2)) code_pressed(row);
   } else if (!inside) {
-    if (dy) page = (page + dy + kPages) % kPages, row = 0, row_y = -1, sure = false;
-    if (ok || (dx > 0 && page != RESUME && page != RESTART && page != QUIT)) pressed = page;
+    if (dy) page = (page + dy + kPages) % kPages, row = 0, sure = false;
+    if (ok || (dx > 0 && !acts(page))) pressed = page;
   }
   if (pressed == KEYS) pressed = -1; // to be read: nothing to choose there
 
@@ -632,78 +771,91 @@ static void draw_menu() {
                ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus | // moved in by this code, not by ImGui.
                (typing ? 0 : ImGuiWindowFlags_NoNav)); // Not by its flags in io: without them it reads no controller
   ImGui::PopStyleVar(3);
-  ImDrawList* d = ImGui::GetWindowDrawList();
+  const Pen c{ImGui::GetWindowDrawList(), u};
   ImFont* regular = g_regular ? g_regular : ImGui::GetFont();
   ImFont* bold = g_bold ? g_bold : regular;
   ImFont* title = g_title ? g_title : bold;
-  const auto width = [&](ImFont* f, float size, const std::string& t) { return f->CalcTextSizeA(size * u, FLT_MAX, 0, t.c_str()).x; };
-  const auto text = [&](ImFont* f, float size, float x, float y, ImU32 c, const std::string& t, float wrap = 0) {
-    d->AddText(f, size * u, ImVec2(std::floor(x), std::floor(y)), c, t.c_str(), nullptr, wrap);
-  };
+  Box aim{};           // what the cursor surrounds
+  float aim_round = 0;
 
-  // the game, darker around the pages, as it is while its picture is being set
-  const float W = io.DisplaySize.x, H = io.DisplaySize.y, foot = 44 * u, away = (1 - shown) * -60 * u;
+  // the game, darker, as it is while its picture is being set; the panels float over it
+  const float away = (1 - shown) * -60;
   slide(dim, inside && page == IMAGE ? 1.f : 60.f, 12);
-  d->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), rgb(kInk, dim / 100 * shown));
-  const float left = 278 * u, wide = 500 * u;
-  const bool paged = page != RESUME && page != RESTART && page != QUIT;
-  d->AddRectFilled(ImVec2(0, 0), ImVec2(left + away, H), rgb(kInk, .95f));
-  if (paged) d->AddRectFilled(ImVec2(left + away, 0), ImVec2(left + wide + away, H), rgb(kPanel, .95f));
-  const float edge = (paged ? left + wide : left) + away;
-  d->AddRectFilledMultiColor(ImVec2(edge, 0), ImVec2(edge + 26 * u, H), rgb(0, .45f), rgb(0, 0), rgb(0, 0), rgb(0, .45f));
-  d->AddRectFilledMultiColor(ImVec2(away, 0), ImVec2(left + away, 150 * u), rgb(0x4B3FC4, .85f), rgb(0x27A9F0, .45f), rgb(kInk, 0), rgb(kInk, 0));
-  if (last != page) last = page, turn = 0;
+  c.rect({0, 0, W, H}, 0, 0, dim / 100 * shown);
+  const bool paged = !acts(page);
+  const uint32_t tint = kPageColor[page];
+  const auto panel = [&](Box b, ImU32 top, uint32_t bottom) {
+    c.shadow(b, kRound, 18);
+    c.plate(b, kRound, (top & ~IM_COL32_A_MASK) | ImU32(247 * g_alpha) << IM_COL32_A_SHIFT, rgb(bottom, .97f));
+    c.waves(b, kRound, seconds, tint);
+    c.frame(b, kRound, 1, kText, .15f);
+  };
+  if (paged) panel({kLeft + away, kEdge, kWide, end - kEdge}, mix(kPlateLow, tint, .13f), kNight);
+  panel({kEdge + away, kEdge, kLeft - 2 * kEdge, end - kEdge}, rgb(kPlateLow), kInk);
+  if (last != page) last = page, turn = scroll = 0;
   turn += (1 - turn) * std::min(1.f, step * 14);
 
   // left: the game, then the pages
-  const float x = 24 * u + away;
-  text(bold, 14, x, 16 * u, rgb(0xBFE6FF), T("Pause"));
-  const float inner = left - 48 * u, picture = inner / 3; // the banner is three times as wide as it is high
+  const float x = 30 + away, inner = kLeft - 60;
+  std::string pause = T("Pause");
+  for (char& ch : pause) ch = char(std::toupper(static_cast<unsigned char>(ch)));
+  c.text(bold, 13, x, 25, rgb(kCoral), pause);
+  const float picture = inner / 3; // the banner is three times as wide as it is high
   const ImTextureID cover = banner();
   if (cover) {
-    d->AddRectFilled(ImVec2(x - 3 * u, 39 * u), ImVec2(x + inner + 3 * u, 45 * u + picture), rgb(kText, .16f), 9 * u);
-    d->AddImageRounded(cover, ImVec2(x, 42 * u), ImVec2(x + inner, 42 * u + picture), ImVec2(0, 0), ImVec2(1, 1), rgb(kText), 7 * u);
+    const Box b{x, 47, inner, picture};
+    c.shadow(b, 12, 10);
+    c.d->AddImageRounded(cover, c.at(b.x, b.y), c.at(b.x + b.w, b.y + b.h), ImVec2(0, 0), ImVec2(1, 1), rgb(kText), 12 * u);
+    c.frame(b, 12, 1, kText, .2f);
+    c.d->PushClipRect(c.at(kEdge + away, 0), c.at(kLeft - kEdge + away, kTop - 4), true);
+    if (c.width(bold, 17, g_name) <= inner) c.text(bold, 17, x, 54 + picture + 9, rgb(kText), g_name);
+    else c.text(bold, 15, x, 54 + picture + 1, rgb(kText), g_name, inner); // two lines then
+    c.d->PopClipRect();
+  } else {
+    c.d->PushClipRect(c.at(kEdge + away, 0), c.at(kLeft - kEdge + away, kTop - 4), true);
+    c.text(title, c.width(title, 24, g_name) > 2 * inner ? 17.f : 24.f, x, 50, rgb(kText), g_name, inner);
+    c.d->PopClipRect();
   }
-  const float named = cover ? 52 * u + picture : 46 * u;
-  const float large = cover || width(title, 24, g_name) > inner ? 17.f : 24.f; // two lines then
-  const float top = 172 * u, tall = std::clamp((H - foot - top - 130 * u) / kPages, 37 * u, 48 * u); // the pages, then the game so far
-  d->PushClipRect(ImVec2(away, 0), ImVec2(left + away - 12 * u, top - 4 * u), true);
-  text(title, large, x, named, rgb(kText), g_name, inner);
-  d->PopClipRect();
-  slide(bar_y, top + page * tall, 22);
-  d->AddRectFilled(ImVec2(12 * u + away, bar_y), ImVec2(left - 12 * u + away, bar_y + tall - 6 * u), inside ? rgb(0x34395F) : rgb(kSilver), 9 * u);
-  if (inside) d->AddRectFilled(ImVec2(12 * u + away, bar_y + 9 * u), ImVec2(16 * u + away, bar_y + tall - 15 * u), rgb(kAzure), 2 * u);
+  const float tall = std::clamp((end - kTop - 138) / kPages, 40.f, 48.f), under = kTop + kPages * tall;
+  const auto pill = [&](float y) { return Box{kEdge + 10 + away, y, kLeft - 2 * kEdge - 20, tall - 6}; };
+  slide(bar_y, kTop + float(page) * tall, 22);
+  if (inside) c.tile(pill(bar_y), 40, mix(kPlate, tint, .2f), mix(kPlateLow, tint, .2f));
+  else c.tile(pill(bar_y), 40, rgb(kButton), rgb(kCoral));
   for (int p = 0; p < kPages; ++p) {
-    const float y = top + p * tall;
-    if (over(0, y, left, tall)) {
-      if (moved && !inside && page != p) page = p, row = 0, row_y = -1, sure = false;
-      if (click) pressed = -1, inside = false, sure = sure && page == p, page = p, pressed = p == KEYS ? -1 : p, row = 0, row_y = -1;
+    const float y = kTop + float(p) * tall;
+    if (over(0, y, kLeft, tall)) {
+      if (moved && !inside && page != p) page = p, row = 0, sure = false;
+      if (click) inside = false, sure = sure && page == p, page = p, pressed = p == KEYS ? -1 : p, row = 0;
     }
     const bool on = p == page && !inside;
-    const float mid = y + (tall - 6 * u) / 2;
-    d->AddRectFilled(ImVec2(22 * u + away, mid - 14 * u), ImVec2(50 * u + away, mid + 14 * u), rgb(kPageColor[p], on || p == page ? 1.f : .22f), 8 * u);
-    icon(d, p, ImVec2(36 * u + away, mid), 7.5f * u, on || p == page ? rgb(kInk) : rgb(kPageColor[p]));
-    text(bold, 18, 62 * u + away, mid - 12 * u, rgb(on ? kDark : p == page ? kText : kSoft), T(!sure || p != page ? kPageShown[p] : p == QUIT ? "Vraiment quitter ?" : "Vraiment redémarrer ?"));
-    if (p == RESUME && !g_pad) text(bold, 14, left - 24 * u + away - width(bold, 14, "F1"), mid - 10 * u, rgb(on ? kDark : kMuted), "F1");
+    const float mid = y + (tall - 6) / 2;
+    if (on) aim = pill(y), aim_round = (tall - 6) / 2;
+    c.rect({28 + away, mid - 13, 26, 26}, 13, on ? kDark : kPageColor[p], on ? .14f : .22f);
+    icon(c.d, p, c.at(41 + away, mid), 6.8f * u, rgb(on ? kDark : kPageColor[p]));
+    c.fitted(bold, 17, 64 + away, mid - 9.8f, rgb(on ? kDark : p == page ? kText : kSoft),
+             T(!sure || p != page ? kPageShown[p] : p == QUIT ? "Vraiment quitter ?" : "Vraiment redémarrer ?"), kLeft - 96 - (p == RESUME ? 24.f : 0.f));
+    if (p == RESUME && !g_pad) c.ends(bold, 13, kLeft - 36 + away, mid - 8, rgb(on ? kDark : kMuted), "F1");
   }
-  if (sure) text(regular, 15, x, top + kPages * tall + 10 * u, rgb(kTodo), T("Ce qui n'est pas sauvegardé dans le jeu sera perdu."), left - 48 * u);
-  else if (float y = top + kPages * tall + 4 * u; y + 82 * u <= H - foot) { // the game so far
+  if (sure) c.text(regular, 14, x, under + 4, rgb(kAmber), T("Ce qui n'est pas sauvegardé dans le jeu sera perdu."), inner);
+  else { // the game so far, where there is room
     int won = 0, all = 0;
-    const bool goals = ra_progress(&won, &all) != 0 && y + 122 * u <= H - foot;
-    d->AddRectFilled(ImVec2(12 * u + away, y), ImVec2(left - 12 * u + away, y + (goals ? 122 : 82) * u), rgb(0x1A1D31, .9f), 10 * u);
-    const auto line = [&](const std::string& what, const std::string& value) {
-      y += 14 * u;
-      text(regular, 15, x, y, rgb(kMuted), what);
-      text(bold, 16, x + inner - width(bold, 16, value), y - u, rgb(kText), value);
-      y += 18 * u;
-    };
-    const unsigned minutes = unsigned(g_played / 60000);
-    line(T("Cette partie"), minutes < 60 ? T("{0} min", minutes) : T("{0} h {1} min", minutes / 60, minutes % 60));
-    line(T("Vitesse"), T("{0} i/s", std::lround(g_rate)));
-    if (goals) {
-      line(T("Succès"), std::to_string(won) + " / " + std::to_string(all));
-      d->AddRectFilled(ImVec2(x, y + 5 * u), ImVec2(x + inner, y + 11 * u), rgb(0x34395F), 3 * u);
-      if (won) d->AddRectFilled(ImVec2(x, y + 5 * u), ImVec2(x + std::max(6 * u, inner * won / all), y + 11 * u), rgb(kTodo), 3 * u);
+    const bool goals = ra_progress(&won, &all) != 0;
+    const float high = goals ? 116.f : 78.f;
+    float y = under + 6;
+    if (y + high <= end - 8) {
+      c.tile({kEdge + 10 + away, y, kLeft - 2 * kEdge - 20, high}, 18);
+      const auto line = [&](const std::string& what, const std::string& value) {
+        c.text(regular, 15, x + 6, y + 13, rgb(kMuted), what);
+        c.ends(bold, 16, x + inner - 6, y + 12, rgb(kText), value);
+        y += 29;
+      };
+      const unsigned minutes = unsigned(g_played / 60000);
+      line(T("Cette partie"), minutes < 60 ? T("{0} min", minutes) : T("{0} h {1} min", minutes / 60, minutes % 60));
+      line(T("Vitesse"), T("{0} i/s", std::lround(g_rate)));
+      if (goals) {
+        line(T("Succès"), std::to_string(won) + " / " + std::to_string(all));
+        c.part({x + 6, y + 11, inner - 12, 7}, float(won) / float(std::max(all, 1)), kAmber, kNight);
+      }
     }
   }
   if (pressed == RESUME) g_open = false;
@@ -717,158 +869,159 @@ static void draw_menu() {
   } else if (pressed >= 0) inside = true;
 
   // right: the page
-  const float px = left + 28 * u + away + (1 - turn) * 22 * u, pw = wide - 56 * u;
+  const float px = kLeft + 28 + away + (1 - turn) * 22, right = px + kAcross;
   g_alpha = turn;
   if (paged) {
-    const uint32_t tint = kPageColor[page];
-    d->AddRectFilledMultiColor(ImVec2(left + away, 0), ImVec2(left + wide + away, 78 * u), rgb(tint, .32f), rgb(tint, .06f), rgb(tint, 0), rgb(tint, 0));
-    text(title, 28, px, 18 * u, rgb(kText), T(kPageShown[page]));
-    d->AddRectFilled(ImVec2(px, 59 * u), ImVec2(px + 48 * u, 63 * u), rgb(tint), 2 * u);
+    c.rect({px - 12, 28, 38, 38}, 19, tint, .22f);
+    icon(c.d, page, c.at(px + 7, 47), 10 * u, rgb(tint));
+    c.text(title, 28, px + 38, 31, rgb(kText), T(kPageShown[page]));
   }
-  // the rows of the page as it was at the beginning of this image: a page just changed waits for the next one
-  if (rows && paged && rows == rows_of(page).at) {
-    // the presets are three cards; the other settings one line each
-    const bool cards = rows[0] == PRESET;
-    const float line = (cards ? 39 : 44) * u, deck = cards ? 96 * u : line, first = 76 * u + deck - line;
-    if (inside && !(cards && !row)) slide(row_y, first + row * line, 24);
-    else row_y = -1;
+  // the lines of the page as it was at the beginning of this image: a page just changed waits for the next one
+  const bool coded = page == CODES;
+  if (paged && ((rows && rows == rows_of(page).at) || coded)) {
+    const bool cards = rows && rows[0] == PRESET; // the presets are three cards; the other settings one line each
+    const int n = coded ? codes : count;
+    const auto place = [&](int i) { return cards ? i ? 96.f + 44.f * float(i - 1) : 0.f : 44.f * float(i); };
+    const float room = box - kFirst - 8, whole = place(n), most = std::max(whole - room, 0.f);
+    row = std::clamp(row, 0, n - 1);
+    // the chosen line stays in sight, with a part of its neighbours
+    const float low = std::max(place(row + 1) + 30 - room, 0.f), top = std::max(place(row) - 30, low);
+    if (float to = !row || !inside ? 0.f : std::min(std::clamp(scroll, low, top), most); std::abs(to - scroll) > .1f) slide(scroll, to, 20);
+    const auto here = [&](float y) { return kFirst + y - scroll; };
+    const auto over_line = [&](float x, float y, float w, float h) { return my >= kFirst && my < box - 8 && over(x, y, w, h); };
+    const auto aimed = [&](Box b, float r) { // the ring stays in the list
+      const float from = std::max(b.y, kFirst), to = std::min(b.y + b.h, box - 8);
+      if (to > from) aim = {b.x, from, b.w, to - from}, aim_round = r;
+    };
+    c.d->PushClipRect(c.at(kLeft + away, kFirst - 6), c.at(kLeft + kWide + away, box - 7), true);
     if (cards) {
       static const char* kSizes[] = {"1280×960", "1920×1440", "2560×1920"};
       static const char* kForShown[] = {"Petits PC", "PC récents", "Cartes puissantes"};
-      const float gap = 10 * u, cw = (pw + 20 * u - 2 * gap) / 3, cy = 76 * u, ch = 86 * u;
+      const float gap = 10, cw = (kAcross + 28 - 2 * gap) / 3, ch = 84, y = here(0);
       for (int i = 0; i < 3; ++i) {
-        const float cx = px - 10 * u + i * (cw + gap);
-        const bool used = !ruled(PRESET) && g_set[PRESET] == i + 1, lit = inside && !row;
-        if (over(cx, cy, cw, ch)) {
+        const Box b{px - 14 + float(i) * (cw + gap), y, cw, ch};
+        const bool off = ruled(PRESET), used = !off && g_set[PRESET] == i + 1;
+        if (over_line(b.x, b.y, b.w, b.h)) {
           if (moved && inside) row = 0;
-          if (click && !ruled(PRESET)) inside = true, row = 0, change(PRESET, (i + 1 - g_set[PRESET] + 4) % 4);
+          if (click && !off) inside = true, row = 0, change(PRESET, (i + 1 - g_set[PRESET] + 4) % 4);
         }
-        const int from = d->VtxBuffer.Size;
-        d->AddRectFilled(ImVec2(cx, cy), ImVec2(cx + cw, cy + ch), rgb(used ? kText : 0x272B47), 10 * u);
-        if (used) ImGui::ShadeVertsLinearColorGradientKeepAlpha(d, from, d->VtxBuffer.Size, ImVec2(cx, cy), ImVec2(cx + cw * .6f, cy + ch), rgb(0x2FB4F8), rgb(0x6A55E8));
-        if (lit) d->AddRect(ImVec2(cx - u, cy - u), ImVec2(cx + cw + u, cy + ch + u), rgb(kSilver, used ? 1 : .25f), 11 * u, 0, (used ? 3 : 1.5f) * u);
-        for (int b = 0; b < 3; ++b) // one, two or three bars: what it asks of the graphics card
-          d->AddRectFilled(ImVec2(cx + cw - (34 - b * 8) * u, cy + (24 - b * 5) * u), ImVec2(cx + cw - (29 - b * 8) * u, cy + 30 * u),
-                           rgb(kText, b <= i ? (used ? 1 : .75f) : .2f), 1.5f * u);
+        if (used) c.tile(b, 18, rgb(kButton), rgb(kCoral));
+        else c.tile(b, 18);
+        if (inside && !row && std::max(g_set[PRESET] - 1, 0) == i) aimed(b, 18);
+        for (int k = 0; k < 3; ++k) // one, two or three bars: what it asks of the graphics card
+          c.rect({b.x + cw - 34 + float(k) * 8, b.y + 24 - float(k) * 5, 5, 6 + float(k) * 5}, 1.5f, used ? kDark : tint, k <= i ? 1 : .25f);
         std::string label = T(kPresetShown[i + 1]);
         label = label.substr(0, label.find(" ("));
-        text(bold, 17, cx + 12 * u, cy + 12 * u, rgb(kText, ruled(PRESET) ? .5f : 1), label);
-        text(regular, 14, cx + 12 * u, cy + 38 * u, rgb(used ? kText : kSoft, ruled(PRESET) ? .5f : 1), kSizes[i]);
-        text(regular, 13, cx + 12 * u, cy + 58 * u, rgb(used ? 0xE3E8FF : kMuted), T(kForShown[i]));
+        const float dull = off ? .5f : 1;
+        c.fitted(bold, 17, b.x + 14, b.y + 13, rgb(used ? kDark : kText, dull), label, cw - 54);
+        c.fitted(regular, 14, b.x + 14, b.y + 38, rgb(used ? kDark : kSoft, dull), kSizes[i], cw - 26);
+        c.fitted(regular, 13, b.x + 14, b.y + 57, rgb(used ? kDark : kMuted, dull), T(kForShown[i]), cw - 26);
       }
     }
-    bool later = false;
-    if (row_y >= 0) {
-      d->AddRectFilled(ImVec2(px - 14 * u, row_y), ImVec2(px + pw + 14 * u, row_y + line - 4 * u), rgb(kSilver), 8 * u);
-    }
-    for (int i = cards; i < count; ++i) {
+    for (int i = cards; i < n; ++i) {
+      const float y = here(place(i)), mid = y + 19;
+      if (y + 44 < kFirst - 6 || y > box) continue;
+      const Box b{px - 14, y, kAcross + 28, 38};
+      const bool hit = over_line(b.x, y, b.w, 44);
+      if (hit && moved && inside) row = i;
+      const bool on = inside && i == row;
+      if (on) c.tile(b, 14, mix(kPlate, kText, .07f), mix(kPlateLow, kText, .07f)), aimed(b, 14);
+      else c.tile(b, 14);
+      const auto name = [&](const std::string& t, float space, uint32_t color, float a = 1) { return c.fitted(on ? bold : regular, 17, px, mid - 9, rgb(color, a), t, space); };
+      const auto knobbed = [&](float a, float dull) { // a switch
+        const ImU32 up = mix(kNight, kButton, a), low_ = mix(kNight, kCoral, a);
+        const Box s{right - 44, mid - 12, 44, 24};
+        c.plate(s, 12, (up & ~IM_COL32_A_MASK) | ImU32(255 * g_alpha * dull) << IM_COL32_A_SHIFT, low_);
+        c.d->AddCircleFilled(c.at(right - 32 + a * 20, mid), 9 * u, mix(kMuted, 0xFFFFFF, a * dull));
+      };
+      if (coded) {
+        const std::vector<Cheat>& list = codes_list();
+        if (hit && click) inside = true, row = i, code_pressed(i);
+        if (i >= int(list.size())) {
+          name(T(i == n - 2 ? "Coller un code copié" : "Ouvrir le fichier des codes"), kAcross - 40, kText);
+          c.point(right - 8, mid, 7, on ? kCoral : kMuted);
+          continue;
+        }
+        const Cheat& code = list[size_t(i)];
+        const bool off = code.why || ra_is_hardcore();
+        name(code.name.empty() ? T("Sans nom") : code.name, kAcross - 70, off ? kMuted : kText, off ? .7f : 1);
+        if (code.why) c.ends(regular, 15, right, mid - 8, rgb(kMuted), "–");
+        else knobbed(code.on ? 1.f : 0.f, off ? .5f : 1);
+        continue;
+      }
       const int o = rows[i];
       const Setting& s = kList[o];
-      const float y = first + i * line, right = px + pw;
-      if (over(px - 14 * u, y, pw + 28 * u, line)) {
-        if (moved && inside) row = i;
-        if (click && o == VOLUME) inside = true, row = i; // its bar: below
-        else if (click) inside = true, row = i, change(o, s.shown && io.MousePos.x < right - 150 * u && io.MousePos.x > right - 230 * u ? -1 : 1);
+      if (hit && click) {
+        inside = true, row = i;
+        if (o != VOLUME) change(o, s.shown && mx < right - 150 && mx > right - 230 ? -1 : 1); // the volume's bar: below
       }
-      const bool on = inside && i == row, off = ruled(o);
-      const ImU32 color = rgb(off ? kMuted : on ? kDark : kText, off ? .55f : 1);
-      text(on ? bold : regular, 17, px, y + 8 * u, color, T(s.label));
-      if (s.later) d->AddCircleFilled(ImVec2(px + width(on ? bold : regular, 17, T(s.label)) + 11 * u, y + 13 * u), 3 * u, rgb(kTodo)), later = true;
+      const bool off = ruled(o);
+      float used = 60; // by its value
       if (off) {
         const std::string v = T("Console d'origine");
-        text(regular, 15, right - width(regular, 15, v), y + 9 * u, color, v);
-      } else if (!s.shown) { // a switch
+        used = c.width(regular, 15, v);
+        c.ends(regular, 15, right, mid - 8, rgb(kMuted, .7f), v);
+      } else if (!s.shown) {
         float& a = knob[o];
         a += ((g_set[o] ? 1.f : 0.f) - a) * (g_was_open ? std::min(1.f, step * 18) : 1.f);
-        const float h = 22 * u, w = 42 * u, sy = y + 9 * u;
-        d->AddRectFilled(ImVec2(right - w, sy), ImVec2(right, sy + h), mix(on ? 0xA9AEC8 : 0x454A70, kReady, a), h / 2);
-        d->AddCircleFilled(ImVec2(right - w + h / 2 + a * (w - h), sy + h / 2), h / 2 - 3 * u, rgb(kText));
+        knobbed(a, 1);
       } else if (o == VOLUME) {
         const int percent = std::atoi(kVolumeNames[g_set[o]]);
-        const std::string v = std::to_string(percent) + " %";
-        const float w = 170 * u, l = right - w - 62 * u, m = y + line / 2 - 2 * u;
-        text(bold, 16, right - width(bold, 16, v), y + 9 * u, rgb(on ? kDark : percent ? kPink : kSoft), v);
-        d->AddRectFilled(ImVec2(l, m - 4 * u), ImVec2(l + w, m + 4 * u), rgb(on ? 0xC3C8DE : 0x34395F), 4 * u);
-        if (percent) d->AddRectFilled(ImVec2(l, m - 4 * u), ImVec2(l + w * percent / 100, m + 4 * u), rgb(kPink), 4 * u);
-        d->AddCircleFilled(ImVec2(l + w * percent / 100, m), 8 * u, rgb(on ? kDark : kText));
-        if (ImGui::IsMouseDown(0) && over(l - 10 * u, y, w + 20 * u, line)) { // the bar taken with the mouse
-          const int wanted = std::clamp(int(std::lround((io.MousePos.x - l) / w * 10)), 0, 10);
+        const float w = 160, l = right - 236;
+        used = 244;
+        c.ends(bold, 16, right, mid - 8.5f, rgb(percent ? tint : kSoft), std::to_string(percent) + " %");
+        c.part({l, mid - 4, w, 8}, float(percent) / 100, tint, kNight);
+        c.d->AddCircleFilled(c.at(l + w * float(percent) / 100, mid), 8 * u, rgb(0xFFFFFF));
+        if (ImGui::IsMouseDown(0) && over_line(l - 10, y, w + 20, 44)) { // the bar taken with the mouse
+          const int wanted = std::clamp(int(std::lround((mx - l) / w * 10)), 0, 10);
           if (wanted * 10 != percent) change(o, wanted - percent / 10);
         }
       } else {
         const std::string v = T(s.shown[g_set[o]]);
-        const float pad = on ? 18 * u : 0, vw = width(bold, 16, v);
-        text(bold, 16, right - pad - vw, y + 9 * u, rgb(on ? kDark : g_set[o] ? kAzure : kSoft), v);
-        if (on) {
-          const float m = y + line / 2 - 2 * u, l = right - pad - vw - 10 * u, r = right - 8 * u;
-          d->AddTriangleFilled(ImVec2(l, m - 5 * u), ImVec2(l, m + 5 * u), ImVec2(l - 7 * u, m), rgb(kAzure));
-          d->AddTriangleFilled(ImVec2(r, m - 5 * u), ImVec2(r, m + 5 * u), ImVec2(r + 7 * u, m), rgb(kAzure));
-        }
+        const float pad = on ? 18.f : 0.f;
+        used = std::min(c.width(bold, 16, v), 270.f);
+        c.fitted(bold, 16, right - pad - used, mid - 8.5f, rgb(g_set[o] ? tint : kSoft), v, 270);
+        if (on) c.point(right - pad - used - 10, mid, -7, kCoral), c.point(right - 8, mid, 7, kCoral);
+        used += 40;
       }
+      const float w = name(T(s.label), kAcross - used - 16, off ? kMuted : kText, off ? .7f : 1);
+      if (s.later) c.d->AddCircleFilled(c.at(px + w + 11, mid - 4), 3 * u, rgb(kAmber));
     }
-    // what the chosen setting does
-    const float box = std::max(first + count * line + 6 * u, H - foot - 104 * u);
-    float y = box + 11 * u;
-    d->AddRectFilled(ImVec2(px - 14 * u, box), ImVec2(px + pw + 14 * u, H - foot - 12 * u), rgb(kInk, .55f), 10 * u);
-    d->AddRectFilled(ImVec2(px - 14 * u, box + 10 * u), ImVec2(px - 11 * u, H - foot - 22 * u), rgb(kPageColor[page]), 2 * u);
-    const int o = rows[inside ? row : 0];
-    const std::string about = o == TARGET_FPS && g_set[o] && !console_mode && redraw_absent() ? T("Ce jeu garde ici sa fréquence d'origine.") : T(kList[o].about);
-    text(regular, 15, px, y, rgb(kSoft), about, pw);
-    y += regular->CalcTextSizeA(15 * u, FLT_MAX, pw, about.c_str()).y + 10 * u;
-    if (later) {
-      d->AddCircleFilled(ImVec2(px + 4 * u, y + 9 * u), 3 * u, rgb(kTodo));
-      text(regular, 14, px + 15 * u, y, rgb(kMuted), T("Au prochain lancement"));
+    c.d->PopClipRect();
+    if (most > 0) { // how far down the list is
+      const float h = room - 8, bx = right + 18.5f;
+      c.rect({bx, kFirst + 4, 4, h}, 2, kInk, .6f);
+      c.rect({bx, kFirst + 4 + h * scroll / whole, 4, h * room / whole}, 2, tint);
     }
-    if (page == SMOOTH) { // what the rate chosen becomes
-      const float top_y = first + count * line + 14 * u, base = top_y + 74 * u;
+    if (page == SMOOTH && whole + 96 < room) { // what the rate chosen becomes
+      const float y = kFirst + whole + 12;
       const std::string rate = std::to_string(std::lround(g_rate));
-      text(title, 46, px, top_y, rgb(kText), rate);
-      text(regular, 15, px + width(title, 46, rate) + 10 * u, top_y + 26 * u, rgb(kMuted), T("images par seconde avant la pause"));
-      const float most = std::max(60.f, float(std::atof(kTargetFpsNames[g_set[TARGET_FPS]])));
-      d->AddRectFilled(ImVec2(px, base - 8 * u), ImVec2(px + pw, base), rgb(0x34395F), 4 * u);
-      d->AddRectFilled(ImVec2(px, base - 8 * u), ImVec2(px + pw * std::clamp(g_rate / most, .02f, 1.f), base), rgb(kViolet), 4 * u);
+      c.text(title, 46, px, y, rgb(kText), rate);
+      c.text(regular, 15, px + c.width(title, 46, rate) + 10, y + 25, rgb(kMuted), T("images par seconde avant la pause"));
+      c.part({px, y + 66, kAcross, 8}, g_rate / std::max(60.f, float(std::atof(kTargetFpsNames[g_set[TARGET_FPS]]))), tint, kInk);
     }
-  } else if (page == CODES) {
-    const std::vector<Cheat>& list = codes_list();
-    const float line = 40 * u, first = 78 * u, box = H - foot - 104 * u;
-    const int fit = std::max(1, int((box - first - 6 * u) / line));
-    row = std::clamp(row, 0, codes - 1);
-    codes_top = std::clamp(codes_top, std::max(0, inside ? row - fit + 1 : 0), std::max(0, inside ? std::min(row, codes - fit) : 0));
-    const int most = std::min(codes, codes_top + fit);
-    for (int i = codes_top; i < most; ++i) {
-      const float y = first + (i - codes_top) * line, right = px + pw;
-      if (over(px - 14 * u, y, pw + 28 * u, line)) {
-        if (moved && inside) row = i;
-        if (click) inside = true, row = i, code_pressed(i);
-      }
-      const bool on = inside && i == row;
-      if (on) d->AddRectFilled(ImVec2(px - 14 * u, y), ImVec2(px + pw + 14 * u, y + line - 4 * u), rgb(kSilver), 8 * u);
-      if (i >= int(list.size())) {
-        text(on ? bold : regular, 17, px, y + 6 * u, rgb(on ? kDark : kGold), T(i == codes - 2 ? "Coller un code copié" : "Ouvrir le fichier des codes"));
-        continue;
-      }
-      const Cheat& c = list[size_t(i)];
-      const bool off = c.why || ra_is_hardcore();
-      d->PushClipRect(ImVec2(px, y), ImVec2(right - 54 * u, y + line), true);
-      text(on ? bold : regular, 17, px, y + 6 * u, rgb(off ? kMuted : on ? kDark : kText, off ? .7f : 1), c.name.empty() ? T("Sans nom") : c.name);
-      d->PopClipRect();
-      if (c.why) { text(regular, 15, right - width(regular, 15, "–"), y + 7 * u, rgb(kMuted), "–"); continue; }
-      const float h = 22 * u, w = 42 * u, sy = y + 7 * u, a = c.on ? 1.f : 0.f;
-      d->AddRectFilled(ImVec2(right - w, sy), ImVec2(right, sy + h), rgb(c.on ? kGold : on ? 0xA9AEC8 : 0x454A70, off ? .5f : 1), h / 2);
-      d->AddCircleFilled(ImVec2(right - w + h / 2 + a * (w - h), sy + h / 2), h / 2 - 3 * u, rgb(kText));
+    // what the chosen line does
+    c.rect({px - 14, box, kAcross + 28, 90}, 18, kInk, .5f);
+    c.frame({px - 14, box, kAcross + 28, 90}, 18, 1, kText, .1f);
+    std::string about;
+    bool later = false;
+    if (coded) {
+      const char* why = inside && row < int(codes_list().size()) ? codes_list()[size_t(row)].why : nullptr;
+      about = ra_is_hardcore() ? T("Le mode hardcore est activé : les codes sont coupés.")
+              : !g_codes_said.empty() ? g_codes_said
+              : why ? T(why)
+              : T("Codes Gecko ou Action Replay déchiffrés. Ceux qui modifient le programme du jeu ne marchent pas ici.");
+    } else {
+      const int o = rows[inside ? row : 0];
+      about = o == TARGET_FPS && g_set[o] && !console_mode && redraw_absent() ? T("Ce jeu garde ici sa fréquence d'origine.") : T(kList[o].about);
+      later = kList[o].later;
     }
-    if (codes > fit) { // where the list is
-      const float all = fit * line, bar = all * fit / codes;
-      d->AddRectFilled(ImVec2(px + pw + 18 * u, first), ImVec2(px + pw + 21 * u, first + all), rgb(0x34395F), 2 * u);
-      d->AddRectFilled(ImVec2(px + pw + 18 * u, first + all * codes_top / codes), ImVec2(px + pw + 21 * u, first + all * codes_top / codes + bar), rgb(kGold), 2 * u);
+    const float size = later && c.high(regular, 15, about, kAcross) > 50 ? 13.5f : 15.f;
+    c.text(regular, size, px, box + 9, rgb(kSoft), about, kAcross);
+    if (later) {
+      c.d->AddCircleFilled(c.at(px + 4, box + 74), 3 * u, rgb(kAmber));
+      c.text(regular, 14, px + 15, box + 65, rgb(kMuted), T("Au prochain lancement"));
     }
-    d->AddRectFilled(ImVec2(px - 14 * u, box), ImVec2(px + pw + 14 * u, H - foot - 12 * u), rgb(kInk, .55f), 10 * u);
-    d->AddRectFilled(ImVec2(px - 14 * u, box + 10 * u), ImVec2(px - 11 * u, H - foot - 22 * u), rgb(kGold), 2 * u);
-    const std::string about = ra_is_hardcore() ? T("Le mode hardcore est activé : les codes sont coupés.")
-                              : !g_codes_said.empty() ? g_codes_said
-                              : inside && row < int(list.size()) && list[size_t(row)].why ? T(list[size_t(row)].why)
-                              : T("Codes Gecko ou Action Replay déchiffrés. Ceux qui modifient le programme du jeu ne marchent pas ici.");
-    text(regular, 15, px, box + 11 * u, rgb(kSoft), about, pw);
   } else if (page == KEYS) {
     struct Line { std::string label, key, button; };
     const std::string cross = key_of(PAD_BUTTON_UP) + " " + key_of(PAD_BUTTON_LEFT) + " " + key_of(PAD_BUTTON_DOWN) + " " + key_of(PAD_BUTTON_RIGHT);
@@ -878,25 +1031,25 @@ static void draw_menu() {
       both("R", PAD_TRIGGER_R), both("Z", PAD_TRIGGER_Z), both("Start", PAD_BUTTON_START),
       {"Stick", keys_of_stick(PAD_AXIS_LEFT_X_POS), T("Stick gauche")}, {"Stick C", keys_of_stick(PAD_AXIS_RIGHT_X_POS), T("Stick droit")},
       {T("Croix"), cross, T("Croix")}, {"Menu", "F1", cube ? "Z + Start" : "Select + Start"}};
-    const float keys_x = px + 170 * u, pad_x = px + 310 * u, line = 34 * u;
-    float y = 78 * u;
-    text(bold, 14, px, y, rgb(kMuted), "GameCube");
-    text(bold, 14, keys_x, y, rgb(g_pad ? kMuted : kTeal), T("Clavier"));
-    text(bold, 14, pad_x, y, rgb(g_pad ? kTeal : kMuted), T("Manette"));
-    y += 26 * u;
+    const float keys_x = px + 170, pad_x = px + 310, line = 34;
+    float y = 84;
+    c.text(bold, 14, px, y, rgb(kMuted), "GameCube");
+    c.text(bold, 14, keys_x, y, rgb(g_pad ? kMuted : tint), T("Clavier"));
+    c.text(bold, 14, pad_x, y, rgb(g_pad ? tint : kMuted), T("Manette"));
+    y += 28;
     for (const Line& l : lines) { // one line in two on a lighter band
-      if ((&l - lines) % 2 == 0) d->AddRectFilled(ImVec2(px - 14 * u, y), ImVec2(px + pw + 14 * u, y + line), rgb(kText, .04f), 6 * u);
-      text(bold, 16, px, y + 6 * u, rgb(kText), l.label);
-      text(g_pad ? regular : bold, 16, keys_x, y + 6 * u, rgb(g_pad ? kMuted : kText), l.key);
-      text(g_pad ? bold : regular, 16, pad_x, y + 6 * u, rgb(g_pad ? kText : kMuted), l.button);
+      if ((&l - lines) % 2 == 0) c.rect({px - 14, y, kAcross + 28, line}, 12, kText, .05f);
+      c.text(bold, 16, px, y + 7.5f, rgb(kText), l.label);
+      c.fitted(g_pad ? regular : bold, 16, keys_x, y + 7.5f, rgb(g_pad ? kMuted : kText), l.key, 130);
+      c.fitted(g_pad ? bold : regular, 16, pad_x, y + 7.5f, rgb(g_pad ? kText : kMuted), l.button, 134);
       y += line;
     }
   } else if (page == SUCCESS) {
-    ImGui::SetCursorPos(ImVec2(px, 88 * u));
+    ImGui::SetCursorPos(c.at(px, kFirst + 6));
     ImGui::PushFont(regular);
     ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(0, 0, 0, 0));
-    ImGui::BeginChild("##success", ImVec2(pw, H - foot - 100 * u));
-    ImGui::SetWindowFontScale(16 * u / regular->FontSize);
+    ImGui::BeginChild("##success", c.at(kAcross, end - kFirst - 22));
+    ImGui::SetWindowFontScale(15 * kLetters * u / regular->FontSize);
     if (click && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows)) inside = true;
     if (typing && !ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows)) ImGui::SetWindowFocus();
     ra_draw_menu(save_setting);
@@ -905,22 +1058,34 @@ static void draw_menu() {
     ImGui::PopFont();
   }
 
-  g_alpha = 1;
+  // the cursor slides to its new place
+  g_alpha = shown;
+  if (aim.w > 0) {
+    const float k = ring.w > 0 ? 1 - std::pow(.67f, step * 60) : 1;
+    const auto go = [&](float& at, float to) { at += (to - at) * k; };
+    go(ring.x, aim.x), go(ring.y, aim.y), go(ring.w, aim.w), go(ring.h, aim.h), go(ring_round, aim_round);
+    c.ring(ring, ring_round, seconds);
+  } else ring = {};
 
   // below: the keys
-  d->AddRectFilled(ImVec2(0, H - foot), ImVec2(W, H), rgb(kInk, .9f * shown));
-  float kx = 24 * u;
-  const auto key = [&](const std::string& cap, const std::string& says) {
-    const float w = width(bold, 13, cap) + 16 * u, y = H - foot + 11 * u;
-    d->AddRectFilled(ImVec2(kx, y), ImVec2(kx + w, y + 22 * u), rgb(0x34395F), 5 * u);
-    text(bold, 13, kx + 8 * u, y + 2.5f * u, rgb(kText), cap);
-    text(regular, 14, kx + w + 8 * u, y + 1.5f * u, rgb(kSoft), says);
-    kx += w + 8 * u + width(regular, 14, says) + 24 * u;
-  };
-  key(!g_pad ? "F1" : cube ? "Z + Start" : "Select + Start", T("Reprendre"));
-  if (inside && rows) key("← →", T("Changer"));
-  else if (inside ? page == CODES : page != KEYS) key(g_pad ? button(SDL_GAMEPAD_BUTTON_SOUTH) : T("Entrée"), T("Choisir"));
-  key(g_pad ? button(SDL_GAMEPAD_BUTTON_EAST) : T("Échap"), T(inside || sure ? "Retour" : "Reprendre"));
+  std::vector<std::pair<std::string, std::string>> keys;
+  keys.emplace_back(!g_pad ? "F1" : cube ? "Z + Start" : "Select + Start", T("Reprendre"));
+  if (inside && rows) keys.emplace_back("← →", T("Changer"));
+  else if (inside ? coded : page != KEYS) keys.emplace_back(g_pad ? button(SDL_GAMEPAD_BUTTON_SOUTH) : T("Entrée"), T("Choisir"));
+  keys.emplace_back(g_pad ? button(SDL_GAMEPAD_BUTTON_EAST) : T("Échap"), T(inside || sure ? "Retour" : "Reprendre"));
+  float all = 2, kx = kEdge + 5;
+  for (const auto& [cap, says] : keys) all += c.width(bold, 13, cap) + 18 + c.width(regular, 14, says) + 26;
+  const Box bar{kEdge, H - 40, all, 32};
+  c.plate(bar, 16, rgb(kNight, .88f), rgb(kInk));
+  c.frame(bar, 16, 1, kText, .15f);
+  for (const auto& [cap, says] : keys) {
+    const float w = c.width(bold, 13, cap) + 18;
+    c.tile({kx, bar.y + 5, w, 22}, 11);
+    c.text(bold, 13, kx + 9, bar.y + 8.5f, rgb(kText), cap);
+    c.text(regular, 14, kx + w + 7, bar.y + 8, rgb(kSoft), says);
+    kx += w + c.width(regular, 14, says) + 26;
+  }
+  g_alpha = 1;
   ImGui::End();
 }
 
@@ -942,18 +1107,19 @@ extern "C" int overlay_prepare(unsigned done, unsigned total, double left) {
   g_alpha = std::min(1.f, float(shown - 400) / 250.f);
   const auto text = [&](ImFont* f, float size, float y, ImU32 color, const std::string& t) {
     if (!f) f = ImGui::GetFont();
+    if (f == g_regular || f == g_bold || f == g_title) size *= kLetters;
     float width = f->CalcTextSizeA(size, FLT_MAX, 0, t.c_str()).x;
     if (width > w * .9f) size *= w * .9f / width, width = w * .9f;
     d->AddText(f, size, ImVec2((w - width) / 2, y), color, t.c_str());
   };
   const float y = h * .5f - 90 * u, bw = std::min(520 * u, w * .8f), bh = 10 * u, x = (w - bw) / 2;
-  text(g_title, 34 * u, y, rgb(kText), g_name.empty() ? "dolnative" : g_name);
+  text(g_title, 34 * u, y - 10 * u, rgb(kText), g_name.empty() ? "dolnative" : g_name);
   text(g_regular, 19 * u, y + 52 * u, rgb(kSoft), T("Préparation des images du jeu, pour jouer sans à-coups"));
   const float to = total ? float(done) / float(total) : 0;
   bar = std::max(bar, bar + (to - bar) * std::min(1.f, io.DeltaTime * 8));
   const float by = y + 96 * u;
-  d->AddRectFilled(ImVec2(x, by), ImVec2(x + bw, by + bh), rgb(kPanel), bh / 2);
-  if (bar * bw > bh) d->AddRectFilled(ImVec2(x, by), ImVec2(x + bar * bw, by + bh), rgb(kAzure), bh / 2);
+  d->AddRectFilled(ImVec2(x, by), ImVec2(x + bw, by + bh), rgb(kPlateLow), bh / 2);
+  if (bar * bw > bh) d->AddRectFilled(ImVec2(x, by), ImVec2(x + bar * bw, by + bh), rgb(kCoral), bh / 2);
   const int percent = int(to * 100);
   text(g_bold, 18 * u, by + 24 * u, rgb(kText),
        left < 0 ? T("{0} %", percent)
