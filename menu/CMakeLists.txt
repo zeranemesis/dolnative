@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(dolnative_menu LANGUAGES C CXX)
+project(dolnative_menu LANGUAGES CXX)
 
 # The game menu: the discs of a few folders (banner and title read from the disc), the enhancement settings,
 # and a game prepared and launched through tools/dolnative.py, the menu coming back when it closes.
@@ -15,6 +15,7 @@ endif()
 include(FetchContent)
 
 if(NOT WIN32)
+  enable_language(C)
   if(NOT SDL3_DIR) # the same version as Aurora's, built here
     set(sdl "$ENV{LOCALAPPDATA}/dolnative/build/_deps/sdl-src")
     if(EXISTS "${sdl}/CMakeLists.txt" AND NOT FETCHCONTENT_SOURCE_DIR_SDL)

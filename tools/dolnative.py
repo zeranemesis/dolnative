@@ -439,7 +439,7 @@ def main():
     if not args.iso:  # the menu: built (incrementally), then opened apart from this console
         build, env = os.path.join(cache, "build-menu"), msvc_env()
         step("menu configuration", ["cmake", "-S", os.path.join(ROOT, "menu"), "-B", build, "-G", "Ninja",
-                                    "-DCMAKE_BUILD_TYPE=Release", f"-DCMAKE_CXX_COMPILER={compilers()[1]}"], env=env)
+                                    "-DCMAKE_BUILD_TYPE=Release", *map("-DCMAKE_{}_COMPILER={}".format, ("C", "CXX"), compilers())], env=env)
         step("menu compilation", ["cmake", "--build", build], env=env)
         subprocess.Popen([os.path.join(build, "dolnative_menu" + (".exe" if system.WINDOWS else ""))], cwd=build, close_fds=True,
                          env=dict(os.environ, DOLN_PYTHON=sys.executable))  # the menu runs the tools with this Python
