@@ -6525,7 +6525,7 @@ index d1ed04c..495c02a 100644
      converted = DecodeTiled<TextureDecoderIA4>(width, height, mips, data);
      break;
 diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
-index 9748556..3851984 100644
+index 9748556..eb1fbe3 100644
 --- a/lib/gx/command_processor.cpp
 +++ b/lib/gx/command_processor.cpp
 @@ -1,4 +1,12 @@
@@ -6570,7 +6570,7 @@ index 9748556..3851984 100644
 +namespace aurora::gx {
 +// this frame's array uploads by place and size (cleared with cachedRange): a game switching arrays every draw (Mario
 +// Power Tennis) would otherwise fill the frame's storage buffer
-+std::unordered_map<u64, gfx::Range> g_frameArrays;
++absl::flat_hash_map<u64, gfx::Range> g_frameArrays;
 +std::bitset<8192> g_arrayPages; // the 4 KB pages of main memory those arrays lie in
 +const u8* g_guestMemBase = nullptr;
 +u32 g_guestMemSize = 0;
@@ -8746,7 +8746,7 @@ index 9748556..3851984 100644
 +  if (std::none_of(g_frameArrays.begin(), g_frameArrays.end(), [&](const auto& e) { return over(e.first >> 32, (e.first & 0xFFFFFFFF) >> 1); }))
 +    return;
 +  fifo::drain(); // the draws queued before had theirs
-+  std::erase_if(g_frameArrays, [&](const auto& e) { return over(e.first >> 32, (e.first & 0xFFFFFFFF) >> 1); });
++  absl::erase_if(g_frameArrays, [&](const auto& e) { return over(e.first >> 32, (e.first & 0xFFFFFFFF) >> 1); });
 +  for (auto& array : g_gxState.arrays) {
 +    if (array.cachedRange.size == 0 || !over(static_cast<const u8*>(array.data) - reinterpret_cast<const u8*>(ppc_mem), array.size)) continue;
 +    array.cachedRange = {};
@@ -10416,7 +10416,7 @@ index 9ca9036..30fe849 100644
      return wgpu::AddressMode::ClampToEdge;
    case GX_REPEAT:
 diff --git a/lib/gx/gx.hpp b/lib/gx/gx.hpp
-index 287bbd7..9aa0d8f 100644
+index 287bbd7..b5bb1f4 100644
 --- a/lib/gx/gx.hpp
 +++ b/lib/gx/gx.hpp
 @@ -1,4 +1,6 @@
@@ -10557,7 +10557,7 @@ index 287bbd7..9aa0d8f 100644
    void clearVtxSizeCache() { lastVtxFmt = GX_MAX_VTXFMT; }
  };
  extern GXState g_gxState;
-+extern std::unordered_map<u64, gfx::Range> g_frameArrays;
++extern absl::flat_hash_map<u64, gfx::Range> g_frameArrays; // dolnative: looked up for every array of a draw, walked at each flush
 +extern std::bitset<8192> g_arrayPages;
  struct ShaderInfo;
  
