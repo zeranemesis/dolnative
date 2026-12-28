@@ -8,6 +8,7 @@
 - JAudio1_DSPSendCommands: the unnamed function that only waits for the mailbox and posts each word;
   JAudio1_DspBootTask: what DspBoot calls before waiting for, reading and checking a mail (our names).
 - AIGetDMALength: the unnamed 16-byte function right after AIGetDMAStartAddr.
+- GXPeekARGB, GXPeekZ: by their code, whatever their name: they differ by one bit (F-Zero GX, Paper Mario).
 - GXBeginDisplayList: the unnamed function right before GXEndDisplayList.
 - GXSetCPUFifo: the unnamed function between GXInitFifoLimits and GXSetGPFifo.
 - GXRedirectWriteGatherPipe, GXRestoreWriteGatherPipe: the two unnamed functions after GXGetGPFifo (Metroid Prime).
@@ -862,6 +863,18 @@ def name_functions(read, lines):
         k = next(j for j, f in enumerate(funcs) if f[1] == "__OSResetSWInterruptHandler")
         if k + 2 < len(funcs) and port_symbols.UNNAMED.match(funcs[k + 1][1]) and funcs[k + 2][1].startswith("OSGetReset"):
             new[funcs[k + 1][0]] = "OSSetResetCallback"
+    # GXPokeZMode's neighbours: the same code but for the bit that asks for the depth (li r0,1). F-Zero GX's lights read
+    # the colour for the depth, and the depth in no memory at all
+    peeks = {i: "GXPeekZ" if w[3] & 1 else "GXPeekARGB" for i, n, a, s in funcs if s == 0x24
+             for w in [struct.unpack(">9I", read(a, 0x24) or b"\0" * 0x24)]
+             if w[:3] + w[4:] == (0x5460043E, 0x3C60C800, 0x5003153A, 0x508362A6, 0x5003B212, 0x80030000, 0x90050000, BLR)
+             and w[3] >> 1 == 0x38000000 >> 1}
+    if peeks:
+        for i, n, a, s in funcs:
+            if i in peeks and n != peeks[i]:
+                new[i] = peeks[i]
+            elif i not in peeks and n in peeks.values():
+                new[i] = f"fn_{a:08X}"
     misc = by_name.get("GXDrawDone") or by_name.get("GXSetDrawSync") or by_name.get("GXPixModeSync")
     if "GXReadDrawSync" not in by_name and misc:  # GXMisc.c: lwz r3,__peReg(r13); lhz r3,14(r3); blr
         hits = [i for i, n, a, s in funcs if abs(a - misc) < 0x400 and s == 12 for w in
@@ -1252,6 +1265,14 @@ def _selftest():
                                    "CARDDeleteAsync = .text:0x80005004; // type:function size:0x8",
                                    "CARDDelete = .text:0x8000500C; // type:function size:0x8"])
     assert [line.split(" ")[0] for line in out[1:]] == ["CARDFastDeleteAsync", "CARDFastDelete"], out
+    # the two readings of the EFB: one named as the other, the other unnamed
+    peek = lambda z: (0x5460043E, 0x3C60C800, 0x5003153A, 0x38000000 | z, 0x508362A6, 0x5003B212, 0x80030000,  # noqa: E731
+                      0x90050000, BLR)
+    code = struct.pack(">18I", *peek(0), *peek(1))
+    read = lambda a, s: code[a - 0x80005000:a - 0x80005000 + s]  # noqa: E731
+    out, _ = name_functions(read, ["GXPeekZ = .text:0x80005000; // type:function size:0x24",
+                                   "fn_80005024 = .text:0x80005024; // type:function size:0x24"])
+    assert [line.split(" ")[0] for line in out] == ["GXPeekARGB", "GXPeekZ"], out
     # the depth offset under another name
     code = struct.pack(">18I", 0x3880101C, 0x3860101F, *[0x60000000] * 15, BLR)
     read = lambda a, s: code[a - 0x80005000:a - 0x80005000 + s]  # noqa: E731
