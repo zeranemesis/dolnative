@@ -546,17 +546,27 @@ static void spin(PPCContext* c, int hz) {
     Thread* me = cur;
     if (!me) return;
     unsigned run = ppc_deferred_run;
+    /* threads of one priority that hand each other the processor for nothing (Paper Mario's two for the disc: a whole
+       core): after 64 turns in a row of less than 50 us, each sleeps before it passes it on */
+    static LONGLONG given;
+    static unsigned turns;
+    LARGE_INTEGER now, freq;
+    QueryPerformanceFrequency(&freq);
+    QueryPerformanceCounter(&now);
+    if (now.QuadPart - given > freq.QuadPart / 20000) turns = 0;
     LONGLONG next = interrupts(c, me);
     waited();
     disc_ready();
     Thread* t = sched_disabled ? NULL : pick(me);
     if (t && t != me && t->prio <= me->prio) {
-        switch_to(t);
-        return;
-    }
+        if (t->prio < me->prio || run != ppc_deferred_run) turns = 0;
+        if (++turns < 64) {
+            QueryPerformanceCounter(&now), given = now.QuadPart;
+            switch_to(t);
+            return;
+        }
+    } else t = NULL;
     if (run != ppc_deferred_run) return; /* a callback came: the game looks again before it sleeps (Mario Party slept 1 ms for each copy from audio memory, already over) */
-    LARGE_INTEGER now, freq;
-    QueryPerformanceFrequency(&freq);
     QueryPerformanceCounter(&now);
     LONGLONG wait = next ? next - now.QuadPart : freq.QuadPart / hz;
     if (wait > freq.QuadPart / hz) wait = freq.QuadPart / hz; /* a file read or the sound may end sooner */
@@ -564,6 +574,10 @@ static void spin(PPCContext* c, int hz) {
     idle_wait(wait, freq.QuadPart, NULL);
     ppc_unpark();
     waited();
+    if (t && (t = pick(me)) && t != me && t->prio <= me->prio) {
+        QueryPerformanceCounter(&now), given = now.QuadPart;
+        switch_to(t);
+    }
 }
 
 /* After a thread became runnable or changed priority: preempt if it now outranks the current one. */
