@@ -1,12 +1,15 @@
 """Every zone of a game (runtime/zones.c), each seen in 4:3 and in widescreen with the adaptive HUD.
 
 python tour.py <dolnative.exe> <disc.iso> <list.zones> <out folder> [--secs 14] [--from N] [--to N] [--card FILE.raw]
-               [--env NAME=VALUE] [--cardname MemoryCardA.EUR.raw] [--real] [--cores N]
+               [--env NAME=VALUE] [--cardname MemoryCardA.EUR.raw] [--real] [--cores N] [--spread]
 
 The games' waits are skipped (DOLN_SKIP_IDLE: same logic, several times faster), their windows out of the screen and silent.
 --real: at the console's speed, for the sound of games on MusyX and to measure how fast the PC really is.
 --cores N: the game may only use the PC's last N logical cores (the small ones where there are two kinds), as on a small PC. Its
 memory and its graphics card stay this PC's: compare two builds with it, do not promise a speed.
+--spread: with --cores, the game's main thread alone on the last of them and its other threads on the rest, as Windows does by
+itself on ordinary cores. It keeps its low-power cores asleep and put all the threads on one of the two it was left: Metroid
+Prime ran at 37-41 images/s there, 47 spread.
 
 The game is started again after a zone that crashes, hangs or stays black, and the zone is tried once more, alone: one that
 passes then is "PLANTAGE PUIS ok SEULE", not ok (what was visited before it matters). In <out>: <n>_<name>_fit.png and _wide.png,
@@ -22,6 +25,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
 import numpy as np
@@ -228,6 +232,54 @@ def keep_cores(count):
     print(f"cores: {len(bits)} (mask {sum(bits):#x})", flush=True)
 
 
+def leave_cores():
+    """This program back on all the cores once the game is started: its own polling took 13 to 20 % of one of the game's."""
+    k, mine, system = ctypes.WinDLL("kernel32"), ctypes.c_size_t(), ctypes.c_size_t()
+    k.GetCurrentProcess.restype = ctypes.c_void_p
+    me = ctypes.c_void_p(k.GetCurrentProcess())
+    k.GetProcessAffinityMask(me, ctypes.byref(mine), ctypes.byref(system))
+    k.SetProcessAffinityMask(me, system)
+
+
+def spread(p):
+    """Until the game p ends: its main (oldest) thread on the last core left to it, its other threads on the others."""
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.OpenThread.restype = k.CreateToolhelp32Snapshot.restype = ctypes.c_void_p
+    mine, system = ctypes.c_size_t(), ctypes.c_size_t()
+    k.GetProcessAffinityMask(ctypes.c_void_p(int(p._handle)), ctypes.byref(mine), ctypes.byref(system))
+    last = 1 << (mine.value.bit_length() - 1)
+    if mine.value == last:
+        return  # one core: nothing to spread
+
+    def ids():
+        snap, entry = ctypes.c_void_p(k.CreateToolhelp32Snapshot(4, 0)), (ctypes.c_uint32 * 7)(28)  # THREADENTRY32
+        more = k.Thread32First(snap, entry)
+        while more:
+            if entry[3] == p.pid:
+                yield entry[2]
+            more = k.Thread32Next(snap, entry)
+        k.CloseHandle(snap)
+
+    def born(thread):
+        t = (ctypes.c_uint64 * 4)()
+        k.GetThreadTimes(thread, *(ctypes.byref(t, 8 * i) for i in range(4)))
+        return t[0]
+
+    def run():
+        placed, main = set(), None
+        while p.poll() is None:
+            new = {i: ctypes.c_void_p(k.OpenThread(0x0060, False, i)) for i in ids() if i not in placed}
+            new = {i: h for i, h in new.items() if h.value}
+            if main is None and new:
+                main = min(new, key=lambda i: born(new[i]))
+            for i, h in new.items():
+                k.SetThreadAffinityMask(h, ctypes.c_size_t(last if i == main else mine.value & ~last))
+                k.CloseHandle(h)
+                placed.add(i)
+            time.sleep(0.2)
+    threading.Thread(target=run, daemon=True).start()
+
+
 def main():
     ap = argparse.ArgumentParser()
     for a in ("exe", "iso", "list", "out"):
@@ -240,10 +292,9 @@ def main():
     ap.add_argument("--env", action="append", default=[])
     ap.add_argument("--real", action="store_true", help="the console's speed")
     ap.add_argument("--cores", type=int, default=0, help="logical cores left to the game")
+    ap.add_argument("--spread", action="store_true", help="with --cores: its main thread alone on one of them")
     ap.add_argument("--boot", type=int, default=240, help="seconds allowed before the first zone, and for one zone to load")
     a = ap.parse_args()
-    if a.cores > 0:
-        keep_cores(a.cores)
     a.out = os.path.abspath(a.out)
     os.makedirs(a.out, exist_ok=True)
     zones = names(a.list)
@@ -280,10 +331,16 @@ def main():
         if "DOLN_AWAY" in env: env["SDL_WINDOW_ACTIVATE_WHEN_SHOWN"] = "0"  # it closed the menu the person was in
         env["DOLN_ZONES"] = resumed(a.list, n, os.path.join(o, "list.zones"))
         log = os.path.join(o, "stderr.txt")
+        if a.cores > 0:
+            keep_cores(a.cores)
         with open(log, "wb") as err, open(os.path.join(o, "stdout.txt"), "wb") as std:
             p = subprocess.Popen([os.path.abspath(a.exe), os.path.abspath(a.iso)], cwd=os.path.dirname(os.path.abspath(a.exe)),
                                  env=env, stdout=std, stderr=err,
                                  creationflags=int(os.environ.get("DOLN_TOUR_PRIORITY", "0"), 0))  # 0x8000 on a busy PC, or every zone looks slow; 0: as the tour itself
+        if a.cores > 0:
+            leave_cores()
+            if a.spread:
+                spread(p)
         frames, restart, first = Frames(os.path.join(o, "frames.csv")), False, n
 
         def pause(secs):

@@ -272,6 +272,28 @@ performance après leur chargement. Une erreur HuMem pendant le jeu ou
 la sortie invalide le parcours avant la création du CSV. Vérifier aussi
 les captures et le son, que ce contrôle ne mesure pas.
 
+## Référence pour les petits PC
+
+Deux mesures, avec les réglages Éco (DOLN_SCALE=2, DOLN_MSAA=1,
+DOLN_ANISOTROPY=4) et les shaders de la zone déjà préparés :
+
+1. deux cœurs lents, le fil du jeu seul sur l’un et les autres fils sur
+   l’autre : « tour.py … --real --cores 2 --spread » ;
+2. deux cœurs ordinaires, sans rien placer.
+
+Sans « --spread », Windows laisse en sommeil les cœurs basse consommation
+et met presque tout le jeu sur un seul des deux. Les vitesses relevées ainsi
+sont trop basses : Metroid Prime (Sunchamber) y donne 37 à 41 images par
+seconde, et 47,5 avec un fil par cœur ; Spyro 41 à 47, et 49,7. Le temps de
+calcul par image, lui, reste comparable. Sur deux cœurs ordinaires, les deux
+jeux tiennent leurs 50 images par seconde.
+
+Une image dont le calcul dépasse un retrace (20 ms à 50 Hz) en prend deux :
+regarder la répartition des images, pas seulement la moyenne. Un profil pris
+sur les deux cœurs lents grossit les fonctions qui réveillent un autre fil
+(12 % affichés, environ 1 % sur des cœurs ordinaires) : vérifier une telle
+piste sur des cœurs ordinaires et par les piles d’appels.
+
 ## Localiser les images lentes
 
 DOLN_FRAME_TIMES enregistre les temps de présentation dans un nouveau
