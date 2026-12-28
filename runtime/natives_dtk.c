@@ -44,11 +44,9 @@ void dtk_poll(void) {
         paused = 1;
     } else {
         paused = 0;
-        if (!out && SDL_InitSubSystem(SDL_INIT_AUDIO)) {
-            SDL_AudioSpec spec = {SDL_AUDIO_S16, 2, 48000};
-            out = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
-            if (out) SDL_ResumeAudioStreamDevice(out);
-        }
+        extern SDL_AudioStream* host_audio_open(int rate, uint64_t* again); /* natives_ai_dsp.c */
+        static uint64_t again;
+        if (!out) out = host_audio_open(48000, &again);
         extern void host_volume_on(SDL_AudioStream* s); /* natives_ai_dsp.c */
         if (out) host_volume_on(out);
         while (out && cur.len && SDL_GetAudioStreamQueued(out) < 48000 * 4 / 10) {

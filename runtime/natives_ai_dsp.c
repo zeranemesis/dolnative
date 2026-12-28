@@ -93,20 +93,36 @@ void host_volume_on(SDL_AudioStream* s) {
     if (SDL_GetAudioStreamGain(s) != host_gain) SDL_SetAudioStreamGain(s, host_gain);
 }
 
+/* An output of the PC, or NULL. One that does not open (no device yet, Windows still starting) is asked for again a
+   second later: tried once, the game stayed silent until it was closed */
+SDL_AudioStream* host_audio_open(int rate, uint64_t* again) {
+    if (SDL_GetTicks() < *again) return NULL;
+    static int said;
+    SDL_AudioSpec spec = {SDL_AUDIO_S16LE, 2, rate};
+    SDL_AudioStream* s = SDL_InitSubSystem(SDL_INIT_AUDIO)
+        ? SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL) : NULL;
+    if (s) {
+        SDL_ResumeAudioStreamDevice(s);
+        if (said) fprintf(stderr, "dolnative: audio output found\n"), said = 0;
+    } else {
+        if (!said++) fprintf(stderr, "dolnative: no audio output (%s), asked for again every second\n", SDL_GetError());
+        SDL_QuitSubSystem(SDL_INIT_AUDIO); /* counted: once for each time it was started */
+        *again = SDL_GetTicks() + 1000;
+    }
+    return s;
+}
+
 static void play(uint32_t addr, uint32_t len, int rate) {
+    static uint64_t again;
     if (out_rate != rate) {
         if (out) SDL_DestroyAudioStream(out);
         out = NULL;
         out_rate = rate;
         if (getenv("DOLN_AUDIO_DUMP"))
             fprintf(stderr, "ai: output rate=%d Hz, block=%u bytes\n", rate, len);
-        if (!host_skips_idle() && SDL_InitSubSystem(SDL_INIT_AUDIO)) {
-            SDL_AudioSpec spec = {SDL_AUDIO_S16LE, 2, rate};
-            out = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
-            if (out) SDL_ResumeAudioStreamDevice(out);
-        }
-        if (!out && !host_skips_idle()) fprintf(stderr, "dolnative: no audio output (%s)\n", SDL_GetError());
+        again = 0;
     }
+    if (!out && !host_skips_idle()) out = host_audio_open(rate, &again);
     if ((!out && !host_skips_idle()) || !addr || !len) return;
     extern LONGLONG vi_perf_audio, qpc(void); /* DOLN_PERF (natives_vi.c) */
     LONGLONG t0 = qpc();
