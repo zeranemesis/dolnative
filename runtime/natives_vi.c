@@ -536,6 +536,8 @@ static void widescreen_update(void) {
     if (!memcmp(ppc_host(0x80000000), "GFZ", 3)) aurora_set_widescreen_apart(7);
     if (!memcmp(ppc_host(0x80000000), "GSA", 3)) aurora_set_widescreen_apart(8);
     if (!memcmp(ppc_host(0x80000000), "GF7", 3)) aurora_set_widescreen_apart(9);
+    extern void aurora_set_widescreen_tunnels(int on); /* MP5's mode menus */
+    aurora_set_widescreen_tunnels(!memcmp(ppc_host(0x80000000), "GP", 2) || !memcmp(ppc_host(0x80000000), "GMP", 3));
     extern void aurora_set_widescreen_corners(int on);
     if (!memcmp(ppc_host(0x80000000), "GM4", 3)) aurora_set_widescreen_corners(1);
     if (!memcmp(ppc_host(0x80000000), "GAL", 3)) aurora_set_widescreen_backdrops(-1);
