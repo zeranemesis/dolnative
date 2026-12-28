@@ -249,6 +249,13 @@ void ppc_print_callers(PPCContext* ctx) {
     }
 }
 
+/* A translation made with DOLN_SAVED_REGISTERS=check (tools/saved_registers.py): reg 32 and up are f0-f31 */
+void ppc_saved_register(const char* function, int reg, int context) {
+    static volatile long told;
+    if (_InterlockedIncrement(&told) > 200) return;
+    fprintf(stderr, "saved registers: %s, %c%d: %s changed under it\n", function, reg < 32 ? 'r' : 'f', reg & 31, context ? "the context" : "the stack");
+}
+
 void ppc_fatal(PPCContext* ctx, uint32_t addr, const char* what) {
     fprintf(stderr, "dolnative: %s at 0x%08X (lr 0x%08X in %s)\n", what, addr, ctx->lr, ppc_func_name_at(ctx->lr));
     fprintf(stderr, "dolnative: r3 0x%08X r4 0x%08X r5 0x%08X r6 0x%08X r1 0x%08X\n", ctx->r[3], ctx->r[4], ctx->r[5], ctx->r[6], ctx->r[1]);

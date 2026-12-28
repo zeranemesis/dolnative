@@ -35,6 +35,8 @@ python -B "$root\tests\test_camelot.py"
 if ($LASTEXITCODE) { exit 1 }
 python -B "$root\tests\test_zone_audit.py"
 if ($LASTEXITCODE) { exit 1 }
+python -B "$root\tests\test_saved_registers.py"
+if ($LASTEXITCODE) { exit 1 }
 python "$root\tests\test_pipe.py"
 if ($LASTEXITCODE) { exit 1 }
 clang-cl /nologo /O2 /fp:precise -Wno-unused-label -D_CRT_SECURE_NO_WARNINGS "/I$root\runtime" "$out\semantics.c" "$root\runtime\runtime.c" "/Fe$out\semantics.exe" "/Fo$out\\"

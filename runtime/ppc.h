@@ -71,6 +71,7 @@ void ppc_stack_jump(PPCContext* ctx, uint32_t target, int saves, uint32_t sp, ui
 void ppc_lc_dma(void); /* natives_lc.c */
 void ppc_spin(PPCContext* ctx); /* one pass of a loop that waits for an interrupt (natives_thread.c) */
 void ppc_idle(PPCContext* ctx, long long seen[2]);
+void ppc_saved_register(const char* function, int reg, int context); /* a translation checked (tools/saved_registers.py) */
 void ppc_ask(PPCContext* ctx, long long seen[5]); /* the retrace count read, perhaps in a loop (natives_thread.c) */
 void ppc_poll_wait(PPCContext* ctx, long long seen[2]); /* an SDK status read that may be polled (natives_thread.c) */
 void ppc_loop(PPCContext* ctx, long long seen[2]); /* the back-edge of a loop that never returns (natives_thread.c) */
@@ -278,26 +279,28 @@ static inline void psq_st1(uint32_t a, double v, uint32_t type, uint32_t scale) 
     default: st32(a, f2u((float)v)); break;
     }
 }
-static inline void psq_l(PPCContext* c, int fd, uint32_t a, int w, int i) {
+/* (their registers given: a register its function saves and gives back is a C variable there, recomp.py) */
+static inline void psq_lv(PPCContext* c, double* d, double* d1, uint32_t a, int w, int i) {
     uint32_t g = c->gqr[i], type = (g >> 16) & 7, scale = (g >> 24) & 0x3F;
     if (type < 4) { /* floats, nearly always: every function that saves registers */
         double p = u2f(ld32(a));
-        c->ps1[fd] = w ? 1.0 : u2f(ld32(a + 4));
-        c->f[fd].d = p;
+        *d1 = w ? 1.0 : u2f(ld32(a + 4));
+        *d = p;
         return;
     }
     double p0 = psq_ld1(a, type, scale);
-    double p1 = w ? 1.0 : psq_ld1(a + psq_size(type), type, scale);
-    c->f[fd].d = p0;
-    c->ps1[fd] = p1;
+    *d1 = w ? 1.0 : psq_ld1(a + psq_size(type), type, scale);
+    *d = p0;
 }
-static inline void psq_st(PPCContext* c, int fs, uint32_t a, int w, int i) {
+static inline void psq_stv(PPCContext* c, const double* d, const double* d1, uint32_t a, int w, int i) {
     uint32_t g = c->gqr[i], type = g & 7, scale = (g >> 8) & 0x3F;
     if (type < 4) {
-        st32(a, f2u((float)c->f[fs].d));
-        if (!w) st32(a + 4, f2u((float)c->ps1[fs]));
+        st32(a, f2u((float)*d));
+        if (!w) st32(a + 4, f2u((float)*d1));
         return;
     }
-    psq_st1(a, c->f[fs].d, type, scale);
-    if (!w) psq_st1(a + psq_size(type), c->ps1[fs], type, scale);
+    psq_st1(a, *d, type, scale);
+    if (!w) psq_st1(a + psq_size(type), *d1, type, scale);
 }
+static inline void psq_l(PPCContext* c, int fd, uint32_t a, int w, int i) { psq_lv(c, &c->f[fd].d, &c->ps1[fd], a, w, i); }
+static inline void psq_st(PPCContext* c, int fs, uint32_t a, int w, int i) { psq_stv(c, &c->f[fs].d, &c->ps1[fs], a, w, i); }

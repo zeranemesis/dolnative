@@ -20,6 +20,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # disc.py
 from collections import defaultdict
 
+import saved_registers
+
 
 def s16(v):
     return v - 0x10000 if v & 0x8000 else v
@@ -1966,6 +1968,8 @@ def main():
     os.makedirs(args.out, exist_ok=True)
 
     bodies = [rc.function(f) for f in funcs]
+    bodies, kept = saved_registers.in_variables(bodies, saved_registers.read_natives(args.natives) if args.natives else ((), ()),
+                                                os.environ.get("DOLN_SAVED_REGISTERS", ""))
     head = '#include <stdio.h>\n#include "ppc.h"\n#include "funcs.h"\n\n'
     files = 0
     for i in range(0, len(funcs), args.per_file):
