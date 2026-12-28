@@ -1970,6 +1970,8 @@ def main():
     bodies = [rc.function(f) for f in funcs]
     bodies, kept = saved_registers.in_variables(bodies, saved_registers.read_natives(args.natives) if args.natives else ((), ()),
                                                 os.environ.get("DOLN_SAVED_REGISTERS", ""))
+    bodies = [re.sub(r"(ea = c->r\[1\] \+ \(uint32_t\)-?\d+; )(st8|st16|st32|st64|psq_st|psq_stv)\(", r"\1\2_sp(", b)
+              for b in bodies]  # on the stack: ppc.h
     head = '#include <stdio.h>\n#include "ppc.h"\n#include "funcs.h"\n\n'
     files = 0
     for i in range(0, len(funcs), args.per_file):

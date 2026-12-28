@@ -114,28 +114,27 @@ PPC_ENGINE_DATA const char* ppc_last_native; /* for crash reports: the native th
 #error "use clang-cl: the generated code relies on __builtin_bswap and __builtin_clz"
 #endif
 
-/* MEM1 (24 MiB) at 0x8/0xC, locked cache (16 KiB) at 0xE0000000 placed after it, then the VM library's
-   virtual range (0x7E000000-0x7FFFFFFF, paged from ARAM on the console) as plain memory, then ARAM itself, which
-   Spider-Man 2 maps at 0xF0000000 (its page faults bring in the ARAM page of the same offset).
+/* The game's memory lies where its addresses say, but for their two top bits: MEM1 (24 MiB) is the same at 0x0, 0x8 and
+   0xC. 1 GiB of addresses is reserved for it (host.c), and only these parts of it hold memory: MEM1, the page F-Zero GX
+   maps at 0x23800000 (games/av_native.c), the locked cache (16 KiB at 0xE0000000), ARAM, which Spider-Man 2 maps at
+   0xF0000000 (its page faults bring in the ARAM page of the same offset), and the VM library's virtual range (0x7E000000-
+   0x7FFFFFFF, paged from ARAM on the console).
    Hardware registers (0xCC00xxxx) are never emulated: touching them names the guilty function. */
-#define PPC_ARAM_OFF 0x03804000u
-#define PPC_PAGED_OFF 0x04004000u /* 0x23800000: a page F-Zero GX maps (games/av_native.c), past the ARAM */
-#define PPC_MEM_SIZE 0x06004000u
-static const uint32_t ppc_region_off[16] = {
-    0, 0, PPC_PAGED_OFF, 0, 0, 0, 0, 0x01804000u, /* 0x7: VM */
-    0, 0, 0, 0, 0, 0, 0x01800000u, PPC_ARAM_OFF /* 0xE: locked cache, 0xF: ARAM */
-};
+#define PPC_AT(a) (ppc_mem + ((a) & 0x3FFFFFFFu))
+#define PPC_MEM_SIZE 0x40000000u
+#define PPC_LOCKED_OFF 0x20000000u
+#define PPC_ARAM_OFF 0x30000000u
 uint8_t* ppc_hardware_host(uint32_t addr); /* a scratch page while ppc_hw_ignore, else ppc_hardware_access */
 PPC_ENGINE_DATA uint8_t ppc_efb[0x400000];          /* the EFB as the CPU sees it at 0xC8000000 (GXPokeARGB): x << 2 | y << 12 */
 PPC_ENGINE_DATA int ppc_efb_poked;
 PPC_ENGINE_DATA int ppc_hw_ignore;
 static inline uint8_t* ppc_host(uint32_t a) {
     if (__builtin_expect(((a >> 24) | 4) == 0xCC, 0)) return ppc_hardware_host(a); /* registers, and the EFB (0xC8) */
-    return ppc_mem + (a & 0x01FFFFFFu) + ppc_region_off[a >> 28];
+    return PPC_AT(a);
 }
 #ifdef DOLN_FAST_MEM
 static inline uint8_t* ppc_host_rd(uint32_t a) {
-    return ppc_mem + (a & 0x01FFFFFFu) + ppc_region_off[a >> 28];
+    return PPC_AT(a);
 }
 #else
 #define ppc_host_rd ppc_host
@@ -158,6 +157,12 @@ static inline void st8(uint32_t a, uint8_t v)   { PPC_PIPE(a, v, 1) *ppc_host(a)
 static inline void st16(uint32_t a, uint16_t v) { PPC_PIPE(a, v, 2) v = __builtin_bswap16(v); memcpy(ppc_host(a), &v, 2); }
 static inline void st32(uint32_t a, uint32_t v) { PPC_PIPE(a, v, 4) v = __builtin_bswap32(v); memcpy(ppc_host(a), &v, 4); }
 static inline void st64(uint32_t a, uint64_t v) { PPC_PIPE(a, v, 8) v = __builtin_bswap64(v); memcpy(ppc_host(a), &v, 8); }
+
+/* The same for an address from the stack pointer (tools/recomp.py), never the registers nor the pipe: no test */
+static inline void st8_sp(uint32_t a, uint8_t v)   { *PPC_AT(a) = v; }
+static inline void st16_sp(uint32_t a, uint16_t v) { v = __builtin_bswap16(v); memcpy(PPC_AT(a), &v, 2); }
+static inline void st32_sp(uint32_t a, uint32_t v) { v = __builtin_bswap32(v); memcpy(PPC_AT(a), &v, 4); }
+static inline void st64_sp(uint32_t a, uint64_t v) { v = __builtin_bswap64(v); memcpy(PPC_AT(a), &v, 8); }
 
 static inline float    u2f(uint32_t u) { float f; memcpy(&f, &u, 4); return f; }
 static inline uint32_t f2u(float f)    { uint32_t u; memcpy(&u, &f, 4); return u; }
@@ -302,5 +307,11 @@ static inline void psq_stv(PPCContext* c, const double* d, const double* d1, uin
     psq_st1(a, *d, type, scale);
     if (!w) psq_st1(a + psq_size(type), *d1, type, scale);
 }
+static inline __attribute__((always_inline)) void psq_stv_sp(PPCContext* c, const double* d, const double* d1, uint32_t a, int w, int i) {
+    if (__builtin_expect(c->gqr[i] & 4, 0)) { psq_stv(c, d, d1, a, w, i); return; }
+    st32_sp(a, f2u((float)*d));
+    if (!w) st32_sp(a + 4, f2u((float)*d1));
+}
 static inline void psq_l(PPCContext* c, int fd, uint32_t a, int w, int i) { psq_lv(c, &c->f[fd].d, &c->ps1[fd], a, w, i); }
 static inline void psq_st(PPCContext* c, int fs, uint32_t a, int w, int i) { psq_stv(c, &c->f[fs].d, &c->ps1[fs], a, w, i); }
+static inline void psq_st_sp(PPCContext* c, int fs, uint32_t a, int w, int i) { psq_stv_sp(c, &c->f[fs].d, &c->ps1[fs], a, w, i); }

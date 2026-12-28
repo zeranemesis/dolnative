@@ -142,6 +142,34 @@ static void setup_low_memory(void) {
     st32(0x800000FC, 486000000);                 /* CPU clock */
 }
 
+/* The game's memory (ppc.h): its addresses, with memory in the parts the console has. An address outside them, which the
+   console refuses, gets a page of zeros at its first use, named once: a game's stray read never stops it. */
+static LONG WINAPI on_stray(EXCEPTION_POINTERS* e) {
+    const EXCEPTION_RECORD* r = e->ExceptionRecord;
+    if (r->ExceptionCode != EXCEPTION_ACCESS_VIOLATION || r->NumberParameters < 2) return EXCEPTION_CONTINUE_SEARCH;
+    const uintptr_t at = r->ExceptionInformation[1] - (uintptr_t)ppc_mem;
+    MEMORY_BASIC_INFORMATION m;
+    if (at >= PPC_MEM_SIZE || !VirtualQuery(ppc_mem + at, &m, sizeof m)) return EXCEPTION_CONTINUE_SEARCH;
+    if (m.State == MEM_COMMIT && m.Protect == PAGE_READWRITE) return EXCEPTION_CONTINUE_EXECUTION; /* by another thread, just now */
+    if (m.State != MEM_RESERVE ||
+        !VirtualAlloc(ppc_mem + at, 1, MEM_COMMIT, PAGE_READWRITE)) return EXCEPTION_CONTINUE_SEARCH;
+    static volatile LONG said;
+    if (InterlockedIncrement(&said) <= 20)
+        fprintf(stderr, "dolnative: %s outside the console's memory, address 0x%08X (or 0x4, 0x8, 0xC), game lr 0x%08X\n",
+                r->ExceptionInformation[0] ? "write" : "read", (uint32_t)at, ppc_current ? ppc_current->lr : 0);
+    return EXCEPTION_CONTINUE_EXECUTION;
+}
+static int memory_init(void) {
+    static const struct { uint32_t at, size; } parts[] = {
+        {0, 0x01810000}, {0x23800000, 0x01000000}, {PPC_LOCKED_OFF, 0x10000}, {PPC_ARAM_OFF, 0x01010000}, {0x3E000000, 0x02010000}};
+    /* (a field read past the end of a part reads 0) watched: redraw.c */
+    ppc_mem = VirtualAlloc(NULL, PPC_MEM_SIZE + 0x10000, MEM_RESERVE | MEM_WRITE_WATCH, PAGE_READWRITE);
+    for (int i = 0; ppc_mem && i < 5; i++)
+        if (!VirtualAlloc(ppc_mem + parts[i].at, parts[i].size, MEM_COMMIT, PAGE_READWRITE)) return 0;
+    AddVectoredExceptionHandler(1, on_stray);
+    return ppc_mem != NULL;
+}
+
 /* A host crash (bad pointer in a native, guest address out of range...): say where the game was. */
 static LONG WINAPI on_crash(EXCEPTION_POINTERS* e) {
     PPCContext* c = ppc_current;
@@ -151,9 +179,8 @@ static LONG WINAPI on_crash(EXCEPTION_POINTERS* e) {
             (void*)(e->ExceptionRecord->NumberParameters > 1 ? e->ExceptionRecord->ExceptionInformation[1] : 0),
             c ? c->lr : 0, c ? ppc_func_name_at(c->lr) : "?", c ? c->r[1] : 0);
     uintptr_t data = e->ExceptionRecord->NumberParameters > 1 ? e->ExceptionRecord->ExceptionInformation[1] : 0;
-    if (data - (uintptr_t)ppc_mem < 0x10000000u) /* past guest memory: which offset the game reached */
-        fprintf(stderr, "dolnative: that is guest memory offset 0x%llX (memory ends at 0x%X)\n",
-                (unsigned long long)(data - (uintptr_t)ppc_mem), PPC_MEM_SIZE);
+    if (data - (uintptr_t)ppc_mem < PPC_MEM_SIZE + 0x10000u)
+        fprintf(stderr, "dolnative: that is the game's address 0x%llX (or 0x4, 0x8, 0xC)\n", (unsigned long long)(data - (uintptr_t)ppc_mem));
     if (c) fprintf(stderr, "dolnative: r3 0x%08X r4 0x%08X r5 0x%08X r6 0x%08X\n", c->r[3], c->r[4], c->r[5], c->r[6]);
     /* the game's own calls, from its stack; a function calling itself once */
     uint32_t seen_lr = 0;
@@ -501,7 +528,10 @@ int main(int argc, char** argv) {
         fprintf(stderr, "cannot open %s\n", argv[1]);
         return 1;
     }
-    ppc_mem = VirtualAlloc(NULL, PPC_MEM_SIZE + 0x10000, MEM_RESERVE | MEM_COMMIT | MEM_WRITE_WATCH, PAGE_READWRITE); /* watched: redraw.c; a field read past the end of the last region reads 0 */
+    if (!memory_init()) {
+        fprintf(stderr, "no room for the game's memory\n");
+        return 1;
+    }
 #ifdef DOLN_ENGINE
     extern uint8_t** engine_game_mem;
     *engine_game_mem = ppc_mem;
