@@ -513,8 +513,9 @@ def main():
             aligned = os.path.join(game, "symbols.aligned.txt")
             # a disc already worked on: its function list comes with dolnative, the same on every PC (DOLN_KNOWN_NAMES=0
             # finds it again from the references of this one)
-            lists = [os.path.join(ROOT, "tools", "names", f"{game_id}{kind}-{sha1[:12]}.txt.xz") for kind in ("", ".program")]
-            known = next(filter(os.path.exists, lists), None) if os.environ.get("DOLN_KNOWN_NAMES") != "0" else None
+            # (by the program alone: the European Crash Nitro Kart holds the American one's)
+            lists = sorted(glob.glob(os.path.join(ROOT, "tools", "names", f"*-{sha1[:12]}.txt.xz")))
+            known = next(iter(lists), None) if os.environ.get("DOLN_KNOWN_NAMES") != "0" else None
             if os.path.exists(aligned):
                 shutil.copyfile(aligned, symbols)
             elif known:
