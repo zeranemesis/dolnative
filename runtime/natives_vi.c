@@ -533,6 +533,7 @@ static void widescreen_update(void) {
     if (!memcmp(ppc_host(0x80000000), "GZE", 3)) aurora_set_widescreen_apart(3);
     if (!memcmp(ppc_host(0x80000000), "GZL", 3)) aurora_set_widescreen_apart(5);
     if (!memcmp(ppc_host(0x80000000), "G2M", 3)) aurora_set_widescreen_apart(6);
+    if (!memcmp(ppc_host(0x80000000), "GM8", 3)) aurora_set_widescreen_apart(10);
     if (!memcmp(ppc_host(0x80000000), "GFZ", 3)) aurora_set_widescreen_apart(7);
     if (!memcmp(ppc_host(0x80000000), "GSA", 3)) aurora_set_widescreen_apart(8);
     if (!memcmp(ppc_host(0x80000000), "GF7", 3)) aurora_set_widescreen_apart(9);
