@@ -181,7 +181,7 @@ static int disc_ready(void) {
 /* The current thread can no longer run: give the CPU to another one; with none ready, wait for a timer or
    a callback, as the console idles until its next interrupt. */
 /* Every thread, where it waits (lr: the caller of the wait; then one frame further up). */
-static int inside; /* (defined below) */
+static int inside; /* interrupt handlers run: the next interrupt waits for their end, as on the console */
 void thread_dump(void) {
     fprintf(stderr, "  inside interrupts %d, scheduler off %d, deferred callbacks %u\n", inside, sched_disabled, ppc_deferred_pending());
     for (int i = 0; i < nthreads; i++) {
@@ -265,6 +265,7 @@ static void block(PPCContext* c) {
             cpu_idle = 1;
             call_switch_cb(c, cur->guest, 0);
         }
+        inside++, sched_disabled++; /* a sound block due while the sound's own handler ran came in the middle of it (Kirby Air Ride stopped for good) */
         ppc_run_deferred(c); /* a DVD or GX callback may wake someone, as an interrupt would */
         /* the retrace interrupt also comes while every thread waits (TP: the main loop waits for a message
            its retrace callback sends) */
@@ -277,6 +278,7 @@ static void block(PPCContext* c) {
         extern LONGLONG alarm_poll(PPCContext* c, uint32_t thread_context);
         LONGLONG alarm_at = alarm_poll(c, cur->guest); /* OSAlarm (decrementer) */
         if (alarm_at && (!next || alarm_at < next)) next = alarm_at;
+        inside--, sched_disabled--;
         if (runnable(cur)) {
             switch_to(cur);
             return;
@@ -328,7 +330,6 @@ int thread_due(void) {
 
 /* The game spins on memory that only an interrupt changes (recomp.py, is_spin): the interrupts that are due run, then
    any thread they woke; with none, a short sleep. The registers are the game's again after, as after an interrupt. */
-static int inside;
 /* runs the interrupts that are due; the host time of the next one, 0 when none is known */
 static LONGLONG interrupts(PPCContext* c, Thread* me) {
     inside = 1;
