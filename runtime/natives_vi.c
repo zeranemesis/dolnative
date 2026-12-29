@@ -68,13 +68,19 @@ PPC_NATIVE(VIInit) { (void)c; }
 static uint32_t xfb_w, xfb_h, efb_h = 480; /* the picture in memory VIConfigure describes */
 static void set_field_rate(uint32_t tv_format);
 static GXRenderModeObj vi_mode;
+static uint32_t copied_h, copied_lines; /* the last vi_disp_copy */
+static float copied_scale;
+void vi_disp_copy(uint32_t src_h, float yscale, uint32_t lines);
 static int vi_panned; /* the game shows a part of its picture only */
+static int trace_vi(void);
 PPC_NATIVE(VIConfigure) {
     GXRenderModeObj m = vi_mode = render_mode_from_guest(c->r[3]);
     xfb_w = (m.fbWidth + 15) & ~15, xfb_h = m.xfbHeight, efb_h = m.efbHeight > 528 ? 528 : m.efbHeight;
     set_field_rate((uint32_t)m.viTVmode >> 2);
+    if (trace_vi()) fprintf(stderr, "vi: mode %ux%u, %u lines shown\n", m.fbWidth, m.efbHeight, m.xfbHeight);
     VIConfigure(&m);
     vi_panned = 0;
+    if (copied_h) vi_disp_copy(copied_h, copied_scale, copied_lines); /* Pikmin sets its copy up before the mode */
 }
 static int trace_vi(void) { /* DOLN_TRACE_VI: read once */
     static int on = -1;
@@ -84,6 +90,7 @@ static int trace_vi(void) { /* DOLN_TRACE_VI: read once */
 /* Fewer lines copied out, stretched over the whole picture: those are the picture (Luigi's Mansion at 50 Hz copies 480 of
    the mode's 528: shown whole, a black band stayed at the bottom) */
 void vi_disp_copy(uint32_t src_h, float yscale, uint32_t lines) {
+    copied_h = src_h, copied_scale = yscale, copied_lines = lines;
     uint32_t h = vi_mode.efbHeight > 528 ? 528 : vi_mode.efbHeight;
     if (trace_vi()) fprintf(stderr, "vi: copies %u lines, x %.4f = %u, of %u, shown %u\n", src_h, yscale, lines, h, xfb_h);
     /* or stretched past it, the end never shown (Sonic Adventure 2 at 50 Hz: 480 become 593, of which 528 are) */
