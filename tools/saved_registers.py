@@ -5,6 +5,8 @@ stores and loads a call, and every one of them written to the context before eac
 text here. A register is changed only when the text shows that nothing else sees it:
 - saved in the first block, before any other use, and given back from the same place of the stack before every return;
 - that place not touched otherwise, nor its address taken, and the stack pointer moved only at both ends (no alloca);
+- no path uses it before the function gives it a value: a variable the programmer forgot to set holds what the caller left
+  there (Melee clears its players' displays only when that is not 0);
 - no function called reads it from its caller: pieces of functions, hand-written code, setjmp, thread switches, natives
   that look at it (from their source). Such a need goes up through the callers until one that saves the register.
 In a game with C++ catch blocks the stack is still written (a throw reads the registers back from there): the context
@@ -69,6 +71,39 @@ def one_by_one(code):
     return out
 
 
+def unset(code, registers):
+    """Those of these registers that some path through the code reads before writing them."""
+    labels = {m[1]: i for i, l in enumerate(code) if (m := re.match(r"(L_\w+):", l))}
+    steps = []  # line: (read, written, next lines)
+    for i, l in enumerate(code):
+        written = set()
+        if "if (" not in l:
+            written |= set(slots(l, True))
+            for m in re.finditer(r"c->(r|f)\[(\d+)\](?:\.[du])? = ([^;]*);", l):  # the line's first word of it, and not from itself
+                me = re.compile(rf"c->(?:{'f|ps1' if m[1] == 'f' else 'r'})\[{m[2]}\]")
+                if not me.search(l, 0, m.start()) and not me.search(m[3]):
+                    written.add((m[1], int(m[2])))
+            if m := re.search(r"psq_l\(c, (\d+),", l):
+                written.add(("f", int(m[1])))
+        to = [labels[n] for n in re.findall(r"goto (L_\w+);", l) if n in labels]
+        if not re.search(r"\b(?:goto|return)\b", l) or "if (" in l or "switch (" in l:
+            to.append(i + 1)
+        steps.append((used(l) & registers - written, written, to))
+    found, state, todo = set(), {0: set(registers)}, [0]  # state: those not written yet on some path to this line
+    while todo:
+        i = todo.pop()
+        if i >= len(code):
+            continue
+        read, written, to = steps[i]
+        found |= read & state[i]
+        left = state[i] - written
+        for n in to:
+            if n not in state or left - state[n]:
+                state[n] = state.get(n, set()) | left
+                todo.append(n)
+    return found
+
+
 def read_natives(folder):
     """(natives that look at their caller's registers, translations that natives still call), by their C names."""
     found, called = set(), set()
@@ -110,6 +145,9 @@ class Text:
             seen |= used(l)
         touched = set().union(*map(used, code)) if code else set()
         self.needs = touched - set(self.saves)  # used without being saved: its caller's, or left changed for it
+        if self.saves:
+            saving = {i for s in self.saves.values() for i, _ in s}
+            self.needs |= unset(["" if i in saving else l for i, l in enumerate(code)], set(self.saves))
 
     def kept(self):
         """{register: (lines that save it, lines that give it back)} for those that can be variables."""
@@ -240,7 +278,7 @@ def in_variables(bodies, natives=((), ()), mode=""):
     out = []
     for name, body, t in zip(names, bodies, texts):
         wanted = set().union(*[find(n).needs for n in t.calls if find(n)]) if t.calls else set()
-        kept = {x: v for x, v in t.kept().items() if x not in wanted}
+        kept = {x: v for x, v in t.kept().items() if x not in wanted | t.needs}
         count += len(kept)
         out.append(t.rewrite(name, kept, mode == "check", throws) if kept else body)
     return out, count

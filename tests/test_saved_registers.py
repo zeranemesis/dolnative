@@ -50,6 +50,13 @@ for what in ("c->r[i] = ld32(ea);", "st32(ea, c->r[i]);"):  # lmw, stmw of a str
 assert kept(body("a", "c->r[1] = c->r[1] + c->r[4];")) == 0  # alloca
 assert kept(body("a", "if (cr_bit(c, 2)) return;")) == 0  # a return that does not give it back
 assert kept(body("a", ret=("return;", "g_leaf(c); /* falls through */")), leaf) == 1  # never reached
+# used before it is set (Melee's player displays): what the caller left there counts, all the way up
+forgot = body("a", "c->r[3] = 0 + 1u;").replace("c->r[31] = c->r[3];", "cmp_s(c, 0, (int32_t)c->r[31], 0);")
+assert kept(forgot) == 0
+assert kept(body("up", "c->lr = 0x80001004u; g_a(c);"), forgot) == 0
+some = "if (cr_bit(c, 2)) { goto L_80001010; }\n    /*80001000*/ c->r[31] = 0 + 1u;\nL_80001010:\n    /*80001010*/ c->r[3] = c->r[31];"
+assert kept(body("a", some).replace("c->r[31] = c->r[3];", "c->r[0] = 0 + 0u;")) == 0  # set on one path only
+assert kept(body("a", some)) == 1
 throws = in_variables([plain, leaf, small("catches", "ppc_catch_slot(c->r[1]);")])[0][0]
 assert "+ (uint32_t)12; st32(ea, c->r[31]);" in throws and "c->r[31] = ld32" not in throws
 helper = [plain.replace("{ uint32_t ea = c->r[1] + (uint32_t)12; " + what + " }", "c->r[11] = c->r[1] + 16u;\n    /*80001000*/ c->lr = 0x80001000u; "
