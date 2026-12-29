@@ -527,6 +527,7 @@ static void widescreen_update(void) {
         if (bss >= 0x80000000u && bss < 0x817C0000u) rel_43 = ld32(bss + 0xB164) != 3;
     }
     if (!memcmp(ppc_host(0x80000000), "GSNP8P", 6)) rel_43 = ld32(0x801CC448) == 14; /* Sonic Adventure 2: its title and menus are 4:3 pictures, their bubbles alone go past */
+    if (!memcmp(ppc_host(0x80000000), "GRSPAF", 6)) rel_43 = ld32(0x80360FC0) == 10; /* Soul Calibur 2: its choice of the fighters is one 4:3 page, its captions in frames */
     kirby_scene();
     extern void kirby_ride_shape(int racing);
     if (vi_kirby == 1) kirby_ride_shape(!rel_43);
@@ -568,6 +569,7 @@ static void widescreen_update(void) {
     if (!memcmp(ppc_host(0x80000000), "G5S", 3) || !memcmp(ppc_host(0x80000000), "G6S", 3)) aurora_set_widescreen_pieces(0.1f, 8, 0.12f);
     if (!memcmp(ppc_host(0x80000000), "GVC", 3)) aurora_set_widescreen_pieces(0.03f, 32, 0.03f), aurora_set_widescreen_apart(4);
     if (!memcmp(ppc_host(0x80000000), "GSN", 3)) aurora_set_widescreen_hud_3d(1), aurora_set_widescreen_pieces(0.05f, 8, 0.12f); /* the karts' "sec." by its digits */
+    if (!memcmp(ppc_host(0x80000000), "GXS", 3)) aurora_set_widescreen_hud_3d(1), aurora_set_widescreen_pieces(0.05f, 8, 0.12f); /* Sonic Adventure: as the second */
     if (!memcmp(ppc_host(0x80000000), "G9S", 3)) aurora_set_widescreen_hud_3d(-1);
     if (!memcmp(ppc_host(0x80000000), "GYQ", 3)) {
         extern void aurora_set_widescreen_page(int on);
