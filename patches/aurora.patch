@@ -6525,7 +6525,7 @@ index d1ed04c..495c02a 100644
      converted = DecodeTiled<TextureDecoderIA4>(width, height, mips, data);
      break;
 diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
-index 9748556..0760a69 100644
+index 9748556..80520cd 100644
 --- a/lib/gx/command_processor.cpp
 +++ b/lib/gx/command_processor.cpp
 @@ -1,4 +1,12 @@
@@ -8300,7 +8300,7 @@ index 9748556..0760a69 100644
 +    } else if (vtxCount == 4 && !s_wsBars &&
 +               extent() && s_wsBehind == 0 && lo < -0.98f &&
 +               hi > 0.98f && ylo < -0.98f && yhi > 0.98f && plain_draw()) {
-+      k = 1.f; // a plain colour over the whole picture, drawn in 3D (Melee clears the picture that way before a layer)
++      k = 1.f, wide = true; // a plain colour over the whole view, drawn in 3D (Melee clears the picture that way before a layer)
 +    } else if ((vtxCount == 4 || vtxCount == 8) && !s_wsBars && !g_gxState.depthUpdate &&
 +               extent() && s_wsBehind == 0 && lo < -0.98f &&
 +               hi > 0.98f && hi - lo < 2.6f && (ylo < -0.98f || yhi > 0.98f) && s_wsFar - s_wsNear < 1e-3f * s_wsNear &&
@@ -13324,7 +13324,7 @@ index 3671ed5..e1270c5 100644
 +}
  } // namespace aurora::gx
 diff --git a/lib/gx/shader_info.cpp b/lib/gx/shader_info.cpp
-index bb9ddec..b0452f4 100644
+index bb9ddec..28846e1 100644
 --- a/lib/gx/shader_info.cpp
 +++ b/lib/gx/shader_info.cpp
 @@ -1,9 +1,614 @@
@@ -14382,7 +14382,7 @@ index bb9ddec..b0452f4 100644
    if (info.lineMode != 0) {
      if (info.lineMode == 3) { // GX_POINTS
        buf.append<f32>(static_cast<f32>(g_gxState.pointSize) / 6.f);
-@@ -398,25 +1120,145 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
+@@ -398,25 +1120,147 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
        buf.append<u32>(line_texcoord_mask());
      }
    }
@@ -14419,7 +14419,9 @@ index bb9ddec..b0452f4 100644
 +      // drawn at its true shape around its own centre. Its x range is kept: 2D drawn over the whole picture but
 +      // inside it (MP4 puzzle hands) is placed the same way (command_processor.cpp).
 +      const float a = (vp.left + vp.width / 2) / (efb / 2) - 1.f, b = vp.width / efb;
-+      const bool whole = g_gxState.projType == GX_ORTHOGRAPHIC && fifo::g_wsOrthoK > 0.999f; // a fade over all of the view
++      // a fade over all of the view, or a depth drawn over it in 3D (MP7's mirror, in a corner of the picture: left at
++      // the sides, its depth hid the room drawn after it)
++      const bool whole = g_gxState.projType == GX_ORTHOGRAPHIC ? fifo::g_wsOrthoK > 0.999f : fifo::g_wsPerspWide && fifo::g_wsPerspK > 0.999f;
 +      if (!whole) proj.m0[0] *= k;
 +      if (whole) {
 +      } else if (g_gxState.projType == GX_PERSPECTIVE) {
@@ -14541,7 +14543,7 @@ index bb9ddec..b0452f4 100644
    if (info.lightingEnabled) {
      // Lights
      static_assert(sizeof(g_gxState.lights) == 80 * GX::MaxLights);
-@@ -447,41 +1289,36 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
+@@ -447,41 +1291,36 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
        buf.append(ccsa.matColor);
      }
    }
