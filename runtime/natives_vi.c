@@ -68,11 +68,13 @@ PPC_NATIVE(VIInit) { (void)c; }
 static uint32_t xfb_w, xfb_h, efb_h = 480; /* the picture in memory VIConfigure describes */
 static void set_field_rate(uint32_t tv_format);
 static GXRenderModeObj vi_mode;
+static int vi_panned; /* the game shows a part of its picture only */
 PPC_NATIVE(VIConfigure) {
     GXRenderModeObj m = vi_mode = render_mode_from_guest(c->r[3]);
     xfb_w = (m.fbWidth + 15) & ~15, xfb_h = m.xfbHeight, efb_h = m.efbHeight > 528 ? 528 : m.efbHeight;
     set_field_rate((uint32_t)m.viTVmode >> 2);
     VIConfigure(&m);
+    vi_panned = 0;
 }
 static int trace_vi(void) { /* DOLN_TRACE_VI: read once */
     static int on = -1;
@@ -91,7 +93,10 @@ void vi_disp_copy(uint32_t src_h, float yscale, uint32_t lines) {
     m.efbHeight = (u16)(efb_h = h);
     VIConfigure(&m);
 }
-PPC_NATIVE(VIConfigurePan) { (void)c; }
+PPC_NATIVE(VIConfigurePan) {
+    VIConfigurePan((u16)c->r[3], (u16)c->r[4], (u16)c->r[5], (u16)c->r[6]);
+    vi_panned = (c->r[5] & 0xFFFF) < vi_mode.fbWidth;
+}
 PPC_NATIVE(VIFlush) { (void)c; }
 PPC_NATIVE(VISetBlack) {
     if (trace_vi()) fprintf(stderr, "vi: black %u at retrace %u\n", c->r[3], retrace_count);
@@ -530,6 +535,8 @@ static void widescreen_update(void) {
     if (!memcmp(ppc_host(0x80000000), "GRSPAF", 6)) rel_43 = ld32(0x80360FC0) == 10; /* Soul Calibur 2: its choice of the fighters is one 4:3 page, its captions in frames */
     kirby_scene();
     extern void kirby_ride_shape(int racing);
+    /* Zelda Collector's Edition: its NES games, a 4:3 picture in the middle of the one drawn */
+    if (!memcmp(ppc_host(0x80000000), "PZL", 3)) rel_43 = vi_panned;
     if (vi_kirby == 1) kirby_ride_shape(!rel_43);
     if (aspect_mode) AuroraGetRenderSize(&w, &h);
     AuroraSetViewportPolicy(aspect_mode && !rel_43); /* the window filled, its render as wide as it */
@@ -539,7 +546,7 @@ static void widescreen_update(void) {
     extern void aurora_set_widescreen_fill(float k); /* no black sides around a scene kept in 4:3 */
     extern void aurora_set_side_inset(float x); /* m603 is drawn inside a black frame */
     aurora_set_side_inset(!rel_framed ? 0.f : stf ? .014f : .022f);
-    aurora_set_widescreen_fill(!aspect_mode ? 0.f : rel_43 ? .75f /* measured when shown */ : rel_tiled && w && h ? 4.f * (float)h / (3.f * (float)w) : 0.f);
+    aurora_set_widescreen_fill(!aspect_mode || vi_panned ? 0.f : rel_43 ? .75f /* measured when shown */ : rel_tiled && w && h ? 4.f * (float)h / (3.f * (float)w) : 0.f);
     extern void aurora_set_widescreen_backdrops(int on); extern void aurora_set_widescreen_hud_3d(int on);
     extern void aurora_set_widescreen_apart(int on);
     if (!memcmp(ppc_host(0x80000000), "GMS", 3)) aurora_set_widescreen_apart(1);

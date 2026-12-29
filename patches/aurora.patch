@@ -4361,6 +4361,42 @@ index 2d7f795..532da45 100644
    return rumbleSupport;
  }
  
+diff --git a/lib/dolphin/vi/vi.cpp b/lib/dolphin/vi/vi.cpp
+index 4c8dddc..d80daf3 100644
+--- a/lib/dolphin/vi/vi.cpp
++++ b/lib/dolphin/vi/vi.cpp
+@@ -6,6 +6,10 @@
+ 
+ #include <optional>
+ 
++namespace aurora::webgpu {
++void set_present_pan(float x, float y, float w, float h); // dolnative: gpu.hpp needs WebGPU's headers
++}
++
+ namespace aurora::vi {
+ std::optional<GXRenderModeObj> g_renderMode;
+ 
+@@ -35,12 +39,15 @@ Vec2<uint32_t> configured_fb_size() noexcept {
+ 
+ extern "C" {
+ void VIInit() {}
+-void VIConfigure(const GXRenderModeObj* rm) { aurora::vi::configure(rm); }
++void VIConfigure(const GXRenderModeObj* rm) {
++  aurora::vi::configure(rm);
++  aurora::webgpu::set_present_pan(0.f, 0.f, 1.f, 1.f);
++}
+ void VIConfigurePan(u16 xOrg, u16 yOrg, u16 width, u16 height) {
+-  (void)xOrg;
+-  (void)yOrg;
+-  (void)width;
+-  (void)height;
++  const auto& m = aurora::vi::g_renderMode;
++  if (!m || width == 0 || height == 0 || xOrg + width > m->fbWidth || yOrg + height > m->xfbHeight) return;
++  const float w = m->fbWidth, h = m->xfbHeight;
++  aurora::webgpu::set_present_pan(xOrg / w, yOrg / h, width / w, height / h);
+ }
+ u32 VIGetTvFormat() { return 0; }
+ void VIFlush() {}
 diff --git a/lib/gfx/clear.cpp b/lib/gfx/clear.cpp
 index d0b4c78..76fd51b 100644
 --- a/lib/gfx/clear.cpp
@@ -14694,7 +14730,7 @@ index 02adbe1..96d5591 100644
  
  // C bindings
 diff --git a/lib/webgpu/gpu.cpp b/lib/webgpu/gpu.cpp
-index a969465..b741ee8 100644
+index a969465..6bdf53d 100644
 --- a/lib/webgpu/gpu.cpp
 +++ b/lib/webgpu/gpu.cpp
 @@ -1,7 +1,11 @@
@@ -14761,7 +14797,7 @@ index a969465..b741ee8 100644
  
  static wgpu::Adapter g_adapter;
  wgpu::Instance g_instance;
-@@ -67,6 +90,15 @@ struct ResampleUniformBlock {
+@@ -67,6 +90,16 @@ struct ResampleUniformBlock {
    uint32_t samplerMode = 0;
    float frameWidth = 0.f;
    float frameHeight = 0.f;
@@ -14774,10 +14810,11 @@ index a969465..b741ee8 100644
 +  float bandB[16] = {}; // per band: source y, source height
 +  float rows[4] = {1.f}; // dolnative: the share of the texture's rows the picture takes (g_efbSpare); g_sideAuto; g_sideHoles; g_pictureFilter
 +  float copyFilter[4] = {0.f, 1.f, 0.f};
++  float pan[4] = {0.f, 0.f, 1.f, 1.f}; // dolnative: see set_present_pan
  };
  
  constexpr std::string_view resampleShaderSource = R"(
-@@ -74,11 +106,22 @@ struct Uniforms {
+@@ -74,11 +107,23 @@ struct Uniforms {
      sampler_mode: u32,
      frame_width: f32,
      frame_height: f32,
@@ -14790,6 +14827,7 @@ index a969465..b741ee8 100644
 +    band_b: array<vec4<f32>, 4>,
 +    rows: vec4<f32>,
 +    copy_filter: vec4<f32>,
++    pan: vec4<f32>, // the part of the picture the television shows: place, size (VIConfigurePan)
  };
  
  struct VertexOutput {
@@ -14800,7 +14838,7 @@ index a969465..b741ee8 100644
  };
  
  @group(0) @binding(0) var<uniform> uniforms: Uniforms;
-@@ -101,11 +144,155 @@ fn vs_main(@builtin(vertex_index) vtxIdx: u32) -> VertexOutput {
+@@ -101,11 +146,155 @@ fn vs_main(@builtin(vertex_index) vtxIdx: u32) -> VertexOutput {
      var out: VertexOutput;
      out.position = vec4<f32>(pos[vtxIdx], 0.0, 1.0);
      out.uv = uvs[vtxIdx];
@@ -14950,13 +14988,13 @@ index a969465..b741ee8 100644
  // BEGIN AREA SAMPLER REGION
  
 +// from the screen to the texture
-+fn tx(x: f32) -> f32 { return (x - 0.5) / uniforms.pack + 0.5; }
-+fn ty(y: f32) -> f32 { return min(y * uniforms.rows.x, uniforms.rows.x - 0.5 / f32(textureDimensions(t).y)); }
++fn tx(x: f32) -> f32 { return uniforms.pan.x + uniforms.pan.z * ((x - 0.5) / uniforms.pack + 0.5); }
++fn ty(y: f32) -> f32 { return min((uniforms.pan.y + uniforms.pan.w * y) * uniforms.rows.x, uniforms.rows.x - 0.5 / f32(textureDimensions(t).y)); }
 +
  fn sample_by_pixel(pixel: vec2<i32>) -> vec4<f32> {
      let source_dims = textureDimensions(t);
      let max_coord = vec2<i32>(source_dims) - vec2<i32>(1, 1);
-@@ -114,13 +301,13 @@ fn sample_by_pixel(pixel: vec2<i32>) -> vec4<f32> {
+@@ -114,13 +303,13 @@ fn sample_by_pixel(pixel: vec2<i32>) -> vec4<f32> {
  }
  
  fn sample_area(frag_position: vec4<f32>) -> vec4<f32> {
@@ -14975,7 +15013,7 @@ index a969465..b741ee8 100644
  
      let first_pixel = vec2<i32>(floor(source_min));
      let last_pixel = vec2<i32>(ceil(source_max));
-@@ -153,12 +340,148 @@ fn sample_area(frag_position: vec4<f32>) -> vec4<f32> {
+@@ -153,12 +342,148 @@ fn sample_area(frag_position: vec4<f32>) -> vec4<f32> {
  
  // END AREA SAMPLER REGION
  
@@ -15125,7 +15163,7 @@ index a969465..b741ee8 100644
      return vec4(color.rgb, 1.0);
  }
  )"sv;
-@@ -173,17 +496,17 @@ wgpu::PresentMode best_present_mode(bool vsync) {
+@@ -173,17 +498,17 @@ wgpu::PresentMode best_present_mode(bool vsync) {
      return false;
    };
    if (vsync) {
@@ -15150,7 +15188,7 @@ index a969465..b741ee8 100644
    }
    return wgpu::PresentMode::Fifo;
  }
-@@ -500,7 +823,7 @@ void create_resample_pipeline() {
+@@ -500,7 +825,7 @@ void create_resample_pipeline() {
    const std::array bindGroupLayoutEntries{
        wgpu::BindGroupLayoutEntry{
            .binding = 0,
@@ -15159,7 +15197,7 @@ index a969465..b741ee8 100644
            .buffer =
                wgpu::BufferBindingLayout{
                    .type = wgpu::BufferBindingType::Uniform,
-@@ -508,7 +831,7 @@ void create_resample_pipeline() {
+@@ -508,7 +833,7 @@ void create_resample_pipeline() {
        },
        wgpu::BindGroupLayoutEntry{
            .binding = 1,
@@ -15168,7 +15206,7 @@ index a969465..b741ee8 100644
            .sampler =
                wgpu::SamplerBindingLayout{
                    .type = wgpu::SamplerBindingType::Filtering,
-@@ -516,7 +839,7 @@ void create_resample_pipeline() {
+@@ -516,7 +841,7 @@ void create_resample_pipeline() {
        },
        wgpu::BindGroupLayoutEntry{
            .binding = 2,
@@ -15177,7 +15215,7 @@ index a969465..b741ee8 100644
            .texture =
                wgpu::TextureBindingLayout{
                    .sampleType = wgpu::TextureSampleType::Float,
-@@ -582,44 +905,136 @@ wgpu::BindGroup create_copy_bind_group(const TextureWithSampler& source) {
+@@ -582,44 +907,143 @@ wgpu::BindGroup create_copy_bind_group(const TextureWithSampler& source) {
    return g_device.CreateBindGroup(&bindGroupDescriptor);
  }
  
@@ -15197,7 +15235,13 @@ index a969465..b741ee8 100644
 +static std::mutex g_sideTilesLock;
 +static uint32_t g_sideTileCount;
 +static float g_sideTiles[4][6];
++static float g_pan[4] = {0.f, 0.f, 1.f, 1.f};
 +} // namespace aurora::webgpu
++// dolnative: the television shows this part of the picture (VIConfigurePan: Zelda Collector's Edition's NES games, 256x232)
++void aurora::webgpu::set_present_pan(float x, float y, float w, float h) {
++  std::lock_guard lock(g_sideTilesLock);
++  g_pan[0] = x, g_pan[1] = y, g_pan[2] = w, g_pan[3] = h;
++}
 +// dolnative: the bands side_tiles fills the sides with (each: target y0, y1, source offset, width, source y, height, in
 +// the 4:3 picture's units), none for the blurred edges
 +extern "C" void aurora_set_side_tiles(const float* bands, int count) {
@@ -15280,6 +15324,7 @@ index a969465..b741ee8 100644
 +  {
 +    std::lock_guard lock(g_sideTilesLock);
 +    uniform.bandCount = g_sideTileCount;
++    if (!g_cpuPictureOn) std::copy_n(g_pan, 4, uniform.pan);
 +    if (!g_cpuPictureOn) uniform.rows[1] = g_sideAuto.load(std::memory_order_relaxed);
 +    uniform.rows[2] = g_sideHoles.load(std::memory_order_relaxed) ? 1.f : 0.f;
 +    if (!g_cpuPictureOn) uniform.rows[0] = 1.f - static_cast<float>(g_efbSpare) / static_cast<float>(source.size.height);
@@ -15339,7 +15384,7 @@ index a969465..b741ee8 100644
  
    const std::array attachments{
        wgpu::RenderPassColorAttachment{
-@@ -635,7 +1050,7 @@ const TextureWithSampler& resample_present_source(const wgpu::CommandEncoder& en
+@@ -635,7 +1059,7 @@ const TextureWithSampler& resample_present_source(const wgpu::CommandEncoder& en
    };
    const auto pass = encoder.BeginRenderPass(&renderPassDescriptor);
    pass.SetPipeline(g_ResamplePipeline);
@@ -15348,7 +15393,7 @@ index a969465..b741ee8 100644
    pass.SetViewport(0.f, 0.f, static_cast<float>(width), static_cast<float>(height), 0.f, 1.f);
    pass.Draw(3);
    pass.End();
-@@ -876,6 +1291,21 @@ bool initialize(AuroraBackend auroraBackend, bool allowCpu) {
+@@ -876,6 +1300,21 @@ bool initialize(AuroraBackend auroraBackend, bool allowCpu) {
          wgpu::CallbackMode::AllowSpontaneous,
          [](const wgpu::Device& device, wgpu::DeviceLostReason reason, wgpu::StringView message) {
            if (!g_shuttingDown) {
@@ -15370,7 +15415,7 @@ index a969465..b741ee8 100644
              FATAL("Device lost: {}", message);
            }
          });
-@@ -965,10 +1395,14 @@ void shutdown() {
+@@ -965,10 +1404,14 @@ void shutdown() {
    g_CopyBindGroupLayout = {};
    g_CopyPipeline = {};
    g_CopyBindGroup = {};
@@ -15385,7 +15430,7 @@ index a969465..b741ee8 100644
    g_frameBuffer = {};
    g_frameBufferResolved = {};
    g_depthBuffer = {};
-@@ -1019,29 +1453,36 @@ bool refresh_surface(bool recreate) {
+@@ -1019,29 +1462,36 @@ bool refresh_surface(bool recreate) {
  }
  
  void resize_swapchain(uint32_t width, uint32_t height, uint32_t native_width, uint32_t native_height, bool force) {
@@ -15439,7 +15484,7 @@ index a969465..b741ee8 100644
  } // namespace aurora::webgpu
  
 diff --git a/lib/webgpu/gpu.hpp b/lib/webgpu/gpu.hpp
-index ed05584..7fc9a95 100644
+index ed05584..ac92db3 100644
 --- a/lib/webgpu/gpu.hpp
 +++ b/lib/webgpu/gpu.hpp
 @@ -6,6 +6,7 @@
@@ -15469,8 +15514,11 @@ index ed05584..7fc9a95 100644
  extern wgpu::BindGroup g_CopyBindGroup;
  extern wgpu::Instance g_instance;
  extern bool g_bcTexturesSupported;
-@@ -67,7 +79,7 @@ void set_resampler(AuroraSampler sampler) noexcept;
+@@ -65,9 +77,10 @@ const TextureWithSampler& present_source() noexcept;
+ wgpu::BindGroup create_copy_bind_group(const TextureWithSampler& source);
+ void set_resampler(AuroraSampler sampler) noexcept;
  AuroraSampler get_resampler() noexcept;
++void set_present_pan(float x, float y, float w, float h); // dolnative
  Viewport calculate_present_viewport(uint32_t surface_width, uint32_t surface_height, uint32_t content_width,
                                      uint32_t content_height) noexcept;
 -const TextureWithSampler& resample_present_source(const wgpu::CommandEncoder& encoder, const Viewport& viewport);
