@@ -45,6 +45,8 @@ assert kept(body("a", "{ uint32_t ea = c->r[1] + (uint32_t)12; st32(ea, c->r[4])
 lswi = recomp.Recompiler(recomp.Image(), [], []).op31(None, 0x80001000, (31 << 26) | (597 << 1), 30, 9, 8, 0, "")
 lswi = in_variables([body("a", lswi)])[0][0]
 assert "c->r[31]" not in lswi and "r_31 = ld32(ea + 4);" in lswi
+for what in ("c->r[i] = ld32(ea);", "st32(ea, c->r[i]);"):  # lmw, stmw of a structure
+    assert kept(body("a", "{ uint32_t ea = c->r[5] + (uint32_t)0; for (int i = 30; i < 32; i++, ea += 4) " + what + " }")) == 0
 assert kept(body("a", "c->r[1] = c->r[1] + c->r[4];")) == 0  # alloca
 assert kept(body("a", "if (cr_bit(c, 2)) return;")) == 0  # a return that does not give it back
 assert kept(body("a", ret=("return;", "g_leaf(c); /* falls through */")), leaf) == 1  # never reached

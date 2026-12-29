@@ -150,6 +150,10 @@ class Text:
                 if len(got) != len(saves):
                     safe = False
                 reached |= got
+            # a lmw or stmw elsewhere, whose loop names its registers by a number: rewrite() would miss them
+            lines = {n for n, _ in saves} | set(back)
+            if any(i not in lines and "c->r[i]" in l and x in used(l) for i, l in enumerate(code)):
+                safe = False
             if safe and reached == set(back) and all(i <= min(n for n, _ in saves) or i > max(back) for i in moves):
                 out[x] = ([n for n, _ in saves], back)
         return out
