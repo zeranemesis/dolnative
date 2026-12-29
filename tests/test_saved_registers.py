@@ -3,6 +3,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
+import recomp  # noqa: E402
 from saved_registers import in_variables  # noqa: E402
 
 
@@ -40,6 +41,10 @@ assert kept(body("a", "c->lr = 0x80001004u; g_done(c);"), replaced) == 1
 assert kept(body("a", "c->lr = 0x80001004u; g_done(c);"), replaced, natives=((), {"g_done_orig"})) == 0
 assert kept(body("a", "c->r[3] = c->r[1] + 12u;")) == 0  # its place's address taken
 assert kept(body("a", "{ uint32_t ea = c->r[1] + (uint32_t)12; st32(ea, c->r[4]); }")) == 0  # its place written
+# lswi names each register it fills: the variable, not the caller's r31 (Mario Power Tennis froze entering Exhibition)
+lswi = recomp.Recompiler(recomp.Image(), [], []).op31(None, 0x80001000, (31 << 26) | (597 << 1), 30, 9, 8, 0, "")
+lswi = in_variables([body("a", lswi)])[0][0]
+assert "c->r[31]" not in lswi and "r_31 = ld32(ea + 4);" in lswi
 assert kept(body("a", "c->r[1] = c->r[1] + c->r[4];")) == 0  # alloca
 assert kept(body("a", "if (cr_bit(c, 2)) return;")) == 0  # a return that does not give it back
 assert kept(body("a", ret=("return;", "g_leaf(c); /* falls through */")), leaf) == 1  # never reached

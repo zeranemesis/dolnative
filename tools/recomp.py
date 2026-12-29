@@ -587,15 +587,17 @@ class Recompiler:
             return "/* cache/sync: no meaning natively */"
         if xo == 1014:
             return f"memset(ppc_host(({RA0(a)} + {B}) & ~31u), 0, 32);"
-        if xo == 597:  # lswi
-            n = b or 32
-            return (f"{{ uint32_t ea = {RA0(a)}; int r = {d}; for (int i = 0; i < {n}; i++) {{ "
-                    f"if ((i & 3) == 0) c->r[r] = 0; c->r[r] |= (uint32_t)ld8(ea + i) << (24 - 8 * (i & 3)); "
-                    f"if ((i & 3) == 3) r = (r + 1) & 31; }} }}")
-        if xo == 725:  # stswi
-            n = b or 32
-            return (f"{{ uint32_t ea = {RA0(a)}; int r = {d}; for (int i = 0; i < {n}; i++) {{ "
-                    f"st8(ea + i, (uint8_t)(c->r[r] >> (24 - 8 * (i & 3)))); if ((i & 3) == 3) r = (r + 1) & 31; }} }}")
+        if xo in (597, 725):  # lswi, stswi: each register named (saved_registers.py looks for them)
+            code = f"uint32_t ea = {RA0(a)};"
+            for at in range(0, b or 32, 4):
+                r, size = f"c->r[{(d + at // 4) & 31}]", min(4, (b or 32) - at)
+                if size == 4:
+                    code += f" {r} = ld32(ea + {at});" if xo == 597 else f" st32(ea + {at}, {r});"
+                elif xo == 597:
+                    code += f" {r} = " + " | ".join(f"(uint32_t)ld8(ea + {at + i}) << {24 - 8 * i}" for i in range(size)) + ";"
+                else:
+                    code += "".join(f" st8(ea + {at + i}, (uint8_t)({r} >> {24 - 8 * i}));" for i in range(size))
+            return "{ " + code + " }"
         if (w >> 10) & 1 and xo9 in (266, 10, 138, 234, 202, 491, 459, 235, 104, 40, 8, 136, 232, 200):
             raise Unsupported(f"overflow form xo {xo9}")
         arith = {
