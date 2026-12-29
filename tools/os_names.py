@@ -351,10 +351,29 @@ def name_functions(read, lines):
                 new[link[0][0]] = "OSLink"
         if len(unlink) == 1 and "OSUnlink" not in by_name:
             new[unlink[0][0]] = "OSUnlink"
+    # Link named, not its wrapper: OSLink(m, bss) is the next function, Link(m, bss, 0), a body so common that a C++
+    # constructor of a reference gave it its name (Animal Crossing, whose module was then never seen linked)
+    if "Link" in by_name and not {"OSLink", "OSLinkFixed"} & (set(by_name) | set(new.values())):
+        k = next(k for k, f in enumerate(funcs) if f[1] == "Link") + 1
+        if k < len(funcs) and funcs[k][3] == 0x24 and cn.calls(read, *funcs[k][2:]) == [by_name["Link"]] \
+                and b"\x38\xa0\x00\x00" in (read(funcs[k][2], 0x24) or b""):
+            new[funcs[k][0]] = "OSLink"
+    # a debug SDK's OSCreateThread, which fills the new thread's floating point registers too (Animal Crossing's first
+    # program): unnamed, the native OSResumeThread was given a thread it had never seen
+    if "OSCreateThread" not in by_name and "OSDisableInterrupts" in by_name and "OSRestoreInterrupts" in by_name:
+        off_on = [by_name["OSDisableInterrupts"], by_name["OSRestoreInterrupts"]]
+        hits = []
+        for i, n, a, s in funcs:
+            if port_symbols.UNNAMED.match(n) and 0x100 <= s <= 0x300 and cn.calls(read, a, s)[1:] == off_on:
+                ws = struct.unpack(f">{s // 4}I", read(a, s) or b"\0" * s)
+                if any(w & 0xFC1FFFFF == 0x3C00DEAE for w in ws) and any(w >> 26 == 14 and w & 0xFFFF == 0xBABE for w in ws):
+                    hits.append((i, a))  # 0xDEADBABE at the stack's end
+        if len(hits) == 1:
+            new[hits[0][0]], by_name["OSCreateThread"] = "OSCreateThread", hits[0][1]
     # OSThread.c and PADSetSamplingRate as an early SDK compiled them (Pac-Man World 2, Crazy Taxi, SSX Tricky): the same
     # sizes as everywhere, other registers, so no signature. Translated, OSResumeThread took the native OSCreateThread's
     # thread from the guest's run queue and loaded its empty context (rfi to 0)
-    if "OSCreateThread" in by_name and "OSResumeThread" not in by_name and "OSDisableInterrupts" in by_name \
+    if "OSCreateThread" in by_name and "OSDisableInterrupts" in by_name \
             and "OSRestoreInterrupts" in by_name:
         off_on = [by_name["OSDisableInterrupts"], by_name["OSRestoreInterrupts"]]
         sizes = {0xE4: "OSExitThread", 0x1BC: "OSCancelThread", 0x140: "OSJoinThread", 0xA0: "OSDetachThread",
@@ -1012,7 +1031,20 @@ def name_functions(read, lines):
         hits = [i for i, n, a, s in funcs if None not in need and port_symbols.UNNAMED.match(n) and s < 0x400
                 and need <= set(__import__("call_names").calls(read, a, s))]
         if len(hits) == 1:
-            new[hits[0]] = "__OSShutdownDevices"
+            # an older SDK's OSResetSystem does that work itself: the later function is 0x1B0 bytes, that one 0x200 or more
+            old = "OSResetSystem" not in by_name and next(s for i, n, a, s in funcs if i == hits[0]) >= 0x200
+            new[hits[0]] = "OSResetSystem" if old else "__OSShutdownDevices"
+    if "DVDOpen" not in by_name and "DVDConvertPathToEntrynum" in by_name:
+        # the function after it, that calls it first and copies the entry's place and size (a debug SDK's, Animal
+        # Crossing's first program): translated, it read the file table the native DVDInit keeps to itself
+        conv = by_name["DVDConvertPathToEntrynum"]
+        k = next(k for k, f in enumerate(funcs) if f[2] == conv) + 1
+        if k < len(funcs) and port_symbols.UNNAMED.match(funcs[k][1]) and 0x60 <= funcs[k][3] <= 0x100:
+            i, n, a, s = funcs[k]
+            ws = struct.unpack(f">{s // 4}I", read(a, s & ~3) or b"\0" * (s & ~3))
+            if __import__("call_names").calls(read, a, s)[:1] == [conv] and any(w >> 26 == 7 and w & 0xFFFF == 12 for w in ws) \
+                    and {0x30, 0x34, 0x38} <= {w & 0xFFFF for w in ws if w >> 26 == 36}:
+                new[i] = "DVDOpen"
     if "TGCBoot" not in by_name:
         words = lambda a, s: struct.unpack(f">{s // 4}I", read(a, s & ~3) or b"\0" * (s & ~3))  # noqa: E731
         magic = [a for _, _, a, s in funcs if 0x80 < s < 0x400 and {0x3C0351F1, 0x280038A2} <= set(words(a, s))]
@@ -1258,6 +1290,27 @@ def _selftest():
                                    "fn_80005088 = .text:0x80005088; // type:function size:0x288"])
     names = [line.split(" ")[0] for line in out]
     assert names[2:4] + names[5:] == ["OSDisableScheduler", "OSEnableScheduler", "OSResumeThread"], names
+    # DVDOpen: calls DVDConvertPathToEntrynum, then the entry (12 bytes each) gives the file's place and size
+    code = struct.pack(">26I", BLR, bl(0x80005004, 0x80005000), 0x1CA3000C, 0x909F0030, 0x909F0034, 0x901F0038, *[0] * 20)
+    read = lambda a, s: code[a - 0x80005000:a - 0x80005000 + s]  # noqa: E731
+    out, _ = name_functions(read, ["DVDConvertPathToEntrynum = .text:0x80005000; // type:function size:0x4",
+                                   "fn_80005004 = .text:0x80005004; // type:function size:0x64"])
+    assert out[1].startswith("DVDOpen "), out
+    # OSLink: the wrapper right after Link, whatever name its common body was given
+    code = struct.pack(">10I", BLR, 0x38A00000, bl(0x80005008, 0x80005000), *[0] * 7)
+    read = lambda a, s: code[a - 0x80005000:a - 0x80005000 + s]  # noqa: E731
+    out, _ = name_functions(read, ["Link = .text:0x80005000; // type:function size:0x4",
+                                   "__ct__1AFv = .text:0x80005004; // type:function size:0x24"])
+    assert out[1].startswith("OSLink "), out
+    # a debug SDK's OSCreateThread, by the mark it leaves at the stack's end
+    code = struct.pack(">68I", BLR, BLR, BLR, bl(0x8000500C, 0x80005008), 0x3C60DEAE, 0x3803BABE, bl(0x80005018, 0x80005000),
+                       bl(0x8000501C, 0x80005004), *[0] * 60)
+    read = lambda a, s: code[a - 0x80005000:a - 0x80005000 + s]  # noqa: E731
+    out, _ = name_functions(read, ["OSDisableInterrupts = .text:0x80005000; // type:function size:0x4",
+                                   "OSRestoreInterrupts = .text:0x80005004; // type:function size:0x4",
+                                   "OSInitContext = .text:0x80005008; // type:function size:0x4",
+                                   "fn_8000500C = .text:0x8000500C; // type:function size:0x104"])
+    assert out[3].startswith("OSCreateThread "), out
     # a delete by file number and its wrapper, both holding the names of the delete by name
     code = struct.pack(">5I", BLR, 0x2C1D007F, BLR, bl(0x8000500C, 0x80005004), BLR)
     read = lambda a, s: code[a - 0x80005000:a - 0x80005000 + s]  # noqa: E731
