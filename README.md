@@ -43,7 +43,9 @@ regardé en 4:3 et en 16:9. Les défauts d'image connus restants sont entre pare
   Adventure, Mario Superstar Baseball, Crash Nitro Kart, Soulcalibur II, SSX Tricky, 3 et On Tour, Spider-Man 1 et 2,
   Pac-Man World 2 et 3, Puyo Pop Fever, Bomberman Generation, Jetters et Land 2, Dragon Ball Z: Budokai 1 et 2,
   Mario Golf: Toadstool Tour, WarioWare, Sonic Gems Collection, et d'autres.
-- **Ne marchent pas encore :** Super Mario Sunshine américain, The Legend of Zelda: Collector's Edition.
+- **En partie :** The Legend of Zelda: Collector's Edition (les deux Zelda de la NES, l'essai de Wind Waker et les films ;
+  pas Ocarina of Time ni Majora's Mask).
+- **Ne marche pas encore :** Super Mario Sunshine américain.
 
 Les éditions essayées sont surtout européennes. Une autre édition du même jeu peut ne pas démarrer.
 Les jeux sur deux disques ne peuvent pas encore changer de disque pendant la partie.

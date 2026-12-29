@@ -135,8 +135,9 @@ static void setup_low_memory(void) {
         st32(0x800000F4, args); /* where __start looks for argc and argv */
         if (boot_saved) memcpy(ppc_host(boot_params.save_lo), boot_saved, boot_params.save_hi - boot_params.save_lo);
     }
-    st32(0x800000CC, memchr("PDFSIXYU", ld8(0x80000003), 8) ? 1 : 0); /* video mode of a console of the disc's region: PAL or NTSC */
-    if (ld8(0x80000003) == 'J') st16(0x8000206E, 2); /* the SDK asks the video register 0xCC00206E whether the console is Japanese (Shift-JIS system font); fast reads of a register land here, in memory no game uses */
+    disc_read(head, 0, sizeof head); /* the disc's region, not that of a program on it (Zelda Collector's Edition, American: "RELS01") */
+    st32(0x800000CC, memchr("PDFSIXYU", head[3], 8) ? 1 : 0); /* video mode of a console of that region: PAL or NTSC */
+    if (head[3] == 'J') st16(0x8000206E, 2); /* the SDK asks the video register 0xCC00206E whether the console is Japanese (Shift-JIS system font); fast reads of a register land here, in memory no game uses */
     st32(0x800000F0, 0x01800000);                /* simulated memory size */
     st32(0x800000F8, 162000000);                 /* bus clock: OS_BUS_CLOCK, read inline by OSTicksTo* */
     st32(0x800000FC, 486000000);                 /* CPU clock */
