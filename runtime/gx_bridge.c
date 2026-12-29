@@ -794,9 +794,11 @@ PPC_NATIVE(GXLoadTexMtxImm) {
     get_f32s(m, c->r[3], c->r[5] == GX_MTX2x4 ? 8 : 12);
     GXLoadTexMtxImm((const f32(*)[4])m, c->r[4], (GXTexMtxType)c->r[5]);
 }
+int gx_page_projections, gx_scene_projections; /* since the last image: the one Pikmin 2 draws its 2D pages with (30 degrees), and others */
 PPC_NATIVE(GXSetProjection) {
     float m[16];
     get_f32s(m, c->r[3], 16);
+    if (c->r[4] == GX_PERSPECTIVE) fabsf(m[5] - 3.7320508f) < 1e-3f ? gx_page_projections++ : gx_scene_projections++;
     cover_off();
     gx_interp_persp = (c->r[4] == GX_PERSPECTIVE);
     GXSetProjection((const f32(*)[4])m, (GXProjectionType)c->r[4]);

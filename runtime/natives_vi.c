@@ -531,7 +531,7 @@ float vi_wide_k(void) {
     return k;
 }
 void vi_hud_centre(void) { hud_centre = 2; } /* the image being drawn and the next */
-static int vi_pikmin; /* it clears the disc's id in memory: read at the start */
+static int vi_pikmin, vi_pikmin2; /* it clears the disc's id in memory: read at the start */
 static void widescreen_update(void) {
     uint32_t w = 0, h = 0;
     if (!memcmp(ppc_host(0x80000000), "GPZ", 3)) { /* Dr. Mario: its title alone has a decor past the 4:3 edges; the menus' wood, the story's frame end there */
@@ -542,6 +542,15 @@ static void widescreen_update(void) {
     if (!memcmp(ppc_host(0x80000000), "GSNP8P", 6)) rel_43 = ld32(0x801CC448) == 14; /* Sonic Adventure 2: its title and menus are 4:3 pictures, their bubbles alone go past */
     if (!memcmp(ppc_host(0x80000000), "GRSPAF", 6)) rel_43 = ld32(0x80360FC0) == 10; /* Soul Calibur 2: its choice of the fighters is one 4:3 page, its captions in frames */
     if (vi_pikmin) rel_43 = ld32(0x803A282C) == 6; /* the map of the areas: one 4:3 picture, its title's strip past it */
+    if (vi_pikmin2) { /* its menus (card, saved games) are 4:3 pages, grids and strips ending there: those with no scene behind them */
+        extern int gx_page_projections, gx_scene_projections;
+        static int pages, scenes; /* images in a row */
+        if (gx_scene_projections) scenes++, pages = 0;
+        else if (gx_page_projections) pages++, scenes = 0;
+        gx_page_projections = gx_scene_projections = 0;
+        if (pages > 2) rel_43 = 1;
+        if (scenes > 2) rel_43 = 0;
+    }
     kirby_scene();
     extern void kirby_ride_shape(int racing);
     /* Zelda Collector's Edition: its NES games, a 4:3 picture in the middle of the one drawn */
@@ -587,6 +596,11 @@ static void widescreen_update(void) {
     if (!memcmp(ppc_host(0x80000000), "GSN", 3)) aurora_set_widescreen_hud_3d(1), aurora_set_widescreen_pieces(0.05f, 8, 0.12f); /* the karts' "sec." by its digits */
     if (!memcmp(ppc_host(0x80000000), "GXS", 3)) aurora_set_widescreen_hud_3d(1), aurora_set_widescreen_pieces(0.05f, 8, 0.12f); /* Sonic Adventure: as the second */
     if (!memcmp(ppc_host(0x80000000), "G9S", 3)) aurora_set_widescreen_hud_3d(-1);
+    if (vi_pikmin2) {
+        aurora_set_widescreen_apart(12);
+        aurora_set_widescreen_hud_3d(836); /* as below, of 448 rows */
+        aurora_set_widescreen_pieces(0.02f, 128, 0.02f); /* two players: their health is drawn after all the rest */
+    }
     if (vi_pikmin) { /* Pikmin: its menus' bubbles and photos wait past the 4:3 edges; only play runs at one image for two retraces */
         aurora_set_widescreen_apart(12);
         extern void aurora_set_widescreen_page(int on);
@@ -717,7 +731,7 @@ void vi_set_aspect(int mode) { /* also from the in-game menu */
 
 static void apply_enhancements(void) {
     const char* aspect = getenv("DOLN_ASPECT");
-    vi_pikmin = !memcmp(ppc_host(0x80000000), "GPIP01", 6);
+    vi_pikmin = !memcmp(ppc_host(0x80000000), "GPIP01", 6), vi_pikmin2 = !memcmp(ppc_host(0x80000000), "GPV", 3);
     /* "wide" (HUD in the middle) was folded into it; "stretch" and anything else: 4:3 */
     vi_set_aspect(aspect && (!strcmp(aspect, "wide-hud") || !strcmp(aspect, "wide")));
     extern void aurora_set_side_fill(int on); /* DOLN_SIDES=black: a 4:3 scene's sides left black, else drawn from its edges */
