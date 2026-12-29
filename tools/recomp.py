@@ -137,7 +137,6 @@ class Recompiler:
         hand-written assembly) gets one extra C function per entry, translated from there to the end."""
         starts = sorted(self.by_addr)
         import bisect
-        used = {f.cname for f in funcs}
         new = set()
         for f in funcs:
             for addr in range(f.addr, f.end, 4):
@@ -174,7 +173,49 @@ class Recompiler:
                 near = [n for n in range(k - 16, k + 17) if n in inside and inside[n] not in new]
                 new.update(inside[n] for n in near)
                 sure += near
-        for t, host in sorted(new, key=lambda x: x[0]):
+        self.add_entries(funcs, new)
+        if self.resumed_loops(funcs):
+            self.add_entries(funcs, self.built_handlers(funcs))
+            while back := set(self.jumps_back(funcs)):
+                self.add_entries(funcs, back)
+        funcs.sort(key=lambda f: f.addr)
+
+    def built_handlers(self, funcs):
+        """The handlers of such a loop whose address the code makes itself (lis, then ori or addi): (place, its function)"""
+        starts = sorted(self.by_addr)
+        for f in funcs:
+            high = {}
+            for addr in range(f.addr, f.end, 4) if not f.entry else ():
+                w = self.img.word(addr) or 0
+                op, d, a = w >> 26, w >> 21 & 31, w >> 16 & 31
+                if op == 15 and not a:
+                    high[d] = w << 16 & 0xFFFFFFFF
+                elif op in (14, 24) and (a if op == 14 else d) in high:
+                    t = high[a] + s16(w & 0xFFFF) if op == 14 else high[d] | w & 0xFFFF
+                    i = bisect.bisect_right(starts, t) - 1
+                    if t & 3 or t in self.by_addr or i < 0 or t >= self.by_addr[starts[i]].end:
+                        continue
+                    before = self.img.word(t - 4) or 0
+                    if before in (0x4E800020, 0x4E800420) or before >> 26 == 18 and not before & 1:
+                        yield t, self.by_addr[starts[i]]
+
+    def jumps_back(self, funcs):
+        """The places an entry's code jumps to before itself, inside its host: (place, host)"""
+        starts = sorted(f.addr for f in funcs if not f.entry)
+        for f in funcs:
+            for addr in range(f.addr, f.end, 4) if f.entry and not f.resumes else ():
+                w = self.img.word(addr)
+                if w is None or w >> 26 not in (16, 18) or w & 1:
+                    continue
+                t = self.branch_target(addr, w)
+                host = starts[bisect.bisect_right(starts, f.addr) - 1]
+                if host < t < f.addr and t not in self.by_addr:
+                    yield t, self.by_addr[host]
+
+    def add_entries(self, funcs, new):
+        """one more C function for each (place, function holding it), from there to that function's end"""
+        used = {f.cname for f in funcs}
+        for t, host in sorted(set(new), key=lambda x: x[0]):
             e = Func(t, host.end - t, f"{host.name}+0x{t - host.addr:X}", c_name(f"{host.name}_{t:08X}", t, used))
             e.entry = True
             for k in ("module", "section", "sec_vbase"):  # a REL's: its switches are on offsets too
@@ -182,7 +223,6 @@ class Recompiler:
                     setattr(e, k, getattr(host, k))
             funcs.append(e)
             self.by_addr[t] = e
-        self.resumed_loops(funcs)
         funcs.sort(key=lambda f: f.addr)
 
     def resumed_loops(self, funcs):
@@ -209,12 +249,15 @@ class Recompiler:
                 f.resumed = [e.addr for e in at]
                 for e in at:
                     e.resumes = True
+        return any(f.resumed for f in funcs)
 
     @staticmethod
-    def resume(fn):
-        """after a call or a jump out of fn: where the callee asks to go on, if it does"""
+    def resume(fn, back=None):
+        """after a call (that returns to back) or a jump out of fn: where the callee asks to go on, if it does. A handler
+        may also set lr itself to go to another one, by a blr"""
         fn.labels.update(fn.resumed)
-        return " switch (c->lr) { " + " ".join(f"case 0x{t:08X}u: goto L_{t:08X};" for t in fn.resumed) + " }" if fn.resumed else ""
+        go = " switch (c->lr) { " + " ".join(f"case 0x{t:08X}u: goto L_{t:08X};" for t in fn.resumed) + " }" if fn.resumed else ""
+        return f" while (c->lr != 0x{back:08X}u) {{{go} ppc_call_indirect(c, c->lr); }}" if go and back else go
 
     # ---- branches -------------------------------------------------------
     def branch_target(self, addr, w):
@@ -279,7 +322,7 @@ class Recompiler:
             # a hand-written subroutine may leave by its host's epilogue, straight to the host's caller (Star Fox
             # Adventures' modelAnimBuildJointMatrices): the frame is gone then, and this function is over too
             left = f" if (c->lr != 0x{addr + 4:08X}u) return;" if g.entry else ""
-            return f"c->lr = 0x{addr + 4:08X}u; {g.cname}(c);{self.resume(fn)}{left}"
+            return f"c->lr = 0x{addr + 4:08X}u; {g.cname}(c);{self.resume(fn, addr + 4)}{left}"
         if target == addr + 4:  # bl $+4 / bcl 20,31,$+4: reads its own address
             return f"c->lr = 0x{addr + 4:08X}u;"
         if any(lo <= target < hi for lo, hi in OVERLAYS):
@@ -372,14 +415,14 @@ class Recompiler:
             if xo == 16:  # bclr
                 pre, cnd = self.cond(d, a)
                 if w & 1:
-                    body = f"{{ uint32_t t = c->lr; c->lr = 0x{addr + 4:08X}u; ppc_call_indirect(c, t);{self.resume(fn)} }}"
+                    body = f"{{ uint32_t t = c->lr; c->lr = 0x{addr + 4:08X}u; ppc_call_indirect(c, t);{self.resume(fn, addr + 4)} }}"
                 else:
                     body = "ppc_catch_jump(c); return;" if getattr(fn, "catch_jump", False) else "return;"
                 return self.wrap(pre, cnd, body)
             if xo == 528:  # bcctr
                 pre, cnd = self.cond(d, a, allow_ctr=False)
                 if w & 1:
-                    body = f"c->lr = 0x{addr + 4:08X}u; ppc_call_indirect(c, c->ctr);{self.resume(fn)}"
+                    body = f"c->lr = 0x{addr + 4:08X}u; ppc_call_indirect(c, c->ctr);{self.resume(fn, addr + 4)}"
                 elif fn.jump_targets and fn.module:
                     # a REL's jump table holds addresses where the game loaded it: switch on the offset
                     cases = " ".join(f"case 0x{t - fn.sec_vbase:X}u: goto L_{t:08X};" for t in fn.jump_targets)
@@ -1775,7 +1818,8 @@ def _resumed_loop():  # f: loop: blrl; b loop; blr. Eight handlers jump to the l
 
 
 _loop = _resumed_loop()
-assert "ppc_call_indirect(c, t); switch (c->lr) { case 0x80000004u: goto L_80000004; } }" in _loop[0]
+assert ("ppc_call_indirect(c, t); while (c->lr != 0x80000008u) { switch (c->lr) { case 0x80000004u: goto L_80000004; } "
+        "ppc_call_indirect(c, c->lr); } }") in _loop[0]
 assert "{ c->lr = 0x80000004u; }" in _loop[1] and "g_f_80000004(c); return;" in _loop[2] and "g_f" not in _loop[3]
 assert "g_f_8000000C(c); if (c->lr != 0x80000008u) return;" in _shared_epilogue()
 
