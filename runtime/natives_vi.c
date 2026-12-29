@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <aurora/aurora.h>
 #include <aurora/event.h>
+#include <SDL3/SDL_video.h>
 #include "gx_bridge.h"
 #include "xfb.h"
 
@@ -493,6 +494,14 @@ static int rel_tiled; /* widened, its empty sides painted over from the picture 
 static int rel_hud_3d; /* its 2D stays with the 3D it frames, at the 4:3 scale, none carried to the edges */
 extern void aurora_set_widescreen(float k, int hud);
 extern void AuroraGetRenderSize(uint32_t* width, uint32_t* height);
+/* Kirby Air Ride (Europe): its title and menus are pages modelled as far as the 4:3 picture, holes and the next page
+   past it; its scene (0x80528AEF) is 0x12 in a race, the city or a stadium, 0x13 in Top Ride: wide there only */
+int vi_kirby = -1; /* kept: a jump of the tests wipes the id */
+static SDL_Window* window;
+static void kirby_scene(void) {
+    if (vi_kirby < 0 && ld32(0x80000000)) vi_kirby = !memcmp(ppc_host(0x80000000), "GKYP", 4);
+    if (vi_kirby == 1) rel_43 = ld8(0x80528AEF) != 0x12 && ld8(0x80528AEF) != 0x13;
+}
 /* the 4:3 picture's share of the widened one's width (1: shown in 4:3) */
 float vi_wide_k(void) {
     uint32_t w = 0, h = 0;
@@ -503,6 +512,7 @@ float vi_wide_k(void) {
         rel_43 = rel_framed = o >= 0x80000000u && o < 0x817C0000u && (ld32(o + 0x38260) || !ld32(o + 0x3826C));
     }
     if (aspect_mode && !rel_43) AuroraGetRenderSize(&w, &h);
+    if (aspect_mode && vi_kirby == 1) SDL_GetWindowSizeInPixels(window, (int*)&w, (int*)&h); /* asked while a race loads, still in 4:3 */
     float k = w && h && 3 * w > 4 * h ? 4.f * (float)h / (3.f * (float)w) : 1.f;
     extern int aurora_own_wide(void); /* the game's own 16:9 mode is on: its picture is 16:9, the rest alone is widened */
     if (aurora_own_wide()) k = k * 4.f / 3.f < 1.f ? k * 4.f / 3.f : 1.f;
@@ -517,6 +527,9 @@ static void widescreen_update(void) {
         if (bss >= 0x80000000u && bss < 0x817C0000u) rel_43 = ld32(bss + 0xB164) != 3;
     }
     if (!memcmp(ppc_host(0x80000000), "GSNP8P", 6)) rel_43 = ld32(0x801CC448) == 14; /* Sonic Adventure 2: its title and menus are 4:3 pictures, their bubbles alone go past */
+    kirby_scene();
+    extern void kirby_ride_shape(int racing);
+    if (vi_kirby == 1) kirby_ride_shape(!rel_43);
     if (aspect_mode) AuroraGetRenderSize(&w, &h);
     AuroraSetViewportPolicy(aspect_mode && !rel_43); /* the window filled, its render as wide as it */
     aurora_set_widescreen(aspect_mode && !rel_43 && w && h ? 4.f * (float)h / (3.f * (float)w) : 1.f, !rel_hud_3d && !hud_centre);
@@ -537,6 +550,7 @@ static void widescreen_update(void) {
     if (!memcmp(ppc_host(0x80000000), "GFZ", 3)) aurora_set_widescreen_apart(7);
     if (!memcmp(ppc_host(0x80000000), "GSA", 3)) aurora_set_widescreen_apart(8);
     if (!memcmp(ppc_host(0x80000000), "GF7", 3)) aurora_set_widescreen_apart(9);
+    if (vi_kirby == 1) aurora_set_widescreen_apart(11);
     extern void aurora_set_widescreen_tunnels(int on); /* MP5's mode menus */
     aurora_set_widescreen_tunnels(!memcmp(ppc_host(0x80000000), "GP", 2) || !memcmp(ppc_host(0x80000000), "GMP", 3));
     extern void aurora_set_widescreen_corners(int on);
@@ -682,7 +696,6 @@ static void apply_enhancements(void) {
 /* DOLN_SHADERS=1 (tools/dolnative.py --shaders): compiles the shaders the game is known to use (the list merged
    into Aurora's pipeline cache) without a window, then stops; the menu's event stops it cleanly before the end. */
 #include <aurora/gfx.h>
-#include <SDL3/SDL_video.h>
 
 static uint32_t pending_pipelines(void) {
     return (uint32_t)InterlockedCompareExchange((volatile LONG*)&aurora_get_stats()->queuedPipelines, 0, 0);
@@ -779,6 +792,7 @@ void vi_start(void) {
     const char* scale = getenv("DOLN_SCALE");
     if (!scale || strcmp(scale, "window")) VISetFrameBufferScale((float)env_int("DOLN_SCALE", 1));
     AuroraInfo info = aurora_initialize(0, NULL, &config);
+    window = info.window;
     if (getenv("DOLN_SHADERS")) compile_shaders();
     apply_enhancements();
     overlay_start(info.window);
