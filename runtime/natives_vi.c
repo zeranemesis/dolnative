@@ -595,6 +595,7 @@ static void widescreen_update(void) {
     if (!memcmp(ppc_host(0x80000000), "GVC", 3)) aurora_set_widescreen_pieces(0.03f, 32, 0.03f), aurora_set_widescreen_apart(4);
     if (!memcmp(ppc_host(0x80000000), "GSN", 3)) aurora_set_widescreen_hud_3d(1), aurora_set_widescreen_pieces(0.05f, 8, 0.12f); /* the karts' "sec." by its digits */
     if (!memcmp(ppc_host(0x80000000), "GXS", 3)) aurora_set_widescreen_hud_3d(1), aurora_set_widescreen_pieces(0.05f, 8, 0.12f); /* Sonic Adventure: as the second */
+    if (!memcmp(ppc_host(0x80000000), "GEZ", 3)) aurora_set_widescreen_hud_3d(1), aurora_set_widescreen_pieces(0.05f, 8, 0.12f); /* Billy Hatcher: its counters wait past the 4:3 edges */
     if (!memcmp(ppc_host(0x80000000), "G9S", 3)) aurora_set_widescreen_hud_3d(-1);
     if (vi_pikmin2) {
         aurora_set_widescreen_apart(12);
