@@ -270,7 +270,7 @@ static std::vector<Game> find_games(std::vector<std::wstring> folders) {
 }
 
 // ---- the settings, kept in menu.json; each one an index into its values, 0 the console's look ----
-enum { LANGUAGE, SCALE, ASPECT, SIDES, FILTER, MSAA, ANISOTROPY, FULLSCREEN, VSYNC, PAL60, TARGET_FPS, FPS, BACKEND, RA, RA_HARDCORE, CONSOLE, PRESET, VOLUME, QUIET_AWAY, kChoices };
+enum { LANGUAGE, SCALE, ASPECT, SIDES, FILTER, MSAA, ANISOTROPY, FULLSCREEN, VSYNC, PAL60, TARGET_FPS, FPS, BACKEND, RA, RA_HARDCORE, CONSOLE, PRESET, VOLUME, QUIET_AWAY, FIT, kChoices };
 struct Choice {
   const char* key;                    // in menu.json
   const wchar_t* label;
@@ -332,6 +332,9 @@ static const Choice kChoiceList[kChoices] = {
    L"Le son de tous les jeux, sans toucher au volume de Windows."},
   {"quiet_away", L"Muet en arrière-plan", {"0", "1"}, {L"Non", L"Oui"},
    L"Coupe le son du jeu quand une autre fenêtre est devant."},
+  {"fit", L"Résolution adaptée au PC", {"auto", "1", "0"}, {L"Automatique (petits PC)", L"Toujours", L"Jamais"},
+   L"Quand la carte graphique ne suit pas, l'image est dessinée un peu moins fine, le temps de la partie. "
+   L"Automatique : sur les petits PC seulement."},
 };
 // the presets, as the in-game menu sets them (overlay.cpp): SCALE, MSAA and ANISOTROPY; 0: none of them
 // (no MSAA in Balanced: 3x with it asked more of the graphics card than Ultra, and games slowed down)
@@ -713,7 +716,7 @@ int main(int argc, char** argv) {
   static const struct { const wchar_t* title; int option; } kSettingsShown[] = {
     {L"Mode de jeu", CONSOLE},
     {L"Affichage", PRESET}, {nullptr, ASPECT}, {nullptr, SIDES}, {nullptr, FILTER}, {nullptr, SCALE}, {nullptr, MSAA}, {nullptr, ANISOTROPY}, {nullptr, FULLSCREEN},
-    {L"Fluidité", TARGET_FPS}, {nullptr, VSYNC}, {nullptr, PAL60}, {nullptr, FPS}, {nullptr, BACKEND},
+    {L"Fluidité", TARGET_FPS}, {nullptr, FIT}, {nullptr, VSYNC}, {nullptr, PAL60}, {nullptr, FPS}, {nullptr, BACKEND},
     {L"Son", VOLUME}, {nullptr, QUIET_AWAY},
     {L"Succès", RA}, {nullptr, RA_HARDCORE},
     {L"Général", LANGUAGE}, {nullptr, kChoices}, {nullptr, kChoices + 1}};
@@ -942,6 +945,7 @@ int main(int argc, char** argv) {
     pass(L"DOLN_VSYNC", c[VSYNC] ? "1" : nullptr);
     pass(L"DOLN_VOLUME", c[VOLUME] ? kChoiceList[VOLUME].names[c[VOLUME]] : nullptr);
     pass(L"DOLN_QUIET_AWAY", c[QUIET_AWAY] ? "1" : nullptr);
+    pass(L"DOLN_FIT", c[FIT] ? kChoiceList[FIT].names[c[FIT]] : nullptr);
     pass(L"DOLN_PAL60", c[PAL60] ? "1" : nullptr);
     pass(L"DOLN_TARGET_FPS", c[TARGET_FPS] ? kChoiceList[TARGET_FPS].names[c[TARGET_FPS]] : nullptr);
     pass(L"DOLN_SMS_FPS", c[TARGET_FPS] ? kChoiceList[TARGET_FPS].names[c[TARGET_FPS]] : nullptr);

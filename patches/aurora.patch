@@ -80,7 +80,7 @@ index c902931..557368e 100644
  void GXSetClipMode(GXClipMode mode);
  
 diff --git a/lib/aurora.cpp b/lib/aurora.cpp
-index dc5ae5b..0b3a247 100644
+index dc5ae5b..d7c9633 100644
 --- a/lib/aurora.cpp
 +++ b/lib/aurora.cpp
 @@ -1,3 +1,4 @@
@@ -367,7 +367,7 @@ index dc5ae5b..0b3a247 100644
      if (canPresent && g_surface) {
        ZoneScopedN("Present");
        auto presentStatus = g_surface.Present();
-@@ -385,8 +562,28 @@ AuroraInfo aurora_initialize(int argc, char* argv[], const AuroraConfig* config)
+@@ -385,8 +562,30 @@ AuroraInfo aurora_initialize(int argc, char* argv[], const AuroraConfig* config)
  }
  void aurora_shutdown() { aurora::shutdown(); }
  const AuroraEvent* aurora_update() { return aurora::update(); }
@@ -394,6 +394,8 @@ index dc5ae5b..0b3a247 100644
 +extern "C" void aurora_mark_copy() { s_copyDraws = draws_so_far(); }
 +extern "C" bool aurora_drawn_since_copy() { return draws_so_far() != s_copyDraws; }
 +extern "C" void aurora_carry_efb() { aurora::gfx::carry_efb(); }
++// dolnative: 1: the graphics part of the processor (or no card at all), 0: a graphics card
++extern "C" int aurora_gpu_integrated() { return aurora::webgpu::is_integrated() ? 1 : 0; }
  AuroraBackend aurora_get_backend() { return aurora::g_config.desiredBackend; }
  const AuroraBackend* aurora_get_available_backends(size_t* count) {
    if (count != nullptr) {
@@ -4442,7 +4444,7 @@ index 2f87117..1570745 100644
  
  constexpr uint32_t ClearPipelineConfigVersion = 2;
 diff --git a/lib/gfx/common.cpp b/lib/gfx/common.cpp
-index eff0c65..a21d4fc 100644
+index eff0c65..ef02802 100644
 --- a/lib/gfx/common.cpp
 +++ b/lib/gfx/common.cpp
 @@ -1,5 +1,7 @@
@@ -5024,7 +5026,20 @@ index eff0c65..a21d4fc 100644
    end_pipeline_frame();
    ++g_frameIndex;
    g_recordingFrame = nullptr;
-@@ -1177,6 +1482,10 @@ static void expire_cached_bind_groups() {
+@@ -1162,6 +1467,12 @@ void end_frame(EndFrameCallback callback) {
+       callback(encoder);
+     }
+     expire_cached_bind_groups();
++    // dolnative: tests: a card that needs so many milliseconds per image at the console's resolution (AURORA_SLOW_GPU)
++    static const char* const slow = std::getenv("AURORA_SLOW_GPU");
++    if (slow != nullptr) {
++      const auto& size = webgpu::g_frameBuffer.size;
++      std::this_thread::sleep_for(std::chrono::duration<double, std::milli>{std::atof(slow) * size.width * size.height / (640 * 480)});
++    }
+     map_staging_buffer(stagingSlot, true);
+   });
+ }
+@@ -1177,6 +1488,10 @@ static void expire_cached_bind_groups() {
    ZoneScoped;
    for (auto it = g_cachedBindGroups.begin(); it != g_cachedBindGroups.end();) {
      if (g_frameIndex - it->second.lastUsedFrame > BindGroupCacheRetainFrames) {
@@ -5035,7 +5050,7 @@ index eff0c65..a21d4fc 100644
        g_cachedBindGroups.erase(it++);
      } else {
        ++it;
-@@ -1308,7 +1617,9 @@ static void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& pa
+@@ -1308,7 +1623,9 @@ static void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& pa
    pass.End();
  
    if (passInfo.captureDepthSnapshot) {
@@ -5046,7 +5061,7 @@ index eff0c65..a21d4fc 100644
    }
  
    if (passInfo.resolveTarget) {
-@@ -1317,17 +1628,18 @@ static void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& pa
+@@ -1317,17 +1634,18 @@ static void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& pa
      const bool needsScaling = dstSize.width != static_cast<uint32_t>(passInfo.resolveRect.width) ||
                                dstSize.height != static_cast<uint32_t>(passInfo.resolveRect.height);
      const bool isDepth = gx::is_depth_format(passInfo.resolveFormat);
@@ -5070,7 +5085,7 @@ index eff0c65..a21d4fc 100644
        tex_copy_conv::run(cmd, convReq);
      } else if (needsScaling) {
        tex_copy_conv::blit(cmd, convReq);
-@@ -1350,16 +1662,124 @@ static void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& pa
+@@ -1350,16 +1668,124 @@ static void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& pa
        };
        cmd.CopyTextureToTexture(&src, &dst, &size);
      }
@@ -5100,9 +5115,10 @@ index eff0c65..a21d4fc 100644
 +  if (!g_copyToRam) { // the memory goes to the next game module: stale bytes would look like the game changed a copy
 +    std::lock_guard lock{g_readbackMutex};
 +    g_ramCopies.clear();
-+  }
-+}
-+
+   }
+ }
+ 
+-void after_submit() noexcept { depth_peek::after_submit(); }
 +// Forgets the copies done, once the late ones are in the game's memory. True: one has to be waited for
 +static bool awaited(const aurora::gfx::CopyReadback& rb) { return !rb.peek && (!rb.late || rb.age > 1); }
 +static bool copies_awaited() {
@@ -5156,10 +5172,9 @@ index eff0c65..a21d4fc 100644
 +    if (future.id != 0 && aurora::webgpu::g_instance.WaitAny(future, 100'000'000) == wgpu::WaitStatus::Success) continue;
 +    aurora::webgpu::g_instance.ProcessEvents();
 +    std::this_thread::yield();
-   }
- }
- 
--void after_submit() noexcept { depth_peek::after_submit(); }
++  }
++}
++
 +// The game changed the bytes of a copy written to its memory (so it must be drawn from them)
 +extern "C" int aurora_copy_ram_modified(const void* dest) {
 +  using namespace aurora::gfx;
@@ -5196,7 +5211,7 @@ index eff0c65..a21d4fc 100644
  #ifdef AURORA_GFX_DEBUG_GROUPS
    std::vector<std::string> lastDebugGroupStack;
  #endif
-@@ -1392,7 +1812,8 @@ static void render_pass(const wgpu::RenderPassEncoder& pass, FramePacket& frame,
+@@ -1392,7 +1818,8 @@ static void render_pass(const wgpu::RenderPassEncoder& pass, FramePacket& frame,
        const auto& vp = cmd.data.setViewport;
        const float minDepth = gx::UseReversedZ ? 1.f - vp.zfar : vp.znear;
        const float maxDepth = gx::UseReversedZ ? 1.f - vp.znear : vp.zfar;
@@ -5206,7 +5221,7 @@ index eff0c65..a21d4fc 100644
      } break;
      case CommandType::SetScissor: {
        const auto& sc = cmd.data.setScissor;
-@@ -1439,13 +1860,21 @@ void render_pass(const wgpu::RenderPassEncoder& pass, u32 idx) {
+@@ -1439,13 +1866,21 @@ void render_pass(const wgpu::RenderPassEncoder& pass, u32 idx) {
    render_pass(pass, frame, frame.renderPasses[idx]);
  }
  
@@ -5231,7 +5246,7 @@ index eff0c65..a21d4fc 100644
    }
    pass.SetPipeline(pipeline);
    g_currentPipeline = ref;
-@@ -1527,17 +1956,24 @@ std::pair<ByteBuffer, Range> map_storage(size_t length) {
+@@ -1527,17 +1962,24 @@ std::pair<ByteBuffer, Range> map_storage(size_t length) {
  
  BindGroupRef bind_group_ref(const WGPUBindGroupDescriptor& descriptor) {
    const auto id = xxh3_hash(descriptor);
@@ -5267,7 +5282,7 @@ index eff0c65..a21d4fc 100644
  }
  
 diff --git a/lib/gfx/common.hpp b/lib/gfx/common.hpp
-index db245d0..6fd7b51 100644
+index db245d0..acb885c 100644
 --- a/lib/gfx/common.hpp
 +++ b/lib/gfx/common.hpp
 @@ -1,5 +1,6 @@
@@ -5290,9 +5305,20 @@ index db245d0..6fd7b51 100644
      memcpy(m_data + m_length, data, size);
      m_length += size;
    }
-@@ -108,7 +112,9 @@ public:
+@@ -107,8 +111,20 @@ public:
+     append(&obj, sizeof(T));
    }
  
++  // dolnative: room for size more bytes, to be written by the caller
++  uint8_t* extend(size_t size) {
++    if (m_length + size > m_capacity) {
++      resize(m_length + size, false);
++    }
++    uint8_t* const at = m_data + m_length;
++    m_length += size;
++    return at;
++  }
++
    void append_zeroes(size_t size) {
 -    resize(m_length + size, true);
 +    if (m_length + size > m_capacity) {
@@ -5301,7 +5327,7 @@ index db245d0..6fd7b51 100644
      m_length += size;
    }
  
-@@ -152,6 +158,8 @@ private:
+@@ -152,6 +168,8 @@ private:
        m_owned = true;
      } else if (size > m_capacity) {
        if (!m_owned) {
@@ -5310,7 +5336,7 @@ index db245d0..6fd7b51 100644
          abort();
        }
        // Exponential expansion to avoid O(n^2) time complexity.
-@@ -172,11 +180,11 @@ private:
+@@ -172,11 +190,11 @@ private:
  
  namespace aurora::gfx {
  inline constexpr bool UseTextureBuffer = true;
@@ -5327,7 +5353,7 @@ index db245d0..6fd7b51 100644
  
  extern AuroraStats g_stats;
  extern uint32_t g_drawCallCount;
-@@ -229,13 +237,19 @@ void shutdown();
+@@ -229,13 +247,19 @@ void shutdown();
  
  bool begin_frame();
  void finish();
@@ -5348,7 +5374,7 @@ index db245d0..6fd7b51 100644
  
  struct ColorPassDescriptor {
    const char* label = nullptr;
-@@ -284,6 +298,15 @@ static Range push_indices(ArrayRef<T> data, size_t alignment) {
+@@ -284,6 +308,15 @@ static Range push_indices(ArrayRef<T> data, size_t alignment) {
    return push_indices(reinterpret_cast<const uint8_t*>(data.data()), data.size() * sizeof(T), alignment);
  }
  Range push_uniform(const uint8_t* data, size_t length);
@@ -5364,11 +5390,12 @@ index db245d0..6fd7b51 100644
  template <typename T>
  static Range push_uniform(const T& data) {
    return push_uniform(reinterpret_cast<const uint8_t*>(&data), sizeof(T));
-@@ -312,7 +335,8 @@ DrawData* get_last_draw_command();
+@@ -312,7 +345,9 @@ DrawData* get_last_draw_command();
  
  template <typename PipelineConfig>
  PipelineRef pipeline_ref(const PipelineConfig& config);
 -bool bind_pipeline(PipelineRef ref, const wgpu::RenderPassEncoder& pass);
++bool pipeline_at_hand(PipelineRef ref) noexcept; // dolnative: asked for before, and compiled
 +// dolnative: always: the draw cannot be left out of the image (see get_pipeline)
 +bool bind_pipeline(PipelineRef ref, const wgpu::RenderPassEncoder& pass, bool always = false);
  
@@ -5680,7 +5707,7 @@ index 6e7f888..6bcaefc 100644
    pass.DispatchWorkgroups((dstSize.x + WorkgroupSizeX - 1) / WorkgroupSizeX,
                            (dstSize.y + WorkgroupSizeY - 1) / WorkgroupSizeY);
 diff --git a/lib/gfx/pipeline_cache.cpp b/lib/gfx/pipeline_cache.cpp
-index 04a4310..464005d 100644
+index 04a4310..b5b61ad 100644
 --- a/lib/gfx/pipeline_cache.cpp
 +++ b/lib/gfx/pipeline_cache.cpp
 @@ -11,14 +11,21 @@
@@ -5733,7 +5760,7 @@ index 04a4310..464005d 100644
  
  static sqlite3* g_pipelineCacheDb = nullptr;
  static sqlite3_stmt* g_pipelineCacheLoadStmt = nullptr;
-@@ -359,50 +377,54 @@ static void enqueue_pipeline_cache_write(PipelineCacheWrite write) {
+@@ -359,50 +377,58 @@ static void enqueue_pipeline_cache_write(PipelineCacheWrite write) {
    g_pipelineCacheWriterCv.notify_one();
  }
  
@@ -5779,6 +5806,10 @@ index 04a4310..464005d 100644
 +static constexpr size_t FastPipelineCacheSize = 1024;
 +static std::array<PipelineRef, FastPipelineCacheSize> g_fastPipelineHits{};
 +static std::array<bool, FastPipelineCacheSize> g_fastPipelineValid{};
++bool pipeline_at_hand(PipelineRef ref) noexcept {
++  const size_t slot = static_cast<size_t>(ref) & (FastPipelineCacheSize - 1);
++  return g_fastPipelineValid[slot] && g_fastPipelineHits[slot] == ref;
++}
  
  template <typename PipelineConfig>
 -static PipelineRef find_pipeline_impl(ShaderType type, const PipelineConfig& config, NewPipelineCallback&& cb,
@@ -5812,7 +5843,7 @@ index 04a4310..464005d 100644
        if (persist && firstFrameUsed < pipelineIt->second.firstFrameUsed) {
          pipelineIt->second.firstFrameUsed = firstFrameUsed;
          cacheWrite = make_pipeline_cache_write(type, hash, config, firstFrameUsed);
-@@ -418,7 +440,7 @@ static PipelineRef find_pipeline_impl(ShaderType type, const PipelineConfig& con
+@@ -418,7 +444,7 @@ static PipelineRef find_pipeline_impl(ShaderType type, const PipelineConfig& con
      } else {
        if (!g_hasPipelineThread && g_pipelinesPerFrame < BuildPipelinesPerFrame) {
          g_pipelines.try_emplace(hash, CachedPipeline{
@@ -5821,7 +5852,7 @@ index 04a4310..464005d 100644
                                            .firstFrameUsed = firstFrameUsed,
                                        });
          if (persist) {
-@@ -431,9 +453,10 @@ static PipelineRef find_pipeline_impl(ShaderType type, const PipelineConfig& con
+@@ -431,9 +457,10 @@ static PipelineRef find_pipeline_impl(ShaderType type, const PipelineConfig& con
          targetQueue.emplace_back(PendingPipeline{
              .hash = hash,
              .firstFrameUsed = firstFrameUsed,
@@ -5834,7 +5865,7 @@ index 04a4310..464005d 100644
          if (persist) {
            cacheWrite = make_pipeline_cache_write(type, hash, config, firstFrameUsed);
          }
-@@ -448,7 +471,13 @@ static PipelineRef find_pipeline_impl(ShaderType type, const PipelineConfig& con
+@@ -448,7 +475,13 @@ static PipelineRef find_pipeline_impl(ShaderType type, const PipelineConfig& con
  
    if (notifyWorker) {
      g_pipelineCv.notify_one();
@@ -5849,7 +5880,7 @@ index 04a4310..464005d 100644
    }
  
    return hash;
-@@ -719,7 +748,12 @@ INSERT INTO aurora_schema VALUES ({});)",
+@@ -719,7 +752,12 @@ INSERT INTO aurora_schema VALUES ({});)",
        "config_version = excluded.config_version, "
        "config_size = excluded.config_size, "
        "config = excluded.config, "
@@ -5863,7 +5894,7 @@ index 04a4310..464005d 100644
        -1, SQLITE_PREPARE_PERSISTENT, &g_pipelineCacheUpsertStmt, nullptr);
    if (ret != SQLITE_OK) {
      Log.error("Failed to prepare pipeline cache upsert statement: {}", sqlite3_errmsg(g_pipelineCacheDb));
-@@ -862,22 +896,25 @@ static void pipeline_cache_writer() {
+@@ -862,22 +900,25 @@ static void pipeline_cache_writer() {
    }
  }
  
@@ -5897,7 +5928,7 @@ index 04a4310..464005d 100644
        } else if (g_priorityPipelines.empty() && g_backgroundPipelines.empty()) {
          return;
        }
-@@ -885,8 +922,16 @@ static void pipeline_worker() {
+@@ -885,8 +926,16 @@ static void pipeline_worker() {
          break;
        }
        auto& source = !g_priorityPipelines.empty() ? g_priorityPipelines : g_backgroundPipelines;
@@ -5914,7 +5945,7 @@ index 04a4310..464005d 100644
      }
      auto result = pending.create();
      {
-@@ -896,8 +941,8 @@ static void pipeline_worker() {
+@@ -896,8 +945,8 @@ static void pipeline_worker() {
                                                  .firstFrameUsed = pending.firstFrameUsed,
                                              });
        g_pendingPipelines.erase(pending.hash);
@@ -5924,7 +5955,7 @@ index 04a4310..464005d 100644
      if (!g_hasPipelineThread) {
        ++g_pipelinesPerFrame;
      }
-@@ -909,6 +954,20 @@ static void pipeline_worker() {
+@@ -909,6 +958,20 @@ static void pipeline_worker() {
    }
  }
  
@@ -5945,7 +5976,7 @@ index 04a4310..464005d 100644
  template <typename PipelineConfig, typename CreateFn>
  static size_t load_pipeline_cache_entries(ShaderType type, uint32_t configVersion, CreateFn&& create) {
    if (!prepare_pipeline_cache_db()) {
-@@ -939,11 +998,13 @@ static size_t load_pipeline_cache_entries(ShaderType type, uint32_t configVersio
+@@ -939,11 +1002,13 @@ static size_t load_pipeline_cache_entries(ShaderType type, uint32_t configVersio
  
      PipelineConfig config;
      std::memcpy(&config, configBlob, sizeof(config));
@@ -5961,7 +5992,7 @@ index 04a4310..464005d 100644
      ++acceptedRows;
    }
  
-@@ -1009,19 +1070,19 @@ static void stop_pipeline_cache_writer() {
+@@ -1009,19 +1074,19 @@ static void stop_pipeline_cache_writer() {
  }
  
  template <>
@@ -5987,7 +6018,7 @@ index 04a4310..464005d 100644
  }
  #endif
  
-@@ -1037,7 +1098,12 @@ void initialize_pipeline_cache() {
+@@ -1037,7 +1102,12 @@ void initialize_pipeline_cache() {
      g_hasPipelineThread = false;
    } else {
      g_hasPipelineThread = true;
@@ -6001,7 +6032,7 @@ index 04a4310..464005d 100644
    }
  
    const size_t loadedCount = load_pipeline_cache();
-@@ -1052,9 +1118,16 @@ void initialize_pipeline_cache() {
+@@ -1052,9 +1122,16 @@ void initialize_pipeline_cache() {
  
  void shutdown_pipeline_cache() {
    if (g_hasPipelineThread) {
@@ -6020,7 +6051,7 @@ index 04a4310..464005d 100644
    }
    g_hasPipelineThread = false;
  
-@@ -1068,6 +1141,8 @@ void shutdown_pipeline_cache() {
+@@ -1068,6 +1145,8 @@ void shutdown_pipeline_cache() {
    g_priorityPipelines.clear();
    g_backgroundPipelines.clear();
    g_pendingPipelines.clear();
@@ -6029,7 +6060,7 @@ index 04a4310..464005d 100644
  
    queuedPipelines = 0;
    createdPipelines = 0;
-@@ -1087,14 +1162,52 @@ void end_pipeline_frame() {
+@@ -1087,14 +1166,52 @@ void end_pipeline_frame() {
    }
  }
  
@@ -6642,10 +6673,10 @@ index d1ed04c..495c02a 100644
      converted = DecodeTiled<TextureDecoderIA4>(width, height, mips, data);
      break;
 diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
-index 9748556..d971b3a 100644
+index 9748556..2336c18 100644
 --- a/lib/gx/command_processor.cpp
 +++ b/lib/gx/command_processor.cpp
-@@ -1,4 +1,13 @@
+@@ -1,4 +1,14 @@
 +﻿#ifdef _WIN32
 +#define WIN32_LEAN_AND_MEAN
 +#define NOMINMAX
@@ -6654,12 +6685,13 @@ index 9748556..d971b3a 100644
 +#endif
  #include "command_processor.hpp"
 +#include "layout_key.hpp"
++#include "primitive_index.hpp"
 +#include <fmt/ranges.h>
 +#include "direct.hpp"
  
  #include "../gfx/common.hpp"
  #include "dolphin/gx/GXAurora.h"
-@@ -7,23 +16,69 @@
+@@ -7,85 +17,81 @@
  #include "pipeline.hpp"
  #include "shader_info.hpp"
  #include "../internal.hpp"
@@ -6712,39 +6744,91 @@ index 9748556..d971b3a 100644
 +static const WholeList* s_list = nullptr; // the one draw_prim is drawing
 +
  static u16 prepare_idx_buffer(ByteBuffer& buf, GXPrimitive prim, u16 vtxStart, u16 vtxCount) {
-   u16 numIndices = 0;
-+  if (s_list != nullptr && prim != GX_TRIANGLES) { // (GX_TRIANGLES: the draw before it, being merged)
-+    static std::vector<u16> moved;
-+    moved.resize(s_list->idx.size());
-+    for (size_t i = 0; i < moved.size(); ++i) moved[i] = static_cast<u16>(s_list->idx[i] + vtxStart);
-+    buf.append(moved.data(), moved.size() * sizeof(u16));
-+    return static_cast<u16>(moved.size());
-+  }
-   if (prim == GX_QUADS) {
+-  u16 numIndices = 0;
+-  if (prim == GX_QUADS) {
 -    buf.reserve_extra((vtxCount / 4) * 6 * sizeof(u16));
-+    buf.reserve_extra(((vtxCount + 3) / 4) * 6 * sizeof(u16));
- 
+-
 -    for (u16 v = 0; v < vtxCount; v += 4) {
-+    // dolnative: an incomplete last quad draws its first triangle only (The Wind Waker's sun rays are quads of 3
-+    // vertices); its missing 4th index would read the next draw's vertices
-+    for (u16 v = 0; v + 2 < vtxCount; v += 4) {
-       u16 idx0 = vtxStart + v;
-       u16 idx1 = vtxStart + v + 1;
-       u16 idx2 = vtxStart + v + 2;
-@@ -33,6 +88,9 @@ static u16 prepare_idx_buffer(ByteBuffer& buf, GXPrimitive prim, u16 vtxStart, u
-       buf.append(idx1);
-       buf.append(idx2);
-       numIndices += 3;
-+      if (v + 3 == vtxCount) {
-+        break;
-+      }
- 
-       buf.append(idx2);
-       buf.append(idx3);
-@@ -88,6 +146,16 @@ static u16 prepare_idx_buffer(ByteBuffer& buf, GXPrimitive prim, u16 vtxStart, u
-   return numIndices;
- }
- 
+-      u16 idx0 = vtxStart + v;
+-      u16 idx1 = vtxStart + v + 1;
+-      u16 idx2 = vtxStart + v + 2;
+-      u16 idx3 = vtxStart + v + 3;
+-
+-      buf.append(idx0);
+-      buf.append(idx1);
+-      buf.append(idx2);
+-      numIndices += 3;
+-
+-      buf.append(idx2);
+-      buf.append(idx3);
+-      buf.append(idx0);
+-      numIndices += 3;
+-    }
+-  } else if (prim == GX_TRIANGLES) {
+-    buf.reserve_extra(vtxCount * sizeof(u16));
+-    for (u16 v = 0; v < vtxCount; ++v) {
+-      const u16 idx = vtxStart + v;
+-      buf.append(idx);
+-      ++numIndices;
+-    }
+-  } else if (prim == GX_TRIANGLEFAN) {
+-    buf.reserve_extra(((u32(vtxCount) - 3) * 3 + 3) * sizeof(u16));
+-    for (u16 v = 0; v < vtxCount; ++v) {
+-      const u16 idx = vtxStart + v;
+-      if (v < 3) {
+-        buf.append(idx);
+-        ++numIndices;
+-        continue;
+-      }
+-      buf.append(std::array{vtxStart, static_cast<u16>(idx - 1), idx});
+-      numIndices += 3;
+-    }
+-  } else if (prim == GX_TRIANGLESTRIP) {
+-    buf.reserve_extra(((static_cast<u32>(vtxCount) - 3) * 3 + 3) * sizeof(u16));
+-    for (u16 v = 0; v < vtxCount; ++v) {
+-      const u16 idx = vtxStart + v;
+-      if (v < 3) {
+-        buf.append(idx);
+-        ++numIndices;
+-        continue;
+-      }
+-      if ((v & 1) == 0) {
+-        buf.append(std::array{static_cast<u16>(idx - 2), static_cast<u16>(idx - 1), idx});
+-      } else {
+-        buf.append(std::array{static_cast<u16>(idx - 1), static_cast<u16>(idx - 2), idx});
+-      }
+-      numIndices += 3;
+-    }
+-  } else if (prim == GX_LINES || prim == GX_LINESTRIP || prim == GX_POINTS) {
+-    buf.reserve_extra(6 * sizeof(u16));
+-    buf.append<u16>(0);
+-    buf.append<u16>(1);
+-    buf.append<u16>(3);
+-    buf.append<u16>(3);
+-    buf.append<u16>(2);
+-    buf.append<u16>(0);
+-    numIndices = 6;
+-  } else
+-    UNLIKELY FATAL("unsupported primitive type {}", static_cast<u32>(prim));
+-  return numIndices;
++  if (s_list != nullptr && prim != GX_TRIANGLES) { // (GX_TRIANGLES: the draw before it, being merged)
++    const size_t count = s_list->idx.size();
++    move_indices(reinterpret_cast<u16*>(buf.extend(count * sizeof(u16))), s_list->idx.data(), count, vtxStart);
++    return static_cast<u16>(count);
++  }
++  if (prim == GX_QUADS || prim == GX_TRIANGLES || prim == GX_TRIANGLEFAN || prim == GX_TRIANGLESTRIP) {
++    const u32 count = triangle_index_count(prim, vtxCount);
++    if (count != 0) write_triangle_indices(reinterpret_cast<u16*>(buf.extend(count * sizeof(u16))), prim, vtxStart, vtxCount);
++    return static_cast<u16>(count);
++  }
++  if (prim == GX_LINES || prim == GX_LINESTRIP || prim == GX_POINTS) {
++    static constexpr std::array<u16, 6> two{0, 1, 3, 3, 2, 0};
++    buf.append(two);
++    return 6;
++  }
++  UNLIKELY FATAL("unsupported primitive type {}", static_cast<u32>(prim));
++}
++
 +void add_to_list(WholeList& list, GXPrimitive prim, u16 vtxCount, const u8* data, u32 size) {
 +  ByteBuffer idx;
 +  prepare_idx_buffer(idx, prim, static_cast<u16>(list.vtxCount), vtxCount);
@@ -6753,12 +6837,10 @@ index 9748556..d971b3a 100644
 +  list.verts.insert(list.verts.end(), data, data + size);
 +  list.vtxCount += vtxCount;
 +  ++list.prims;
-+}
-+
+ }
+ 
  // GX FIFO opcodes - use CP_ prefix to avoid clashing with GXCommandList.h macros
- static constexpr u8 CP_CMD_NOP = GX_NOP;
- static constexpr u8 CP_CMD_LOAD_CP_REG = GX_LOAD_CP_REG;
-@@ -220,6 +288,42 @@ static std::optional<TexBpRegMapping> decode_tex_bp_reg(u32 regId) {
+@@ -220,6 +226,42 @@ static std::optional<TexBpRegMapping> decode_tex_bp_reg(u32 regId) {
    return std::nullopt;
  }
  
@@ -6801,7 +6883,7 @@ index 9748556..d971b3a 100644
  // Helper to convert packed RGBA8 to Vec4<float>
  static Vec4<float> unpack_color(u32 packed) {
    return {
-@@ -237,7 +341,33 @@ static inline f32 read_f32(const u8* ptr, bool bigEndian) {
+@@ -237,7 +279,33 @@ static inline f32 read_f32(const u8* ptr, bool bigEndian) {
    return val;
  }
  
@@ -6835,7 +6917,7 @@ index 9748556..d971b3a 100644
    if (addr < 0x78) {
      // Position matrices (0x0000 - 0x0077)
      u32 mtxIdx = addr / 12;
-@@ -250,7 +380,8 @@ static bool copy_xf_data(u32 addr, const u8* data, u32 len, bool bigEndian) {
+@@ -250,7 +318,8 @@ static bool copy_xf_data(u32 addr, const u8* data, u32 len, bool bigEndian) {
      for (u32 i = 0; i < len; i++) {
        flat[i] = read_f32(data + i * 4, bigEndian);
      }
@@ -6845,7 +6927,7 @@ index 9748556..d971b3a 100644
    } else if (addr < 0x0F0) {
      // Texture matrices (0x078-0x0EF)
      u32 texBase = addr - 0x078;
-@@ -266,7 +397,7 @@ static bool copy_xf_data(u32 addr, const u8* data, u32 len, bool bigEndian) {
+@@ -266,7 +335,7 @@ static bool copy_xf_data(u32 addr, const u8* data, u32 len, bool bigEndian) {
      for (u32 i = 0; i < len; i++) {
        flat[i] = read_f32(data + i * 4, bigEndian);
      }
@@ -6854,7 +6936,7 @@ index 9748556..d971b3a 100644
      return true;
    } else if (addr >= 0x400 && addr < 0x45A) {
      // Normal matrices (0x400-0x459)
-@@ -286,7 +417,7 @@ static bool copy_xf_data(u32 addr, const u8* data, u32 len, bool bigEndian) {
+@@ -286,7 +355,7 @@ static bool copy_xf_data(u32 addr, const u8* data, u32 len, bool bigEndian) {
          flat[row * 4 + col] = read_f32(data + i * 4, bigEndian);
        }
      }
@@ -6863,7 +6945,7 @@ index 9748556..d971b3a 100644
      return true;
    } else if (addr >= 0x500 && addr < 0x5F0) {
      // Post-transform texture matrices (0x500-0x5EF)
-@@ -300,7 +431,7 @@ static bool copy_xf_data(u32 addr, const u8* data, u32 len, bool bigEndian) {
+@@ -300,7 +369,7 @@ static bool copy_xf_data(u32 addr, const u8* data, u32 len, bool bigEndian) {
      for (u32 i = 0; i < len; i++) {
        flat[startOffset + i] = read_f32(data + i * 4, bigEndian);
      }
@@ -6872,7 +6954,7 @@ index 9748556..d971b3a 100644
      return true;
    } else if (addr >= 0x600 && addr < 0x680) {
      // Lights (0x600-0x67F) - 8 lights, 16 values each
-@@ -359,7 +490,7 @@ static bool copy_xf_data(u32 addr, const u8* data, u32 len, bool bigEndian) {
+@@ -359,7 +428,7 @@ static bool copy_xf_data(u32 addr, const u8* data, u32 len, bool bigEndian) {
          break; // padding (0-2)
        }
      }
@@ -6881,7 +6963,7 @@ index 9748556..d971b3a 100644
      return true;
    }
    return false;
-@@ -372,15 +503,117 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian);
+@@ -372,15 +441,117 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian);
  static void handle_draw(u8 cmd, const u8* data, u32& pos, u32 size, bool bigEndian);
  static void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian);
  
@@ -6999,7 +7081,7 @@ index 9748556..d971b3a 100644
      switch (opcode) {
      case CP_CMD_NOP:
        continue;
-@@ -414,17 +647,17 @@ void process(const u8* data, u32 size, bool bigEndian) {
+@@ -414,17 +585,17 @@ void process(const u8* data, u32 size, bool bigEndian) {
        ZoneScopedN("LOAD_INDX");
        // Indexed XF load: 4 bytes of data
        CHECK(pos + 4 <= size, "indexed XF read overrun");
@@ -7024,7 +7106,7 @@ index 9748556..d971b3a 100644
        }
        pos += 4;
        break;
-@@ -433,8 +666,32 @@ void process(const u8* data, u32 size, bool bigEndian) {
+@@ -433,8 +604,32 @@ void process(const u8* data, u32 size, bool bigEndian) {
      case CP_CMD_CALL_DL: {
        // Call display list: 8 bytes (address + size)
        CHECK(pos + 8 <= size, "call DL read overrun");
@@ -7058,7 +7140,7 @@ index 9748556..d971b3a 100644
        break;
      }
  
-@@ -444,12 +701,19 @@ void process(const u8* data, u32 size, bool bigEndian) {
+@@ -444,12 +639,19 @@ void process(const u8* data, u32 size, bool bigEndian) {
      }
  
      case GX_LOAD_AURORA: {
@@ -7078,7 +7160,7 @@ index 9748556..d971b3a 100644
      case GX_DRAW_TRIANGLES:
      case GX_DRAW_TRIANGLE_STRIP:
      case GX_DRAW_TRIANGLE_FAN:
-@@ -461,9 +725,13 @@ void process(const u8* data, u32 size, bool bigEndian) {
+@@ -461,9 +663,13 @@ void process(const u8* data, u32 size, bool bigEndian) {
      }
  
      default:
@@ -7094,7 +7176,7 @@ index 9748556..d971b3a 100644
        } else {
          // Hex dump surrounding bytes for debugging
          {
-@@ -502,8 +770,7 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -502,8 +708,7 @@ static void handle_bp(u32 value, bool bigEndian) {
      g_gxState.bpRegCache[0xFE] = 0x00FFFFFF;
      const u32 merged = (g_gxState.bpRegCache[regId] & ~ssMask) | (value & ssMask);
      value = (regId << 24) | (merged & 0x00FFFFFF);
@@ -7104,7 +7186,7 @@ index 9748556..d971b3a 100644
      g_gxState.bpRegCache[regId] = value;
    }
  
-@@ -566,8 +833,8 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -566,8 +771,8 @@ static void handle_bp(u32 value, bool bigEndian) {
    switch (regId) {
    // genMode (0x00)
    case 0x00: {
@@ -7115,7 +7197,7 @@ index 9748556..d971b3a 100644
      g_gxState.numTevStages = bp_get(value, 4, 10) + 1;
      u32 hwCull = bp_get(value, 2, 14);
      // Swap front/back to match GX convention
-@@ -584,6 +851,7 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -584,6 +789,7 @@ static void handle_bp(u32 value, bool bigEndian) {
      }
      g_gxState.numIndStages = bp_get(value, 3, 16);
      g_gxState.stateDirty = true;
@@ -7123,7 +7205,7 @@ index 9748556..d971b3a 100644
      break;
    }
  
-@@ -643,6 +911,10 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -643,6 +849,10 @@ static void handle_bp(u32 value, bool bigEndian) {
      break;
    }
  
@@ -7134,7 +7216,7 @@ index 9748556..d971b3a 100644
    // Line/point size (0x22)
    case 0x22: {
      g_gxState.lineWidth = static_cast<u8>(bp_get(value, 8, 0));
-@@ -790,14 +1062,47 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -790,14 +1000,47 @@ static void handle_bp(u32 value, bool bigEndian) {
      break;
    case 0x65: {
      const auto idx = bp_get(value, 10, 0);
@@ -7186,7 +7268,7 @@ index 9748556..d971b3a 100644
    // Alpha compare (0xF3)
    case 0xF3: {
      g_gxState.alphaCompare.ref0 = bp_get(value, 8, 0);
-@@ -893,7 +1198,8 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -893,7 +1136,8 @@ static void handle_bp(u32 value, bool bigEndian) {
  
    // Fog type + C parameter from FOG3 (0xF1)
    case 0xF1: {
@@ -7196,7 +7278,7 @@ index 9748556..d971b3a 100644
      g_gxState.fog.type = fogType;
      // Decode C parameter (same partial float encoding as A)
      u32 c_mant = bp_get(value, 11, 0);
-@@ -979,6 +1285,18 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -979,6 +1223,18 @@ static void handle_bp(u32 value, bool bigEndian) {
      break;
    }
  
@@ -7215,7 +7297,7 @@ index 9748556..d971b3a 100644
    // Indirect texture matrices (0x06-0x0E)
    // Each matrix uses 3 consecutive registers (one per row of the 3x2 matrix).
    // Matrix 0: 0x06-0x08, Matrix 1: 0x09-0x0B, Matrix 2: 0x0C-0x0E
-@@ -1083,6 +1401,25 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -1083,6 +1339,25 @@ static void handle_bp(u32 value, bool bigEndian) {
      break;
    }
  
@@ -7241,7 +7323,7 @@ index 9748556..d971b3a 100644
    default:
      if (const auto mapping = decode_tex_bp_reg(regId); mapping.has_value()) {
        auto& slot = g_gxState.loadedTextures[mapping->texMapId];
-@@ -1101,9 +1438,13 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -1101,9 +1376,13 @@ static void handle_bp(u32 value, bool bigEndian) {
          break;
        case TexBpRegMapping::Kind::Image3:
          slot.image3 = value;
@@ -7256,7 +7338,7 @@ index 9748556..d971b3a 100644
          break;
        case TexBpRegMapping::Kind::Image1:
        case TexBpRegMapping::Kind::Image2:
-@@ -1112,9 +1453,8 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -1112,9 +1391,8 @@ static void handle_bp(u32 value, bool bigEndian) {
        }
        g_gxState.stateDirty = true;
      } else {
@@ -7268,7 +7350,7 @@ index 9748556..d971b3a 100644
      }
      break;
    }
-@@ -1241,7 +1581,25 @@ static void handle_cp(u8 addr, u32 value, bool bigEndian) {
+@@ -1241,7 +1519,25 @@ static void handle_cp(u8 addr, u32 value, bool bigEndian) {
      }
      // Array base addresses (0xA0-0xAF)
      else if (addr >= 0xA0 && addr <= 0xAF) {
@@ -7295,7 +7377,7 @@ index 9748556..d971b3a 100644
      }
      // Array strides (0xB0-0xBF)
      else if (addr >= 0xB0 && addr <= 0xBF) {
-@@ -1259,6 +1617,59 @@ static void handle_cp(u8 addr, u32 value, bool bigEndian) {
+@@ -1259,6 +1555,59 @@ static void handle_cp(u8 addr, u32 value, bool bigEndian) {
    }
  }
  
@@ -7355,7 +7437,7 @@ index 9748556..d971b3a 100644
  // XF register handler - decodes XF (transform unit) register writes and updates g_gxState
  static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
    CHECK(pos + 4 <= size, "XF header read overrun");
-@@ -1269,7 +1680,16 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1269,7 +1618,16 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
    u32 addr = header & 0xFFFF;
    u32 dataBytes = count * 4;
    // Log.warn("  xf: addr {:04x} count {} dataBytes {} pos {} -> {}", addr, count, dataBytes, pos, pos + dataBytes);
@@ -7373,7 +7455,7 @@ index 9748556..d971b3a 100644
  
    const u8* xfData = data + pos;
  
-@@ -1278,13 +1698,12 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1278,13 +1636,12 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
    } else if (addr >= 0x1000) {
      // XF registers (0x1000+)
      u32 xfAddr = addr - 0x1000;
@@ -7389,7 +7471,7 @@ index 9748556..d971b3a 100644
        if (reg <= 0x19)
          g_gxState.xfRegCache[reg] = val;
  
-@@ -1294,7 +1713,7 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1294,7 +1651,7 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
          break;
        case 0x09:
          // numChans
@@ -7398,7 +7480,7 @@ index 9748556..d971b3a 100644
          g_gxState.stateDirty = true;
          break;
        case 0x0A:
-@@ -1302,24 +1721,28 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1302,24 +1659,28 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
          g_gxState.colorChannelState[GX_COLOR0].ambColor = unpack_color(val);
          g_gxState.colorChannelState[GX_ALPHA0].ambColor = unpack_color(val);
          g_gxState.stateDirty = true;
@@ -7427,7 +7509,7 @@ index 9748556..d971b3a 100644
          break;
        case 0x0E:
        case 0x0F:
-@@ -1334,13 +1757,13 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1334,13 +1695,13 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
            u32 lightsLo = bp_get(val, 4, 2);
            chan.ambSrc = static_cast<GXColorSrc>(bp_get(val, 1, 6));
            chan.diffFn = static_cast<GXDiffuseFn>(bp_get(val, 2, 7));
@@ -7444,7 +7526,7 @@ index 9748556..d971b3a 100644
              chan.attnFn = GX_AF_SPEC;
            } else {
              chan.attnFn = GX_AF_SPOT;
-@@ -1376,26 +1799,7 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1376,26 +1737,7 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
        case 0x1D:
        case 0x1E:
        case 0x1F: {
@@ -7472,7 +7554,7 @@ index 9748556..d971b3a 100644
          break;
        }
        case 0x20:
-@@ -1405,40 +1809,12 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1405,40 +1747,12 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
        case 0x24:
        case 0x25:
        case 0x26: {
@@ -7515,7 +7597,7 @@ index 9748556..d971b3a 100644
          g_gxState.stateDirty = true;
          break;
        default:
-@@ -1470,6 +1846,7 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1470,6 +1784,7 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
              if (srcRow < 13) {
                tcg.src = rowToSrc[srcRow];
              }
@@ -7523,7 +7605,7 @@ index 9748556..d971b3a 100644
              g_gxState.stateDirty = true;
            }
          } else if (reg >= 0x50 && reg <= 0x5F) {
-@@ -1480,13 +1857,14 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1480,13 +1795,14 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
              g_gxState.stateDirty = true;
            }
          } else {
@@ -7541,7 +7623,7 @@ index 9748556..d971b3a 100644
    }
  
    pos += dataBytes;
-@@ -1505,14 +1883,33 @@ static void handle_draw_overrun [[noreturn]] (u32 totalVtxBytes, const u8* data,
+@@ -1505,14 +1821,33 @@ static void handle_draw_overrun [[noreturn]] (u32 totalVtxBytes, const u8* data,
        hex += fmt::format(" {:02x}", data[i]);
    }
    Log.error("  hex dump around draw cmd (pos {}-{}):{}", dumpStart, dumpEnd - 1, hex);
@@ -7575,7 +7657,7 @@ index 9748556..d971b3a 100644
      switch (g_gxState.vtxDesc[i]) {
      case GX_NONE:
        break;
-@@ -1523,10 +1920,14 @@ static u32 calculate_last_vtx_size(GXVtxFmt fmt) {
+@@ -1523,10 +1858,14 @@ static u32 calculate_last_vtx_size(GXVtxFmt fmt) {
        break;
      }
      case GX_INDEX8:
@@ -7593,7 +7675,7 @@ index 9748556..d971b3a 100644
        break;
      }
    }
-@@ -1539,9 +1940,726 @@ static u32 calculate_last_vtx_size(GXVtxFmt fmt) {
+@@ -1539,9 +1878,726 @@ static u32 calculate_last_vtx_size(GXVtxFmt fmt) {
  
  static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, gfx::Range vertRange);
  
@@ -8320,7 +8402,7 @@ index 9748556..d971b3a 100644
  static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* data, u32& pos, u32 size) {
    ZoneScoped;
    u32 vtxSize;
-@@ -1552,14 +2670,336 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
+@@ -1552,14 +2608,336 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
  
    u32 totalVtxBytes = vtxCount * vtxSize;
    if (pos + totalVtxBytes > size)
@@ -8660,7 +8742,7 @@ index 9748556..d971b3a 100644
    pos += totalVtxBytes;
  
    // Try to merge with previous draw call
-@@ -1598,11 +3038,100 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
+@@ -1598,11 +2976,100 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
    }
  
    handle_draw_unmerged(prim, fmt, vtxCount, vertRange);
@@ -8761,7 +8843,7 @@ index 9748556..d971b3a 100644
  
    CHECK(pos + 2 <= size, "draw vtxCount read overrun");
    u16 vtxCount = read_u16(data + pos, bigEndian);
-@@ -1633,21 +3162,148 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
+@@ -1633,21 +3100,162 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
        continue;
      }
      auto& array = g_gxState.arrays[i];
@@ -8905,8 +8987,22 @@ index 9748556..d971b3a 100644
 +      msaa != sCachedMsaa || ::aurora::gx::g_traceDraws) {
 +    PipelineConfig config{};
 +    populate_pipeline_config(config, prim, fmt);
-+    sCachedInfo = canonicalize(config);
-+    sCachedPipeline = gfx::pipeline_ref(config);
++    // a scene goes round the same few hundred states: what each one leads to is kept, by the state as the game left it
++    struct Known {
++      u64 key = 0;
++      gfx::PipelineRef pipeline = 0;
++      ShaderInfo info{};
++    };
++    static std::array<Known, 512> sKnown;
++    const u64 key = xxh3_hash(config);
++    auto& known = sKnown[key & (sKnown.size() - 1)];
++    if (known.key != key || !gfx::pipeline_at_hand(known.pipeline)) {
++      known.key = key;
++      known.info = canonicalize(config);
++      known.pipeline = gfx::pipeline_ref(config);
++    }
++    sCachedInfo = known.info;
++    sCachedPipeline = known.pipeline;
 +    sCachedLineMode = lineMode;
 +    sCachedFmt = fmt;
 +    sCachedMsaa = msaa;
@@ -8919,7 +9015,7 @@ index 9748556..d971b3a 100644
  
    uint32_t instanceCount = 1;
    if (prim == GX_LINES) {
-@@ -1661,13 +3317,16 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
+@@ -1661,13 +3269,16 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
        .pipeline = pipeline,
        .vertRange = vertRange,
        .idxRange = idxRange,
@@ -8937,7 +9033,7 @@ index 9748556..d971b3a 100644
  }
  
  std::string read_string(const u8* data, u32& pos, u32 size, bool bigEndian) {
-@@ -1732,16 +3391,7 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1732,16 +3343,7 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
      bool le = data[pos] == 1;
      pos += 1;
  
@@ -8955,7 +9051,7 @@ index 9748556..d971b3a 100644
    } else if (subCmd == GX_LOAD_AURORA_TEXOBJ) {
      CHECK(pos + 34 <= size, "GX_LOAD_AURORA_TEXOBJ read overrun");
      const auto texMapId = data[pos];
-@@ -1821,6 +3471,7 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1821,6 +3423,7 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
      pos += 4;
      GXVtxFmt fmt = static_cast<GXVtxFmt>(cmd & CP_VAT_MASK);
      GXPrimitive prim = static_cast<GXPrimitive>(cmd & CP_OPCODE_MASK);
@@ -8963,7 +9059,7 @@ index 9748556..d971b3a 100644
      if (byteLen != 0) {
        u32 vtxSize;
        if (g_gxState.lastVtxFmt == fmt) {
-@@ -1850,3 +3501,80 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1850,3 +3453,80 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
  }
  
  } // namespace aurora::gx::fifo
@@ -9093,10 +9189,10 @@ index 93feba1..ccafedb 100644
  } // namespace aurora::gx::fifo
 diff --git a/lib/gx/direct.cpp b/lib/gx/direct.cpp
 new file mode 100644
-index 0000000..4db8854
+index 0000000..e78c43d
 --- /dev/null
 +++ b/lib/gx/direct.cpp
-@@ -0,0 +1,588 @@
+@@ -0,0 +1,605 @@
 +#include "direct.hpp"
 +
 +#include "command_processor.hpp"
@@ -9336,13 +9432,19 @@ index 0000000..4db8854
 +namespace aurora::gx::vtx {
 +namespace detail {
 +bool sActive = false;
++u8 *sAt = nullptr, *sLimit = nullptr;
 +}
 +namespace {
 +GXPrimitive sPrim;
 +GXVtxFmt sFmt;
 +u16 sCount = 0;
 +u32 sExpected = 0; // bytes, 0 = until the next GX call
-+std::vector<u8> sData;
++std::vector<u8> sData(64 * 1024); // the bytes written so far: up to detail::sAt
++
++void set_limit() {
++  const size_t most = sExpected != 0 && sExpected < sData.size() ? sExpected : sData.size();
++  detail::sLimit = sData.data() + most;
++}
 +} // namespace
 +
 +std::array<u32, 4> g_lastBegin{}; // for handle_draw_overrun
@@ -9352,19 +9454,29 @@ index 0000000..4db8854
 +  sPrim = prim;
 +  sFmt = fmt;
 +  sCount = nVerts;
-+  sData.clear();
++  detail::sAt = sData.data();
 +  sExpected = 0;
 +  if (!dl::recording() && nVerts != 0xFFFF) {
 +    fifo::drain(); // the vertex descriptor set before
 +    sExpected = nVerts * vertex_size(fmt);
 +    g_lastBegin = {u32(prim), u32(fmt), nVerts, sExpected};
 +  }
++  detail::sAt = sData.data(); // (the drain may have sent another primitive)
++  set_limit();
 +  detail::sActive = nVerts != 0;
 +}
 +
-+void append(const void* data, u32 length) {
-+  sData.insert(sData.end(), static_cast<const u8*>(data), static_cast<const u8*>(data) + length);
-+  if (sExpected != 0 && sData.size() >= sExpected) {
++void append_last(const void* data, u32 length) {
++  if (detail::sAt == nullptr) detail::sAt = sData.data(); // numbers sent before any primitive
++  const size_t size = detail::sAt - sData.data();
++  if (size + length > sData.size()) {
++    sData.resize(std::max(sData.size() * 2, size + length));
++    detail::sAt = sData.data() + size;
++    set_limit();
++  }
++  std::memcpy(detail::sAt, data, length);
++  detail::sAt += length;
++  if (sExpected != 0 && size + length >= sExpected) {
 +    flush();
 +  }
 +}
@@ -9377,13 +9489,14 @@ index 0000000..4db8854
 +  // A primitive begun and no vertex written: Street Hoops' alpha clear writes them to plain memory (its GXWGFifo is
 +  // linked there). The console takes the next 56 bytes of commands for them, out of the screen.
 +  // shortcut: only the draw is dropped, not those commands; swallow them if a game shows the difference
-+  if (sData.empty()) return;
++  const auto size = static_cast<u32>(detail::sAt - sData.data());
++  if (size == 0) return;
 +  if (dl::recording()) {
-+    dl::record_draw(sPrim, sFmt, sCount, sData.data(), static_cast<u32>(sData.size()));
++    dl::record_draw(sPrim, sFmt, sCount, sData.data(), size);
 +    return;
 +  }
 +  fifo::drain();
-+  draw_vertices(sPrim, sFmt, sCount, sData.data(), static_cast<u32>(sData.size()));
++  draw_vertices(sPrim, sFmt, sCount, sData.data(), size);
 +}
 +} // namespace aurora::gx::vtx
 +
@@ -9687,10 +9800,10 @@ index 0000000..4db8854
 +extern "C" u32 dolnative_gd_end() { aurora::gx::dl::sGdList = false; return aurora::gx::fifo::end_display_list(); }
 diff --git a/lib/gx/direct.hpp b/lib/gx/direct.hpp
 new file mode 100644
-index 0000000..5d75496
+index 0000000..9bd3e1a
 --- /dev/null
 +++ b/lib/gx/direct.hpp
-@@ -0,0 +1,75 @@
+@@ -0,0 +1,86 @@
 +#pragma once
 +// dolnative: GX without command streams. Each GX call sets Aurora's state itself; a display list built by the
 +// game (GXBeginDisplayList ... GXEndDisplayList) keeps the calls themselves and GXCallDisplayList runs them
@@ -9700,6 +9813,7 @@ index 0000000..5d75496
 +#include "../internal.hpp"
 +
 +#include <dolphin/gx/GXEnum.h>
++#include <cstring>
 +#include <type_traits>
 +
 +namespace aurora::gx::dl {
@@ -9732,11 +9846,21 @@ index 0000000..5d75496
 +namespace aurora::gx::vtx {
 +namespace detail {
 +extern bool sActive;
++extern u8 *sAt, *sLimit; // where the next bytes go; as long as they end before sLimit there is nothing else to look at
 +}
 +inline bool active() noexcept { return detail::sActive; }
 +extern std::array<u32, 4> g_lastBegin;
 +void begin(GXPrimitive prim, GXVtxFmt fmt, u16 nVerts);
-+void append(const void* data, u32 length);
++void append_last(const void* data, u32 length); // the buffer is full, or the primitive whole
++inline void append(const void* data, u32 length) { // for each number of each vertex
++  if (detail::sAt + length < detail::sLimit)
++    LIKELY {
++      std::memcpy(detail::sAt, data, length);
++      detail::sAt += length;
++      return;
++    }
++  append_last(data, length);
++}
 +void flush();
 +} // namespace aurora::gx::vtx
 +
@@ -9759,15 +9883,15 @@ index 0000000..5d75496
 +// copied) and return; otherwise run the bytes queued by calls not converted yet, so that this one comes after.
 +#define GX_DIRECT(call)                                                                                                \
 +  do {                                                                                                                 \
-+    aurora::gx::vtx::flush();                                                                                          \
++    if (aurora::gx::vtx::active()) aurora::gx::vtx::flush();                                                           \
 +    if (aurora::gx::dl::recording()) {                                                                                 \
 +      aurora::gx::dl::record([=]() { call; });                                                                         \
 +      return;                                                                                                          \
 +    }                                                                                                                  \
-+    aurora::gx::fifo::drain();                                                                                         \
++    if (aurora::gx::fifo::detail::sBufferSize != 0) aurora::gx::fifo::drain();                                         \
 +  } while (0)
 diff --git a/lib/gx/fifo.cpp b/lib/gx/fifo.cpp
-index 1e986e9..d906305 100644
+index 1e986e9..04d013f 100644
 --- a/lib/gx/fifo.cpp
 +++ b/lib/gx/fifo.cpp
 @@ -1,11 +1,16 @@
@@ -9787,7 +9911,7 @@ index 1e986e9..d906305 100644
  static Module Log("aurora::gx::fifo");
  
  namespace detail {
-@@ -46,36 +51,66 @@ void patch_u32(const uint32_t offset, const uint32_t val) {
+@@ -46,36 +51,84 @@ void patch_u32(const uint32_t offset, const uint32_t val) {
    std::memcpy(detail::sBufferData + offset, &out, sizeof(out));
  }
  
@@ -9835,25 +9959,43 @@ index 1e986e9..d906305 100644
 +    __gx->dirtyState &= ~1u;
 +    __GXSetSUTexRegs();
 +  }
-+  // dolnative: taken out first, so that a drain from inside (a list run by this one) does not run it again;
-+  // a draw the last drain cut goes first
++  // dolnative: taken out first, so that a drain from inside (a list run by this one) does not run it again: the buffer
++  // itself goes, another takes its place, and it waits its turn once read (a copy of every byte sent to the GPU before).
++  // A draw the last drain cut goes first
 +  static std::vector<uint8_t> carry;
-+  std::vector<uint8_t> pending;
-+  pending.swap(carry);
-+  const bool carried = !pending.empty();
-+  pending.insert(pending.end(), detail::sBufferData, detail::sBufferData + detail::sBufferSize);
++  static struct Spare { uint8_t* data; uint32_t capacity; } spare[4]; // as many as drains inside one another, or nearly
++  static uint32_t spares = 0;
++  const bool carried = !carry.empty();
++  if (carried) {
++    const auto kept = static_cast<uint32_t>(carry.size()), written = detail::sBufferSize;
++    if (kept + written > detail::sBufferCapacity) {
++      detail::sBufferCapacity = kept + written;
++      detail::sBufferData = static_cast<uint8_t*>(realloc(detail::sBufferData, detail::sBufferCapacity));
++    }
++    std::memmove(detail::sBufferData + kept, detail::sBufferData, written);
++    std::memcpy(detail::sBufferData, carry.data(), kept);
++    detail::sBufferSize += kept;
++    carry.clear();
++  }
++  const Spare taken{detail::sBufferData, detail::sBufferCapacity};
++  const uint32_t size = detail::sBufferSize;
++  if (spares != 0) {
++    --spares;
++    detail::sBufferData = spare[spares].data, detail::sBufferCapacity = spare[spares].capacity;
++  } else {
++    detail::sBufferCapacity = 64 * 1024;
++    detail::sBufferData = static_cast<uint8_t*>(malloc(detail::sBufferCapacity));
++  }
    detail::sBufferSize = 0;
 +  g_streamCarry = UINT32_MAX;
-+  g_streamCarryOk = pending.size() >= 0x100000 ? 0 : carried ? 1 : 2;
-+  process(pending.data(), static_cast<uint32_t>(pending.size()), true);
++  g_streamCarryOk = size >= 0x100000 ? 0 : carried ? 1 : 2;
++  process(taken.data, size, true);
 +  g_streamCarryOk = 0;
-+  if (g_streamCarry < pending.size()) {
-+    carry.assign(pending.begin() + g_streamCarry, pending.end());
-+  } else if (carry.empty() && pending.capacity() <= 0x100000 && pending.capacity() > carry.capacity()) {
-+    // Reuse storage between draws. A nested drain can leave its own
-+    // incomplete command in carry, which must stay ahead of the next write.
-+    pending.clear();
-+    pending.swap(carry);
++  if (g_streamCarry < size) carry.assign(taken.data + g_streamCarry, taken.data + size);
++  if (spares < std::size(spare) && taken.capacity <= 0x100000) {
++    spare[spares++] = taken;
++  } else {
++    free(taken.data);
 +  }
 +  g_streamCarry = UINT32_MAX;
  }
@@ -10979,6 +11121,60 @@ index 474c85c..770836b 100644
  struct PipelineConfig {
    uint32_t version = GXPipelineConfigVersion;
    uint32_t msaaSamples = 1;
+diff --git a/lib/gx/primitive_index.hpp b/lib/gx/primitive_index.hpp
+new file mode 100644
+index 0000000..4270a0a
+--- /dev/null
++++ b/lib/gx/primitive_index.hpp
+@@ -0,0 +1,48 @@
++#pragma once
++#include <cstdint>
++#include <dolphin/gx/GXEnum.h>
++
++namespace aurora::gx::fifo {
++
++// dolnative: the triangles of a GX primitive (tests/test_primitive_index.cpp), written straight into the index buffer:
++// each index appended by itself, its capacity looked at, was the first cost of a scene made of short strips.
++inline uint32_t triangle_index_count(GXPrimitive prim, uint32_t vtxCount) {
++  if (prim == GX_QUADS) return vtxCount / 4 * 6 + (vtxCount % 4 == 3 ? 3 : 0);
++  if (prim == GX_TRIANGLES || vtxCount < 3) return vtxCount;
++  return (vtxCount - 2) * 3;
++}
++
++// quads, triangles, fans and strips
++inline void write_triangle_indices(uint16_t* out, GXPrimitive prim, uint16_t start, uint32_t vtxCount) {
++  const auto at = [start](uint32_t v) { return static_cast<uint16_t>(start + v); };
++  if (prim == GX_QUADS) {
++    // an incomplete last quad draws its first triangle only (The Wind Waker's sun rays are quads of 3 vertices); its
++    // missing 4th index would read the next draw's vertices
++    for (uint32_t v = 0; v + 2 < vtxCount; v += 4) {
++      out[0] = at(v), out[1] = at(v + 1), out[2] = at(v + 2), out += 3;
++      if (v + 3 == vtxCount) break;
++      out[0] = at(v + 2), out[1] = at(v + 3), out[2] = at(v), out += 3;
++    }
++    return;
++  }
++  if (prim == GX_TRIANGLES) {
++    for (uint32_t v = 0; v < vtxCount; ++v) out[v] = at(v);
++    return;
++  }
++  for (uint32_t v = 0; v < 3 && v < vtxCount; ++v) *out++ = at(v);
++  if (prim == GX_TRIANGLEFAN) {
++    for (uint32_t v = 3; v < vtxCount; ++v, out += 3) out[0] = start, out[1] = at(v - 1), out[2] = at(v);
++    return;
++  }
++  for (uint32_t v = 3; v < vtxCount; ++v, out += 3) {
++    const uint32_t odd = v & 1;
++    out[0] = at(v - 2 + odd), out[1] = at(v - 1 - odd), out[2] = at(v);
++  }
++}
++
++// the triangles of a whole list, their vertices at another place
++inline void move_indices(uint16_t* __restrict out, const uint16_t* __restrict idx, size_t count, uint16_t by) {
++  for (size_t i = 0; i < count; ++i) out[i] = static_cast<uint16_t>(idx[i] + by);
++}
++
++} // namespace aurora::gx::fifo
 diff --git a/lib/gx/shader.cpp b/lib/gx/shader.cpp
 index 3671ed5..822f8ec 100644
 --- a/lib/gx/shader.cpp
@@ -14942,7 +15138,7 @@ index 02adbe1..96d5591 100644
  
  // C bindings
 diff --git a/lib/webgpu/gpu.cpp b/lib/webgpu/gpu.cpp
-index a969465..6bdf53d 100644
+index a969465..9a8ec39 100644
 --- a/lib/webgpu/gpu.cpp
 +++ b/lib/webgpu/gpu.cpp
 @@ -1,7 +1,11 @@
@@ -15605,7 +15801,30 @@ index a969465..6bdf53d 100644
    pass.SetViewport(0.f, 0.f, static_cast<float>(width), static_cast<float>(height), 0.f, 1.f);
    pass.Draw(3);
    pass.End();
-@@ -876,6 +1300,21 @@ bool initialize(AuroraBackend auroraBackend, bool allowCpu) {
+@@ -688,6 +1112,8 @@ static bool create_surface() {
+   return true;
+ }
+ 
++bool is_integrated() noexcept { return g_adapterInfo.adapterType != wgpu::AdapterType::DiscreteGPU; } // dolnative
++
+ bool initialize(AuroraBackend auroraBackend, bool allowCpu) {
+   if (!g_instance) {
+     Log.info("Creating WebGPU instance");
+@@ -747,6 +1173,13 @@ bool initialize(AuroraBackend auroraBackend, bool allowCpu) {
+       return false;
+     }
+   }
++  // dolnative: tests: as on a PC that lacks these (AURORA_REFUSE=D3D12,Vulkan)
++  if (const char* refused = std::getenv("AURORA_REFUSE");
++      refused && std::string_view{refused}.find(magic_enum::enum_name(backend)) != std::string_view::npos) {
++    Log.warn("{} refused (AURORA_REFUSE)", magic_enum::enum_name(backend));
++    g_adapter = {};
++    return false;
++  }
+   g_adapter.GetInfo(&g_adapterInfo);
+   auto adapterName = g_adapterInfo.device;
+   if (adapterName.IsUndefined()) {
+@@ -876,6 +1309,21 @@ bool initialize(AuroraBackend auroraBackend, bool allowCpu) {
          wgpu::CallbackMode::AllowSpontaneous,
          [](const wgpu::Device& device, wgpu::DeviceLostReason reason, wgpu::StringView message) {
            if (!g_shuttingDown) {
@@ -15627,7 +15846,7 @@ index a969465..6bdf53d 100644
              FATAL("Device lost: {}", message);
            }
          });
-@@ -965,10 +1404,14 @@ void shutdown() {
+@@ -965,10 +1413,14 @@ void shutdown() {
    g_CopyBindGroupLayout = {};
    g_CopyPipeline = {};
    g_CopyBindGroup = {};
@@ -15642,7 +15861,7 @@ index a969465..6bdf53d 100644
    g_frameBuffer = {};
    g_frameBufferResolved = {};
    g_depthBuffer = {};
-@@ -1019,29 +1462,36 @@ bool refresh_surface(bool recreate) {
+@@ -1019,29 +1471,36 @@ bool refresh_surface(bool recreate) {
  }
  
  void resize_swapchain(uint32_t width, uint32_t height, uint32_t native_width, uint32_t native_height, bool force) {
@@ -15696,7 +15915,7 @@ index a969465..6bdf53d 100644
  } // namespace aurora::webgpu
  
 diff --git a/lib/webgpu/gpu.hpp b/lib/webgpu/gpu.hpp
-index ed05584..ac92db3 100644
+index ed05584..86287ab 100644
 --- a/lib/webgpu/gpu.hpp
 +++ b/lib/webgpu/gpu.hpp
 @@ -6,6 +6,7 @@
@@ -15726,7 +15945,15 @@ index ed05584..ac92db3 100644
  extern wgpu::BindGroup g_CopyBindGroup;
  extern wgpu::Instance g_instance;
  extern bool g_bcTexturesSupported;
-@@ -65,9 +77,10 @@ const TextureWithSampler& present_source() noexcept;
+@@ -55,6 +67,7 @@ extern bool g_astcTexturesSupported;
+ extern bool g_textureComponentSwizzleSupported;
+ 
+ bool initialize(AuroraBackend backend, bool allowCpu);
++bool is_integrated() noexcept; // dolnative: no graphics card of its own
+ void shutdown();
+ void release_surface() noexcept;
+ bool refresh_surface(bool recreate = true);
+@@ -65,9 +78,10 @@ const TextureWithSampler& present_source() noexcept;
  wgpu::BindGroup create_copy_bind_group(const TextureWithSampler& source);
  void set_resampler(AuroraSampler sampler) noexcept;
  AuroraSampler get_resampler() noexcept;

@@ -24,6 +24,7 @@
 #include <utility>
 #include <vector>
 #include "codes.hpp"
+#include "fit.h"
 #include "menu_font.inc"
 #include "texts.hpp"
 using texts::T;
@@ -41,6 +42,7 @@ void vi_set_target_fps(double fps); // natives_vi.c: live FPS selector (0=native
 void aurora_enable_vsync(bool enabled);
 void aurora_set_side_fill(int on);
 void aurora_set_picture_filter(int mode);
+int aurora_gpu_integrated(void);
 void host_volume(float gain); // natives_ai_dsp.c: every output
 void host_volume_on(SDL_AudioStream* s);
 extern int console_mode; // host.c: the original console, nothing to choose for its picture
@@ -54,6 +56,7 @@ static bool g_restart;      // asked in the menu
 static int g_turns;         // times the menu was opened or closed
 static SDL_Window* g_window;
 static std::string g_name = "dolnative"; // the game's, given by the game menu
+static bool g_small_pc;     // few cores, little memory or no graphics card (fit.h)
 static float g_rate;        // images a second, just before the menu was opened
 static Uint64 g_played;     // milliseconds played since the game started, the menu apart
 static ImFont *g_regular, *g_bold, *g_title; // the menu's, larger than the messages'
@@ -76,6 +79,8 @@ static const char* kAnisoShown[] = {"Désactivé", "2×", "4×", "8×", "16×"};
 static const char* kPresetShown[] = {"Personnalisée", "Éco (2×)", "Équilibré (3×)", "Ultra (4×)"};
 static const char* kBackendNames[] = {"d3d12", "d3d11", "vulkan"};
 static const char* kBackendShown[] = {"Automatique", "Direct3D 11", "Vulkan"};
+static const char* kFitNames[] = {"auto", "1", "0"};
+static const char* kFitShown[] = {"Automatique (petits PC)", "Toujours", "Jamais"};
 static const char* kVolumeNames[] = {"100", "0", "10", "20", "30", "40", "50", "60", "70", "80", "90"}; // the first one: nothing asked
 static const char* kSwitchNames[] = {"0", "1"};
 
@@ -111,7 +116,7 @@ static void save_setting(const char* key, const char* value) {
 }
 
 // ---- the settings: those of the game menu, kept for every game ----
-enum { PRESET, SCALE, ASPECT, SIDES, FILTER, FULLSCREEN, MSAA, ANISOTROPY, CONSOLE, TARGET_FPS, VSYNC, PAL60, FPS, BACKEND, VOLUME, QUIET_AWAY, kSettings };
+enum { PRESET, SCALE, ASPECT, SIDES, FILTER, FULLSCREEN, MSAA, ANISOTROPY, CONSOLE, TARGET_FPS, VSYNC, PAL60, FPS, BACKEND, VOLUME, QUIET_AWAY, FIT, kSettings };
 static int g_set[kSettings]; // indexes into their values
 static bool g_changed[kSettings]; // here, since the game started
 struct Setting {
@@ -145,6 +150,7 @@ static const Setting kList[kSettings] = {
   listed("backend", "Interface graphique", kBackendNames, kBackendShown, true, "À changer seulement si un jeu est lent ou s'affiche mal : essayez alors Direct3D 11, puis Vulkan."),
   listed("volume", "Volume", kVolumeNames, kVolumeNames, false, "Le son de tous les jeux, sans toucher au volume de Windows."),
   toggled("quiet_away", "Muet en arrière-plan", false, "Coupe le son du jeu quand une autre fenêtre est devant."),
+  listed("fit", "Résolution adaptée au PC", kFitNames, kFitShown, false, "Quand la carte graphique ne suit pas, l'image est dessinée un peu moins fine, le temps de la partie. Automatique : sur les petits PC seulement."),
 };
 static constexpr int kPresets[][3] = {{1, 0, 2}, {2, 0, 3}, {3, 0, 4}}; // as in the game menu: SCALE, MSAA, ANISOTROPY
 static int preset_of() {
@@ -156,9 +162,14 @@ static int preset_of() {
 static bool ruled(int o) {
   return console_mode && (o == PRESET || o == SCALE || o == ASPECT || o == SIDES || o == MSAA || o == ANISOTROPY || o == TARGET_FPS);
 }
+static Fit g_fit; // the resolution that follows the graphics card (fit.h)
+static int g_fit_scale = -1, g_fit_before; // drawn now, a step earlier, as multiples of the console's; -1: as set
+static void fit_again() { g_fit = {5}, g_fit_scale = -1; }
 static void apply(int o) {
   const int v = g_set[o];
-  if (o == SCALE) VISetFrameBufferScale(v == 4 ? 0.f : float(v + 1)); // 0: the window's pixels
+  if (o == SCALE) VISetFrameBufferScale(v == 4 ? 0.f : float(v + 1)), fit_again(), g_fit.over = 1; // 0: the window's pixels; asked for during the game: left alone
+  if (o == FIT && g_fit_scale >= 0) VISetFrameBufferScale(g_set[SCALE] == 4 ? 0.f : float(g_set[SCALE] + 1));
+  if (o == FIT) fit_again();
   if (o == ASPECT) vi_set_aspect(v);
   if (o == SIDES) aurora_set_side_fill(!v);
   if (o == FILTER) aurora_set_picture_filter(v);
@@ -270,8 +281,33 @@ extern "C" void overlay_start(SDL_Window* window) {
   g_set[PAL60] = flag("DOLN_PAL60"), g_set[FULLSCREEN] = flag("DOLN_FULLSCREEN");
   g_set[CONSOLE] = console_mode != 0;
   g_set[FPS] = flag("DOLN_FPS"), g_set[VSYNC] = flag("DOLN_VSYNC");
+  g_set[FIT] = index_of(kFitNames, std::getenv("DOLN_FIT"));
   g_set[PRESET] = preset_of();
   g_fps = g_set[FPS] != 0;
+  const int threads = SDL_GetNumLogicalCPUCores(), memory = SDL_GetSystemRAM(), integrated = aurora_gpu_integrated();
+  g_small_pc = fit_small_pc(unsigned(threads), std::uint64_t(memory) << 20, integrated) != 0;
+  std::fprintf(stderr, "dolnative: threads=%d memory=%d integrated=%d small_pc=%d\n", threads, memory, integrated, g_small_pc);
+  fit_again();
+}
+
+void popup(std::string title, std::string text); // achievements.cpp
+// once a second (natives_vi.c): the share of it the game waited for the graphics card, the images shown, whether shaders
+// were being compiled
+extern "C" void overlay_second(double waited, double images, int compiling) {
+  // automatic: on small PCs, and never in the tests, which have a folder of their own
+  static const bool tested = std::getenv("DOLN_USER_DIR") != nullptr;
+  if (g_open || console_mode || g_set[FIT] == 2 || (!g_set[FIT] && (!g_small_pc || tested))) return;
+  if (g_vsync && g_set[TARGET_FPS]) return; // it is the screen that is waited for
+  int scale = g_fit_scale >= 0 ? g_fit_scale : g_set[SCALE] == 4 ? 0 : g_set[SCALE] + 1;
+  int height = 0;
+  if (g_window) SDL_GetWindowSizeInPixels(g_window, nullptr, &height);
+  const int was = scale;
+  if (!fit_step(&g_fit, &scale, &g_fit_before, unsigned(height), waited, images, compiling)) return;
+  g_fit_scale = scale;
+  VISetFrameBufferScale(float(scale));
+  std::fprintf(stderr, "dolnative: resolution x%d instead of x%d (%.0f %% of the time spent waiting for the graphics card, %.0f images/s)\n",
+               scale, was, waited * 100, images);
+  if (scale && (!was || scale < was)) popup(T("Résolution : {0}×", scale), T("La carte graphique ne suivait plus. Réglage : F1, Fluidité."));
 }
 
 static bool gamecube(SDL_GamepadType t) { return t == SDL_GAMEPAD_TYPE_GAMECUBE; }
@@ -344,7 +380,6 @@ constexpr int kRate = 48000; // of the sounds made here
 // between Aurora's begin and end of a frame
 // a warning when a pad's battery falls to 20, 10 and 5 %, with two beeps at 5; again only after it has been charged.
 // DOLN_BATTERY=n plays a pad 1 that starts at n % and loses 1 % per second (to test)
-void popup(std::string title, std::string text); // achievements.cpp
 static void play(const std::vector<int16_t>& pcm) {
   static SDL_AudioStream* out = [] {
     const SDL_AudioSpec spec = {SDL_AUDIO_S16, 1, kRate};
@@ -419,7 +454,7 @@ enum { RESUME, IMAGE, SMOOTH, SOUND, KEYS, CODES, SUCCESS, RESTART, QUIT, kPages
 static const char* kPageShown[] = {"Reprendre", "Affichage", "Fluidité", "Son", "Commandes", "Codes", "Succès", "Redémarrer", "Quitter le jeu"};
 static constexpr uint32_t kPageColor[] = {0x54CC88, 0x46D0BE, 0x8A88EE, 0xF27694, 0x54DEDC, 0xD6D65C, 0xF0B44C, 0xFA8E78, 0xF87470};
 static constexpr int kImageRows[] = {PRESET, SCALE, ASPECT, SIDES, FILTER, FULLSCREEN, MSAA, ANISOTROPY, CONSOLE};
-static constexpr int kSmoothRows[] = {TARGET_FPS, VSYNC, PAL60, FPS, BACKEND};
+static constexpr int kSmoothRows[] = {TARGET_FPS, FIT, VSYNC, PAL60, FPS, BACKEND};
 static constexpr int kSoundRows[] = {VOLUME, QUIET_AWAY};
 struct Rows { const int* at; int count; };
 static Rows rows_of(int page) {

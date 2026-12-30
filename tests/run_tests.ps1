@@ -82,6 +82,14 @@ clang-cl /nologo /O2 -D_CRT_SECURE_NO_WARNINGS "/I$root\runtime" "$root\tests\te
 if ($LASTEXITCODE) { exit 1 }
 & "$out\rel_stale.exe"
 if ($LASTEXITCODE) { exit 1 }
+clang-cl /nologo /O2 "/I$root\runtime" "$root\tests\test_mix16.c" "/Fe$out\mix16.exe" "/Fo$out\\"
+if ($LASTEXITCODE) { exit 1 }
+& "$out\mix16.exe"
+if ($LASTEXITCODE) { exit 1 }
+clang-cl /nologo /O2 "/I$root\runtime" "$root\tests\test_fit.c" "/Fe$out\fit.exe" "/Fo$out\\"
+if ($LASTEXITCODE) { exit 1 }
+& "$out\fit.exe"
+if ($LASTEXITCODE) { exit 1 }
 clang-cl /nologo /O2 "/I$root\runtime" "$root\tests\test_texture_flush.c" "/Fe$out\flush.exe" "/Fo$out\\"
 if ($LASTEXITCODE) { exit 1 }
 & "$out\flush.exe"
@@ -102,6 +110,12 @@ if (Test-Path "$root\extern\aurora\lib\gx\layout_key.hpp") {
     clang-cl /nologo /std:c++20 /EHsc /O2 /utf-8 -DTARGET_PC "/I$root\extern\aurora\include" "$root\tests\test_layout_key.cpp" "/Fe$out\layout_key.exe" "/Fo$out\\"
     if ($LASTEXITCODE) { exit 1 }
     & "$out\layout_key.exe"
+    if ($LASTEXITCODE) { exit 1 }
+}
+if (Test-Path "$root\extern\aurora\lib\gx\primitive_index.hpp") {
+    clang-cl /nologo /std:c++20 /EHsc /O2 /utf-8 -DTARGET_PC "/I$root\extern\aurora\include" "$root\tests\test_primitive_index.cpp" "/Fe$out\primitive_index.exe" "/Fo$out\\"
+    if ($LASTEXITCODE) { exit 1 }
+    & "$out\primitive_index.exe"
     if ($LASTEXITCODE) { exit 1 }
 }
 clang-cl /nologo /std:c++20 /EHsc /O2 /utf-8 -D_CRT_SECURE_NO_WARNINGS "$root\tests\test_card.cpp" "/Fe$out\card.exe" "/Fo$out\\"

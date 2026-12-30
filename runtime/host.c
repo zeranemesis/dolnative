@@ -358,6 +358,17 @@ static void count(uint64_t a, int self) {
         }
     }
 }
+/* who calls the function a sample ends in: memcpy says nothing by itself */
+typedef struct { uint64_t addr, from; unsigned times; } Caller;
+static Caller callers[1 << 15];
+static void count_caller(uint64_t a, uint64_t from) {
+    unsigned h = (unsigned)((a * 0x9E3779B97F4A7C15ull ^ from * 0xC2B2AE3D27D4EB4Full) >> 49);
+    for (unsigned tries = 0; tries < 64; tries++, h = (h + 1) & 0x7FFF) {
+        if (callers[h].times && (callers[h].addr != a || callers[h].from != from)) continue;
+        callers[h].addr = a, callers[h].from = from, callers[h].times++;
+        return;
+    }
+}
 /* per function: the symbol (the PDB names the translated g_* functions too; system DLLs by their exports) */
 const char* host_disc_path; /* the disc image, as given on the command line (RetroAchievements hashes it) */
 
@@ -424,6 +435,8 @@ static void profile_report(unsigned n) {
     fprintf(stderr, "profile: %u samples\n", frames);
     if (!frames) return;
     char buf[200];
+    static FnSample pairs[4096];
+    const int functions = fn_count;
     qsort(fn_samples, fn_count, sizeof(FnSample), by_fn_self);
     for (int i = 0; i < 30 && i < fn_count; i++)
         fprintf(stderr, "  profile self %5.1f%% %s\n", 100.0 * fn_samples[i].self / frames, fn_samples[i].name);
@@ -437,6 +450,27 @@ static void profile_report(unsigned n) {
         fprintf(stderr, "  profile at %5.1f%% %s 0x%llx\n", 100.0 * samples[best].self / frames, buf, (unsigned long long)(samples[best].addr - (uintptr_t)mod));
         samples[best].self = 0;
     }
+    fn_count = 0; /* the same table once more, a pair a line */
+    for (unsigned i = 0; i < (1u << 15); i++) {
+        if (!callers[i].times) continue;
+        char name[200], from[96];
+        fn_name(callers[i].addr, buf, sizeof buf);
+        fn_name(callers[i].from, from, sizeof from);
+        snprintf(name, sizeof name, "%.90s <- %s", buf, from);
+        int k = 0;
+        while (k < fn_count && strcmp(pairs[k].name, name)) k++;
+        if (k == fn_count) {
+            if (fn_count == 4096) continue;
+            strcpy(pairs[fn_count].name, name);
+            pairs[fn_count++].self = 0;
+        }
+        pairs[k].self += callers[i].times;
+        callers[i].times = 0;
+    }
+    qsort(pairs, fn_count, sizeof(FnSample), by_fn_self);
+    for (int i = 0; i < 40 && i < fn_count; i++)
+        fprintf(stderr, "  profile from %5.1f%% %s\n", 100.0 * pairs[i].self / frames, pairs[i].name);
+    fn_count = functions;
     qsort(fn_samples, fn_count, sizeof(FnSample), by_fn_total);
     for (int i = 0; i < 40 && i < fn_count; i++)
         fprintf(stderr, "  profile total %5.1f%% %s\n", 100.0 * fn_samples[i].total / frames, fn_samples[i].name);
@@ -505,9 +539,12 @@ static DWORD WINAPI profiler(void* arg) {
             LONGLONG last = vi_profile_present;
             if (!last || now.QuadPart - last < threshold) ctx.Rip = 0;
         }
+        uint64_t leaf = 0;
         __try { /* stopped anywhere, its stack may not be one */
         for (int i = 0; i < 16 && ctx.Rip; i++) {
             count(ctx.Rip, i == 0);
+            if (i == 0) leaf = ctx.Rip;
+            else if (i == 1) count_caller(leaf, ctx.Rip);
             DWORD64 base;
             PRUNTIME_FUNCTION fn = RtlLookupFunctionEntry(ctx.Rip, &base, NULL);
             if (!fn) { ctx.Rip = *(DWORD64*)ctx.Rsp; ctx.Rsp += 8; continue; }
