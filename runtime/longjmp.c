@@ -3,6 +3,7 @@
    returns into that C frame, as the guest's returns into its caller. A jump buffer whose saved lr/sp
    were rewritten by the game (a fresh coroutine: new stack, entry function) starts a new host fiber.
    Jumping to a buffer saved on another fiber switches to that fiber, which then does the host longjmp. */
+#include <stdlib.h>
 #include <windows.h>
 #include "runtime.h"
 
@@ -70,10 +71,11 @@ void ppc_setjmp_resumed(PPCContext* c) {
 
 /* A fiber that is switched to with a pending jump does it as soon as it runs. */
 static void* pending_fiber;
+static jmp_buf* pending_jump;
 void ppc_fiber_resumed(void) {
     if (pending_fiber && pending_fiber == GetCurrentFiber()) {
         pending_fiber = NULL;
-        longjmp(resuming->hb, 1);
+        longjmp(*pending_jump, 1);
     }
 }
 
@@ -102,6 +104,8 @@ static void WINAPI fresh_start(void* p) {
     }
 }
 
+static void task_left(void);
+
 void ppc_longjmp(PPCContext* c, uint32_t g, uint32_t status, uint32_t lr, uint32_t sp, PpcRestoreFn restore) {
     JmpRec* r = rec_for(g);
     static int trace = -1;
@@ -114,7 +118,9 @@ void ppc_longjmp(PPCContext* c, uint32_t g, uint32_t status, uint32_t lr, uint32
     if (r->valid && r->lr == lr && r->sp == sp) {
         resuming = r;
         if (r->fiber == GetCurrentFiber()) longjmp(r->hb, 1);
+        task_left();
         pending_fiber = r->fiber;
+        pending_jump = &r->hb;
         switch_fiber(r->fiber);
         ppc_fatal(c, g, "returned into a longjmp");
     }
@@ -196,6 +202,98 @@ PPC_NATIVE_LATE(StackTaskLeave) {
     g_StackTaskLeave_orig(c);
     c->ctr = c->lr; /* a new task's first address */
     ppc_stack_jump(c, c->lr, saves, stack_left.sp, stack_left.lr);
+}
+
+/* Scripts that wait by copying their piece of the stack away (Call of Duty 2: Big Red One; recomp.py's stack_task and
+   stack_copy find the functions). The function that runs a script calls it from further down the stack, after a setjmp.
+   To wait, the script calls a function that writes all the registers there (ppc_task_slot), copies the stack up to the
+   caller's into the script's object and leaves by longjmp. Later the first function puts the copy back, reads the
+   registers and returns "from" that function, in the middle of the script. The C frames of the script cannot be copied:
+   each script runs on a fiber of its own, that stays as it is meanwhile. `task`: the script's object, the argument of the
+   function that runs it. */
+enum { TASK_FREE, TASK_RUNS, TASK_WAITS, TASK_LEFT };
+typedef struct {
+    void *fiber, *back;      /* its own; the one that runs it */
+    uint32_t task, target;
+    uint32_t sp, lr;         /* where it waits: as the function that wrote the registers was entered */
+    int state, slot;
+    jmp_buf hb;              /* in that function's C frame */
+} Task;
+static Task** tasks;
+static int ntasks;
+
+static Task* task_here(void) {
+    void* f = GetCurrentFiber();
+    for (int i = 0; i < ntasks; i++) if (tasks[i]->fiber == f) return tasks[i];
+    return NULL;
+}
+
+static void WINAPI task_main(void* p) {
+    Task* t = p;
+    for (;;) {
+        ppc_call_indirect(ppc_current, t->target);
+        t->state = TASK_FREE; /* over: the fiber serves the next script */
+        switch_fiber(t->back);
+    }
+}
+
+jmp_buf* ppc_task_slot(PPCContext* c) {
+    static jmp_buf none;
+    Task* t = task_here();
+    if (!t) return &none;
+    t->slot = 1, t->sp = c->r[1], t->lr = c->lr;
+    return &t->hb;
+}
+
+/* a longjmp leaves this fiber: the script waits, or was stopped if it did not write its registers first */
+static void task_left(void) {
+    Task* t = task_here();
+    if (t && t->state == TASK_RUNS) t->state = t->slot ? TASK_WAITS : TASK_LEFT;
+}
+
+static void task_run(Task* t) {
+    t->state = TASK_RUNS, t->slot = 0, t->back = GetCurrentFiber();
+    switch_fiber(t->fiber);
+}
+
+void ppc_task_start(PPCContext* c, uint32_t task, uint32_t target) {
+    Task* t = NULL;
+    for (int i = 0; i < ntasks; i++) {
+        Task* o = tasks[i];
+        /* another script in the memory of one that was stopped while it waited */
+        if (o->state == TASK_LEFT || (o->state == TASK_WAITS && o->task == task)) {
+            DeleteFiber(o->fiber);
+            o->fiber = NULL, o->state = TASK_FREE;
+        }
+        if (o->state == TASK_FREE && (!t || !t->fiber)) t = o;
+    }
+    if (!t) {
+        if (!(ntasks & 63)) {
+            Task** more = realloc(tasks, (ntasks + 64) * sizeof *tasks);
+            if (!more) ppc_fatal(c, target, "no memory for a script");
+            tasks = more;
+        }
+        t = calloc(1, sizeof *t);
+        if (!t) ppc_fatal(c, target, "no memory for a script");
+        tasks[ntasks++] = t;
+    }
+    if (!t->fiber) t->fiber = CreateFiberEx(1u << 16, 1u << 21, 0, task_main, t); /* hundreds may wait: little memory each */
+    if (!t->fiber) ppc_fatal(c, target, "no fiber for a script");
+    t->task = task, t->target = target;
+    task_run(t);
+}
+
+void ppc_task_resume(PPCContext* c, uint32_t task) {
+    for (int i = 0; i < ntasks; i++) {
+        Task* t = tasks[i];
+        if (t->state != TASK_WAITS || t->task != task) continue;
+        if (t->sp != c->r[1] || t->lr != c->lr) ppc_fatal(c, c->lr, "a script goes on elsewhere than where it waited");
+        pending_fiber = t->fiber;
+        pending_jump = &t->hb;
+        task_run(t);
+        return;
+    }
+    ppc_fatal(c, c->lr, "a script goes on that never waited");
 }
 
 /* C++ exceptions: see ppc_catch_slot in ppc.h. A live frame's entry stack pointer is unique on its fiber, and a
