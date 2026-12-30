@@ -54,7 +54,8 @@
   the native object's tag and its text and logos were drawn with a blank texture).
 - __setjmp, __longjmp: unnamed copies of the C library's (Kirby Air Ride's HSD): mflr r5 / mfcr r6 / stw r5,0(r3) /
   stw r6,4(r3) / stw r1,8(r3), and lwz r5,0(r3) / lwz r6,4(r3) / mtlr r5 / mtcrf / lwz r1,8(r3). Translated as
-  plain code, longjmp came back to its caller on the setjmp's stack (runtime/natives_setjmp.c).
+  plain code, longjmp came back to its caller on the setjmp's stack (runtime/natives_setjmp.c). SN Systems' too (Call of
+  Duty 2, which then ended in its own abort at each mission's start).
 - not GXSetViewport: a function named so, away from GXSetViewportJitter and not calling it, loses the name; then
   GXSetViewport is the small unnamed function right after GXSetViewportJitter calling what it calls (__GXSetViewport). AXInit has the same
   code (li r3,n / bl AXInitEx), and Harry Potter's got the name: the native drew instead and AX never started, so its
@@ -1096,12 +1097,15 @@ def name_functions(read, lines):
                     and "GXInitTexObjTlut" not in by_name and read(funcs[k + 1][2], 8) == struct.pack(">2I", 0x90830018, BLR):
                 new[funcs[k + 1][0]] = "GXInitTexObjTlut"
     if "__setjmp" not in by_name and "__longjmp" not in by_name:
-        head = lambda a: struct.unpack(">5I", read(a, 20) or b"\0" * 20)  # noqa: E731
-        jmp = {(0x7CA802A6, 0x7CC00026, 0x90A30000, 0x90C30004, 0x90230008): "__setjmp",
-               (0x80A30000, 0x80C30004, 0x7CA803A6, 0x7CCFF120, 0x80230008): "__longjmp"}
-        hits = [(i, jmp[head(a)]) for i, n, a, s in funcs if port_symbols.UNNAMED.match(n) and s >= 20 and head(a) in jmp]
-        if sorted(h[1] for h in hits) == ["__longjmp", "__setjmp"]:
-            new.update(hits)
+        head = lambda a, n: struct.unpack(f">{n}I", read(a, 4 * n) or bytes(4 * n))  # noqa: E731
+        for n, jmp in ((5, {(0x7CA802A6, 0x7CC00026, 0x90A30000, 0x90C30004, 0x90230008): "__setjmp",
+                            (0x80A30000, 0x80C30004, 0x7CA803A6, 0x7CCFF120, 0x80230008): "__longjmp"}),
+                       # SN Systems' (Call of Duty 2): the buffer aligned, then r1 and the others by stwu, lwzu
+                       (4, {(0x38630007, 0x54630038, 0x90230000, 0x94430004): "__setjmp",
+                            (0x38630007, 0x54630038, 0x80230000, 0x84430004): "__longjmp"})):
+            hits = [(i, jmp[head(a, n)]) for i, m, a, s in funcs if port_symbols.UNNAMED.match(m) and s >= 4 * n and head(a, n) in jmp]
+            if sorted(h[1] for h in hits) == ["__longjmp", "__setjmp"]:
+                new.update(hits)
     # DVDCancelAll unnamed (Doshin): the function after cbForCancelSync that calls DVDCancelAsync. Translated, it
     # waits for the drive's cancel callback, which the host's instant reads never send
     if "DVDCancelAll" not in by_name and "cbForCancelSync" in by_name and "DVDCancelAsync" in by_name:
@@ -1373,6 +1377,12 @@ def _selftest():
     read = lambda a, s: code[a - 0x80005000:a - 0x80005000 + s]  # noqa: E731
     out, _ = name_functions(read, ["GXGetViewportv = .text:0x80005000; // type:function size:0x48"])
     assert out[0].startswith("GXSetZScaleOffset ="), out
+    # SN Systems' setjmp and longjmp, one alone is not enough
+    code = struct.pack(">10I", 0x38630007, 0x54630038, 0x90230000, 0x94430004, BLR, 0x38630007, 0x54630038, 0x80230000, 0x84430004, BLR)
+    read = lambda a, s: code[a - 0x80005000:a - 0x80005000 + s]  # noqa: E731
+    both = ["fn_80005000 = .text:0x80005000; // type:function size:0x14", "fn_80005014 = .text:0x80005014; // type:function size:0x14"]
+    assert [x.split(" ")[0] for x in name_functions(read, both)[0]] == ["__setjmp", "__longjmp"]
+    assert name_functions(read, both[1:])[0] == both[1:]
 
 
 if __name__ == "__main__":
