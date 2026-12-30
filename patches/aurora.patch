@@ -5267,7 +5267,7 @@ index eff0c65..a21d4fc 100644
  }
  
 diff --git a/lib/gfx/common.hpp b/lib/gfx/common.hpp
-index db245d0..0dfc0ee 100644
+index db245d0..acb885c 100644
 --- a/lib/gfx/common.hpp
 +++ b/lib/gfx/common.hpp
 @@ -1,5 +1,6 @@
@@ -5375,11 +5375,12 @@ index db245d0..0dfc0ee 100644
  template <typename T>
  static Range push_uniform(const T& data) {
    return push_uniform(reinterpret_cast<const uint8_t*>(&data), sizeof(T));
-@@ -312,7 +345,8 @@ DrawData* get_last_draw_command();
+@@ -312,7 +345,9 @@ DrawData* get_last_draw_command();
  
  template <typename PipelineConfig>
  PipelineRef pipeline_ref(const PipelineConfig& config);
 -bool bind_pipeline(PipelineRef ref, const wgpu::RenderPassEncoder& pass);
++bool pipeline_at_hand(PipelineRef ref) noexcept; // dolnative: asked for before, and compiled
 +// dolnative: always: the draw cannot be left out of the image (see get_pipeline)
 +bool bind_pipeline(PipelineRef ref, const wgpu::RenderPassEncoder& pass, bool always = false);
  
@@ -5691,7 +5692,7 @@ index 6e7f888..6bcaefc 100644
    pass.DispatchWorkgroups((dstSize.x + WorkgroupSizeX - 1) / WorkgroupSizeX,
                            (dstSize.y + WorkgroupSizeY - 1) / WorkgroupSizeY);
 diff --git a/lib/gfx/pipeline_cache.cpp b/lib/gfx/pipeline_cache.cpp
-index 04a4310..464005d 100644
+index 04a4310..b5b61ad 100644
 --- a/lib/gfx/pipeline_cache.cpp
 +++ b/lib/gfx/pipeline_cache.cpp
 @@ -11,14 +11,21 @@
@@ -5744,7 +5745,7 @@ index 04a4310..464005d 100644
  
  static sqlite3* g_pipelineCacheDb = nullptr;
  static sqlite3_stmt* g_pipelineCacheLoadStmt = nullptr;
-@@ -359,50 +377,54 @@ static void enqueue_pipeline_cache_write(PipelineCacheWrite write) {
+@@ -359,50 +377,58 @@ static void enqueue_pipeline_cache_write(PipelineCacheWrite write) {
    g_pipelineCacheWriterCv.notify_one();
  }
  
@@ -5790,6 +5791,10 @@ index 04a4310..464005d 100644
 +static constexpr size_t FastPipelineCacheSize = 1024;
 +static std::array<PipelineRef, FastPipelineCacheSize> g_fastPipelineHits{};
 +static std::array<bool, FastPipelineCacheSize> g_fastPipelineValid{};
++bool pipeline_at_hand(PipelineRef ref) noexcept {
++  const size_t slot = static_cast<size_t>(ref) & (FastPipelineCacheSize - 1);
++  return g_fastPipelineValid[slot] && g_fastPipelineHits[slot] == ref;
++}
  
  template <typename PipelineConfig>
 -static PipelineRef find_pipeline_impl(ShaderType type, const PipelineConfig& config, NewPipelineCallback&& cb,
@@ -5823,7 +5828,7 @@ index 04a4310..464005d 100644
        if (persist && firstFrameUsed < pipelineIt->second.firstFrameUsed) {
          pipelineIt->second.firstFrameUsed = firstFrameUsed;
          cacheWrite = make_pipeline_cache_write(type, hash, config, firstFrameUsed);
-@@ -418,7 +440,7 @@ static PipelineRef find_pipeline_impl(ShaderType type, const PipelineConfig& con
+@@ -418,7 +444,7 @@ static PipelineRef find_pipeline_impl(ShaderType type, const PipelineConfig& con
      } else {
        if (!g_hasPipelineThread && g_pipelinesPerFrame < BuildPipelinesPerFrame) {
          g_pipelines.try_emplace(hash, CachedPipeline{
@@ -5832,7 +5837,7 @@ index 04a4310..464005d 100644
                                            .firstFrameUsed = firstFrameUsed,
                                        });
          if (persist) {
-@@ -431,9 +453,10 @@ static PipelineRef find_pipeline_impl(ShaderType type, const PipelineConfig& con
+@@ -431,9 +457,10 @@ static PipelineRef find_pipeline_impl(ShaderType type, const PipelineConfig& con
          targetQueue.emplace_back(PendingPipeline{
              .hash = hash,
              .firstFrameUsed = firstFrameUsed,
@@ -5845,7 +5850,7 @@ index 04a4310..464005d 100644
          if (persist) {
            cacheWrite = make_pipeline_cache_write(type, hash, config, firstFrameUsed);
          }
-@@ -448,7 +471,13 @@ static PipelineRef find_pipeline_impl(ShaderType type, const PipelineConfig& con
+@@ -448,7 +475,13 @@ static PipelineRef find_pipeline_impl(ShaderType type, const PipelineConfig& con
  
    if (notifyWorker) {
      g_pipelineCv.notify_one();
@@ -5860,7 +5865,7 @@ index 04a4310..464005d 100644
    }
  
    return hash;
-@@ -719,7 +748,12 @@ INSERT INTO aurora_schema VALUES ({});)",
+@@ -719,7 +752,12 @@ INSERT INTO aurora_schema VALUES ({});)",
        "config_version = excluded.config_version, "
        "config_size = excluded.config_size, "
        "config = excluded.config, "
@@ -5874,7 +5879,7 @@ index 04a4310..464005d 100644
        -1, SQLITE_PREPARE_PERSISTENT, &g_pipelineCacheUpsertStmt, nullptr);
    if (ret != SQLITE_OK) {
      Log.error("Failed to prepare pipeline cache upsert statement: {}", sqlite3_errmsg(g_pipelineCacheDb));
-@@ -862,22 +896,25 @@ static void pipeline_cache_writer() {
+@@ -862,22 +900,25 @@ static void pipeline_cache_writer() {
    }
  }
  
@@ -5908,7 +5913,7 @@ index 04a4310..464005d 100644
        } else if (g_priorityPipelines.empty() && g_backgroundPipelines.empty()) {
          return;
        }
-@@ -885,8 +922,16 @@ static void pipeline_worker() {
+@@ -885,8 +926,16 @@ static void pipeline_worker() {
          break;
        }
        auto& source = !g_priorityPipelines.empty() ? g_priorityPipelines : g_backgroundPipelines;
@@ -5925,7 +5930,7 @@ index 04a4310..464005d 100644
      }
      auto result = pending.create();
      {
-@@ -896,8 +941,8 @@ static void pipeline_worker() {
+@@ -896,8 +945,8 @@ static void pipeline_worker() {
                                                  .firstFrameUsed = pending.firstFrameUsed,
                                              });
        g_pendingPipelines.erase(pending.hash);
@@ -5935,7 +5940,7 @@ index 04a4310..464005d 100644
      if (!g_hasPipelineThread) {
        ++g_pipelinesPerFrame;
      }
-@@ -909,6 +954,20 @@ static void pipeline_worker() {
+@@ -909,6 +958,20 @@ static void pipeline_worker() {
    }
  }
  
@@ -5956,7 +5961,7 @@ index 04a4310..464005d 100644
  template <typename PipelineConfig, typename CreateFn>
  static size_t load_pipeline_cache_entries(ShaderType type, uint32_t configVersion, CreateFn&& create) {
    if (!prepare_pipeline_cache_db()) {
-@@ -939,11 +998,13 @@ static size_t load_pipeline_cache_entries(ShaderType type, uint32_t configVersio
+@@ -939,11 +1002,13 @@ static size_t load_pipeline_cache_entries(ShaderType type, uint32_t configVersio
  
      PipelineConfig config;
      std::memcpy(&config, configBlob, sizeof(config));
@@ -5972,7 +5977,7 @@ index 04a4310..464005d 100644
      ++acceptedRows;
    }
  
-@@ -1009,19 +1070,19 @@ static void stop_pipeline_cache_writer() {
+@@ -1009,19 +1074,19 @@ static void stop_pipeline_cache_writer() {
  }
  
  template <>
@@ -5998,7 +6003,7 @@ index 04a4310..464005d 100644
  }
  #endif
  
-@@ -1037,7 +1098,12 @@ void initialize_pipeline_cache() {
+@@ -1037,7 +1102,12 @@ void initialize_pipeline_cache() {
      g_hasPipelineThread = false;
    } else {
      g_hasPipelineThread = true;
@@ -6012,7 +6017,7 @@ index 04a4310..464005d 100644
    }
  
    const size_t loadedCount = load_pipeline_cache();
-@@ -1052,9 +1118,16 @@ void initialize_pipeline_cache() {
+@@ -1052,9 +1122,16 @@ void initialize_pipeline_cache() {
  
  void shutdown_pipeline_cache() {
    if (g_hasPipelineThread) {
@@ -6031,7 +6036,7 @@ index 04a4310..464005d 100644
    }
    g_hasPipelineThread = false;
  
-@@ -1068,6 +1141,8 @@ void shutdown_pipeline_cache() {
+@@ -1068,6 +1145,8 @@ void shutdown_pipeline_cache() {
    g_priorityPipelines.clear();
    g_backgroundPipelines.clear();
    g_pendingPipelines.clear();
@@ -6040,7 +6045,7 @@ index 04a4310..464005d 100644
  
    queuedPipelines = 0;
    createdPipelines = 0;
-@@ -1087,14 +1162,52 @@ void end_pipeline_frame() {
+@@ -1087,14 +1166,52 @@ void end_pipeline_frame() {
    }
  }
  
@@ -6653,7 +6658,7 @@ index d1ed04c..495c02a 100644
      converted = DecodeTiled<TextureDecoderIA4>(width, height, mips, data);
      break;
 diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
-index 9748556..371dd56 100644
+index 9748556..2336c18 100644
 --- a/lib/gx/command_processor.cpp
 +++ b/lib/gx/command_processor.cpp
 @@ -1,4 +1,14 @@
@@ -8823,7 +8828,7 @@ index 9748556..371dd56 100644
  
    CHECK(pos + 2 <= size, "draw vtxCount read overrun");
    u16 vtxCount = read_u16(data + pos, bigEndian);
-@@ -1633,21 +3100,148 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
+@@ -1633,21 +3100,162 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
        continue;
      }
      auto& array = g_gxState.arrays[i];
@@ -8967,8 +8972,22 @@ index 9748556..371dd56 100644
 +      msaa != sCachedMsaa || ::aurora::gx::g_traceDraws) {
 +    PipelineConfig config{};
 +    populate_pipeline_config(config, prim, fmt);
-+    sCachedInfo = canonicalize(config);
-+    sCachedPipeline = gfx::pipeline_ref(config);
++    // a scene goes round the same few hundred states: what each one leads to is kept, by the state as the game left it
++    struct Known {
++      u64 key = 0;
++      gfx::PipelineRef pipeline = 0;
++      ShaderInfo info{};
++    };
++    static std::array<Known, 512> sKnown;
++    const u64 key = xxh3_hash(config);
++    auto& known = sKnown[key & (sKnown.size() - 1)];
++    if (known.key != key || !gfx::pipeline_at_hand(known.pipeline)) {
++      known.key = key;
++      known.info = canonicalize(config);
++      known.pipeline = gfx::pipeline_ref(config);
++    }
++    sCachedInfo = known.info;
++    sCachedPipeline = known.pipeline;
 +    sCachedLineMode = lineMode;
 +    sCachedFmt = fmt;
 +    sCachedMsaa = msaa;
@@ -8981,7 +9000,7 @@ index 9748556..371dd56 100644
  
    uint32_t instanceCount = 1;
    if (prim == GX_LINES) {
-@@ -1661,13 +3255,16 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
+@@ -1661,13 +3269,16 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
        .pipeline = pipeline,
        .vertRange = vertRange,
        .idxRange = idxRange,
@@ -8999,7 +9018,7 @@ index 9748556..371dd56 100644
  }
  
  std::string read_string(const u8* data, u32& pos, u32 size, bool bigEndian) {
-@@ -1732,16 +3329,7 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1732,16 +3343,7 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
      bool le = data[pos] == 1;
      pos += 1;
  
@@ -9017,7 +9036,7 @@ index 9748556..371dd56 100644
    } else if (subCmd == GX_LOAD_AURORA_TEXOBJ) {
      CHECK(pos + 34 <= size, "GX_LOAD_AURORA_TEXOBJ read overrun");
      const auto texMapId = data[pos];
-@@ -1821,6 +3409,7 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1821,6 +3423,7 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
      pos += 4;
      GXVtxFmt fmt = static_cast<GXVtxFmt>(cmd & CP_VAT_MASK);
      GXPrimitive prim = static_cast<GXPrimitive>(cmd & CP_OPCODE_MASK);
@@ -9025,7 +9044,7 @@ index 9748556..371dd56 100644
      if (byteLen != 0) {
        u32 vtxSize;
        if (g_gxState.lastVtxFmt == fmt) {
-@@ -1850,3 +3439,80 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1850,3 +3453,80 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
  }
  
  } // namespace aurora::gx::fifo
