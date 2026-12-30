@@ -55,7 +55,11 @@ PPC_ENGINE_DATA uint32_t ppc_rel_bases[];
 #define RB(m, s) ppc_rel_bases[(m) * PPC_REL_MAX_SECTIONS + (s)]
 
 /* Provided by the runtime. */
+#ifdef PPC_GENERATED /* a game's code: never moved while it runs, which spares it a load after every store */
+extern uint8_t* const ppc_mem;
+#else
 extern uint8_t* ppc_mem; /* (a game.dll has its own copy) */
+#endif
 void ppc_call_indirect(PPCContext* ctx, uint32_t addr);
 #define PPC_NOP_FUNC 0x00000004u /* a guest function pointer the runtime hands out that does nothing */
 void ppc_fatal(PPCContext* ctx, uint32_t addr, const char* what);
@@ -158,7 +162,7 @@ static inline void st16(uint32_t a, uint16_t v) { PPC_PIPE(a, v, 2) v = __builti
 static inline void st32(uint32_t a, uint32_t v) { PPC_PIPE(a, v, 4) v = __builtin_bswap32(v); memcpy(ppc_host(a), &v, 4); }
 static inline void st64(uint32_t a, uint64_t v) { PPC_PIPE(a, v, 8) v = __builtin_bswap64(v); memcpy(ppc_host(a), &v, 8); }
 
-/* The same for an address from the stack pointer (tools/recomp.py), never the registers nor the pipe: no test */
+/* The same for an address from the stack or small data pointers (tools/recomp.py), never the registers nor the pipe: no test */
 static inline void st8_sp(uint32_t a, uint8_t v)   { *PPC_AT(a) = v; }
 static inline void st16_sp(uint32_t a, uint16_t v) { v = __builtin_bswap16(v); memcpy(PPC_AT(a), &v, 2); }
 static inline void st32_sp(uint32_t a, uint32_t v) { v = __builtin_bswap32(v); memcpy(PPC_AT(a), &v, 4); }
@@ -285,33 +289,37 @@ static inline void psq_st1(uint32_t a, double v, uint32_t type, uint32_t scale) 
     default: st32(a, f2u((float)v)); break;
     }
 }
-/* (their registers given: a register its function saves and gives back is a C variable there, recomp.py) */
-static inline void psq_lv(PPCContext* c, double* d, double* d1, uint32_t a, int w, int i) {
-    uint32_t g = c->gqr[i], type = (g >> 16) & 7, scale = (g >> 24) & 0x3F;
-    if (type < 4) { /* floats, nearly always: every function that saves registers */
-        double p = u2f(ld32(a));
-        *d1 = w ? 1.0 : u2f(ld32(a + 4));
-        *d = p;
-        return;
-    }
-    double p0 = psq_ld1(a, type, scale);
+/* integers, that only code for models and sounds uses: out of the way, their values given and not their registers' places */
+static __attribute__((noinline, unused)) double psq_ldq(uint32_t g, uint32_t a, int w, double* d1) {
+    uint32_t type = (g >> 16) & 7, scale = (g >> 24) & 0x3F;
     *d1 = w ? 1.0 : psq_ld1(a + psq_size(type), type, scale);
-    *d = p0;
+    return psq_ld1(a, type, scale);
 }
-static inline void psq_stv(PPCContext* c, const double* d, const double* d1, uint32_t a, int w, int i) {
-    uint32_t g = c->gqr[i], type = g & 7, scale = (g >> 8) & 0x3F;
-    if (type < 4) {
-        st32(a, f2u((float)*d));
-        if (!w) st32(a + 4, f2u((float)*d1));
-        return;
+static __attribute__((noinline, unused)) void psq_stq(uint32_t g, double d, double d1, uint32_t a, int w) {
+    uint32_t type = g & 7, scale = (g >> 8) & 0x3F;
+    psq_st1(a, d, type, scale);
+    if (!w) psq_st1(a + psq_size(type), d1, type, scale);
+}
+/* (their registers given: a register its function saves and gives back is a C variable there, recomp.py) */
+#define PSQ static inline __attribute__((always_inline)) void
+PSQ psq_lv(PPCContext* c, double* d, double* d1, uint32_t a, int w, int i) {
+    double p0, p1 = 1.0;
+    if (__builtin_expect(c->gqr[i] & 4 << 16, 0)) p0 = psq_ldq(c->gqr[i], a, w, &p1);
+    else { /* floats, nearly always: every function that saves registers */
+        p0 = u2f(ld32(a));
+        if (!w) p1 = u2f(ld32(a + 4));
     }
-    psq_st1(a, *d, type, scale);
-    if (!w) psq_st1(a + psq_size(type), *d1, type, scale);
+    *d = p0;
+    *d1 = p1;
 }
-static inline __attribute__((always_inline)) void psq_stv_sp(PPCContext* c, const double* d, const double* d1, uint32_t a, int w, int i) {
-    if (__builtin_expect(c->gqr[i] & 4, 0)) { psq_stv(c, d, d1, a, w, i); return; }
+PSQ psq_stv_sp(PPCContext* c, const double* d, const double* d1, uint32_t a, int w, int i) {
+    if (__builtin_expect(c->gqr[i] & 4, 0)) { psq_stq(c->gqr[i], *d, *d1, a, w); return; }
     st32_sp(a, f2u((float)*d));
     if (!w) st32_sp(a + 4, f2u((float)*d1));
+}
+PSQ psq_stv(PPCContext* c, const double* d, const double* d1, uint32_t a, int w, int i) {
+    if (__builtin_expect(((a >> 24) | 4) != 0xCC, 1)) { psq_stv_sp(c, d, d1, a, w, i); return; }
+    psq_stq(c->gqr[i], *d, *d1, a, w); /* the registers, the GX pipe */
 }
 static inline void psq_l(PPCContext* c, int fd, uint32_t a, int w, int i) { psq_lv(c, &c->f[fd].d, &c->ps1[fd], a, w, i); }
 static inline void psq_st(PPCContext* c, int fs, uint32_t a, int w, int i) { psq_stv(c, &c->f[fs].d, &c->ps1[fs], a, w, i); }

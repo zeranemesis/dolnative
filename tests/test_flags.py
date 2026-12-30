@@ -1,5 +1,5 @@
-"""tools/saved_registers.py: programs made at random, whose functions hand flags to one another in every way, do the same
-once translated, with their flags and saved registers in C variables, as gekko.py's interpreter. Writes flags.c in the folder
+"""tools/saved_registers.py: programs made at random, whose functions hand registers and flags to one another in every way, do
+the same once translated, with them in C variables, as gekko.py's interpreter. Writes flags.c in the folder
 given; the program compiled from it says what differs."""
 import os
 import random
@@ -12,12 +12,14 @@ import recomp  # noqa: E402
 import saved_registers  # noqa: E402
 
 PROGRAMS, FUNCTIONS, INPUTS = 900, 7, 4
-DATA, STACK = 0x80100000, 0x80200000
+DATA, REALS, STACK = 0x80100000, 0x80110000, 0x80200000  # sixteen words, sixteen singles
 some = random.Random(2026)
 
 
 def form_d(op, d, a, v): return op << 26 | d << 21 | a << 16 | v & 0xFFFF
 def form_x(d, a, b, xo, rc=0): return 31 << 26 | d << 21 | a << 16 | b << 11 | xo << 1 | rc
+def psq(op, d, a, v, one=0): return op << 26 | d << 21 | a << 16 | one << 15 | v & 0xFFF
+def form_a(op, d, a, b, c, xo): return op << 26 | d << 21 | a << 16 | b << 11 | c << 6 | xo << 1
 def rlwinm(a, s, sh, mb, me, rc=0): return 21 << 26 | s << 21 | a << 16 | sh << 11 | mb << 6 | me << 1 | rc
 def spr(n): return (n & 31) << 5 | n >> 5
 def mfspr(d, n): return 31 << 26 | d << 21 | spr(n) << 11 | 339 << 1
@@ -45,7 +47,7 @@ class Function:
             self.called = self.addressed = []
         for _ in range(some.randrange(1, most)):
             some.choice((self.sets, self.sets, self.reads, self.reads, self.jumps, self.jumps, self.jumps, self.loop, self.call, self.call, self.copy,
-                         self.memory))()
+                         self.memory, self.reals, self.reals))()
         self.end()
 
     def r(self):
@@ -97,8 +99,22 @@ class Function:
         self.code.append(16 << 26 | some.choice((16 << 21, 16 << 21, 8 << 21 | some.randrange(32) << 16)) | at - len(self.code) << 2 & 0xFFFC)
 
     def memory(self):
+        if some.random() < 0.3:  # small data: r2 and r13 hold the address of the memory
+            self.code.append(form_d(some.choice((36, 32, 38, 40, 44)), self.r(), some.choice((2, 13)), 4 * some.randrange(16)))
+            return
         self.code += [rlwinm(11, self.r(), 0, 26, 29), form_d(15, 12, 0, DATA >> 16), form_x(11, 11, 12, 266)]
         self.code.append(form_d(*some.choice(((36, self.r()), (32, self.r()), (38, self.r()), (40, self.r()))), 11, 0))
+
+    def reals(self):
+        """f0 to f13, both halves: loads, stores, moves, sums, a comparison"""
+        d, a, b, at = some.randrange(14), some.randrange(14), some.randrange(14), 4 * some.randrange(14)
+        base = [form_d(15, 12, 0, REALS >> 16)]
+        self.code += some.choice((
+            [*base, form_d(48, d, 12, at)], [*base, form_d(52, d, 12, at)], [*base, form_d(50, d, 12, at & ~7)], [*base, form_d(54, d, 12, at & ~7)],
+            [*base, psq(56, d, 12, at)], [*base, psq(60, d, 12, at)], [*base, psq(56, d, 12, at, 1)], [*base, psq(60, d, 12, at, 1)],
+            [form_a(59, d, a, b, 0, 21)], [form_a(63, d, a, b, 0, 21)], [form_a(63, d, 0, b, 0, 0) | 72 << 1], [form_a(63, d, 0, b, 0, 0) | 40 << 1],
+            [form_a(4, d, a, b, 0, 21)], [form_a(4, d, a, b, 0, 0) | 528 << 1], [form_a(4, d, a, b, 0, 0) | 624 << 1], [form_a(4, d, 0, b, 0, 0) | 72 << 1],
+            [form_a(63, some.randrange(8) << 2, a, b, 0, 0)]))
 
     def call(self):
         if self.addressed and some.random() < 0.3:
@@ -152,7 +168,7 @@ def main(out):
         rc = recomp.Recompiler(img, funcs, [])
         text = [rc.function(f) for f in funcs]
         assert not any(f.errors for f in funcs), [f.errors for f in funcs]
-        plain = [recomp.ON_STACK.sub(r"\1\2_sp(", b) for b in saved_registers.in_variables(text)[0]]
+        plain = [recomp.plain_stores(b) for b in saved_registers.in_variables(text)[0]]
         count += sum("uint32_t cr_" in b or "uint32_t ca = " in b for b in plain)
         bodies += [f"void {f.cname}(PPCContext* __restrict c);" for f in funcs] + plain
         table += [f'{{0x{places[n][0]:X}u, g_p{p}_{n}, "p{p}_{n}"}}' for n in addressed[::-1]]
@@ -160,12 +176,13 @@ def main(out):
         for _ in range(INPUTS):
             s = gekko.State()
             s.r = [some.choice((some.randrange(-6, 6) & gekko.M32, some.getrandbits(32))) for _ in range(32)]
-            s.r[1], s.lr = STACK, 0x80000000
-            s.memory = {DATA + i: some.getrandbits(8) for i in range(64)} | {a: 0 for a in range(STACK - 0x800, STACK + 16)}
-            before, data = list(s.r), [s.load(DATA + 4 * i, 4) for i in range(16)]
+            s.r[1], s.r[2], s.r[13], s.lr = STACK, DATA, DATA, 0x80000000
+            s.memory = {DATA + i: some.getrandbits(8) for i in range(64)} | dict(enumerate(
+                b"".join(struct.pack(">f", some.randrange(-8, 9) / 2) for _ in range(16)), REALS)) | {a: 0 for a in range(STACK - 0x800, STACK + 16)}
+            before, data = list(s.r), [s.load(at + 4 * i, 4) for at in (DATA, REALS) for i in range(16)]
             gekko.run(s, code, base)
             checks.append(f"{{g_p{p}_0, {{" + "}, {".join(",".join(f"0x{v:X}u" for v in x) for x in (
-                before, data, s.r, [s.load(DATA + 4 * i, 4) for i in range(16)])) + "}}")
+                before, data, s.r, [s.load(at + 4 * i, 4) for at in (DATA, REALS) for i in range(16)] + [s.f[1] >> 32, s.f[1] & gekko.M32])) + "}}")
         base += 4 * len(words) + 64
     assert count > PROGRAMS * 2, count  # functions with flags in variables
     with open(os.path.join(out, "flags.c"), "w", encoding="utf-8") as f:
@@ -175,7 +192,7 @@ def main(out):
 {chr(10).join(bodies)}
 const PPCFuncEntry ppc_funcs[] = {{ {", ".join(table)} }};
 const unsigned ppc_func_count = sizeof ppc_funcs / sizeof *ppc_funcs;
-static const struct {{ void (*run)(PPCContext* __restrict); uint32_t r[32], data[16], r_after[32], data_after[16]; }} checks[] = {{
+static const struct {{ void (*run)(PPCContext* __restrict); uint32_t r[32], data[32], r_after[32], data_after[34]; }} checks[] = {{
 {("," + chr(10)).join(checks)}
 }};
 /* (the runtime's: a call by address, and what nothing here reaches) */
@@ -194,11 +211,12 @@ int main(void) {{
         memset(&c, 0, sizeof c);
         memcpy(c.r, checks[i].r, sizeof c.r);
         c.cr = 0; c.lr = 0x80000000u;
-        for (int k = 0; k < 16; k++) st32({DATA:#x}u + 4 * k, checks[i].data[k]);
+        for (int k = 0; k < 32; k++) st32((k < 16 ? {DATA:#x}u : {REALS - 64:#x}u) + 4 * k, checks[i].data[k]);
         checks[i].run(&c);
-        for (int k = 1; k < 32; k++) if (k != 12 && c.r[k] != checks[i].r_after[k] && failed++ < 20) /* (r0, r12: copies of the whole register) */
+        for (int k = 1; k < 32; k++) if ((k < 5 || k > 12) && c.r[k] != checks[i].r_after[k] && failed++ < 20) /* (the others are nobody's after a call) */
             printf("FAIL  program %u, input %u: r%d is %08X instead of %08X\\n", i / {INPUTS}, i % {INPUTS}, k, c.r[k], checks[i].r_after[k]);
-        for (int k = 0; k < 16; k++) if (ld32({DATA:#x}u + 4 * k) != checks[i].data_after[k] && failed++ < 20)
+        st64({REALS + 64:#x}u, c.f[1].u);
+        for (int k = 0; k < 34; k++) if (ld32((k < 16 ? {DATA:#x}u : {REALS - 64:#x}u) + 4 * k) != checks[i].data_after[k] && failed++ < 20)
             printf("FAIL  program %u, input %u: word %d differs\\n", i / {INPUTS}, i % {INPUTS}, k);
     }}
     printf("flags: %u programs, %d differences\\n", (unsigned)(sizeof checks / sizeof *checks) / {INPUTS}, failed);
