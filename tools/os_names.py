@@ -906,6 +906,11 @@ def name_functions(read, lines):
         hits = [i for i, n, a, s in funcs if lo < a < lo + 0x1000 and (read(a, 4) or b"") == b"\x28\x03\x00\x19"]
         if hits and port_symbols.UNNAMED.match(next(n for i, n, _, _ in funcs if i == hits[0])):
             new[hits[0]] = "GXSetVtxDesc"
+    if "GXSetVtxDesc" not in by_name and "__GXSetVCD" in by_name:
+        # Harry Potter Quidditch: GXAttr.c comes before GXFifo.c there; with the list form in one piece, right before __GXSetVCD
+        k = next(j for j, f in enumerate(funcs) if f[2] == by_name["__GXSetVCD"])
+        if k and (read(funcs[k - 1][2], 4) or b"") == b"\x28\x03\x00\x19" and port_symbols.UNNAMED.match(funcs[k - 1][1]):
+            new[funcs[k - 1][0]] = "GXSetVtxDesc"
     for before, name, first in (("__GXXfVtxSpecs", "GXSetVtxDesc", 0x28030019),  # cmplwi r3,25
                                 ("GXClearVtxDesc", "GXSetVtxAttrFmt", 0x3804FFF7)):  # addi r0,r4,-9 (GX_VA_POS)
         # GXAttr.c, each right after the other: translated, Micro Machines' vertices (20 bytes) went out in a format of 10,
