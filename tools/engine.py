@@ -36,10 +36,12 @@ DATA = "ppc_sprs ppc_rel_bases ppc_late ppc_catch_pc ppc_last_native ppc_efb ppc
 CRASHED = re.compile(r"PLEASE submit a bug report|Access violation|Exception Code: 0x|command failed due to signal|0xC00000", re.I)
 
 
-def run_tool(cmd):
-    """(its exit code, what it said), after a second try if it crashed"""
+def run_tool(cmd, cache=None):
+    """(its exit code, what it said), after a second try if it crashed, without the files it was then writing in its cache"""
     said = ""
-    for _ in range(2):
+    for again in (False, True):
+        if again and cache:
+            shutil.rmtree(cache, ignore_errors=True)
         r = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
         said += r.stdout + r.stderr
         if not r.returncode or not (r.returncode & 0xC0000000 or CRASHED.search(r.stdout + r.stderr)):
@@ -203,7 +205,7 @@ def compile_game(engine, cpu, gen, game, llvm, log, jobs):
         with whole_cache(os.path.join(obj, "lto")):
             code, said = run_tool([link, "/nologo", "/dll", "/nodefaultlib", "/entry:DllMain", "/opt:ref", f"/opt:lldltojobs={max(1, jobs // 2)}",
                                    f"/lldltocache:{os.path.join(obj, 'lto')}", f"/out:{os.path.join(game, 'game.dll.new')}",
-                                   "/noimplib", f"@{answers}", os.path.join(engine, "engine.lib")])
+                                   "/noimplib", f"@{answers}", os.path.join(engine, "engine.lib")], os.path.join(obj, "lto"))
             out.write(said)
             if code:
                 sys.exit(f"link failed: see {log}")

@@ -310,8 +310,9 @@ def plain_iso(path, cache):
     return iso
 
 
-def step(title, cmd, env=None, log=None, crashed=None):
-    """crashed: what the log says of a tool that crashed; the command is then run once more (a build goes on where it was)"""
+def step(title, cmd, env=None, log=None, crashed=None, cache=None):
+    """crashed: what the log says of a tool that crashed; the command is then run once more (a build goes on where it was),
+    without the linker's cache: the crash may have left a file of it cut short"""
     t = time.time()
     print(f"{title}...", flush=True)
     for last in (not crashed, True):
@@ -324,6 +325,8 @@ def step(title, cmd, env=None, log=None, crashed=None):
             said.seek(start)
             if not crashed.search(said.read().decode("utf-8", "replace")):
                 break
+        if cache:
+            shutil.rmtree(cache, ignore_errors=True)
     if r.returncode:
         free = shutil.disk_usage(os.environ["LOCALAPPDATA"]).free >> 20
         sys.exit(f"{title} failed (exit {r.returncode})" + (f": see {log}" if log else "")
@@ -662,7 +665,7 @@ def main():
                 f.write(stamp)
         import engine
         with engine.whole_cache(os.path.join(build, "ltocache")):
-            step("compilation", ["cmake", "--build", build], env=env, log=log, crashed=engine.CRASHED)
+            step("compilation", ["cmake", "--build", build], env=env, log=log, crashed=engine.CRASHED, cache=os.path.join(build, "ltocache"))
         for f in glob.glob(os.path.join(build, "*.exe")) + glob.glob(os.path.join(build, "*.dll")) + glob.glob(os.path.join(build, "*.pdb")):
             install(f, game)
         for f in glob.glob(os.path.join(ROOT, "runtime", "data", "*")):  # replacement IPL fonts and their license
