@@ -9,11 +9,14 @@ meshes.bin: "DNMS", u32 count, then per list: u64 hash (fnv1a below, of the list
 u32 primitive count, and per primitive: u8 opcode (type | vertex format), u16 vertex count, u32 byte
 count, the bytes. Little-endian.
 """
+import contextlib
+import multiprocessing
 import struct
 import sys
 
 import disc
 import hsd_meshes
+import pc
 import rarc
 
 FNV_OFFSET, FNV_PRIME = 0xCBF29CE484222325, 0x100000001B3
@@ -158,18 +161,33 @@ def walk(name, data, out, stats):
         out[h] = (len(dl), prims)
 
 
-def convert(iso):
+def of_file(asked):
+    """what one file of the disc holds"""
+    iso, path, off, size = asked
     out, stats = {}, {"models": 0, "unconverted": 0}
-    files = disc.list_files(iso)
+    with open(iso, "rb") as f:
+        f.seek(off)
+        walk(path, f.read(size), out, stats)
+    return out, stats
+
+
+def convert(iso):
     with open(iso, "rb") as f:
         hsd = f.read(3) == b"GAL"  # Melee: sysdolphin archives
-        for path, (off, size) in sorted(files.items()):
-            low = path.lower()
-            if not (low.endswith((".arc", ".bmd", ".bdl", ".szs", ".rarc")) or "/res/" in low
-                    or hsd and low.endswith((".dat", ".usd"))):
-                continue
-            f.seek(off)
-            walk(path, f.read(size), out, stats)
+    asked = []
+    for path, (off, size) in sorted(disc.list_files(iso).items()):
+        low = path.lower()
+        if low.endswith((".arc", ".bmd", ".bdl", ".szs", ".rarc")) or "/res/" in low or hsd and low.endswith((".dat", ".usd")):
+            asked.append((iso, path, off, size))
+    # unpacking them takes nearly all the time: on several processors, but for a few small files
+    n = min(pc.processors(), 6, pc.memory()[1] >> 29, sum(size for *_, size in asked) >> 22)
+    out, stats = {}, {"models": 0, "unconverted": 0}
+    with multiprocessing.get_context("spawn").Pool(n) if n > 1 else contextlib.nullcontext() as pool:
+        for found, counts in (pool.imap(of_file, asked, 4) if pool else map(of_file, asked)):  # in the order of the files
+            for h, of_list in found.items():
+                out.setdefault(h, of_list)
+            for k in stats:
+                stats[k] += counts[k]
     return out, stats
 
 
