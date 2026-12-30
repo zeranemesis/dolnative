@@ -375,10 +375,12 @@ def unfinished(folder):
 
 
 def other_programs(iso, dol):
-    """{place on the disc: name} of the programs this one hands over to: the .dol and .tgc of the disc it names."""
+    """{place on the disc: name} of the programs this one hands over to: the .dol and .tgc of the disc it names. "%s.dol"
+    in it: a name made while playing (Call of Duty 2 has a program for each mission), so any of the disc's."""
     files, text = disc.list_files(iso), dol.upper()
+    made = tuple(end for end in (".dol", ".tgc") if b"%S" + end.upper().encode() in text)
     return {at: name for name, (at, size) in files.items()
-            if name.lower().endswith((".dol", ".tgc")) and os.path.basename(name).upper().encode() in text}
+            if name.lower().endswith((".dol", ".tgc")) and (name.lower().endswith(made) or os.path.basename(name).upper().encode() in text)}
 
 
 def program_dol(iso, at):
@@ -641,7 +643,7 @@ def main():
         unlock_builds(lock)
         print(f"ready: {exe}")
     if not args.program:  # the programs it hands over to, each once (two films of Zelda's share their code)
-        again, done = translate or args.relink or cached_cpu != cpu, set()
+        again, done = translate or args.relink or cached_cpu != cpu, {dol}  # (the disc's own is also there as a file)
         for at, name in programs.items():
             code = program_dol(args.iso, at)
             folder = os.path.join(cache, "games", f"{made['key'] if made else game_id}.program-{hashlib.sha1(code).hexdigest()[:12]}")
@@ -793,7 +795,8 @@ def main():
                 at = int.from_bytes(f.read(4), "little")
             code = hashlib.sha1(program_dol(args.iso, at) if at else disc.dol_bytes(args.iso)).hexdigest()[:12]
             owner = made["key"] if made else game_id
-            exe = os.path.join(cache, "games", f"{owner}.program-{code}" if at else f"{owner}{'~' if made else '-'}{code}", "dolnative.exe")
+            own = code == hashlib.sha1(disc.dol_bytes(args.iso)).hexdigest()[:12]
+            exe = os.path.join(cache, "games", f"{owner}{'~' if made else '-'}{code}" if own else f"{owner}.program-{code}", "dolnative.exe")
             if not os.path.exists(exe):
                 sys.exit(f"the program at 0x{at:X} of the disc is not built: --rebuild the game")
         if code == 3:  # the game made a module itself (runtime/rel.c saved it in rels): translate it, then play again

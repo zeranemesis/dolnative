@@ -3,7 +3,8 @@
 Those lists hold no code, only addresses, sizes and names, but the linker keeps the functions of a library's object file
 together and in order: the sizes of a run of them, one after the other, are as good as a signature. A run is believed when
 finding it by chance is out of the question (the rarer its sizes, the more each tells); once one is known, what follows it at
-the same distance and size is too. A name must win over the others the lists propose, and what the code itself says
+the same distance and size is too, and what lies between two known ones in the same order (a game keeps only the functions it
+uses). A name must win over the others the lists propose, and what the code itself says
 (os_names.py) comes after.
 
 python size_names.py [--dol main.dol] symbols.txt out_symbols.txt [--without KEY]...
@@ -120,6 +121,54 @@ def name(tgt, refs, editions=None):
     return {t: n for n, (_, t) in best.items()}
 
 
+def between(tgt, named, refs, passes=3):
+    """The same, for the functions left between two named ones: when every one of them finds its size, in order, between the
+    same two in a list (whose game links functions this one leaves out), those with a single possible place there get its
+    name. named: {index in tgt: name}, filled."""
+    lists = [(game, ref, {n: j for j, (_, _, n) in enumerate(ref)}) for game, ref in refs]
+    games, taken = {}, set(named.values())
+    for game, ref in refs:
+        for _, _, n in ref:
+            games.setdefault(n, set()).add(game)
+    for _ in range(passes):
+        votes = {}
+        for game, ref, place in lists:
+            known = [(t, place[n]) for t, n in sorted(named.items()) if n in place]
+            for (t, j), (t2, j2) in zip(known, known[1:]):
+                want = [tgt[k][1] for k in range(t + 1, t2)]
+                if not 0 < len(want) <= 40 or not len(want) <= j2 - j - 1 <= 120:
+                    continue
+                first, k = [], j + 1  # each as early as possible, then each as late as possible
+                for size in want:
+                    while k < j2 and ref[k][1] != size:
+                        k += 1
+                    if k == j2:
+                        break
+                    first.append(k)
+                    k += 1
+                if len(first) < len(want):
+                    continue
+                k = j2 - 1
+                for n, size in reversed(list(enumerate(want))):
+                    while ref[k][1] != size:
+                        k -= 1
+                    if k == first[n]:
+                        votes.setdefault(t + 1 + n, {}).setdefault(ref[k][2], set()).add(game)
+                    k -= 1
+        new = {}
+        for t, seen in votes.items():
+            n = max(seen, key=lambda n: (len(seen[n]), n))
+            if t not in named and n not in taken and not FOREIGN.search(n) and len(games[n]) > 1 \
+                    and len(seen[n]) * 4 >= 3 * sum(map(len, seen.values())):
+                new.setdefault(n, []).append(t)
+        new = {places[0]: n for n, places in new.items() if len(places) == 1}
+        if not new:
+            break
+        named.update(new)
+        taken |= set(new.values())
+    return named
+
+
 def shipped(folder, without=()):
     """(game, text of its list) of each list shipped"""
     for path in sorted(glob.glob(os.path.join(folder, "*.txt.xz"))):
@@ -154,6 +203,10 @@ def _selftest():
     got = name(tgt, [("AAA", ref), ("BBB", ref)])
     assert got == {300 + k: f"OSf{k}" for k in range(200) if k != 100}, len(got)
     assert not name(tgt, [("AAA", ref)])  # in one game only: perhaps not a library's
+    # a game that leaves two functions of three out: named between the few that others tell
+    few = [f for k, f in enumerate(tgt) if k < 300 or k % 3 == 0]
+    got = between(few, {300 + k: f"OSf{3 * k}" for k in range(0, 67, 6)}, [("AAA", ref), ("BBB", ref)])
+    assert len(got) > 55 and all(n == f"OSf{3 * (t - 300)}" for t, n in got.items()), got
     row = [(0x80003000 + 8 * k, 8, f"empty{k}") for k in range(100)]  # a row of empty functions proves nothing
     assert not name(tgt[:300] + [(0x80100000 + 8 * k, 8, f"fn_{k}") for k in range(100)], [("AAA", row), ("BBB", row)])
 
@@ -173,7 +226,10 @@ if __name__ == "__main__":
     funcs = sorted((a, s, n, i) for i, n, a, s in port_symbols.functions(lines))
     lists, editions = list(shipped(args.lists, args.without)), []
     taken, named = {f[2] for f in funcs}, 0
-    for t, n in name([f[:3] for f in funcs], [(game, read_list(text)) for game, text in lists], editions).items():
+    tgt, refs = [f[:3] for f in funcs], [(game, read_list(text)) for game, text in lists]
+    found = {t: f[2] for t, f in enumerate(funcs) if not port_symbols.UNNAMED.match(f[2])}
+    found.update((t, n) for t, n in name(tgt, refs, editions).items() if t not in found and n not in taken)
+    for t, n in between(tgt, found, refs).items():
         if port_symbols.UNNAMED.match(funcs[t][2]) and n not in taken:
             lines[funcs[t][3]] = lines[funcs[t][3]].replace(funcs[t][2], n, 1)
             named += 1
