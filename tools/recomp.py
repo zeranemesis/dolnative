@@ -12,7 +12,6 @@ import array
 import bisect
 import collections
 import copy
-import ctypes
 import hashlib
 import io
 import itertools
@@ -25,6 +24,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # disc.py
 from collections import defaultdict
 
+import pc
 import saved_registers
 
 
@@ -2036,10 +2036,7 @@ class Unchanged(io.StringIO):
 
 def processes(files):
     """How many translate at once: a processor and half a gigabyte of the memory left for each."""
-    memory = (ctypes.c_uint64 * 8)(64)  # MEMORYSTATUSEX: its size first, then the whole memory, then what is left of it
-    ctypes.windll.kernel32.GlobalMemoryStatusEx(memory)
-    cores = getattr(os, "process_cpu_count", os.cpu_count)() or 1
-    return max(1, min(cores, 6, memory[2] >> 29, files // 4))  # shortcut: beyond 6, what one process does alone is most of the time
+    return max(1, min(pc.processors(), 6, pc.memory()[1] >> 29, files // 4))  # shortcut: beyond 6, what one process does alone is most of the time
 
 
 class Part:
@@ -2062,24 +2059,31 @@ class Part:
         """what saved_registers.needed_flags() needs of each function"""
         return [] if self.mode == "console" else [(n, *t.needed_flags(given)) for n, t in zip(self.names, self.texts)]
 
-    def after(self, needs):
+    def after(self, both):
         """what saved_registers.wanted_flags() needs of each function"""
         if self.mode == "console":
             return []
-        self.wants = [t.wanted_flags(lambda n: needs.get(n, 0)) for t in self.texts]
-        return list(zip(self.names, self.wants))
+        self.known = saved_registers.lookups(*both)
+        return [(n, t.wanted_flags(*self.known)) for n, t in zip(self.names, self.texts)]
 
     def write(self, refused, wanted, throws):
         bodies = self.bodies
         if self.mode != "console":
-            bodies = saved_registers.rewritten(self.names, bodies, self.texts, refused, self.mode, throws, self.wants, wanted)[0]
-        bodies = [ON_STACK.sub(r"\1\2_sp(", b) for b in bodies]  # ppc.h
-        head = '#include <stdio.h>\n#include "ppc.h"\n#include "funcs.h"\n\n'
+            bodies = saved_registers.rewritten(self.names, bodies, self.texts, refused, self.mode, throws, wanted, *self.known)[0]
+        bodies = [plain_stores(b) for b in bodies]
+        head = '#include <stdio.h>\n#define PPC_GENERATED\n#include "ppc.h"\n#include "funcs.h"\n\n'
         for i in range(0, len(bodies), self.per_file):
             put(os.path.join(self.out, f"code_{self.first + i // self.per_file:03d}.c"), head + "\n\n".join(bodies[i:i + self.per_file]) + "\n")
 
 
-ON_STACK = re.compile(r"(ea = c->r\[1\] \+ \(uint32_t\)-?\d+; )(st8|st16|st32|st64|psq_st|psq_stv)\(")
+IN_MEMORY = re.compile(r"(ea = c->r\[(1|2|13)\] \+ \(uint32_t\)-?\d+; )(st8|st16|st32|st64|psq_st|psq_stv)\(")
+
+
+def plain_stores(body):
+    """The stores next to the stack pointer, or to the two addresses of small data that the program's start sets for good (r2,
+    r13), need no look for the hardware's registers (ppc.h). Not where a function (an exception handler) uses r2 as any other"""
+    other = {n for n in ("2", "13") if f"c->r[{n}] = " in body}
+    return IN_MEMORY.sub(lambda m: m[0] if m[2] in other else f"{m[1]}{m[3]}_sp(", body)
 
 
 def elsewhere(pipe):
@@ -2136,8 +2140,8 @@ def translate(rc, out, per_file, natives):
             found += pipe.recv()
         return found
     needs = saved_registers.needed_flags(ask("needs", given), natives)
-    after = ask("after", needs)
-    wanted = saved_registers.wanted_flags(after)
+    after = ask("after", (needs, given))
+    wanted = saved_registers.wanted_flags(after, natives)
     at = list(itertools.accumulate(shares, initial=0))
     for k, pipe in enumerate(pipes, 1):
         pipe.send((refused[at[k]:at[k + 1]], wanted, throws))

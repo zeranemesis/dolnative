@@ -12,16 +12,17 @@ text here. A register is changed only when the text shows that nothing else sees
 In a game with C++ catch blocks the stack is still written (a throw reads the registers back from there): the context
 then holds what the catching function, never changed, has in them.
 
-The flags (each field of the condition register, the carry) become variables too, in the functions where none outlives a
-call or the function: the compiler then keeps only the comparison a branch uses. Every function is looked at for that, as
-hand-written code may hand a flag to the function it calls or back to its caller:
-- needed: a path from its first line reads the flag before setting it, or calls a function that needs it;
+The registers that no function gives back (r0, r3-r12, f0-f13, ctr) and the flags (condition register, carry) are variables
+everywhere: the context gets their value before a call or a return only for those that somebody may read, and gives it back
+after a call only for those read there. The compiler then forgets the rest, such as every comparison but for the branch that
+follows it. Which ones are read is looked up through all the functions, as hand-written code may hand over any of them:
+- needed: a path from a function's first line reads it before setting it, or calls a function that needs it;
 - wanted: some caller, after the call, may read it before setting it, or returns to one that does.
-A flag needed or wanted by the function, needed by one it calls, or read after a call without being set since, stays in
-the context. A call by address needs what any function that no other names reads itself, and cr1's third bit (floating-point
-arguments follow); what is read after such calls, in the same function, counts for all functions. A copy of the whole
-register, but for known bits, counts for neither: compilers make one to give cr2 to cr4 back, the console's system to change
-threads or in its exception handlers, that never run here.
+A native needs the registers its source names, all the arguments' ones if it hands the context on. A call by address needs
+the arguments' registers, and what any function that no other names reads itself; what is read after such calls counts for
+all functions, and so do the registers of a result. But a flag so read counts only in the function that made the call, and a
+copy of the whole condition register, but for known bits, counts for neither: compilers make one to give cr2 to cr4 back,
+the console's system to change threads or in its exception handlers, that never run here.
 
 DOLN_SAVED_REGISTERS=console at translation leaves everything as on the console; =check keeps both: the stack is written
 as before, the context holds a mark while the variable is in use, and each return says if either was changed.
@@ -33,6 +34,8 @@ import re
 
 SLOT = re.compile(r"\s*/\*\w+\*/ \{ uint32_t ea = c->r\[1\] \+ \(uint32_t\)(-?\d+); (.*) \}$")
 CALL = re.compile(r"\b(g_\w+)\(c\)")
+HAND = re.compile(r"\b(?:g_\w+\(c\)|ppc_call_indirect\(c, [^;]*\)|ppc_stack_jump\(c, [^;]*\));")
+HAND_ALL = re.compile(HAND.pattern + r"( if \(c->lr != \w+\) return;)?")
 END = re.compile(r"\*/ (?:.*\{ )?return;(?: \})?$")
 R11 = re.compile(r"\{ uint32_t ea = c->r\[11\] \+ \(uint32_t\)(-?\d+); ([^{}]*) \}")
 HELPER = re.compile(r"(\s*/\*\w+\*/ )(c->lr = \w+;) ((?:" + R11.pattern.replace("(-?", "(?:-?").replace("([^", "(?:[^") + r" ?)+)$")
@@ -46,10 +49,71 @@ SET = re.compile(r"c->(r|f)\[(\d+)\](?:\.[du])? = ([^;]*);")
 LABEL = re.compile(r"(L_\w+):")
 
 
+# What a function may hand to another besides: a bit for each here.
 FLAGS = (1 << 33) - 1  # the condition register, bit n of its numbering here 1 << n, and the carry
 CARRY = 1 << 32
 KEPT_FIELDS = 0xFFF << 8  # cr2 to cr4, that a function gives back as it found them
 FLOATS_FOLLOW = 1 << 6
+PLACE = {("r", n): 1 << 33 + k for k, n in enumerate([0, *range(3, 13)])}
+PLACE |= {(t, n): 1 << at + n for t, at in (("f", 44), ("ps1", 58)) for n in range(14)}  # (a register of two singles is two places)
+PLACE[("ctr", 0)] = 1 << 72
+WIDTH = 73
+TEMPS = sum(PLACE.values())
+ARGUMENTS = sum(b for (t, n), b in PLACE.items() if t == "r" and 3 <= n <= 10 or t in ("f", "ps1") and n)
+RESULTS = PLACE["r", 3] | PLACE["r", 4] | PLACE["f", 1] | PLACE["ps1", 1]
+TEMP = re.compile(r"c->(r|f|ps1)\[(\d+)\]|c->(ctr)\b|psq_(?:st|l)\(c, (\d+),")
+FROM = re.compile(r"for \(int i = (\d+); i < 32")
+WRITTEN = re.compile(r"c->(r|f|ps1)\[(\d+)\](?:\.[du])? ?(?:[-+*/|&^]|<<|>>)?=(?!=)|c->(ctr) ?(?:=(?!=)|[-+][-+=])|psq_l\(c, (\d+),")
+SETS = re.compile(r"\s*c->(?:(r|f|ps1)\[(\d+)\](?:\.[du])?|(ctr)) = ")
+
+
+def temps(text):
+    """The places that this C names."""
+    found = 0
+    for t, n, ctr, q in TEMP.findall(text):
+        if q:
+            found |= PLACE.get(("f", int(q)), 0) | PLACE.get(("ps1", int(q)), 0)
+        else:
+            found |= PLACE.get((t or ctr, int(n or 0)), 0)
+    return found
+
+
+def temps_of(l):
+    """(places this line reads before setting them, places it always sets, places it names, places it may write)"""
+    named = temps(l)
+    writes = sum({PLACE.get((t or ctr or "f", int(n or q or 0)), 0) for t, n, ctr, q in WRITTEN.findall(l)}
+                 | {PLACE.get(("ps1", int(q)), 0) for *_, q in WRITTEN.findall(l) if q})
+    if m := FROM.search(l) if "for (" in l else None:  # lmw, stmw
+        some = sum(PLACE.get(("r", n), 0) for n in range(int(m[1]), 32))
+        load = "c->r[i] = " in l
+        return named | (0 if load else some), some if load else 0, named | some, writes | (some if load else 0)
+    if not named:
+        return 0, 0, 0, 0
+    reads = sets = 0
+    # srawi's two cases set the same register
+    if m := re.search(r"if \(n > 31\) \{ (c->r\[\d+\] = )[^{}]*\} else \{ (c->r\[\d+\] = )[^{}]*\}", l):
+        if m[1] == m[2]:
+            l = l[:m.start()] + m[1] + "s; " + l[m.end():]
+    always = True
+    for text in re.split(r"[;{}]", l[17:] if l[4:6] == "/*" else l):
+        if always and re.search(r"\b(?:if|else|switch|while|for)\b", text):
+            always = False
+        to = 0
+        while m := SETS.match(text):
+            to |= PLACE.get((m[1] or m[3], int(m[2] or 0)), 0)
+            text = text[m.end():]
+        if m := re.match(r"\s*psq_l\(c, (\d+),", text):
+            to |= PLACE.get(("f", int(m[1])), 0) | PLACE.get(("ps1", int(m[1])), 0)
+            text = text[m.end():]
+        reads |= temps(text) & ~sets
+        if always:
+            sets |= to
+    assert not sets & ~writes, l
+    return reads, sets, named, writes
+
+
+EVERYTHING = (1 << WIDTH) - 1
+AT_END = EVERYTHING << WIDTH
 
 
 def field(n):
@@ -157,7 +221,7 @@ def slots(line, load):
 class Line:
     """What the passes below look for in a line of C. The same few thousand lines make most of a game: each text is read
     once (read())."""
-    __slots__ = ("reads", "sets", "whole", "indirect", "test_before", "plain", "label", "used", "load", "store", "place", "indexed", "ret", "jump", "stops", "calls", "test", "moves",
+    __slots__ = ("reads", "sets", "named", "writes", "whole", "indirect", "hands", "maybe", "leaves", "label", "used", "load", "store", "place", "indexed", "ret", "jump", "stops", "calls", "test", "moves",
                  "address", "catches", "written", "goes", "falls")
 
     def __init__(self, l):
@@ -198,11 +262,26 @@ class Line:
         self.stops = bool(self.label or self.jump or self.calls or "ppc_call" in l
                           or ("switch" in l or "setjmp" in l) and re.search(r"\b(?:switch|setjmp)\b", l))
         self.catches = "setjmp" in l or "ppc_catch" in l
-        self.test_before = bool(self.calls) and "if (" in l[:l.index(self.calls[0] + "(")]
         self.indirect = "ppc_call_indirect(" in l or "ppc_stack_jump(" in l
+        self.hands = self.calls + ((None,) if self.indirect else ())
+        self.maybe = self.leaves = False
+        if self.hands:
+            m = HAND.search(l)
+            self.maybe = len(self.hands) > 1 or bool(re.search(r"\b(?:if|switch)\b", l[:m.start()]))  # it may not call, or something else
+            self.leaves = l.startswith(" return;", m.end())
         self.reads, self.sets = flags(l) if "cr" in l or "cmp_" in l or "xer_ca" in l else (0, 0)
+        reads, sets, self.named, writes = temps_of(l)
+        self.reads |= reads
+        self.sets |= sets
+        for n in range(8):
+            if (self.reads | self.sets) & field(n):
+                self.named |= field(n)
+        self.named |= (self.reads | self.sets) & CARRY
+        self.writes = writes | self.sets & FLAGS  # (a line that sets a flag always does)
+        for n in range(8):
+            if self.sets & field(n):
+                self.writes |= field(n)
         self.whole = "c->cr;" in l or "(c->xer_so << 31) | (c->xer_ca << 29)" in l  # mfcr, mfxer
-        self.plain = not (self.reads or self.sets or self.label or leaves or self.calls or self.indirect)
 
 
 known = {}
@@ -264,8 +343,9 @@ def unset(code, registers):
 
 
 def read_natives(folder):
-    """(natives that look at their caller's registers, translations that natives still call), by their C names."""
-    found, called = set(), set()
+    """(natives that look at their caller's registers, translations that natives still call, {native: what it needs in the
+    registers that nobody gives back}), by their C names."""
+    found, called, needs = set(), set(), {}
     for path in glob.glob(os.path.join(folder, "**", "*.c"), recursive=True):
         with open(path, encoding="utf-8") as f:
             text = f.read()
@@ -275,7 +355,15 @@ def read_natives(folder):
         for m in re.finditer(r"PPC_NATIVE(?:_LATE)?\((\w+)\)(.*?)(?=\nPPC_NATIVE|\n\}|\Z)", text, re.S):
             if re.search(r"c->r\[(?:1[4-9]|2\d|3[01])\]|int i = 1[34]; i < 32|int i = 0; i < 32|\bask\(|ppc_ask\(", m[2]):
                 found.add("g_" + m[1])
-    return found, called
+            need = temps(m[2]) & ~PLACE["ctr", 0] | (PLACE["ctr", 0] if "c->ctr" in m[2] else 0)
+            if re.search(r"c->(?:r|f|ps1)\[[^\]]*[^\]\d]", m[2]):  # a register by its number
+                need |= TEMPS
+            if re.search(r"[(,]\s*c\s*[,)]|\*\s*c\b", m[2]):  # the context handed on
+                need |= ARGUMENTS
+            if "c->cr" in m[2] or "c->xer" in m[2]:
+                need |= FLAGS
+            needs["g_" + m[1]] = needs.get("g_" + m[1], 0) | need
+    return found, called, needs
 
 
 NOTHING = Line("")
@@ -314,51 +402,55 @@ class Text:
         if self.saves:
             saving = {i for s in self.saves.values() for i, _ in s}
             self.needs |= unset([NOTHING if i in saving else l for i, l in enumerate(info)], self.saved)
-        self.steps = [l for l in info if not l.plain]
-        self.labels = {l.label: i for i, l in enumerate(self.steps) if l.label}
-        self.moved, self.copied = {}, 0  # {line of the steps that copies a whole register: what is used of it}, what may be used of it
-        k, first = -1, True
+        self.moved, self.copied = {}, 0  # {line that copies a whole register: what is used of it}, what may be used of it
+        first = True
         for i, l in enumerate(info):
-            k += not l.plain
-            if l.whole and l.reads:
-                bits = used_of(code, info, i) if l.reads & ~CARRY else None
-                self.moved[k] = bits or 0
+            if l.whole and l.reads & FLAGS:
+                bits = used_of(code, info, i) if l.reads & FLAGS & ~CARRY else None
+                self.moved[i] = l.reads & ~FLAGS | (bits or 0)
                 if bits is None:
-                    self.copied |= l.reads
+                    self.copied |= l.reads & FLAGS
                 elif not bits:
-                    self.copied |= KEPT_FIELDS if first else l.reads
-            first = first and not (l.stops or l.sets & ~CARRY)
+                    self.copied |= KEPT_FIELDS if first else l.reads & FLAGS
+            first = first and not (l.stops or l.sets & FLAGS & ~CARRY)
         self.bare = any("ppc_sprs[" in l and re.search(r"ppc_sprs\[2(?:[67]|7[2-5])\]", l) for l in code)
-
-    def reads(self, i):
-        """the flags line i of the steps reads. A copy of the whole register, unless the bits used of it are known, reads none:
-        to give it back, or for the flags just set; no compiler looks there for what a call or the caller left"""
-        return self.moved.get(i, self.steps[i].reads)
+        # straight lines: (what they read before setting it, what they always set, the last one)
+        self.blocks, self.writes, self.labels, reads, sets, writes = [], [], {}, 0, 0, 0
+        for i, l in enumerate(info):
+            if l.label:
+                self.labels[l.label] = len(self.blocks)
+            reads |= self.moved.get(i, l.reads) & ~sets
+            sets |= l.sets
+            writes |= l.writes
+            if l.jump or l.hands or i + 1 == len(info) or info[i + 1].label:
+                self.blocks.append((reads, sets, l))
+                self.writes.append(writes)
+                reads = sets = writes = 0
 
     def given_flags(self):
-        """the flags it sets on every path before it returns"""
-        return FLAGS & ~self.unset_flags(lambda n: 0)[2]
+        """what it sets on every path before it returns (fields given back as they came are not)"""
+        return EVERYTHING & ~self.unset_flags(lambda n: 0)[2] & ~self.copied
 
     def needed_flags(self, given):
-        """(flags read before they are set, [(function called, flags not set yet at that call)], whether it is an exception
+        """(what is read before being set, [(function called, what is not set yet at that call)], whether it is an exception
         handler). given: {function: its given_flags()}"""
         found, calls, _ = self.unset_flags(lambda n: given.get(n, 0))
         return found, list(calls.items()), self.bare
 
     def unset_flags(self, given):
-        """(flags read before they are set, {function called: flags not set yet at that call}, flags not set at some return)"""
-        steps, found, state, todo, calls, end = self.steps, 0, {0: FLAGS}, [0], {}, 0
+        """(what is read before being set, {function called: what is not set yet at that call}, what is not set at some return)"""
+        blocks, found, state, todo, calls, end = self.blocks, 0, {0: EVERYTHING}, [0], {}, 0
         while todo:
             i = todo.pop()
             left = state[i]
-            while left and i < len(steps):
-                l = steps[i]
-                found |= self.reads(i) & left
-                for n in l.calls + ((None,) if l.indirect else ()):
+            while left and i < len(blocks):
+                reads, sets, l = blocks[i]
+                found |= reads & left
+                left &= ~sets
+                for n in l.hands:
                     calls[n] = calls.get(n, 0) | left
-                left &= ~l.sets
-                if len(l.calls) == 1 and not l.indirect and not l.test_before:
-                    left &= ~given(l.calls[0])
+                if l.hands and not l.maybe:
+                    left &= ~given(l.hands[0])
                 if l.ret:
                     end |= left
                 for n in l.goes:
@@ -369,59 +461,95 @@ class Text:
                 i += 1
                 if not l.falls:
                     break
-                if i == len(steps):
+                if i == len(blocks):
                     end |= left
                 if not left & ~state.get(i, 0):
                     break
                 left = state[i] = state.get(i, 0) | left
         return found, calls, end
 
-    def wanted_flags(self, needed):
-        """{function called: flags that may be read after a call of it}, those twice: whatever the callers of this one read, and,
-        33 bits further, those only if they are read after this one. The key "": before its first line, and in the calls"""
-        steps = self.steps
-        after_all = FLAGS << 33  # at the end: what the callers want
-        live, again = [0] * len(steps) + [after_all], True
+    def exchanges(self, mine, wanted, needed, given):
+        """For the places in variables (mine): (those taken from the context at the first line, [those given to it at the
+        end of each block, by a call or a return], [those taken back after each call]). A place is given only if its variable
+        may be newer than the context, and taken only if a line here reads it or a later call or return must give it."""
+        blocks, newer, todo = self.blocks, [0] * len(self.blocks), [0]
+        seen = {0}
+        goes = [[self.labels[n] for n in l.goes if n in self.labels] + ([i + 1] if l.falls and i + 1 < len(blocks) else [])
+                for i, (_, _, l) in enumerate(blocks)]
+        while todo:
+            i = todo.pop()
+            l = blocks[i][2]
+            v = 0 if l.hands and not l.maybe else newer[i] | self.writes[i]
+            for n in goes[i]:
+                if n not in seen or v & ~newer[n]:
+                    seen.add(n)
+                    newer[n] |= v
+                    todo.append(n)
+        gives = []
+        for i, (_, _, l) in enumerate(blocks):
+            v = 0
+            if l.hands:
+                after = self.after_call(i)
+                v = (after | after >> WIDTH & wanted) & (EVERYTHING if l.maybe else ~given(l.hands[0])) | sum_of(map(needed, l.hands))
+            elif l.ret or l.falls and i + 1 == len(blocks):
+                v = wanted
+            gives.append(v & mine & (newer[i] | self.writes[i]))
+        live, takes, again = [0] * len(blocks), [0] * len(blocks), True
         while again:
             again = False
-            for i in range(len(steps) - 1, -1, -1):
-                l = steps[i]
+            for i in range(len(blocks) - 1, -1, -1):
+                reads, sets, l = blocks[i]
+                after = sum_of(live[n] for n in goes[i])
+                v = (gives[i] | (0 if l.hands and not l.maybe else after)) & ~sets | reads & mine
+                if l.hands:
+                    takes[i] = 0 if l.leaves else after
+                if v != live[i]:
+                    live[i] = v
+                    again = True
+        return live[0] if blocks else 0, gives, takes
+
+    def after_call(self, i):
+        """what is read after the call that ends block i: the last two halves of wanted_flags()'s"""
+        l = self.blocks[i][2]
+        v = AT_END if l.ret else 0
+        if not l.leaves:
+            v |= self.live[i + 1]
+        return v
+
+    def wanted_flags(self, needed, given):
+        """{function called: what may be read after a call of it}, those twice: whatever the callers of this one read, and,
+        WIDTH bits further, those only if they are read after this one"""
+        blocks = self.blocks
+        self.live = live = [0] * len(blocks) + [AT_END]
+        again = True
+        while again:
+            again = False
+            for i in range(len(blocks) - 1, -1, -1):
+                reads, sets, l = blocks[i]
                 v = live[i + 1] if l.falls else 0
                 for n in l.goes:
                     if n in self.labels:
                         v |= live[self.labels[n]]
-                if l.ret:
-                    v |= after_all
-                r = self.reads(i)
-                for n in l.calls + ((None,) if l.indirect else ()):
-                    r |= needed(n)
-                v = v & ~(l.sets | l.sets << 33) | r | r << 33
+                if l.hands:
+                    after = self.after_call(i)
+                    if not l.maybe:
+                        v = 0
+                        gives = given(l.hands[0])
+                        after &= ~(gives | gives << WIDTH)
+                    v |= after
+                    for n in l.hands:
+                        v |= needed(n)
+                elif l.ret:
+                    v |= AT_END
+                v = v & ~(sets | sets << WIDTH) | reads
                 if v != live[i]:
                     live[i] = v
-                    again = again or bool(l.label)
-        out = {"": live[0] if steps else after_all}
-        for i, l in enumerate(steps):
-            v = live[i + 1] if l.falls else 0
-            if l.ret:
-                v |= after_all
-            if l.calls or l.indirect:
-                for n in l.calls + ((None,) if l.indirect else ()):
-                    out[n] = out.get(n, 0) | v
-                    r = needed(n)
-                    out[""] |= r | r << 33
+                    again = True
+        out = {}
+        for i, (_, _, l) in enumerate(blocks):
+            for n in l.hands:
+                out[n] = out.get(n, 0) | self.after_call(i)
         return out
-
-    def free_flags(self, wanted, after):
-        """The fields (0 to 7) and the carry (8) that can be variables. after: wanted_flags()"""
-        if any(l.catches for l in self.read):
-            return ()
-        kept = wanted | self.copied
-        for v in after.values():
-            kept |= v & FLAGS
-        changed = 0
-        for l in self.steps:
-            changed |= l.sets
-        return tuple(n for n in range(9) if changed & (field(n) if n < 8 else CARRY) and not kept & (field(n) if n < 8 else CARRY))
 
     def kept(self, refused=0):
         """{register: (lines that save it, lines that give it back)} for those that can be variables."""
@@ -478,7 +606,7 @@ class Text:
                 out[x] = ([n for n, _ in saves], back)
         return out
 
-    def rewrite(self, name, kept, check, keep_stores, free=()):
+    def rewrite(self, name, kept, check, keep_stores, wanted, needed, given):
         gone = collections.defaultdict(set)
         for x, (saves, back) in kept.items():
             for i in saves + back:
@@ -491,17 +619,36 @@ class Text:
             for t, n in order:
                 head.append(f"uint32_t was_r{n} = c->r[{n}]; c->r[{n}] = {mark[t, n]};" if t == "r" else
                             f"uint64_t was_f{n} = c->f[{n}].u; double was_ps{n} = c->ps1[{n}]; c->f[{n}].u = {mark[t, n]};")
-        head += [f"uint32_t cr_{n} = 0;" if n < 8 else "uint32_t ca = 0;" for n in free]
+        # the registers that nobody gives back, and the flags
+        mine = 0
+        if not any(l.catches for l in self.read):
+            mine = sum_of(l.named for l in self.read)
+        free = tuple(n for n in range(9) if mine & (field(n) if n < 8 else CARRY))
+        flagged = mine & FLAGS
+        first, gives, takes = self.exchanges(mine, wanted, needed, given)
+        first |= self.copied & mine
+        for t, n in (x for x, b in PLACE.items() if mine & b):
+            from_context = first & PLACE[t, n]
+            head.append(f"uint32_t r_{n} = {f'c->r[{n}]' if from_context else 0};" if t == "r" else
+                        f"__typeof__(c->f[0]) f_{n} = {f'c->f[{n}]' if from_context else '{0}'};" if t == "f" else
+                        f"double ps1_{n} = {f'c->ps1[{n}]' if from_context else 0};" if t == "ps1" else
+                        f"uint32_t ctr = {'c->ctr' if from_context else 0};")
+        head += [f"uint32_t cr_{n} = {f'c->cr >> {28 - 4 * n} & 0xFu' if first & field(n) else 0};" if n < 8 else
+                 f"uint32_t ca = {'c->xer_ca' if first & CARRY else 0};" for n in free]
         out = ["    " + " ".join(head)]
-        flagged = sum(field(n) if n < 8 else CARRY for n in free)
+        ends, k = {}, 0  # {line: the block that it ends}
+        for i, l in enumerate(self.read):
+            if l.jump or l.hands or i + 1 == len(self.read) or self.read[i + 1].label:
+                ends[i] = k
+                k += 1
         changed = sum(BIT[x] for x in kept)
 
         def plain(m):
-            x = ("r" if m[1] == "r" else "f", int(m[2]))
-            return m[0] if x not in kept else f"{m[1]}_{m[2]}"
+            n = int(m[2])
+            return f"{m[1]}_{n}" if ("r" if m[1] == "r" else "f", n) in kept or mine & PLACE.get((m[1], n), 0) else m[0]
 
         def paired(m):
-            return m[0] if ("f", int(m[2])) not in kept else f"psq_{m[1]}v(c, &f_{m[2]}.d, &ps1_{m[2]},"
+            return m[0] if ("f", int(m[2])) not in kept and not mine & PLACE.get(("f", int(m[2])), 0) else f"psq_{m[1]}v(c, &f_{m[2]}.d, &ps1_{m[2]},"
 
         for i, line in enumerate(self.code):
             if i in gone:
@@ -525,11 +672,24 @@ class Text:
                 for t, n in order:
                     out.append(f"    if (c->r[{n}] != {mark[t, n]}) ppc_saved_register(\"{name}\", {n}, 1); c->r[{n}] = was_r{n};" if t == "r" else
                                f"    if (c->f[{n}].u != {mark[t, n]}) ppc_saved_register(\"{name}\", {32 + n}, 1); c->f[{n}].u = was_f{n}; c->ps1[{n}] = was_ps{n};")
-            if self.read[i].used & changed:
-                line = re.sub(r"psq_(st|l)\(c, (\d+),", paired, re.sub(r"c->(r|f|ps1)\[(\d+)\]", plain, line))
-            if (self.read[i].reads | self.read[i].sets) & flagged:
+            l = self.read[i]
+            if l.used & changed or l.named & mine & ~FLAGS:
+                line = re.sub(r"psq_(st|l)\(c, (\d+),", paired, re.sub(r"c->(r|f|ps1)\[(\d+)\]", plain, line)).replace("c->ctr", "ctr")
+                if l.indexed and (some := l.named & mine & (l.sets if l.sets else l.reads) & TEMPS):  # a loop: lmw, stmw
+                    line = line + " " + get(some) if l.sets else line.replace("for (int i", put(some) + " for (int i", 1)
+            if (l.reads | l.sets) & flagged:
                 line = with_flags(line, free)
+            if mine and l.hands:
+                before = put(gives[ends[i]])
+                if "ppc_stack_jump(" in line and mine & PLACE["ctr", 0] and "c->ctr = ctr; " not in before:
+                    before += "c->ctr = ctr; "  # where a new task starts (longjmp.c)
+                back = get(takes[ends[i]])
+                line = HAND_ALL.sub(lambda m: before + m[0] + back, line)
+            elif l.ret and gives[ends[i]]:
+                line = re.sub(r"\breturn;", f"{{ {put(gives[ends[i]])}return; }}", line)
             out.append(line)
+        if self.read and self.read[-1].falls and not self.read[-1].hands and gives[-1]:
+            out.append("    " + put(gives[-1]))
         return "\n".join(self.lines[:self.first] + out + self.lines[self.last:])
 
 
@@ -601,58 +761,90 @@ def with_flags(line, free):
     return line.replace("c->xer_ca", "ca") if 8 in free else line
 
 
-def needed_flags(facts, natives=((), ())):
-    """{function: flags it needs}, None: a call by address. facts: (name, *Text.needed_flags()) of each"""
+def sum_of(sets):
+    found = 0
+    for x in sets:
+        found |= x
+    return found
+
+
+def put(places):
+    """C that gives these places' values to the context."""
+    out = "".join(f"c->{t}[{n}] = {t}_{n}; " if t != "ctr" else "c->ctr = ctr; " for (t, n), b in PLACE.items() if places & b)
+    out += "".join(f"cr_set(c, {n}, cr_{n}); " for n in range(8) if places & field(n))
+    return out + ("c->xer_ca = ca; " if places & CARRY else "")
+
+
+def get(places):
+    """C that takes them back from it."""
+    out = "".join(f" {t}_{n} = c->{t}[{n}];" if t != "ctr" else " ctr = c->ctr;" for (t, n), b in PLACE.items() if places & b)
+    out += "".join(f" cr_{n} = c->cr >> {28 - 4 * n} & 0xFu;" for n in range(8) if places & field(n))
+    return out + (" ca = c->xer_ca;" if places & CARRY else "")
+
+
+def needed_flags(facts, natives=((), (), {})):
+    """{function: what it needs}, None: a call by address. facts: (name, *Text.needed_flags()) of each"""
+    by_native = natives[2] if len(natives) > 2 else {}
     find = lambda n: n if n in needs else n + "_orig"  # noqa: E731
-    # (exception handlers never run: they work on registers that only the console has)
-    needs, callers = {None: FLOATS_FOLLOW}, collections.defaultdict(list)
+    needs, callers = {None: FLOATS_FOLLOW | ARGUMENTS}, collections.defaultdict(list)
     for name, need, _, bare in facts:
-        needs[name] = 0 if name.endswith("_orig") and name not in natives[1] or name in UNSEEN or bare else need
+        # (exception handlers never run: they work on registers that only the console has)
+        needs[name] = 0 if name.endswith("_orig") and name not in natives[1] else need & ~FLAGS if name in UNSEEN or bare else need
     named = {find(callee) for name, _, calls, _ in facts for callee, _ in calls if callee and callee != name}
     for name, _, calls, _ in facts:
         for callee, left in calls:
             if callee is None or find(callee) in needs:
                 callers[callee and find(callee)].append((name, left))
-    for name, _, _, _ in facts:
+            else:  # written by hand elsewhere
+                needs[name] |= left & by_native.get(callee, ARGUMENTS)
+    for name, _, _, bare in facts:
         if name not in named:
-            needs[None] |= needs[name]
+            needs[None] |= needs[name] & (ARGUMENTS if name in UNSEEN or bare else EVERYTHING)
+    for name, need in by_native.items():
+        if name + "_orig" in needs:
+            needs[name + "_orig"] |= need
     wave = [n for n, v in needs.items() if v]
     while wave:
         n = wave.pop()
         for up, left in callers[n]:
             more = needs[n] & left & ~needs[up]
-            if more and up not in UNSEEN:
+            if up in UNSEEN:
+                more &= ~FLAGS
+            if more:
                 needs[up] |= more
                 wave.append(up)
     for n in list(needs):
         if n and n.endswith("_orig"):
             needs.setdefault(n[:-5], needs[n])
-    return {n: v for n, v in needs.items() if v}
+    for n, need in by_native.items():
+        needs.setdefault(n, need)
+    return needs
 
 
 # (the console's thread switch, that the runtime's threads replace)
 UNSEEN = ("g_OSSaveContext", "g_OSLoadContext", "g_OSSaveContext_orig", "g_OSLoadContext_orig")
 
 
-def wanted_flags(facts):
-    """{function: flags its callers may read after it}. facts: (name, Text.wanted_flags()) of each"""
-    wanted, anywhere = collections.defaultdict(int), 0
-    calls = {name: [(n, v) for n, v in after.items() if n != ""] for name, after in facts}
+def wanted_flags(facts, natives=((), ())):
+    """{function: what its callers may read after it}. facts: (name, Text.wanted_flags()) of each"""
+    wanted, anywhere = collections.defaultdict(int, {n: TEMPS for n in natives[1]}), RESULTS
+    calls = {name: list(after.items()) for name, after in facts}
     wave = list(calls)
     while wave:
         name = wave.pop()
         for callee, v in calls.get(name, ()):
-            more = v & FLAGS | v >> 33 & (wanted[name] | anywhere)
+            direct, more = v & EVERYTHING, v & EVERYTHING | v >> WIDTH & (wanted[name] | anywhere)
             if callee is None:
-                if v & FLAGS & ~anywhere:  # of any function (but not what the callers of this one read: no code returns a flag so far)
-                    anywhere |= v & FLAGS
+                more = direct | more & ~FLAGS
+                if more & ~anywhere:
+                    anywhere |= more
                     wave = list(calls)
             else:
                 for n in (callee, callee + "_orig"):
                     if more & ~wanted[n]:
                         wanted[n] |= more
                         wave.append(n)
-    return {name: wanted[name] | anywhere for name in calls if wanted[name] | anywhere}
+    return {name: wanted[name] | anywhere for name in calls}
 
 
 def in_variables(bodies, natives=((), ()), mode=""):
@@ -665,16 +857,22 @@ def in_variables(bodies, natives=((), ()), mode=""):
     refused = refusals([(n, t.needs, t.saved, t.calls) for n, t in zip(names, texts)], natives)
     given = {n: t.given_flags() for n, t in zip(names, texts)}
     needs = needed_flags([(n, *t.needed_flags(given)) for n, t in zip(names, texts)], natives)
-    after = [t.wanted_flags(lambda n: needs.get(n, 0)) for t in texts]
-    return rewritten(names, bodies, texts, refused, mode, throws, after, wanted_flags(list(zip(names, after))))
+    needed, gives = lookups(needs, given)
+    wanted = wanted_flags([(n, t.wanted_flags(needed, gives)) for n, t in zip(names, texts)], natives)
+    return rewritten(names, bodies, texts, refused, mode, throws, wanted, needed, gives)
 
 
-def rewritten(names, bodies, texts, refused, mode, throws, after, wanted):
+def lookups(needs, given):
+    """What a call needs and gives, for a function's name: all the arguments for one that is not known."""
+    return lambda n: needs.get(n, ARGUMENTS), lambda n: given.get(n, 0)
+
+
+def rewritten(names, bodies, texts, refused, mode, throws, wanted, needed, given):
     out, count = [], 0
-    for name, body, t, no, a in zip(names, bodies, texts, refused, after):
-        kept, free = t.kept(no), t.free_flags(wanted.get(name, 0), a)
+    for name, t, no in zip(names, texts, refused):
+        kept = t.kept(no)
         count += len(kept)
-        out.append(t.rewrite(name, kept, mode == "check", throws, free) if kept or free else body)
+        out.append(t.rewrite(name, kept, mode == "check", throws, wanted.get(name, RESULTS), needed, given))
     return out, count
 
 

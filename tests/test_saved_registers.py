@@ -28,7 +28,7 @@ between = small("between", "c->lr = 0x80001004u; g_piece(c);")
 plain = body("plain", "c->lr = 0x80001004u; g_leaf(c);")
 
 text, n = in_variables([plain, leaf])
-assert n == 1 and "r_31 = c->r[3];" in text[0] and "c->r[31]" not in text[0] and "+ (uint32_t)12" not in text[0]
+assert n == 1 and "r_31 = r_3;" in text[0] and "c->r[31]" not in text[0] and "+ (uint32_t)12" not in text[0]
 assert in_variables([plain, leaf], mode="console") == ([plain, leaf], 0)
 checked = in_variables([plain, leaf], mode="check")[0][0]
 assert checked.count("ppc_saved_register(") == 2 and "st32(c->r[1] + (uint32_t)12, was_r31);" in checked
@@ -63,4 +63,21 @@ helper = [plain.replace("{ uint32_t ea = c->r[1] + (uint32_t)12; " + what + " }"
           "{ uint32_t ea = c->r[11] + (uint32_t)-4; " + what + " }") for what in ("st32(ea, c->r[31]);", "c->r[31] = ld32(ea);")]
 both = helper[0].replace("{ uint32_t ea = c->r[1] + (uint32_t)12; c->r[31] = ld32(ea); }", helper[1].split("st32(ea, c->r[31]); }")[1].split("c->lr = 0x80001004u; g_leaf(c);\n")[1].split("\n    /*80001000*/ c->r[1]")[0].strip()[len("/*80001000*/ "):])
 assert kept(both, leaf) == 1  # _savegpr_31, _restgpr_31
+# a new coroutine starts at the context's ctr (runtime/longjmp.c)
+switch = small("switch", "c->ctr = c->r[0];", "ppc_stack_jump(c, c->ctr, 1, entry_sp, entry_lr); return;")
+switch = in_variables([switch])[0][0]
+assert "ctr = r_0;" in switch and switch.index("c->ctr = ctr;") < switch.index("ppc_stack_jump(c, ctr, 1")
+# what only its callers read is given back, and nothing else
+second = small("second", "c->r[3] = 0 + 1u;", "c->r[11] = 0 + 2u;", "c->r[12] = 0 + 3u;")
+first = small("first", "c->lr = 0x80001004u; g_second(c);", "c->r[3] = c->r[3] + c->r[11];")
+first, second = in_variables([first, second])[0]
+assert "c->r[11] = r_11;" in second and "c->r[12] = " not in second and "r_11 = c->r[11];" in first.split("g_second(c);")[1]
+# a native reached by its address: its arguments are given, whatever they are for
+pointed = in_variables([small("pointed", "c->r[5] = 0 + 1u;", "c->r[11] = 0 + 2u;", "ppc_call_indirect(c, c->ctr);")])[0][0]
+assert "c->r[5] = r_5;" in pointed.split("ppc_call_indirect")[0] and "c->r[11] = " not in pointed
+# a function that gives cr3 back as it found it needs its caller's: it does not set it
+keeps = small("keeps", "c->r[12] = c->cr;", "cmp_u(c, 3, c->r[3], 0x1u);", "c->cr = (c->cr & 0xFFF0FFFFu) | (c->r[12] & 0x000F0000u);")
+calls = small("calls", "cmp_u(c, 3, c->r[4], 0x2u);", "c->lr = 0x80001004u; g_keeps(c);", "c->r[3] = cr_bit(c, 12);")
+calls = in_variables([calls, keeps])[0][0]
+assert "cr_set(c, 3, cr_3);" in calls.split("g_keeps(c);")[0].split("cmp_uv")[1] and "cr_3 = c->cr >> 16" in calls.split("g_keeps(c);")[1]
 print("saved registers: ok")

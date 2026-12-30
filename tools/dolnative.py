@@ -23,6 +23,7 @@ ENGINE, VERSION = os.path.join(ROOT, "engine"), os.path.join(ROOT, "version.txt"
 PACKAGED = os.path.isdir(ENGINE)  # the package for players: the engine and the compiler come with it (tools/package.py)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import disc  # noqa: E402
+import pc  # noqa: E402
 import port_symbols  # noqa: E402
 from texts import T  # noqa: E402
 
@@ -267,10 +268,7 @@ def unpack(path, cache):
 
 def compile_jobs():
     """How many files are compiled at once: about 1 GB of memory each, and never more than the processor's threads."""
-    import ctypes
-    memory = (ctypes.c_uint64 * 8)(64)  # MEMORYSTATUSEX: its size first, then the whole memory
-    ctypes.windll.kernel32.GlobalMemoryStatusEx(memory)
-    return max(1, min(getattr(os, "process_cpu_count", os.cpu_count)() or 1, memory[1] >> 30))
+    return max(1, min(pc.processors(), pc.memory()[0] >> 30))
 
 
 def dolphin_tool():
@@ -310,8 +308,9 @@ def plain_iso(path, cache):
     return iso
 
 
-def step(title, cmd, env=None, log=None, crashed=None):
-    """crashed: what the log says of a tool that crashed; the command is then run once more (a build goes on where it was)"""
+def step(title, cmd, env=None, log=None, crashed=None, cache=None):
+    """crashed: what the log says of a tool that crashed; the command is then run once more (a build goes on where it was),
+    without the linker's cache: the crash may have left a file of it cut short"""
     t = time.time()
     print(f"{title}...", flush=True)
     for last in (not crashed, True):
@@ -324,6 +323,8 @@ def step(title, cmd, env=None, log=None, crashed=None):
             said.seek(start)
             if not crashed.search(said.read().decode("utf-8", "replace")):
                 break
+        if cache:
+            shutil.rmtree(cache, ignore_errors=True)
     if r.returncode:
         free = shutil.disk_usage(os.environ["LOCALAPPDATA"]).free >> 20
         sys.exit(f"{title} failed (exit {r.returncode})" + (f": see {log}" if log else "")
@@ -332,6 +333,8 @@ def step(title, cmd, env=None, log=None, crashed=None):
 
 
 def host_cpu_profile():
+    if os.environ.get("DOLN_CPU") in ("sse2", "avx2", "avx512"):  # a game for an older processor than this one, to test it
+        return os.environ["DOLN_CPU"]
     # Use the same feature requirements as direct CMake builds. Older caches required AVX2 + FMA.
     llvm = llvm_bin()
     if not llvm:  # msvc_env() then compiles with the one Visual Studio ships: the same one answers here
@@ -659,7 +662,8 @@ def main():
             with open(stamp_file, "w") as f:
                 f.write(stamp)
         import engine
-        step("compilation", ["cmake", "--build", build], env=env, log=log, crashed=engine.CRASHED)
+        with engine.whole_cache(os.path.join(build, "ltocache")):
+            step("compilation", ["cmake", "--build", build], env=env, log=log, crashed=engine.CRASHED, cache=os.path.join(build, "ltocache"))
         for f in glob.glob(os.path.join(build, "*.exe")) + glob.glob(os.path.join(build, "*.dll")) + glob.glob(os.path.join(build, "*.pdb")):
             install(f, game)
         for f in glob.glob(os.path.join(ROOT, "runtime", "data", "*")):  # replacement IPL fonts and their license

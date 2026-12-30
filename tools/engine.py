@@ -6,6 +6,7 @@ compile_game() is what a player's PC runs: clang-cl and lld-link alone, no Windo
 """
 import argparse
 import concurrent.futures
+import contextlib
 import glob
 import hashlib
 import os
@@ -13,6 +14,8 @@ import re
 import shutil
 import subprocess
 import sys
+
+import pc
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # the C library as translated code calls it, by itself or through the compiler
@@ -35,15 +38,31 @@ DATA = "ppc_sprs ppc_rel_bases ppc_late ppc_catch_pc ppc_last_native ppc_efb ppc
 CRASHED = re.compile(r"PLEASE submit a bug report|Access violation|Exception Code: 0x|command failed due to signal|0xC00000", re.I)
 
 
-def run_tool(cmd):
-    """(its exit code, what it said), after a second try if it crashed"""
+def run_tool(cmd, cache=None):
+    """(its exit code, what it said), after a second try if it crashed, without the files it was then writing in its cache"""
     said = ""
-    for _ in range(2):
+    for again in (False, True):
+        if again and cache:
+            shutil.rmtree(cache, ignore_errors=True)
         r = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
         said += r.stdout + r.stderr
         if not r.returncode or not (r.returncode & 0xC0000000 or CRASHED.search(r.stdout + r.stderr)):
             break
     return r.returncode, said
+
+
+@contextlib.contextmanager
+def whole_cache(folder):
+    """Around a link that keeps its optimised files in this folder. Killed while it writes one (window closed, PC turned off),
+    lld leaves it cut short, and every later link took it as it was: "undefined symbol", whatever was built again. A link that
+    did not come to its end leaves a mark, and the next one starts with an empty folder."""
+    mark = folder + ".used"
+    if os.path.exists(mark):
+        shutil.rmtree(folder, ignore_errors=True)
+    os.makedirs(os.path.dirname(mark), exist_ok=True)
+    open(mark, "w").close()
+    yield
+    os.remove(mark)
 
 
 def symbols(nm, files):
@@ -185,12 +204,13 @@ def compile_game(engine, cpu, gen, game, llvm, log, jobs):
         answers = os.path.join(obj, "link.rsp")
         with open(answers, "w", encoding="utf-8") as f:
             f.write("\n".join(f'"{o}"' for o in objs))
-        code, said = run_tool([link, "/nologo", "/dll", "/nodefaultlib", "/entry:DllMain", "/opt:ref", f"/opt:lldltojobs={max(1, jobs // 2)}",
-                            f"/lldltocache:{os.path.join(obj, 'lto')}", f"/out:{os.path.join(game, 'game.dll.new')}",
-                            "/noimplib", f"@{answers}", os.path.join(engine, "engine.lib")])
-        out.write(said)
-        if code:
-            sys.exit(f"link failed: see {log}")
+        with whole_cache(os.path.join(obj, "lto")):
+            code, said = run_tool([link, "/nologo", "/dll", "/nodefaultlib", "/entry:DllMain", "/opt:ref", f"/opt:lldltojobs={pc.link_jobs(pc.processors(), pc.memory()[0])}",
+                                   f"/lldltocache:{os.path.join(obj, 'lto')}", f"/out:{os.path.join(game, 'game.dll.new')}",
+                                   "/noimplib", f"@{answers}", os.path.join(engine, "engine.lib")], os.path.join(obj, "lto"))
+            out.write(said)
+            if code:
+                sys.exit(f"link failed: see {log}")
     return os.path.join(game, "game.dll.new")
 
 

@@ -1,4 +1,5 @@
 """Nintendo RARC archives (optionally Yaz0-compressed): files by path, e.g. "rels/mmem/d_a_andsw.rel"."""
+import re
 import struct
 
 
@@ -39,13 +40,46 @@ def sacomp(data):
     return bytes(out)
 
 
+# What the 8 bits of a byte of Yaz0 announce: how many bytes to take as they are, 0 for each copy
+RUNS = [tuple(len(run) if run[0] == "1" else 0 for run in re.findall("1+|0", f"{code:08b}")) for code in range(256)]
+
+
 def yaz0(data):
     """Decompress Yaz0 data (returns it unchanged if it is not Yaz0)."""
     if data[:4] != b"Yaz0":
         return data
     size = struct.unpack_from(">I", data, 4)[0]
-    out = bytearray(size)
-    src, dst = 16, 0
+    out = bytearray()
+    src = 16
+    while len(out) <= size - 8 * 0x111:  # whole groups, by pieces; the last ones byte by byte, below
+        runs = RUNS[data[src]]
+        src += 1
+        for run in runs:
+            if run:
+                out += data[src:src + run]
+                src += run
+                continue
+            b1 = data[src]
+            dist = ((b1 & 0x0F) << 8 | data[src + 1]) + 1
+            src += 2
+            n = b1 >> 4
+            if n:
+                n += 2
+            else:
+                n = data[src] + 0x12
+                src += 1
+            start = len(out) - dist
+            if start < 0:  # before the beginning: zeros
+                for at in range(start, start + n):
+                    out.append(out[at] if at >= 0 else 0)
+            elif dist >= n:
+                out += out[start:start + n]
+            else:  # the copy overlaps its own output: what it starts with, again and again
+                out += (out[start:] * (n // dist + 1))[:n]
+    if src > len(data):
+        raise IndexError("Yaz0 data cut short")
+    dst = len(out)
+    out += bytes(size - dst)
     while dst < size:
         code = data[src]
         src += 1
@@ -68,7 +102,7 @@ def yaz0(data):
                 n += 2
             start = dst - dist
             for k in range(n):  # copies may overlap their own output
-                out[dst + k] = out[start + k]
+                out[dst + k] = out[start + k] if start + k >= 0 else 0
             dst += n
     return bytes(out)
 
@@ -215,6 +249,25 @@ def _selftest():
     assert yaz0(b"Yaz0" + struct.pack(">I", 6) + bytes(8) + b"\xff" + b"abcdef") == b"abcdef"
     # "ab" then a back-reference of 4 bytes at distance 2: "ababab"
     assert yaz0(b"Yaz0" + struct.pack(">I", 6) + bytes(8) + b"\xc0ab\x20\x01") == b"ababab"
+    # the same through the whole groups: literals, copies far, near, over themselves, long, and from before the beginning
+    text = bytes(range(250)) * 20
+    packed = b"".join(b"\xff" + text[i:i + 8] for i in range(0, 4000, 8)) + b"\x10\x01\xf3\x00\x00\x00\xee\x20\x04a\x5f\x9f\x00\x63\x01\x10\x00\x30\x01"
+    whole = bytearray(text[:4000])
+    for dist, n in ((0x1F4, 0x12), (1, 0x100), (5, 4)):
+        for _ in range(n):
+            whole.append(whole[-dist])
+    whole += b"a"
+    for dist, n in ((0xFA0, 7), (0x64, 0x13), (1, 3), (2, 5)):
+        for _ in range(n):
+            whole.append(whole[-dist])
+    long = b"Yaz0" + struct.pack(">I", len(whole) + 4000) + bytes(8) + packed + b"".join(b"\xff" + text[i:i + 8] for i in range(0, 4000, 8))
+    assert yaz0(long) == bytes(whole) + text[:4000]
+    for cut in (17, 3000, len(long) - 1):
+        try:
+            yaz0(long[:cut])
+        except IndexError:
+            continue
+        raise AssertionError(cut)
 
 
 _selftest()
