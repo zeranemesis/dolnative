@@ -41,6 +41,11 @@ int main(void) {
           "the step under each resolution");
     check(fit_small_pc(4, 16ull << 30, 0) && fit_small_pc(16, 16ull << 30, 1) && fit_small_pc(8, 4ull << 30, 0), "small PCs");
     check(!fit_small_pc(8, 0x1F0000000ull, 0) && !fit_small_pc(24, 64ull << 30, 0), "the others");
+    DWORD_PTR ours, whole;
+    GetProcessAffinityMask(GetCurrentProcess(), &ours, &whole);
+    const DWORD_PTR one = ours & (0 - ours), two = one | ((ours ^ one) & (0 - (ours ^ one)));
+    check(fit_processors() == __builtin_popcountll(ours), "every processor of this PC");
+    if (two != one && SetProcessAffinityMask(GetCurrentProcess(), two)) check(fit_processors() == 2, "a program held to two processors");
     if (!failed) puts("Fitted resolution checks passed");
     return failed;
 }

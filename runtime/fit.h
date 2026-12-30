@@ -2,6 +2,20 @@
    card second after second, the picture is drawn one step smaller, for this session only. When a step changed nothing (the
    processor was the slow one), it is taken back and nothing more is tried. tests/test_fit.c */
 #pragma once
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
+/* the processors this program may use: SDL and Windows count those of the PC, also for a game held to two of them */
+static inline int fit_processors(void) {
+    DWORD_PTR ours = 0, whole = 0;
+    if (GetProcessAffinityMask(GetCurrentProcess(), &ours, &whole) && ours) return __builtin_popcountll(ours);
+    return (int)GetActiveProcessorCount(ALL_PROCESSOR_GROUPS); /* threads in several groups of 64: no mask */
+}
 
 /* a PC that may not keep up: its choice is "automatic" */
 static inline int fit_small_pc(unsigned threads, unsigned long long memory, int integrated) {
