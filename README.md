@@ -39,17 +39,21 @@ regardés, surtout par des contrôles automatiques. Les défauts connus restants
   Colosseum, Nintendo Puzzle Collection, Sonic Adventure DX, Sonic Adventure 2 Battle, Sonic Heroes (affichage en 16:9),
   Sonic Riders, Sonic Mega Collection (son), Soulcalibur II, Viewtiful Joe 1, 2 et Red Hot Rumble, Spyro: A Hero's Tail,
   The Legend of Spyro: A New Beginning, Dragon Ball Z: Sagas, Crazy Taxi, Street Hoops, Street Racing Syndicate, Space
-  Raiders, Ace Golf.
+  Raiders, Ace Golf, Capcom vs. SNK 2 EO (menus et combat ; bords prolongés sur les menus en 16:9). Bomberman
+  Generation (les cartes des six mondes, sauf la dernière qui reste sur « Loading » ; ni les combats ni les mini-jeux).
+  Les éditions américaines de Mario Party 4 et 5 ont aussi été parcourues.
 - **Joués sur leur début, pas encore parcourus en entier :** Pikmin 1 et 2 (plusieurs zones), Animal Crossing (jusqu'au
   village), Pokémon XD (jusqu'au premier combat ; petits défauts en 16:9), Billy Hatcher, Harry Potter, Astérix &
-  Obélix XXL (deux arrêts d'une seconde).
+  Obélix XXL (deux arrêts d'une seconde), Chibi-Robo! (début du tutoriel), Call of
+  Duty: Finest Hour (disque français, début de la première mission, sans combat).
 - **Démarrent, pas encore parcourus en entier :** Baten Kaitos, Skies of Arcadia, Harvest Moon, Donkey Konga 1 à 3, Super
   Monkey Ball 1, 2 et Adventure, Mario Superstar Baseball, Crash Nitro Kart, SSX Tricky, 3 et On Tour, Spider-Man 1 et 2,
-  Pac-Man World 2 et 3, Puyo Pop Fever, Bomberman Generation, Jetters et Land 2, Dragon Ball Z: Budokai 1 et 2,
+  Pac-Man World 2 et 3, Puyo Pop Fever, Bomberman Jetters et Land 2, Dragon Ball Z: Budokai 1 et 2,
   Sonic Gems Collection, et d'autres.
 - **En partie :** The Legend of Zelda: Collector's Edition (les deux Zelda de la NES, l'essai de Wind Waker et les films ;
   pas Ocarina of Time ni Majora's Mask).
-- **Ne marchent pas encore :** Super Mario Sunshine américain, Doshin the Giant.
+- **Ne marchent pas encore :** Super Mario Sunshine américain, Doshin the Giant, Call of Duty 2: Big Red One (films et
+  chargement des missions, puis arrêt au moment de commencer à jouer).
 
 Les éditions essayées sont surtout européennes. Une autre édition du même jeu peut ne pas démarrer.
 Les jeux sur deux disques ne peuvent pas encore changer de disque pendant la partie.

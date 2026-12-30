@@ -1,4 +1,5 @@
 # Bomberman Generation (GBGP7D)
+# Vu : cartes 1110 a 6510 (zones 0 a 36). 6610 reste sur "Loading..." et la suite de la liste echoue apres elle : --to 36
 # 8035B0D4 = programme suivant (numeros ecrits dans /sys/system.ini : 1 titre, 12 combat demo, 22 jeu normal...)
 # 800FF3C4(carte, point) = MAP JUMP du menu de debogage ; 8035BF78 = carte chargee
 mash32 8035B0D4 1 60 start 6/a 6
