@@ -1,4 +1,4 @@
-"""A compiler that crashes is run once more, one that finds an error is not."""
+"""A compiler that crashes is run once more, one that finds an error is not; the files of a link that was cut are not used."""
 import os
 import sys
 import tempfile
@@ -31,4 +31,23 @@ with tempfile.TemporaryDirectory() as d:
         except SystemExit:
             done = False
         assert done == passes and os.path.getsize(count) == runs, i
+
+    cache = os.path.join(d, "ltocache")
+
+    def link(comes_to_its_end=True):
+        """what a link finds in its cache, one more file each time"""
+        with engine.whole_cache(cache):
+            found = len(os.listdir(cache)) if os.path.isdir(cache) else 0
+            os.makedirs(cache, exist_ok=True)
+            open(os.path.join(cache, str(found)), "w").close()
+            if not comes_to_its_end:
+                sys.exit("cut")
+        return found
+
+    assert [link(), link(), link()] == [0, 1, 2]
+    try:
+        link(False)
+    except SystemExit:
+        pass
+    assert [link(), link()] == [0, 1]
 print("retry: ok")

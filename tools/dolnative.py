@@ -659,7 +659,8 @@ def main():
             with open(stamp_file, "w") as f:
                 f.write(stamp)
         import engine
-        step("compilation", ["cmake", "--build", build], env=env, log=log, crashed=engine.CRASHED)
+        with engine.whole_cache(os.path.join(build, "ltocache")):
+            step("compilation", ["cmake", "--build", build], env=env, log=log, crashed=engine.CRASHED)
         for f in glob.glob(os.path.join(build, "*.exe")) + glob.glob(os.path.join(build, "*.dll")) + glob.glob(os.path.join(build, "*.pdb")):
             install(f, game)
         for f in glob.glob(os.path.join(ROOT, "runtime", "data", "*")):  # replacement IPL fonts and their license
