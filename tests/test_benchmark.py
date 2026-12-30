@@ -196,16 +196,20 @@ class NativeLauncher(unittest.TestCase):
         build = self.root / "dolnative" / "build"
         build.mkdir()
         (build / "cpu-profile.txt").write_text("avx2")
-        with mock.patch.dict(os.environ, LOCALAPPDATA=str(self.root)), \
-                mock.patch.object(sys, "argv", ["dolnative", str(self.iso), "--relink", "--no-run"]), \
-                mock.patch.object(dolnative.disc, "dol_bytes", return_value=b"test"), \
-                mock.patch.object(dolnative, "other_programs", return_value={}), \
-                mock.patch.object(dolnative, "host_cpu_profile", return_value="avx2"), \
-                mock.patch.object(dolnative, "msvc_env", return_value={}), \
-                mock.patch.object(dolnative, "step") as step:
-            dolnative.main()
-        self.assertEqual([call.args[0] for call in step.call_args_list], ["configuration", "compilation"])
-        self.assertIn(f"-DGEN_DIR={self.game / 'gen2'}", step.call_args_list[0].args[1])
+        # a new build folder is configured twice (CMake writes its first build file another way), the next times once
+        for configured in (2, 1):
+            with mock.patch.dict(os.environ, LOCALAPPDATA=str(self.root)), \
+                    mock.patch.object(sys, "argv", ["dolnative", str(self.iso), "--relink", "--no-run"]), \
+                    mock.patch.object(dolnative.disc, "dol_bytes", return_value=b"test"), \
+                    mock.patch.object(dolnative, "other_programs", return_value={}), \
+                    mock.patch.object(dolnative, "host_cpu_profile", return_value="avx2"), \
+                    mock.patch.object(dolnative, "msvc_env", return_value={}), \
+                    mock.patch.object(dolnative, "step") as step:
+                dolnative.main()
+            self.assertEqual([call.args[0] for call in step.call_args_list], ["configuration"] * configured + ["compilation"])
+            for call in step.call_args_list[:configured]:
+                self.assertIn(f"-DGEN_DIR={self.game / 'gen2'}", call.args[1])
+            (build / "build.ninja").touch()
 
 
 if __name__ == "__main__":

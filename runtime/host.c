@@ -343,7 +343,9 @@ static DWORD WINAPI watchdog(void* arg) {
 
 /* DOLN_PROFILE: samples the game thread every millisecond; every 10 s prints the most frequent host
    addresses, where the time is spent ("self") and the frames it is spent under ("total"), as module +
-   offset for llvm-symbolizer. */
+   offset for llvm-symbolizer.
+   DOLN_PROFILE_BUSY=1: samples taken while the thread waits are left out, the percentages are of its work.
+   DOLN_PROFILE_THREAD=other: the busiest of the other threads instead (the one that hands the images to Dawn). */
 typedef struct { uint64_t addr; unsigned self, total; } Sample;
 static Sample samples[1 << 16];
 static void count(uint64_t a, int self) {
@@ -421,13 +423,41 @@ static void profile_report(unsigned n) {
     }
     fprintf(stderr, "profile: %u samples\n", frames);
     if (!frames) return;
+    char buf[200];
     qsort(fn_samples, fn_count, sizeof(FnSample), by_fn_self);
     for (int i = 0; i < 30 && i < fn_count; i++)
         fprintf(stderr, "  profile self %5.1f%% %s\n", 100.0 * fn_samples[i].self / frames, fn_samples[i].name);
+    for (int i = 0; i < 24; i++) { /* the instructions themselves, for llvm-objdump */
+        unsigned best = 0;
+        for (unsigned k = 1; k < (1u << 16); k++) if (samples[k].self > samples[best].self) best = k;
+        if (!samples[best].self) break;
+        fn_name(samples[best].addr, buf, sizeof buf);
+        HMODULE mod = NULL;
+        GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)samples[best].addr, &mod);
+        fprintf(stderr, "  profile at %5.1f%% %s 0x%llx\n", 100.0 * samples[best].self / frames, buf, (unsigned long long)(samples[best].addr - (uintptr_t)mod));
+        samples[best].self = 0;
+    }
     qsort(fn_samples, fn_count, sizeof(FnSample), by_fn_total);
     for (int i = 0; i < 40 && i < fn_count; i++)
         fprintf(stderr, "  profile total %5.1f%% %s\n", 100.0 * fn_samples[i].total / frames, fn_samples[i].name);
     (void)n;
+}
+/* the thread of this program, other than the game's and the caller's, that worked most so far */
+static HANDLE busiest_other(void) {
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0), best = NULL;
+    THREADENTRY32 e = {sizeof e};
+    ULONG64 most = 0;
+    for (BOOL more = Thread32First(snap, &e); more; more = Thread32Next(snap, &e)) {
+        if (e.th32OwnerProcessID != GetCurrentProcessId() || e.th32ThreadID == GetCurrentThreadId() || e.th32ThreadID == GetThreadId(game_thread)) continue;
+        HANDLE t = OpenThread(THREAD_ALL_ACCESS, FALSE, e.th32ThreadID);
+        ULONG64 cycles = 0;
+        if (t && QueryThreadCycleTime(t, &cycles) && cycles > most) {
+            if (best) CloseHandle(best);
+            best = t, most = cycles;
+        } else if (t) CloseHandle(t);
+    }
+    CloseHandle(snap);
+    return best;
 }
 static DWORD WINAPI profiler(void* arg) {
     (void)arg;
@@ -443,12 +473,32 @@ static DWORD WINAPI profiler(void* arg) {
     QueryPerformanceFrequency(&hz);
     LONGLONG threshold = after ? (LONGLONG)(atof(after) * hz.QuadPart / 1000.) : 0;
     extern volatile LONGLONG vi_profile_present;
+    const int busy = getenv("DOLN_PROFILE_BUSY") != NULL;
+    HANDLE thread = getenv("DOLN_PROFILE_THREAD") ? busiest_other() : NULL;
+    if (!thread) thread = game_thread;
+    /* not at each tick: the game's own waits end at the ticks too, and their code was then seen far more than it runs */
+    HANDLE timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+    uint64_t seed = 88172645463325252ull;
     for (unsigned n = 1;; n++) {
-        Sleep(1);
-        SuspendThread(game_thread);
+        seed ^= seed << 13, seed ^= seed >> 7, seed ^= seed << 17;
+        LARGE_INTEGER due;
+        due.QuadPart = -(LONGLONG)(5000 + seed % 10007); /* 0.5 to 1.5 ms */
+        if (timer && SetWaitableTimer(timer, &due, 0, NULL, NULL, FALSE)) WaitForSingleObject(timer, INFINITE);
+        else Sleep(1);
+        SuspendThread(thread);
         CONTEXT ctx = {0};
         ctx.ContextFlags = CONTEXT_FULL;
-        GetThreadContext(game_thread, &ctx);
+        GetThreadContext(thread, &ctx);
+        if (busy && ctx.Rip) { /* in a system call (syscall; ret): most are waits */
+            static HMODULE nt;
+            if (!nt) nt = GetModuleHandleA("ntdll.dll");
+            static uint64_t waits[8];
+            if (!waits[0]) {
+                static const char* const names[] = {"NtWaitForSingleObject", "NtWaitForMultipleObjects", "NtDelayExecution", "NtWaitForAlertByThreadId", "NtRemoveIoCompletion", "NtWaitForWorkViaWorkerFactory", "NtWaitForKeyedEvent"};
+                for (int i = 0; i < 7; i++) waits[i] = (uint64_t)(uintptr_t)GetProcAddress(nt, names[i]);
+            }
+            for (int i = 0; i < 7; i++) if (waits[i] && ctx.Rip - waits[i] < 32) ctx.Rip = 0;
+        }
         if (threshold > 0) {
             LARGE_INTEGER now;
             QueryPerformanceCounter(&now);
@@ -466,7 +516,7 @@ static DWORD WINAPI profiler(void* arg) {
             RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, ctx.Rip, fn, &ctx, &handler, &frame, NULL);
         }
         } __except (EXCEPTION_EXECUTE_HANDLER) {}
-        ResumeThread(game_thread);
+        ResumeThread(thread);
         if (n % 8000) continue; /* ~10 s with Sleep's granularity */
         profile_report(n);
         memset(samples, 0, sizeof samples);

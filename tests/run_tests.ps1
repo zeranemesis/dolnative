@@ -41,6 +41,10 @@ python -B "$root\tests\test_zone_audit.py"
 if ($LASTEXITCODE) { exit 1 }
 python -B "$root\tests\test_translate.py"
 if ($LASTEXITCODE) { exit 1 }
+python -B "$root\tests\test_size_names.py"
+if ($LASTEXITCODE) { exit 1 }
+python -B "$root\tests\test_rel_modules.py"
+if ($LASTEXITCODE) { exit 1 }
 python -B "$root\tests\test_saved_registers.py"
 if ($LASTEXITCODE) { exit 1 }
 python "$root\tests\test_pipe.py"
@@ -86,6 +90,18 @@ if (Test-Path "$root\extern\aurora\lib\gfx\copy_history.hpp") { # the patch is a
     clang-cl /nologo /std:c++20 /EHsc /O2 /utf-8 "$root\tests\test_copy_history.cpp" "/Fe$out\copy_history.exe" "/Fo$out\\"
     if ($LASTEXITCODE) { exit 1 }
     & "$out\copy_history.exe"
+    if ($LASTEXITCODE) { exit 1 }
+}
+if (Test-Path "$root\extern\aurora\lib\gfx\copy_encode.hpp") {
+    clang-cl /nologo /std:c++20 /EHsc /O2 /utf-8 -DTARGET_PC "/I$root\extern\aurora\include" "$root\tests\test_copy_encode.cpp" "/Fe$out\copy_encode.exe" "/Fo$out\\"
+    if ($LASTEXITCODE) { exit 1 }
+    & "$out\copy_encode.exe"
+    if ($LASTEXITCODE) { exit 1 }
+}
+if (Test-Path "$root\extern\aurora\lib\gx\layout_key.hpp") {
+    clang-cl /nologo /std:c++20 /EHsc /O2 /utf-8 -DTARGET_PC "/I$root\extern\aurora\include" "$root\tests\test_layout_key.cpp" "/Fe$out\layout_key.exe" "/Fo$out\\"
+    if ($LASTEXITCODE) { exit 1 }
+    & "$out\layout_key.exe"
     if ($LASTEXITCODE) { exit 1 }
 }
 clang-cl /nologo /std:c++20 /EHsc /O2 /utf-8 -D_CRT_SECURE_NO_WARNINGS "$root\tests\test_card.cpp" "/Fe$out\card.exe" "/Fo$out\\"
