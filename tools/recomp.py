@@ -8,6 +8,7 @@ Usage: python recomp.py main.dol functions.map out_dir [--symbols symbols.txt]
   symbols.txt  : decomp-toolkit symbols, used for jumptable_* objects
 """
 import argparse
+import array
 import collections
 import hashlib
 import io
@@ -36,19 +37,43 @@ def mask(mb, me):
 class Image:
     def __init__(self):
         self.segs = []  # (addr, bytes)
+        self.base = self.size = 0  # the segment read last, as words
 
     def add(self, addr, data):
         self.segs.append((addr, data))
         self.sorted = None
+        self.size = 0
 
     def word(self, addr):
+        k = addr - self.base  # nearly always in the same segment as the last one
+        if 0 <= k < self.size and not k & 3:
+            return self.words[k >> 2]
+        return self.find(addr)
+
+    def find(self, addr):
         if not getattr(self, "sorted", None):  # thousands of segments with Camelot's modules: found by bisection
             self.sorted = sorted(self.segs, key=lambda s: s[0])
             self.bases = [b for b, _ in self.sorted]
+            self.read = {}
         k = bisect.bisect_right(self.bases, addr) - 1  # segments do not overlap
-        if k >= 0 and addr < self.bases[k] + len(self.sorted[k][1]) - 3:
-            return struct.unpack_from(">I", self.sorted[k][1], addr - self.bases[k])[0]
-        return None
+        if k < 0 or addr >= self.bases[k] + len(self.sorted[k][1]) - 3:
+            return None
+        base, data = self.sorted[k]
+        if (addr - base) & 3:
+            return struct.unpack_from(">I", data, addr - base)[0]
+        if k not in self.read:
+            self.read[k] = array.array("I", bytes(data[:len(data) & ~3]))
+            self.read[k].byteswap()
+        self.base, self.size, self.words = base, len(data) & ~3, self.read[k]
+        return self.words[(addr - base) >> 2]
+
+    def span(self, start, end):
+        """The words from start to end, None where there is none."""
+        self.word(start)
+        k = start - self.base
+        if 0 <= k <= self.size - (end - start) and not k & 3:
+            return self.words[k >> 2:(k + end - start + 3) >> 2]
+        return [self.word(a) for a in range(start, end, 4)]
 
 
 def load_dol(path):
@@ -102,12 +127,17 @@ Reloc = collections.namedtuple("Reloc", "type module section addend target")
 R_ADDR32, R_ADDR16_LO, R_ADDR16_HI, R_ADDR16_HA, R_REL24 = 1, 4, 5, 6, 10
 
 
+# opcodes whose C needs neither the place nor the function: not the branches, traps, system instructions and lis
+ALONE = frozenset([4, 7, 8, 10, 11, 12, 13, 14, 20, 21, 23, *range(24, 30), *range(32, 58), 59, 60, 61, 63])
+
+
 class Recompiler:
     def __init__(self, img, funcs, jumptables, setjmp_names=(), code_relocs=None):
         """jumptables: lists of target addresses; code_relocs: {instruction address: Reloc} (RELs)."""
         self.img = img
         self.trace = None  # regex: matching functions print their name on entry (--trace)
         self.setjmp_names = set(setjmp_names)
+        self.same = {}  # instruction: its C (insn)
         self.code_relocs = code_relocs or {}
         self.funcs = funcs
         self.by_addr = {f.addr: f for f in funcs}
@@ -378,6 +408,18 @@ class Recompiler:
         return w, f
 
     def insn(self, fn, addr, w):
+        """The C of one instruction. Most depend on their 32 bits alone, and the same ones come back all the time."""
+        if addr in self.code_relocs:
+            return self.translate(fn, addr, w)
+        code = self.same.get(w)
+        if code is None:
+            code = self.translate(fn, addr, w)
+            op = w >> 26
+            if op in ALONE or op == 31 and (w >> 1) & 0x3FF not in (4, 83, 146, 339, 371, 467):  # (trap, msr, spr)
+                self.same[w] = code
+        return code
+
+    def translate(self, fn, addr, w):
         w, field = self.reloc_field(addr, w)
         op = w >> 26
         d, a, b, cc = (w >> 21) & 31, (w >> 16) & 31, (w >> 11) & 31, (w >> 6) & 31
@@ -802,6 +844,8 @@ class Recompiler:
         cut by a label or a call, vertex data) stays a pipe store."""
         out, consts, pending = {}, {}, []
         STORES = {38: 1, 44: 2, 36: 4}  # stb sth stw (update forms are left alone)
+        if not any(w is not None and w & 0xFFFF == 0x8000 and w >> 26 in STORES for w in self.img.span(fn.addr, fn.end)):
+            return out
 
         def flush():
             pending.clear()
@@ -1290,7 +1334,7 @@ def load_rels(iso, config, img, funcs, used, saved=None):
         # module ids are not unique (MP4: almost every REL is module 1), so a REL is known by its index here
         rel["index"] = len(mods) + 1
         # modules sit one after the other (TP has 623 of them: fixed slots would not fit in 32 bits)
-        vb = next_vb
+        vb = rel["begin"] = next_vb
         rel["vbase"] = {i: vb + (off if off else (rel["size"] + 31) & ~31)
                         for i, (off, size, ex) in enumerate(rel["sections"]) if size}
         end = max([rel["vbase"][i] + size for i, (off, size, ex) in enumerate(rel["sections"]) if size] + [vb])
@@ -1399,6 +1443,14 @@ def load_rels(iso, config, img, funcs, used, saved=None):
                 OVERLAYS.append((b, b + n))
                 OVERLAY_MAP[rel["index"]] = (b, rel["vbase"][1])
     sorted_relocs = []
+    # the relocations that concern each module: in it, or to it (MP4 has a hundred modules, each looked at all of them)
+    begins = [rel["begin"] for rel, _ in mods]
+    near = [({}, {}) for _ in mods]
+    for which, relocs in enumerate((code_relocs, data_relocs)):
+        for a, r in relocs.items():
+            for x in (a, r.target):
+                if x is not None and x >= REL_VBASE:
+                    near[bisect.bisect_right(begins, x) - 1][which][a] = r
     for rel, data in mods:
         mid = rel["index"]
         text = next((size for off, size, ex in rel["sections"] if ex and size), 0)
@@ -1420,7 +1472,7 @@ def load_rels(iso, config, img, funcs, used, saved=None):
                 funcs.append(f)
             continue
         if rel["conf"].get("auto"):
-            cr, dr = code_relocs, data_relocs
+            cr, dr = near[mid - 1]
             if rel.get("camelot"):  # hundreds of modules linked only to the DOL: each one's relocations alone
                 lo, hi = rel["vbase"][1], rel["vbase"][1] + rel["sections"][1][1]
                 if not sorted_relocs:
