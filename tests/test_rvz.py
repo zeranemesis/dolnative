@@ -138,6 +138,106 @@ class Rvz(unittest.TestCase):
                 self.convert(broken)
         with self.assertRaises(ValueError):
             self.convert(data[:-100])
+        self.assertFalse(os.path.exists(self.dst))  # a piece of a disc is not left there
+
+    def changed(self, method, header=(), record=(), regions=None, groups=None, magic=b"RVZ\1"):
+        """an image whose numbers lie: {(place, format, value)} in the header and the disc record, the tables rewritten;
+        its checksums right"""
+        data, _ = image(magic, method, original=False)
+        data = bytearray(data)
+        for at, form, value in record:
+            struct.pack_into(form, data, 0x48 + at, value)
+        for at, new in ((0xB8, regions), (0xC8, groups)):
+            if new is not None:
+                place = len(data)
+                data += new + bytes(-len(new) % 4)
+                struct.pack_into(">QI", data, 0x48 + at, place, len(new))
+        for at, form, value in header:
+            struct.pack_into(form, data, at, value)
+        data[0x10:0x24] = hashlib.sha1(data[0x48:0x48 + 0xDC]).digest()
+        data[0x34:0x48] = hashlib.sha1(data[:0x34]).digest()
+        return data
+
+    def refused(self, data):
+        """refused, without taking the memory that its numbers ask for"""
+        import tracemalloc
+        tracemalloc.start()
+        try:
+            with self.assertRaises(ValueError):
+                self.convert(data)
+            most = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        self.assertLess(most, 16 << 20)
+        self.assertFalse(os.path.exists(self.dst))
+
+    def test_sizes_that_lie(self):
+        size = 3 * CHUNK + 1500
+        whole = (0x80, size - 0x80, 0, 4)
+        table = lambda *rows: b"".join(struct.pack(">2Q2I", *r) for r in rows)  # noqa: E731
+        packed = struct.pack(">I", 0x7FFFFFFF | 1 << 31) + struct.pack(">17I", *WORDS)  # 2 GB of padding in 72 bytes
+        cases = {
+            "disc": dict(header=[(0x24, ">Q", 1 << 50)]),
+            "chunk": dict(record=[(0xC, ">I", 0xFFFF8000)]),
+            "no chunk": dict(record=[(0xC, ">I", 0)]),
+            "compression": dict(record=[(4, ">I", 77)]),
+            "groups": dict(record=[(0xC4, ">I", 0xFFFFFFFF)]),
+            "a region far away": dict(regions=table((1 << 40, size, 0, 4))),
+            "a region over another": dict(record=[(0xB4, ">I", 2)], regions=table((0, 2 * CHUNK, 0, 2), (0, size, 0, 4))),
+            "a region without all its groups": dict(regions=table((*whole[:3], 3))),
+            "groups that are not there": dict(regions=table((*whole[:2], 2, 4))),
+            "a group": dict(groups=struct.pack(">12I", *[0x100, 0x7FFFFFFF, 0] * 4)),
+            "padding": dict(groups=struct.pack(">12I", *[(0x48 + 0xDC) >> 2, 72, 72] * 4)),
+        }
+        for name, how in cases.items():
+            with self.subTest(name):
+                data = self.changed(rvz.NONE, **how)
+                if name == "padding":  # its piece in a place of its own
+                    at = len(data)
+                    struct.pack_into(">I", data, int.from_bytes(data[0x48 + 0xC8:0x48 + 0xD0], "big"), at >> 2)
+                    data += packed
+                self.refused(data)
+
+    def test_bomb(self):
+        """a few bytes that decompress to 256 MB, as a chunk and as a table"""
+        try:
+            from compression.zstd import compress
+        except ImportError:
+            self.skipTest("this Python has no Zstandard")
+        for method, pack in ((rvz.ZSTD, compress), (rvz.BZIP2, bz2.compress)):
+            bomb = pack(bytes(256 << 20))
+            with self.subTest(method=method, what="table"):
+                self.refused(self.changed(method, regions=bomb))
+            with self.subTest(method=method, what="chunk"):
+                data = self.changed(method)
+                at = len(data)
+                groups = pack(struct.pack(">12I", *[at >> 2, len(bomb) | 1 << 31, 0] * 4))
+                data = self.changed(method, groups=groups)
+                data[at:at] = bomb + bytes(-len(bomb) % 4)
+                struct.pack_into(">Q", data, 0x48 + 0xC8, at + len(bomb) + -len(bomb) % 4)
+                data[0x10:0x24] = hashlib.sha1(data[0x48:0x48 + 0xDC]).digest()
+                data[0x34:0x48] = hashlib.sha1(data[:0x34]).digest()
+                self.refused(data)
+
+    def test_any_byte(self):
+        """a byte changed anywhere, its checksums made right again: an image or a ValueError, nothing else"""
+        rnd = random.Random(3)
+        for magic, method in ((b"RVZ\1", rvz.ZSTD), (b"RVZ\1", rvz.LZMA2), (b"WIA\1", rvz.PURGE), (b"RVZ\1", rvz.NONE)):
+            if method == rvz.ZSTD and rvz.zstd() is None:
+                continue
+            good = bytes(self.changed(method, magic=magic))
+            tables = [int.from_bytes(good[0x48 + at:0x50 + at], "big") for at in (0xB8, 0xC8)]
+            for k in range(300):
+                data = bytearray(good)
+                at = rnd.choice((rnd.randrange(0x2A, 0x34), 0x48 + rnd.randrange(0x10), 0x48 + rnd.randrange(0xB4, 0xDC),
+                                 rnd.choice(tables) + rnd.randrange(40), rnd.randrange(0x400, len(data))))
+                data[at] = rnd.randrange(256)
+                data[0x10:0x24] = hashlib.sha1(data[0x48:0x48 + 0xDC]).digest()
+                data[0x34:0x48] = hashlib.sha1(data[:0x34]).digest()
+                try:
+                    self.convert(data)
+                except ValueError:
+                    self.assertFalse(os.path.exists(self.dst), (magic, method, at, data[at]))
 
 
 if __name__ == "__main__":
