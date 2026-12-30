@@ -239,7 +239,8 @@ GXTlutObj* gx_palette(uint32_t lut, uint32_t fmt, uint32_t n, uint32_t name) {
     Palette* p = palettes[hash >> 52];
     while (p && (p->hash != hash || p->lut != lut || p->n != n || p->fmt != fmt)) p = p->next;
     if (!p) {
-        for (int i = 0; palette_bytes > palette_limit && i < 4096; i++) /* animated palettes: those of 5 s ago go */
+        const int full = palette_bytes > palette_limit;
+        for (int i = 0; full && i < 4096; i++) /* animated palettes: those of 5 s ago go */
             for (Palette** at = &palettes[i]; *at;) {
                 Palette* old = *at;
                 int loaded = now - old->used < 250;
@@ -250,11 +251,11 @@ GXTlutObj* gx_palette(uint32_t lut, uint32_t fmt, uint32_t n, uint32_t name) {
                 GXDestroyTlutObj(&old->obj);
                 free(old);
             }
+        if (full) palette_limit = palette_bytes + (4 << 20) > 16 << 20 ? palette_bytes + (4 << 20) : 16 << 20; /* the next sweep */
         size_t colours = 2 * (n < 256 ? 256 : n), size = sizeof *p + colours;
         p = calloc(1, size);
         if (!p) return NULL;
         palette_bytes += p->size = size;
-        palette_limit = palette_bytes + (4 << 20) > 16 << 20 ? palette_bytes + (4 << 20) : 16 << 20;
         p->hash = hash, p->lut = lut, p->fmt = fmt, p->n = n;
         memcpy(p->bytes, bytes, colours < left ? colours : left);
         GXInitTlutObj(&p->obj, p->bytes, (GXTlutFmt)fmt, (u16)n);
