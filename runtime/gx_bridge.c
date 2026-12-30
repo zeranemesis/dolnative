@@ -1269,7 +1269,7 @@ static void sync_event(uint16_t token) {
    variable, from a GXGetCPUFifo that has another name (Sonic Heroes) */
 PPC_NATIVE_LATE(GXGetFifoPtrs) {
     uint32_t f = c->r[3], rd = ld32(f + 20), wr = ld32(f + 24);
-    if (ring_size && !decoupled && (!f || f == (cpu_fifo ? cpu_fifo : fifo_obj))) {
+    if (ring_size && !decoupled && (!f || f == fifo_obj || (f == cpu_fifo && ld32(f) == ring_lo))) { /* not Pokemon XD's own */
         wr = ring_lo + (uint32_t)(ring_pos % ring_size);
         rd = bp_holding && bp_at - ring_lo < ring_size ? bp_at : wr;
     }
