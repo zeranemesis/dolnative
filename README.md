@@ -26,26 +26,30 @@ extract it, open `dolnative.exe`, choose the folder of your own GameCube disc im
 
 ## État des jeux
 
-C'est une version d'essai. Aucun jeu n'a encore été joué du début à la fin, et les essais n'ont été faits que sur un
-seul PC. « Parcouru » veut dire : chaque zone, circuit ou mini-jeu de la liste a été chargé par téléportation et
-regardé en 4:3 et en 16:9. Les défauts d'image connus restants sont entre parenthèses.
+C'est une version d'essai. Aucun jeu n'a encore été joué du début à la fin, et les essais n'ont été faits que sur
+quelques PC. « Parcouru » veut dire : les zones, circuits ou mini-jeux de la liste ont été chargés par téléportation et
+regardés, surtout par des contrôles automatiques. Les défauts connus restants sont entre parenthèses.
 
 - **Parcourus :** Mario Kart: Double Dash!!, Mario Party 4, 5, 6 et 7 (quelques décors de mini-jeux en 16:9),
-  Mario Smash Football, Super Mario Sunshine (européen), Paper Mario : La Porte millénaire, Luigi's Mansion (côtés noirs
-  de certaines pièces en 16:9), The Wind Waker, Twilight Princess, Four Swords Adventures (côtés noirs par endroits),
-  Metroid Prime 1 et 2, Star Fox Adventures, Star Fox: Assault (fondus incomplets en 16:9, quelques zones lentes),
-  F-Zero GX, Super Smash Bros. Melee, Kirby Air Ride, Donkey Kong Jungle Beat, Wario World, Pokémon Colosseum, Nintendo
-  Puzzle Collection, Sonic Adventure 2 Battle, Sonic Heroes (affichage en 16:9), Sonic Riders, Sonic Mega Collection
-  (son), Viewtiful Joe 1, 2 et Red Hot Rumble, Spyro: A Hero's Tail, The Legend of Spyro: A New Beginning, Dragon Ball Z:
-  Sagas, Crazy Taxi, Street Hoops, Street Racing Syndicate, Space Raiders, Ace Golf.
-- **En cours :** Mario Power Tennis (courts, jeux spéciaux et menus chargés ; lent sur certains courts).
-- **Démarrent, pas encore parcourus en entier :** Donkey Konga 1 à 3, Sonic Adventure DX, Super Monkey Ball 1, 2 et
-  Adventure, Mario Superstar Baseball, Crash Nitro Kart, Soulcalibur II, SSX Tricky, 3 et On Tour, Spider-Man 1 et 2,
+  Mario Smash Football, Mario Power Tennis, Mario Golf: Toadstool Tour, WarioWare (pas les parties à plusieurs), Super
+  Mario Sunshine (européen), Paper Mario : La Porte millénaire, Luigi's Mansion (côtés noirs de certaines pièces en 16:9),
+  The Wind Waker, Twilight Princess, Four Swords Adventures (côtés noirs par endroits), Metroid Prime 1 et 2, Star Fox
+  Adventures, Star Fox: Assault (fondus incomplets en 16:9, quelques zones lentes), F-Zero GX, Super Smash Bros. Melee
+  (bandes sombres du titre en 16:9), Kirby Air Ride, Donkey Kong Jungle Beat, Wario World (menu un peu lent), Pokémon
+  Colosseum, Nintendo Puzzle Collection, Sonic Adventure DX, Sonic Adventure 2 Battle, Sonic Heroes (affichage en 16:9),
+  Sonic Riders, Sonic Mega Collection (son), Soulcalibur II, Viewtiful Joe 1, 2 et Red Hot Rumble, Spyro: A Hero's Tail,
+  The Legend of Spyro: A New Beginning, Dragon Ball Z: Sagas, Crazy Taxi, Street Hoops, Street Racing Syndicate, Space
+  Raiders, Ace Golf.
+- **Joués sur leur début, pas encore parcourus en entier :** Pikmin 1 et 2 (plusieurs zones), Animal Crossing (jusqu'au
+  village), Pokémon XD (jusqu'au premier combat ; petits défauts en 16:9), Billy Hatcher, Harry Potter, Astérix &
+  Obélix XXL (deux arrêts d'une seconde).
+- **Démarrent, pas encore parcourus en entier :** Baten Kaitos, Skies of Arcadia, Harvest Moon, Donkey Konga 1 à 3, Super
+  Monkey Ball 1, 2 et Adventure, Mario Superstar Baseball, Crash Nitro Kart, SSX Tricky, 3 et On Tour, Spider-Man 1 et 2,
   Pac-Man World 2 et 3, Puyo Pop Fever, Bomberman Generation, Jetters et Land 2, Dragon Ball Z: Budokai 1 et 2,
-  Mario Golf: Toadstool Tour, WarioWare, Sonic Gems Collection, et d'autres.
+  Sonic Gems Collection, et d'autres.
 - **En partie :** The Legend of Zelda: Collector's Edition (les deux Zelda de la NES, l'essai de Wind Waker et les films ;
   pas Ocarina of Time ni Majora's Mask).
-- **Ne marche pas encore :** Super Mario Sunshine américain.
+- **Ne marchent pas encore :** Super Mario Sunshine américain, Doshin the Giant.
 
 Les éditions essayées sont surtout européennes. Une autre édition du même jeu peut ne pas démarrer.
 Les jeux sur deux disques ne peuvent pas encore changer de disque pendant la partie.
