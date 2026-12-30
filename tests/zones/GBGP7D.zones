@@ -1,4 +1,4 @@
-# Bomberman Generation (GBGP7D) - BROUILLON NON ESSAYE EN JEU, voir GBGP7D.md
+# Bomberman Generation (GBGP7D)
 # 8035B0D4 = programme suivant (numeros ecrits dans /sys/system.ini : 1 titre, 12 combat demo, 22 jeu normal...)
 # 800FF3C4(carte, point) = MAP JUMP du menu de debogage ; 8035BF78 = carte chargee
 mash32 8035B0D4 1 60 start 6/a 6
@@ -8,7 +8,7 @@ wait 5
 set32 8035AEE4 0x1110
 set32 8035AEE8 0
 hold32 8035B0D4 22
-mash32 8035BF78 0x1110 90 start 6
+mash32 8035BF78 0x1110 90 start 6/a 6
 free
 wait 120
 zone Carte 1110 (monde 1)
