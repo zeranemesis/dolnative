@@ -4442,10 +4442,18 @@ index 2f87117..1570745 100644
  
  constexpr uint32_t ClearPipelineConfigVersion = 2;
 diff --git a/lib/gfx/common.cpp b/lib/gfx/common.cpp
-index eff0c65..4ec7646 100644
+index eff0c65..a21d4fc 100644
 --- a/lib/gfx/common.cpp
 +++ b/lib/gfx/common.cpp
-@@ -18,6 +18,9 @@
+@@ -1,5 +1,7 @@
+ #include "common.hpp"
+ 
++#include "copy_encode.hpp"
++
+ #include "clear.hpp"
+ #include "depth_peek.hpp"
+ #include "../internal.hpp"
+@@ -18,6 +20,9 @@
  
  #include <atomic>
  #include <chrono>
@@ -4455,7 +4463,7 @@ index eff0c65..4ec7646 100644
  #include <deque>
  #include <mutex>
  #include <optional>
-@@ -44,8 +47,8 @@ std::vector<std::string> g_debugMarkers;
+@@ -44,8 +49,8 @@ std::vector<std::string> g_debugMarkers;
  
  constexpr uint64_t StagingBufferSize = UniformBufferSize + VertexBufferSize + IndexBufferSize + StorageBufferSize +
                                         (UseTextureBuffer ? TextureUploadSize : 0);
@@ -4466,7 +4474,7 @@ index eff0c65..4ec7646 100644
  
  struct StagingHighWater {
    uint32_t verts = 0;
-@@ -105,6 +108,9 @@ inline HashType xxh3_hash(const wgpu::SamplerDescriptor& input, HashType seed) {
+@@ -105,6 +110,9 @@ inline HashType xxh3_hash(const wgpu::SamplerDescriptor& input, HashType seed) {
  }
  } // namespace aurora
  
@@ -4476,7 +4484,7 @@ index eff0c65..4ec7646 100644
  namespace aurora::gfx {
  namespace {
  struct CachedBindGroup {
-@@ -146,6 +152,7 @@ uint32_t g_drawCallCount = 0;
+@@ -146,6 +154,7 @@ uint32_t g_drawCallCount = 0;
  uint32_t g_mergedDrawCallCount = 0;
  
  using CommandList = std::vector<Command>;
@@ -4484,7 +4492,7 @@ index eff0c65..4ec7646 100644
  struct RenderPass {
    std::string label;
    wgpu::TextureView colorView;
-@@ -158,9 +165,11 @@ struct RenderPass {
+@@ -158,9 +167,11 @@ struct RenderPass {
    uint32_t msaaSamples = 1;
  
    TextureHandle resolveTarget;
@@ -4496,7 +4504,7 @@ index eff0c65..4ec7646 100644
    Vec4<float> clearColorValue{0.f, 0.f, 0.f, 0.f};
    float clearDepthValue = gx::UseReversedZ ? 0.f : 1.f;
    wgpu::LoadOp colorLoadOp = wgpu::LoadOp::Undefined;
-@@ -179,6 +188,7 @@ struct RenderPass {
+@@ -179,6 +190,7 @@ struct RenderPass {
    bool observable = false;
    bool captureDepthSnapshot = false;
    bool sealed = false;
@@ -4504,7 +4512,7 @@ index eff0c65..4ec7646 100644
    std::vector<tex_palette_conv::ConvRequest> paletteConvs;
  };
  
-@@ -364,7 +374,22 @@ static void enqueue_op(FramePacket& frame, size_t frameSlot, uint32_t opIndex) {
+@@ -364,7 +376,22 @@ static void enqueue_op(FramePacket& frame, size_t frameSlot, uint32_t opIndex) {
    });
  }
  
@@ -4527,7 +4535,7 @@ index eff0c65..4ec7646 100644
    seal_pass(frame, passIndex);
    const auto opIndex = static_cast<uint32_t>(frame.ops.size());
    frame.ops.emplace_back(capture_frame_op(frame, FrameOpType::RenderPass, passIndex));
-@@ -530,7 +555,7 @@ static void push_draw_command(ShaderDrawCommand data) {
+@@ -530,7 +557,7 @@ static void push_draw_command(ShaderDrawCommand data) {
  Vec2<uint32_t> get_render_target_size() noexcept {
    if (g_currentRenderPass < current_render_passes().size()) {
      const auto& size = current_render_passes()[g_currentRenderPass].targetSize;
@@ -4536,7 +4544,7 @@ index eff0c65..4ec7646 100644
    }
    const auto windowSize = window::get_window_size();
    return {windowSize.fb_width, windowSize.fb_height};
-@@ -543,6 +568,30 @@ void set_viewport(const Viewport& cmd) noexcept {
+@@ -543,6 +570,30 @@ void set_viewport(const Viewport& cmd) noexcept {
    }
  }
  
@@ -4567,7 +4575,7 @@ index eff0c65..4ec7646 100644
  void set_scissor(const ClipRect& cmd) noexcept {
    if (cmd != g_cachedScissor) {
      push_command(CommandType::SetScissor, Command::Data{.setScissor = cmd});
-@@ -557,16 +606,257 @@ void push_draw_command(clear::DrawData data) {
+@@ -557,16 +608,195 @@ void push_draw_command(clear::DrawData data) {
  
  template <>
  PipelineRef pipeline_ref(const clear::PipelineConfig& config) {
@@ -4613,60 +4621,6 @@ index eff0c65..4ec7646 100644
 +  }
 +}
 +
-+// GX layout of a w x h copy from 8-bit RGBA texels (see the GX texture formats: tiles of 8x8 4-bit, 8x4 8-bit,
-+// 4x4 16-bit texels, RGBA8 as AR then GB halves)
-+static std::vector<uint8_t> encode_gx(GXTexFmt fmt, const std::vector<uint8_t>& rgba, uint32_t w, uint32_t h) {
-+  const auto px = [&](uint32_t x, uint32_t y) {
-+    x = std::min(x, w - 1), y = std::min(y, h - 1);
-+    return &rgba[(y * w + x) * 4];
-+  };
-+  const auto intensity = [](const uint8_t* p) { return p[0]; }; // the conversion pass leaves it in red
-+  if (fmt == GX_TF_Z24X8) fmt = GX_TF_RGBA8; // laid out the same
-+  std::vector<uint8_t> out;
-+  const uint32_t bw = fmt == GX_TF_I4 ? 8 : (fmt == GX_TF_RGB5A3 || fmt == GX_TF_RGB565 || fmt == GX_TF_IA8 ||
-+                                              fmt == GX_TF_RGBA8) ? 4 : 8;
-+  const uint32_t bh = fmt == GX_TF_I4 ? 8 : 4;
-+  for (uint32_t ty = 0; ty < h; ty += bh)
-+    for (uint32_t tx = 0; tx < w; tx += bw) {
-+      if (fmt == GX_TF_RGBA8) {
-+        for (int half = 0; half < 2; half++)
-+          for (uint32_t y = 0; y < 4; y++)
-+            for (uint32_t x = 0; x < 4; x++) {
-+              const uint8_t* p = px(tx + x, ty + y);
-+              out.push_back(half ? p[1] : p[3]);
-+              out.push_back(half ? p[2] : p[0]);
-+            }
-+        continue;
-+      }
-+      for (uint32_t y = 0; y < bh; y++)
-+        for (uint32_t x = 0; x < bw; x++) {
-+          const uint8_t* p = px(tx + x, ty + y);
-+          const uint8_t r = p[0], g = p[1], b = p[2], a = p[3];
-+          switch (fmt) {
-+          case GX_TF_RGB5A3: {
-+            const uint16_t v = a >= 0xE0 ? 0x8000 | (r >> 3) << 10 | (g >> 3) << 5 | b >> 3
-+                                         : (a >> 5) << 12 | (r >> 4) << 8 | (g >> 4) << 4 | b >> 4;
-+            out.push_back(v >> 8), out.push_back(v & 0xFF);
-+            break;
-+          }
-+          case GX_TF_RGB565: {
-+            const uint16_t v = (r >> 3) << 11 | (g >> 2) << 5 | b >> 3;
-+            out.push_back(v >> 8), out.push_back(v & 0xFF);
-+            break;
-+          }
-+          case GX_TF_IA8: out.push_back(p[1]), out.push_back(intensity(p)); break;
-+          case GX_TF_IA4: out.push_back((p[1] & 0xF0) | intensity(p) >> 4); break;
-+          case GX_TF_I4:
-+            if (x & 1) out.back() |= intensity(p) >> 4;
-+            else out.push_back(intensity(p) & 0xF0);
-+            break;
-+          default: out.push_back(intensity(p)); break; // I8 and the 8-bit channel copies
-+          }
-+        }
-+    }
-+  return out;
-+}
-+
 +// dolnative: while an image is added (redraw.c) the game's memory is a temporary one, and a copy that lands in it would be
 +// undone with it: those wait
 +static std::mutex g_ramHoldMutex;
@@ -4691,18 +4645,10 @@ index eff0c65..4ec7646 100644
 +  if (src == nullptr) {
 +    return;
 +  }
-+  // the copy may be rendered larger than the console's (internal resolution): one texel per GX texel, at its centre
-+  std::vector<uint8_t> rgba(rb.gxWidth * rb.gxHeight * 4);
-+  for (uint32_t y = 0; y < rb.gxHeight; y++)
-+    for (uint32_t x = 0; x < rb.gxWidth; x++) {
-+      const uint32_t sx = std::min(rb.texWidth - 1, (2 * x + 1) * rb.texWidth / (2 * rb.gxWidth));
-+      const uint32_t sy = std::min(rb.texHeight - 1, (2 * y + 1) * rb.texHeight / (2 * rb.gxHeight));
-+      const uint8_t* s = src + sy * rb.bytesPerRow + sx * 4;
-+      uint8_t* d = &rgba[(y * rb.gxWidth + x) * 4];
-+      d[0] = rb.bgra ? s[2] : s[0], d[1] = s[1], d[2] = rb.bgra ? s[0] : s[2];
-+      d[3] = rb.efbHasAlpha || rb.fmt != GX_TF_RGB5A3 && rb.fmt != GX_TF_RGBA8 ? s[3] : 0xFF; // no EFB alpha: opaque
-+    }
-+  auto bytes = encode_gx(rb.fmt, rgba, rb.gxWidth, rb.gxHeight);
++  const copy_encode::Source texels{
++      .texels = src, .width = rb.texWidth, .height = rb.texHeight, .bytesPerRow = rb.bytesPerRow, .bgra = rb.bgra,
++      .opaque = !rb.efbHasAlpha && (rb.fmt == GX_TF_RGB5A3 || rb.fmt == GX_TF_RGBA8)};
++  auto bytes = copy_encode::encode(rb.fmt, texels, rb.gxWidth, rb.gxHeight);
 +  if (rb.late) {
 +    rb.bytes = std::move(bytes);
 +    return;
@@ -4827,7 +4773,7 @@ index eff0c65..4ec7646 100644
    // Push UV transform uniform for tex_copy_conv (crop region in UV space)
    const auto srcW = static_cast<float>(prevPass.targetSize.width);
    const auto srcH = static_cast<float>(prevPass.targetSize.height);
-@@ -581,6 +871,9 @@ void resolve_pass(TextureHandle texture, ClipRect rect, bool clearColor, bool cl
+@@ -581,6 +811,9 @@ void resolve_pass(TextureHandle texture, ClipRect rect, bool clearColor, bool cl
  
    // Populate new render pass from previous
    const auto msaaSamples = prevPass.msaaSamples;
@@ -4837,7 +4783,7 @@ index eff0c65..4ec7646 100644
    RenderPass newPass{
        .colorView = prevPass.colorView,
        .resolveView = prevPass.resolveView,
-@@ -592,8 +885,8 @@ void resolve_pass(TextureHandle texture, ClipRect rect, bool clearColor, bool cl
+@@ -592,8 +825,8 @@ void resolve_pass(TextureHandle texture, ClipRect rect, bool clearColor, bool cl
        .msaaSamples = msaaSamples,
        .clearColorValue = clearColorValue,
        .clearDepthValue = clearDepthValue,
@@ -4848,7 +4794,7 @@ index eff0c65..4ec7646 100644
        .hasDepth = prevPass.hasDepth,
        .hasStencil = prevPass.hasStencil,
    };
-@@ -601,14 +894,14 @@ void resolve_pass(TextureHandle texture, ClipRect rect, bool clearColor, bool cl
+@@ -601,14 +834,14 @@ void resolve_pass(TextureHandle texture, ClipRect rect, bool clearColor, bool cl
    current_render_passes().emplace_back(std::move(newPass));
    ++g_currentRenderPass;
  
@@ -4866,7 +4812,7 @@ index eff0c65..4ec7646 100644
          }),
          .color =
              wgpu::Color{
-@@ -617,12 +910,33 @@ void resolve_pass(TextureHandle texture, ClipRect rect, bool clearColor, bool cl
+@@ -617,12 +850,33 @@ void resolve_pass(TextureHandle texture, ClipRect rect, bool clearColor, bool cl
                  .b = clearColorValue.z(),
                  .a = clearColorValue.w(),
              },
@@ -4900,7 +4846,7 @@ index eff0c65..4ec7646 100644
  void queue_palette_conv(tex_palette_conv::ConvRequest req) {
    auto& renderPass = current_render_passes()[g_currentRenderPass];
    ASSERT(!renderPass.sealed, "Attempted to append palette conversion to sealed render pass {}", g_currentRenderPass);
-@@ -636,10 +950,18 @@ uint32_t get_sample_count() noexcept {
+@@ -636,10 +890,18 @@ uint32_t get_sample_count() noexcept {
    return current_render_passes()[g_currentRenderPass].msaaSamples;
  }
  
@@ -4919,7 +4865,7 @@ index eff0c65..4ec7646 100644
  }
  
  static OffscreenCacheEntry get_offscreen_textures(uint32_t width, uint32_t height) {
-@@ -733,6 +1055,7 @@ void begin_offscreen(uint32_t width, uint32_t height) {
+@@ -733,6 +995,7 @@ void begin_offscreen(uint32_t width, uint32_t height) {
        .hasDepth = true,
        .hasStencil = false,
        .offscreen = true,
@@ -4927,7 +4873,7 @@ index eff0c65..4ec7646 100644
    };
    current_render_passes().emplace_back(std::move(newPass));
    ++g_currentRenderPass;
-@@ -787,13 +1110,22 @@ void push_draw_command(rmlui::DrawData data) {
+@@ -787,13 +1050,22 @@ void push_draw_command(rmlui::DrawData data) {
  
  template <>
  PipelineRef pipeline_ref(const gx::PipelineConfig& config) {
@@ -4952,7 +4898,7 @@ index eff0c65..4ec7646 100644
  }
  #endif
  
-@@ -948,6 +1280,7 @@ void shutdown() {
+@@ -948,6 +1220,7 @@ void shutdown() {
    {
      std::lock_guard lock{g_bindGroupCacheMutex};
      g_cachedBindGroups.clear();
@@ -4960,7 +4906,7 @@ index eff0c65..4ec7646 100644
    }
    {
      std::lock_guard lock{g_samplerCacheMutex};
-@@ -982,6 +1315,7 @@ void shutdown() {
+@@ -982,6 +1255,7 @@ void shutdown() {
  static bool wait_for_staging_buffer(size_t slot) {
    ZoneScopedN("Wait for buffer map");
    map_staging_buffer(slot);
@@ -4968,7 +4914,7 @@ index eff0c65..4ec7646 100644
    while (true) {
      const auto mappingState = s_mappingStates[slot].load(std::memory_order_acquire);
      if (mappingState == BufferMapState::Mapped) {
-@@ -992,8 +1326,11 @@ static bool wait_for_staging_buffer(size_t slot) {
+@@ -992,8 +1266,11 @@ static bool wait_for_staging_buffer(size_t slot) {
      }
      if (render_worker::is_idle()) {
        g_instance.ProcessEvents();
@@ -4981,7 +4927,7 @@ index eff0c65..4ec7646 100644
      }
    }
  }
-@@ -1006,8 +1343,8 @@ static size_t acquire_frame_slot() {
+@@ -1006,8 +1283,8 @@ static size_t acquire_frame_slot() {
      }
      if (render_worker::is_idle()) {
        g_instance.ProcessEvents();
@@ -4992,7 +4938,7 @@ index eff0c65..4ec7646 100644
      }
    }
  }
-@@ -1015,18 +1352,23 @@ static size_t acquire_frame_slot() {
+@@ -1015,18 +1292,23 @@ static size_t acquire_frame_slot() {
  static std::optional<size_t> acquire_mapped_staging_buffer() {
    ZoneScopedN("Acquire mapped staging buffer");
    while (true) {
@@ -5025,7 +4971,7 @@ index eff0c65..4ec7646 100644
    }
  }
  
-@@ -1076,7 +1418,7 @@ bool begin_frame() {
+@@ -1076,7 +1358,7 @@ bool begin_frame() {
    g_currentRenderPass = 0;
    // Refresh render viewport/scissor from logical in case FB size changed
    g_cachedViewport = gx::map_logical_viewport(gx::g_gxState.logicalViewport);
@@ -5034,7 +4980,7 @@ index eff0c65..4ec7646 100644
    push_command(CommandType::SetViewport, Command::Data{.setViewport = g_cachedViewport});
    push_command(CommandType::SetScissor, Command::Data{.setScissor = g_cachedScissor});
    begin_pipeline_frame();
-@@ -1106,6 +1448,20 @@ void finish() {
+@@ -1106,6 +1388,20 @@ void finish() {
    }
  }
  
@@ -5055,7 +5001,7 @@ index eff0c65..4ec7646 100644
  void end_frame(EndFrameCallback callback) {
    ZoneScoped;
    ASSERT(!g_inOffscreen, "end_frame called while offscreen rendering is active");
-@@ -1118,6 +1474,13 @@ void end_frame(EndFrameCallback callback) {
+@@ -1118,6 +1414,13 @@ void end_frame(EndFrameCallback callback) {
    frame.stats.lastIndexSize = frame.indices.size();
    frame.stats.lastStorageSize = frame.storage.size();
    frame.stats.lastTextureUploadSize = frame.textureUpload.size();
@@ -5069,7 +5015,7 @@ index eff0c65..4ec7646 100644
  
    const size_t frameSlot = g_recordingFrameSlot;
    const uint64_t frameId = frame.frameId;
-@@ -1125,6 +1488,8 @@ void end_frame(EndFrameCallback callback) {
+@@ -1125,6 +1428,8 @@ void end_frame(EndFrameCallback callback) {
    for (auto& array : gx::g_gxState.arrays) {
      array.cachedRange = {};
    }
@@ -5078,7 +5024,7 @@ index eff0c65..4ec7646 100644
    end_pipeline_frame();
    ++g_frameIndex;
    g_recordingFrame = nullptr;
-@@ -1177,6 +1542,10 @@ static void expire_cached_bind_groups() {
+@@ -1177,6 +1482,10 @@ static void expire_cached_bind_groups() {
    ZoneScoped;
    for (auto it = g_cachedBindGroups.begin(); it != g_cachedBindGroups.end();) {
      if (g_frameIndex - it->second.lastUsedFrame > BindGroupCacheRetainFrames) {
@@ -5089,7 +5035,7 @@ index eff0c65..4ec7646 100644
        g_cachedBindGroups.erase(it++);
      } else {
        ++it;
-@@ -1308,7 +1677,9 @@ static void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& pa
+@@ -1308,7 +1617,9 @@ static void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& pa
    pass.End();
  
    if (passInfo.captureDepthSnapshot) {
@@ -5100,7 +5046,7 @@ index eff0c65..4ec7646 100644
    }
  
    if (passInfo.resolveTarget) {
-@@ -1317,17 +1688,18 @@ static void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& pa
+@@ -1317,17 +1628,18 @@ static void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& pa
      const bool needsScaling = dstSize.width != static_cast<uint32_t>(passInfo.resolveRect.width) ||
                                dstSize.height != static_cast<uint32_t>(passInfo.resolveRect.height);
      const bool isDepth = gx::is_depth_format(passInfo.resolveFormat);
@@ -5124,7 +5070,7 @@ index eff0c65..4ec7646 100644
        tex_copy_conv::run(cmd, convReq);
      } else if (needsScaling) {
        tex_copy_conv::blit(cmd, convReq);
-@@ -1350,16 +1722,124 @@ static void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& pa
+@@ -1350,16 +1662,124 @@ static void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& pa
        };
        cmd.CopyTextureToTexture(&src, &dst, &size);
      }
@@ -5250,7 +5196,7 @@ index eff0c65..4ec7646 100644
  #ifdef AURORA_GFX_DEBUG_GROUPS
    std::vector<std::string> lastDebugGroupStack;
  #endif
-@@ -1392,7 +1872,8 @@ static void render_pass(const wgpu::RenderPassEncoder& pass, FramePacket& frame,
+@@ -1392,7 +1812,8 @@ static void render_pass(const wgpu::RenderPassEncoder& pass, FramePacket& frame,
        const auto& vp = cmd.data.setViewport;
        const float minDepth = gx::UseReversedZ ? 1.f - vp.zfar : vp.znear;
        const float maxDepth = gx::UseReversedZ ? 1.f - vp.znear : vp.zfar;
@@ -5260,7 +5206,7 @@ index eff0c65..4ec7646 100644
      } break;
      case CommandType::SetScissor: {
        const auto& sc = cmd.data.setScissor;
-@@ -1439,13 +1920,21 @@ void render_pass(const wgpu::RenderPassEncoder& pass, u32 idx) {
+@@ -1439,13 +1860,21 @@ void render_pass(const wgpu::RenderPassEncoder& pass, u32 idx) {
    render_pass(pass, frame, frame.renderPasses[idx]);
  }
  
@@ -5285,7 +5231,7 @@ index eff0c65..4ec7646 100644
    }
    pass.SetPipeline(pipeline);
    g_currentPipeline = ref;
-@@ -1527,17 +2016,24 @@ std::pair<ByteBuffer, Range> map_storage(size_t length) {
+@@ -1527,17 +1956,24 @@ std::pair<ByteBuffer, Range> map_storage(size_t length) {
  
  BindGroupRef bind_group_ref(const WGPUBindGroupDescriptor& descriptor) {
    const auto id = xxh3_hash(descriptor);
@@ -5428,6 +5374,141 @@ index db245d0..6fd7b51 100644
  
  BindGroupRef bind_group_ref(const WGPUBindGroupDescriptor& descriptor);
  wgpu::BindGroup find_bind_group(BindGroupRef id);
+diff --git a/lib/gfx/copy_encode.hpp b/lib/gfx/copy_encode.hpp
+new file mode 100644
+index 0000000..242b01b
+--- /dev/null
++++ b/lib/gfx/copy_encode.hpp
+@@ -0,0 +1,129 @@
++#pragma once
++// dolnative: a copy read back from the GPU, written in the layout the console gives it in memory (tiles of 8x8 4-bit,
++// 8x4 8-bit and 4x4 16-bit texels, RGBA8 as AR then GB halves). A game that copies a map at each image (Super Mario
++// Sunshine's goop) passes here all the time: no division nor growing vector per texel. tests/test_copy_encode.cpp
++// compares it with the plain version.
++#include <algorithm>
++#include <cstdint>
++#include <cstring>
++#include <vector>
++
++#include <dolphin/gx/GXEnum.h>
++#if defined(__SSE2__) || defined(_M_X64)
++#include <emmintrin.h>
++#define COPY_ENCODE_SSE2 1
++#endif
++
++namespace aurora::gfx::copy_encode {
++
++struct Source {
++  const uint8_t* texels; // 8-bit RGBA or BGRA
++  uint32_t width, height, bytesPerRow;
++  bool bgra;
++  bool opaque; // the EFB has no alpha: 0xFF
++};
++
++// One texel per GX texel, at its centre (the copy may be larger than the console's), as 8-bit RGBA. The last column and
++// row are repeated up to a whole tile.
++inline std::vector<uint32_t> sample(const Source& s, uint32_t w, uint32_t h, uint32_t pw, uint32_t ph) {
++  std::vector<uint32_t> out(size_t{pw} * ph);
++  std::vector<uint32_t> column;
++  const bool same = s.width == w;
++  if (!same) {
++    column.resize(w);
++    for (uint32_t x = 0; x < w; x++) column[x] = std::min(s.width - 1, (2 * x + 1) * s.width / (2 * w));
++  }
++  const uint32_t alpha = s.opaque ? 0xFF000000u : 0;
++  for (uint32_t y = 0; y < h; y++) {
++    const uint8_t* row = s.texels + size_t{std::min(s.height - 1, (2 * y + 1) * s.height / (2 * h))} * s.bytesPerRow;
++    uint32_t* d = &out[size_t{y} * pw];
++    if (same) {
++      std::memcpy(d, row, size_t{w} * 4);
++    } else {
++      for (uint32_t x = 0; x < w; x++) std::memcpy(&d[x], row + size_t{column[x]} * 4, 4);
++    }
++    if (s.bgra) {
++      for (uint32_t x = 0; x < w; x++) d[x] = (d[x] & 0xFF00FF00u) | (d[x] >> 16 & 0xFF) | (d[x] & 0xFF) << 16;
++    }
++    if (alpha) {
++      for (uint32_t x = 0; x < w; x++) d[x] |= alpha;
++    }
++    for (uint32_t x = w; x < pw; x++) d[x] = d[w - 1];
++  }
++  for (uint32_t y = h; y < ph; y++) std::memcpy(&out[size_t{y} * pw], &out[size_t{h - 1} * pw], size_t{pw} * 4);
++  return out;
++}
++
++template <uint32_t Bw, uint32_t Bh, typename Row>
++inline void tiles(const std::vector<uint32_t>& px, uint32_t pw, uint32_t ph, Row&& row) {
++  for (uint32_t ty = 0; ty < ph; ty += Bh)
++    for (uint32_t tx = 0; tx < pw; tx += Bw)
++      for (uint32_t y = 0; y < Bh; y++) row(&px[size_t{ty + y} * pw + tx]);
++}
++
++inline std::vector<uint8_t> encode(GXTexFmt fmt, const Source& s, uint32_t w, uint32_t h) {
++  if (fmt == GX_TF_Z24X8) fmt = GX_TF_RGBA8; // laid out the same
++  const uint32_t bw = fmt == GX_TF_RGB5A3 || fmt == GX_TF_RGB565 || fmt == GX_TF_IA8 || fmt == GX_TF_RGBA8 ? 4 : 8;
++  const uint32_t bh = fmt == GX_TF_I4 ? 8 : 4;
++  const uint32_t pw = (w + bw - 1) / bw * bw, ph = (h + bh - 1) / bh * bh;
++  const auto px = sample(s, w, h, pw, ph);
++  const size_t texels = px.size();
++  std::vector<uint8_t> out(fmt == GX_TF_I4 ? texels / 2 : fmt == GX_TF_RGBA8 ? texels * 4 : bw == 4 ? texels * 2 : texels);
++  uint8_t* o = out.data();
++  const auto put16 = [&o](uint32_t v) { o[0] = static_cast<uint8_t>(v >> 8), o[1] = static_cast<uint8_t>(v), o += 2; };
++  switch (fmt) {
++  case GX_TF_RGBA8:
++    for (uint32_t ty = 0; ty < ph; ty += 4)
++      for (uint32_t tx = 0; tx < pw; tx += 4, o += 64)
++        for (uint32_t i = 0; i < 16; i++) {
++          const uint32_t p = px[size_t{ty + i / 4} * pw + tx + i % 4];
++          o[2 * i] = p >> 24, o[2 * i + 1] = p & 0xFF, o[32 + 2 * i] = p >> 8 & 0xFF, o[33 + 2 * i] = p >> 16 & 0xFF;
++        }
++    break;
++  case GX_TF_RGB5A3:
++    tiles<4, 4>(px, pw, ph, [&](const uint32_t* p) {
++      for (int x = 0; x < 4; x++) {
++        const uint32_t r = p[x] & 0xFF, g = p[x] >> 8 & 0xFF, b = p[x] >> 16 & 0xFF, a = p[x] >> 24;
++        put16(a >= 0xE0 ? 0x8000 | (r >> 3) << 10 | (g >> 3) << 5 | b >> 3
++                        : (a >> 5) << 12 | (r >> 4) << 8 | (g >> 4) << 4 | b >> 4);
++      }
++    });
++    break;
++  case GX_TF_RGB565:
++    tiles<4, 4>(px, pw, ph, [&](const uint32_t* p) {
++      for (int x = 0; x < 4; x++) put16((p[x] >> 3 & 0x1F) << 11 | (p[x] >> 10 & 0x3F) << 5 | (p[x] >> 19 & 0x1F));
++    });
++    break;
++  case GX_TF_IA8: // the conversion pass leaves the intensity in red, the alpha in green
++    tiles<4, 4>(px, pw, ph, [&](const uint32_t* p) {
++      for (int x = 0; x < 4; x++) put16(p[x] & 0xFFFF);
++    });
++    break;
++  case GX_TF_IA4:
++    tiles<8, 4>(px, pw, ph, [&](const uint32_t* p) {
++      for (int x = 0; x < 8; x++) *o++ = static_cast<uint8_t>((p[x] >> 8 & 0xF0) | (p[x] >> 4 & 0x0F));
++    });
++    break;
++  case GX_TF_I4:
++    tiles<8, 8>(px, pw, ph, [&](const uint32_t* p) {
++      for (int x = 0; x < 8; x += 2) *o++ = static_cast<uint8_t>((p[x] & 0xF0) | (p[x + 1] >> 4 & 0x0F));
++    });
++    break;
++  default: // I8 and the 8-bit channel copies
++    tiles<8, 4>(px, pw, ph, [&](const uint32_t* p) {
++#ifdef COPY_ENCODE_SSE2
++      const __m128i m = _mm_set1_epi32(0xFF);
++      const __m128i v = _mm_packs_epi32(_mm_and_si128(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p)), m),
++                                        _mm_and_si128(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p + 4)), m));
++      _mm_storel_epi64(reinterpret_cast<__m128i*>(o), _mm_packus_epi16(v, v));
++      o += 8;
++#else
++      for (int x = 0; x < 8; x++) *o++ = static_cast<uint8_t>(p[x]);
++#endif
++    });
++    break;
++  }
++  return out;
++}
++
++} // namespace aurora::gfx::copy_encode
 diff --git a/lib/gfx/copy_history.hpp b/lib/gfx/copy_history.hpp
 new file mode 100644
 index 0000000..2bdbb41
@@ -6561,10 +6642,10 @@ index d1ed04c..495c02a 100644
      converted = DecodeTiled<TextureDecoderIA4>(width, height, mips, data);
      break;
 diff --git a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
-index 9748556..46a1b6e 100644
+index 9748556..44ba857 100644
 --- a/lib/gx/command_processor.cpp
 +++ b/lib/gx/command_processor.cpp
-@@ -1,4 +1,12 @@
+@@ -1,4 +1,13 @@
 +﻿#ifdef _WIN32
 +#define WIN32_LEAN_AND_MEAN
 +#define NOMINMAX
@@ -6572,12 +6653,13 @@ index 9748556..46a1b6e 100644
 +#include <windows.h>
 +#endif
  #include "command_processor.hpp"
++#include "layout_key.hpp"
 +#include <fmt/ranges.h>
 +#include "direct.hpp"
  
  #include "../gfx/common.hpp"
  #include "dolphin/gx/GXAurora.h"
-@@ -7,23 +15,69 @@
+@@ -7,23 +16,69 @@
  #include "pipeline.hpp"
  #include "shader_info.hpp"
  #include "../internal.hpp"
@@ -6649,7 +6731,7 @@ index 9748556..46a1b6e 100644
        u16 idx0 = vtxStart + v;
        u16 idx1 = vtxStart + v + 1;
        u16 idx2 = vtxStart + v + 2;
-@@ -33,6 +87,9 @@ static u16 prepare_idx_buffer(ByteBuffer& buf, GXPrimitive prim, u16 vtxStart, u
+@@ -33,6 +88,9 @@ static u16 prepare_idx_buffer(ByteBuffer& buf, GXPrimitive prim, u16 vtxStart, u
        buf.append(idx1);
        buf.append(idx2);
        numIndices += 3;
@@ -6659,7 +6741,7 @@ index 9748556..46a1b6e 100644
  
        buf.append(idx2);
        buf.append(idx3);
-@@ -88,6 +145,16 @@ static u16 prepare_idx_buffer(ByteBuffer& buf, GXPrimitive prim, u16 vtxStart, u
+@@ -88,6 +146,16 @@ static u16 prepare_idx_buffer(ByteBuffer& buf, GXPrimitive prim, u16 vtxStart, u
    return numIndices;
  }
  
@@ -6676,7 +6758,7 @@ index 9748556..46a1b6e 100644
  // GX FIFO opcodes - use CP_ prefix to avoid clashing with GXCommandList.h macros
  static constexpr u8 CP_CMD_NOP = GX_NOP;
  static constexpr u8 CP_CMD_LOAD_CP_REG = GX_LOAD_CP_REG;
-@@ -220,6 +287,42 @@ static std::optional<TexBpRegMapping> decode_tex_bp_reg(u32 regId) {
+@@ -220,6 +288,42 @@ static std::optional<TexBpRegMapping> decode_tex_bp_reg(u32 regId) {
    return std::nullopt;
  }
  
@@ -6719,7 +6801,7 @@ index 9748556..46a1b6e 100644
  // Helper to convert packed RGBA8 to Vec4<float>
  static Vec4<float> unpack_color(u32 packed) {
    return {
-@@ -237,7 +340,33 @@ static inline f32 read_f32(const u8* ptr, bool bigEndian) {
+@@ -237,7 +341,33 @@ static inline f32 read_f32(const u8* ptr, bool bigEndian) {
    return val;
  }
  
@@ -6753,7 +6835,7 @@ index 9748556..46a1b6e 100644
    if (addr < 0x78) {
      // Position matrices (0x0000 - 0x0077)
      u32 mtxIdx = addr / 12;
-@@ -250,7 +379,8 @@ static bool copy_xf_data(u32 addr, const u8* data, u32 len, bool bigEndian) {
+@@ -250,7 +380,8 @@ static bool copy_xf_data(u32 addr, const u8* data, u32 len, bool bigEndian) {
      for (u32 i = 0; i < len; i++) {
        flat[i] = read_f32(data + i * 4, bigEndian);
      }
@@ -6763,7 +6845,7 @@ index 9748556..46a1b6e 100644
    } else if (addr < 0x0F0) {
      // Texture matrices (0x078-0x0EF)
      u32 texBase = addr - 0x078;
-@@ -266,7 +396,7 @@ static bool copy_xf_data(u32 addr, const u8* data, u32 len, bool bigEndian) {
+@@ -266,7 +397,7 @@ static bool copy_xf_data(u32 addr, const u8* data, u32 len, bool bigEndian) {
      for (u32 i = 0; i < len; i++) {
        flat[i] = read_f32(data + i * 4, bigEndian);
      }
@@ -6772,7 +6854,7 @@ index 9748556..46a1b6e 100644
      return true;
    } else if (addr >= 0x400 && addr < 0x45A) {
      // Normal matrices (0x400-0x459)
-@@ -286,7 +416,7 @@ static bool copy_xf_data(u32 addr, const u8* data, u32 len, bool bigEndian) {
+@@ -286,7 +417,7 @@ static bool copy_xf_data(u32 addr, const u8* data, u32 len, bool bigEndian) {
          flat[row * 4 + col] = read_f32(data + i * 4, bigEndian);
        }
      }
@@ -6781,7 +6863,7 @@ index 9748556..46a1b6e 100644
      return true;
    } else if (addr >= 0x500 && addr < 0x5F0) {
      // Post-transform texture matrices (0x500-0x5EF)
-@@ -300,7 +430,7 @@ static bool copy_xf_data(u32 addr, const u8* data, u32 len, bool bigEndian) {
+@@ -300,7 +431,7 @@ static bool copy_xf_data(u32 addr, const u8* data, u32 len, bool bigEndian) {
      for (u32 i = 0; i < len; i++) {
        flat[startOffset + i] = read_f32(data + i * 4, bigEndian);
      }
@@ -6790,7 +6872,7 @@ index 9748556..46a1b6e 100644
      return true;
    } else if (addr >= 0x600 && addr < 0x680) {
      // Lights (0x600-0x67F) - 8 lights, 16 values each
-@@ -359,7 +489,7 @@ static bool copy_xf_data(u32 addr, const u8* data, u32 len, bool bigEndian) {
+@@ -359,7 +490,7 @@ static bool copy_xf_data(u32 addr, const u8* data, u32 len, bool bigEndian) {
          break; // padding (0-2)
        }
      }
@@ -6799,7 +6881,7 @@ index 9748556..46a1b6e 100644
      return true;
    }
    return false;
-@@ -372,15 +502,117 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian);
+@@ -372,15 +503,117 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian);
  static void handle_draw(u8 cmd, const u8* data, u32& pos, u32 size, bool bigEndian);
  static void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian);
  
@@ -6917,7 +6999,7 @@ index 9748556..46a1b6e 100644
      switch (opcode) {
      case CP_CMD_NOP:
        continue;
-@@ -414,17 +646,17 @@ void process(const u8* data, u32 size, bool bigEndian) {
+@@ -414,17 +647,17 @@ void process(const u8* data, u32 size, bool bigEndian) {
        ZoneScopedN("LOAD_INDX");
        // Indexed XF load: 4 bytes of data
        CHECK(pos + 4 <= size, "indexed XF read overrun");
@@ -6942,7 +7024,7 @@ index 9748556..46a1b6e 100644
        }
        pos += 4;
        break;
-@@ -433,8 +665,32 @@ void process(const u8* data, u32 size, bool bigEndian) {
+@@ -433,8 +666,32 @@ void process(const u8* data, u32 size, bool bigEndian) {
      case CP_CMD_CALL_DL: {
        // Call display list: 8 bytes (address + size)
        CHECK(pos + 8 <= size, "call DL read overrun");
@@ -6976,7 +7058,7 @@ index 9748556..46a1b6e 100644
        break;
      }
  
-@@ -444,12 +700,19 @@ void process(const u8* data, u32 size, bool bigEndian) {
+@@ -444,12 +701,19 @@ void process(const u8* data, u32 size, bool bigEndian) {
      }
  
      case GX_LOAD_AURORA: {
@@ -6996,7 +7078,7 @@ index 9748556..46a1b6e 100644
      case GX_DRAW_TRIANGLES:
      case GX_DRAW_TRIANGLE_STRIP:
      case GX_DRAW_TRIANGLE_FAN:
-@@ -461,9 +724,13 @@ void process(const u8* data, u32 size, bool bigEndian) {
+@@ -461,9 +725,13 @@ void process(const u8* data, u32 size, bool bigEndian) {
      }
  
      default:
@@ -7012,7 +7094,7 @@ index 9748556..46a1b6e 100644
        } else {
          // Hex dump surrounding bytes for debugging
          {
-@@ -502,8 +769,7 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -502,8 +770,7 @@ static void handle_bp(u32 value, bool bigEndian) {
      g_gxState.bpRegCache[0xFE] = 0x00FFFFFF;
      const u32 merged = (g_gxState.bpRegCache[regId] & ~ssMask) | (value & ssMask);
      value = (regId << 24) | (merged & 0x00FFFFFF);
@@ -7022,7 +7104,7 @@ index 9748556..46a1b6e 100644
      g_gxState.bpRegCache[regId] = value;
    }
  
-@@ -566,8 +832,8 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -566,8 +833,8 @@ static void handle_bp(u32 value, bool bigEndian) {
    switch (regId) {
    // genMode (0x00)
    case 0x00: {
@@ -7033,7 +7115,7 @@ index 9748556..46a1b6e 100644
      g_gxState.numTevStages = bp_get(value, 4, 10) + 1;
      u32 hwCull = bp_get(value, 2, 14);
      // Swap front/back to match GX convention
-@@ -584,6 +850,7 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -584,6 +851,7 @@ static void handle_bp(u32 value, bool bigEndian) {
      }
      g_gxState.numIndStages = bp_get(value, 3, 16);
      g_gxState.stateDirty = true;
@@ -7041,7 +7123,7 @@ index 9748556..46a1b6e 100644
      break;
    }
  
-@@ -643,6 +910,10 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -643,6 +911,10 @@ static void handle_bp(u32 value, bool bigEndian) {
      break;
    }
  
@@ -7052,7 +7134,7 @@ index 9748556..46a1b6e 100644
    // Line/point size (0x22)
    case 0x22: {
      g_gxState.lineWidth = static_cast<u8>(bp_get(value, 8, 0));
-@@ -790,14 +1061,47 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -790,14 +1062,47 @@ static void handle_bp(u32 value, bool bigEndian) {
      break;
    case 0x65: {
      const auto idx = bp_get(value, 10, 0);
@@ -7104,7 +7186,7 @@ index 9748556..46a1b6e 100644
    // Alpha compare (0xF3)
    case 0xF3: {
      g_gxState.alphaCompare.ref0 = bp_get(value, 8, 0);
-@@ -893,7 +1197,8 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -893,7 +1198,8 @@ static void handle_bp(u32 value, bool bigEndian) {
  
    // Fog type + C parameter from FOG3 (0xF1)
    case 0xF1: {
@@ -7114,7 +7196,7 @@ index 9748556..46a1b6e 100644
      g_gxState.fog.type = fogType;
      // Decode C parameter (same partial float encoding as A)
      u32 c_mant = bp_get(value, 11, 0);
-@@ -979,6 +1284,18 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -979,6 +1285,18 @@ static void handle_bp(u32 value, bool bigEndian) {
      break;
    }
  
@@ -7133,7 +7215,7 @@ index 9748556..46a1b6e 100644
    // Indirect texture matrices (0x06-0x0E)
    // Each matrix uses 3 consecutive registers (one per row of the 3x2 matrix).
    // Matrix 0: 0x06-0x08, Matrix 1: 0x09-0x0B, Matrix 2: 0x0C-0x0E
-@@ -1083,6 +1400,25 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -1083,6 +1401,25 @@ static void handle_bp(u32 value, bool bigEndian) {
      break;
    }
  
@@ -7159,7 +7241,7 @@ index 9748556..46a1b6e 100644
    default:
      if (const auto mapping = decode_tex_bp_reg(regId); mapping.has_value()) {
        auto& slot = g_gxState.loadedTextures[mapping->texMapId];
-@@ -1101,9 +1437,13 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -1101,9 +1438,13 @@ static void handle_bp(u32 value, bool bigEndian) {
          break;
        case TexBpRegMapping::Kind::Image3:
          slot.image3 = value;
@@ -7174,7 +7256,7 @@ index 9748556..46a1b6e 100644
          break;
        case TexBpRegMapping::Kind::Image1:
        case TexBpRegMapping::Kind::Image2:
-@@ -1112,9 +1452,8 @@ static void handle_bp(u32 value, bool bigEndian) {
+@@ -1112,9 +1453,8 @@ static void handle_bp(u32 value, bool bigEndian) {
        }
        g_gxState.stateDirty = true;
      } else {
@@ -7186,7 +7268,7 @@ index 9748556..46a1b6e 100644
      }
      break;
    }
-@@ -1241,7 +1580,25 @@ static void handle_cp(u8 addr, u32 value, bool bigEndian) {
+@@ -1241,7 +1581,25 @@ static void handle_cp(u8 addr, u32 value, bool bigEndian) {
      }
      // Array base addresses (0xA0-0xAF)
      else if (addr >= 0xA0 && addr <= 0xAF) {
@@ -7213,7 +7295,7 @@ index 9748556..46a1b6e 100644
      }
      // Array strides (0xB0-0xBF)
      else if (addr >= 0xB0 && addr <= 0xBF) {
-@@ -1269,7 +1626,16 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1269,7 +1627,16 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
    u32 addr = header & 0xFFFF;
    u32 dataBytes = count * 4;
    // Log.warn("  xf: addr {:04x} count {} dataBytes {} pos {} -> {}", addr, count, dataBytes, pos, pos + dataBytes);
@@ -7231,7 +7313,7 @@ index 9748556..46a1b6e 100644
  
    const u8* xfData = data + pos;
  
-@@ -1282,9 +1648,7 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1282,9 +1649,7 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
        u32 reg = xfAddr + i;
        u32 val = read_u32(xfData + i * 4, bigEndian);
  
@@ -7242,7 +7324,7 @@ index 9748556..46a1b6e 100644
        if (reg <= 0x19)
          g_gxState.xfRegCache[reg] = val;
  
-@@ -1294,7 +1658,7 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1294,7 +1659,7 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
          break;
        case 0x09:
          // numChans
@@ -7251,7 +7333,7 @@ index 9748556..46a1b6e 100644
          g_gxState.stateDirty = true;
          break;
        case 0x0A:
-@@ -1302,24 +1666,28 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1302,24 +1667,28 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
          g_gxState.colorChannelState[GX_COLOR0].ambColor = unpack_color(val);
          g_gxState.colorChannelState[GX_ALPHA0].ambColor = unpack_color(val);
          g_gxState.stateDirty = true;
@@ -7280,7 +7362,7 @@ index 9748556..46a1b6e 100644
          break;
        case 0x0E:
        case 0x0F:
-@@ -1334,13 +1702,13 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1334,13 +1703,13 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
            u32 lightsLo = bp_get(val, 4, 2);
            chan.ambSrc = static_cast<GXColorSrc>(bp_get(val, 1, 6));
            chan.diffFn = static_cast<GXDiffuseFn>(bp_get(val, 2, 7));
@@ -7297,7 +7379,7 @@ index 9748556..46a1b6e 100644
              chan.attnFn = GX_AF_SPEC;
            } else {
              chan.attnFn = GX_AF_SPOT;
-@@ -1388,8 +1756,9 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1388,8 +1757,9 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
            f32 width = sx * 2.0f;
            f32 height = -sy * 2.0f;
            set_logical_viewport({
@@ -7309,7 +7391,7 @@ index 9748556..46a1b6e 100644
                .width = width,
                .height = height,
                .znear = (oz - sz) / 1.6777215e7f,
-@@ -1438,7 +1807,7 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1438,7 +1808,7 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
        }
        case 0x3F:
          // numTexGens
@@ -7318,7 +7400,7 @@ index 9748556..46a1b6e 100644
          g_gxState.stateDirty = true;
          break;
        default:
-@@ -1470,6 +1839,7 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1470,6 +1840,7 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
              if (srcRow < 13) {
                tcg.src = rowToSrc[srcRow];
              }
@@ -7326,7 +7408,7 @@ index 9748556..46a1b6e 100644
              g_gxState.stateDirty = true;
            }
          } else if (reg >= 0x50 && reg <= 0x5F) {
-@@ -1480,9 +1850,8 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1480,9 +1851,8 @@ static void handle_xf(const u8* data, u32& pos, u32 size, bool bigEndian) {
              g_gxState.stateDirty = true;
            }
          } else {
@@ -7338,7 +7420,7 @@ index 9748556..46a1b6e 100644
          }
          break;
        }
-@@ -1505,14 +1874,33 @@ static void handle_draw_overrun [[noreturn]] (u32 totalVtxBytes, const u8* data,
+@@ -1505,14 +1875,33 @@ static void handle_draw_overrun [[noreturn]] (u32 totalVtxBytes, const u8* data,
        hex += fmt::format(" {:02x}", data[i]);
    }
    Log.error("  hex dump around draw cmd (pos {}-{}):{}", dumpStart, dumpEnd - 1, hex);
@@ -7372,7 +7454,7 @@ index 9748556..46a1b6e 100644
      switch (g_gxState.vtxDesc[i]) {
      case GX_NONE:
        break;
-@@ -1523,10 +1911,14 @@ static u32 calculate_last_vtx_size(GXVtxFmt fmt) {
+@@ -1523,10 +1912,14 @@ static u32 calculate_last_vtx_size(GXVtxFmt fmt) {
        break;
      }
      case GX_INDEX8:
@@ -7390,7 +7472,7 @@ index 9748556..46a1b6e 100644
        break;
      }
    }
-@@ -1539,9 +1931,731 @@ static u32 calculate_last_vtx_size(GXVtxFmt fmt) {
+@@ -1539,9 +1932,726 @@ static u32 calculate_last_vtx_size(GXVtxFmt fmt) {
  
  static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, gfx::Range vertRange);
  
@@ -8062,12 +8144,7 @@ index 9748556..46a1b6e 100644
 +
 +static u64 layout_key(GXVtxFmt fmt) { // what the indices' places depend on, once per layout
 +  if (s_layoutKey == 0) {
-+    const auto& vtxFmt = g_gxState.vtxFmts[fmt];
-+    u64 key = 0xCBF29CE484222325ull ^ fmt;
-+    for (int i = GX_VA_PNMTXIDX; i <= GX_VA_TEX7; ++i) {
-+      key = (key ^ (g_gxState.vtxDesc[i] | vtxFmt.attrs[i].type << 4 | vtxFmt.attrs[i].cnt << 8)) * 0x100000001B3ull;
-+    }
-+    s_layoutKey = key | 1; // never 0
++    s_layoutKey = vertex_layout_key(g_gxState.vtxDesc, g_gxState.vtxFmts[fmt].attrs, fmt);
 +  }
 +  return s_layoutKey;
 +}
@@ -8122,7 +8199,7 @@ index 9748556..46a1b6e 100644
  static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* data, u32& pos, u32 size) {
    ZoneScoped;
    u32 vtxSize;
-@@ -1552,14 +2666,336 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
+@@ -1552,14 +2662,336 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
  
    u32 totalVtxBytes = vtxCount * vtxSize;
    if (pos + totalVtxBytes > size)
@@ -8462,7 +8539,7 @@ index 9748556..46a1b6e 100644
    pos += totalVtxBytes;
  
    // Try to merge with previous draw call
-@@ -1598,11 +3034,100 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
+@@ -1598,11 +3030,100 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8* da
    }
  
    handle_draw_unmerged(prim, fmt, vtxCount, vertRange);
@@ -8563,7 +8640,7 @@ index 9748556..46a1b6e 100644
  
    CHECK(pos + 2 <= size, "draw vtxCount read overrun");
    u16 vtxCount = read_u16(data + pos, bigEndian);
-@@ -1633,21 +3158,148 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
+@@ -1633,21 +3154,148 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
        continue;
      }
      auto& array = g_gxState.arrays[i];
@@ -8721,7 +8798,7 @@ index 9748556..46a1b6e 100644
  
    uint32_t instanceCount = 1;
    if (prim == GX_LINES) {
-@@ -1661,13 +3313,16 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
+@@ -1661,13 +3309,16 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, g
        .pipeline = pipeline,
        .vertRange = vertRange,
        .idxRange = idxRange,
@@ -8739,7 +8816,7 @@ index 9748556..46a1b6e 100644
  }
  
  std::string read_string(const u8* data, u32& pos, u32 size, bool bigEndian) {
-@@ -1732,16 +3387,7 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1732,16 +3383,7 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
      bool le = data[pos] == 1;
      pos += 1;
  
@@ -8757,7 +8834,7 @@ index 9748556..46a1b6e 100644
    } else if (subCmd == GX_LOAD_AURORA_TEXOBJ) {
      CHECK(pos + 34 <= size, "GX_LOAD_AURORA_TEXOBJ read overrun");
      const auto texMapId = data[pos];
-@@ -1821,6 +3467,7 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1821,6 +3463,7 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
      pos += 4;
      GXVtxFmt fmt = static_cast<GXVtxFmt>(cmd & CP_VAT_MASK);
      GXPrimitive prim = static_cast<GXPrimitive>(cmd & CP_OPCODE_MASK);
@@ -8765,7 +8842,7 @@ index 9748556..46a1b6e 100644
      if (byteLen != 0) {
        u32 vtxSize;
        if (g_gxState.lastVtxFmt == fmt) {
-@@ -1850,3 +3497,80 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
+@@ -1850,3 +3493,80 @@ void handle_aurora(const u8* data, u32& pos, u32 size, bool bigEndian) {
  }
  
  } // namespace aurora::gx::fifo
@@ -10682,6 +10759,38 @@ index 287bbd7..b5bb1f4 100644
  GXBindGroups build_bind_groups(const ShaderInfo& info) noexcept;
  
  u8 comp_type_size(GXAttr attr, GXCompType type) noexcept;
+diff --git a/lib/gx/layout_key.hpp b/lib/gx/layout_key.hpp
+new file mode 100644
+index 0000000..732eafa
+--- /dev/null
++++ b/lib/gx/layout_key.hpp
+@@ -0,0 +1,26 @@
++#pragma once
++#include <cstdint>
++#include <dolphin/gx/GXEnum.h>
++
++namespace aurora::gx::fifo {
++
++// dolnative: what the places of the indices in a vertex depend on (tests/test_layout_key.cpp). The format of an attribute
++// that is not in the vertex counts for nothing, nor that of an indexed one, but for a normal's three indices: other draws
++// set them in between, and a mesh met again was then taken for a new one, all its strips drawn one by one (more than half
++// of Super Mario Sunshine's). Never 0.
++template <typename Desc, typename Attrs>
++uint64_t vertex_layout_key(const Desc& desc, const Attrs& attrs, int fmt) {
++  uint64_t key = 0xCBF29CE484222325ull ^ static_cast<uint64_t>(fmt);
++  for (int i = GX_VA_PNMTXIDX; i <= GX_VA_TEX7; ++i) {
++    uint32_t form = static_cast<uint32_t>(desc[i]);
++    if (desc[i] == GX_DIRECT) {
++      form |= static_cast<uint32_t>(attrs[i].type) << 4 | static_cast<uint32_t>(attrs[i].cnt) << 8;
++    } else if (desc[i] != GX_NONE && i == GX_VA_NRM && attrs[i].cnt == GX_NRM_NBT3) {
++      form |= 1u << 4;
++    }
++    key = (key ^ form) * 0x100000001B3ull;
++  }
++  return key | 1;
++}
++
++} // namespace aurora::gx::fifo
 diff --git a/lib/gx/pipeline.cpp b/lib/gx/pipeline.cpp
 index a5088fd..baaab5d 100644
 --- a/lib/gx/pipeline.cpp
