@@ -85,6 +85,12 @@ if (Test-Path "$root\extern\aurora\lib\gx\layout_key.hpp") {
     & "$out\layout_key.exe"
     if ($LASTEXITCODE) { exit 1 }
 }
+if (Test-Path "$root\extern\aurora\lib\gx\primitive_index.hpp") {
+    clang-cl /nologo /std:c++20 /EHsc /O2 /utf-8 -DTARGET_PC "/I$root\extern\aurora\include" "$root\tests\test_primitive_index.cpp" "/Fe$out\primitive_index.exe" "/Fo$out\\"
+    if ($LASTEXITCODE) { exit 1 }
+    & "$out\primitive_index.exe"
+    if ($LASTEXITCODE) { exit 1 }
+}
 clang-cl /nologo /std:c++20 /EHsc /O2 /utf-8 -D_CRT_SECURE_NO_WARNINGS "$root\tests\test_card.cpp" "/Fe$out\card.exe" "/Fo$out\\"
 if ($LASTEXITCODE) { exit 1 }
 & "$out\card.exe"

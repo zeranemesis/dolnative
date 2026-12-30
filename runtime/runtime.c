@@ -11,10 +11,49 @@ PPCContext* ppc_current; /* the guest thread running now (one at a time) */
 const char* ppc_last_native = "";
 uint32_t ppc_sprs[1024];
 
+/* The game's names, found at once: natives ask for them at each call (Sunshine's J3D for each shape it draws), and a look
+   through the whole table each time cost 1.5 % of the game's thread. The tables never change; of two entries of one name
+   the first is given, and a name that is not there is as quick to miss. */
+typedef struct { INIT_ONCE once; unsigned* slots; unsigned mask; } NameTable;
+static unsigned name_hash(const char* name) {
+    unsigned hash = 2166136261u;
+    for (const unsigned char* p = (const unsigned char*)name; *p; ++p) hash = (hash ^ *p) * 16777619u;
+    return hash ^ hash >> 15;
+}
+static const char* name_of(const void* table, unsigned i) {
+    return table == (const void*)ppc_vars ? ppc_vars[i].name : ppc_funcs[i].name;
+}
+/* its place in the table, count when it is not there */
+static unsigned find_name(NameTable* t, const void* table, unsigned count, const char* name) {
+    BOOL pending = FALSE;
+    if (InitOnceBeginInitialize(&t->once, 0, &pending, NULL) && pending) {
+        unsigned size = 16;
+        while (size < count * 2) size *= 2;
+        unsigned* slots = calloc(size, sizeof *slots); /* place + 1, 0: free */
+        for (unsigned i = 0; slots && i < count; i++) {
+            const char* n = name_of(table, i);
+            if (!n) continue;
+            unsigned at = name_hash(n) & (size - 1);
+            while (slots[at] && strcmp(name_of(table, slots[at] - 1), n)) at = (at + 1) & (size - 1);
+            if (!slots[at]) slots[at] = i + 1;
+        }
+        t->mask = size - 1;
+        t->slots = slots;
+        InitOnceComplete(&t->once, 0, NULL);
+    }
+    if (!t->slots) { /* no memory for it */
+        for (unsigned i = 0; i < count; i++) if (!strcmp(name_of(table, i), name)) return i;
+        return count;
+    }
+    for (unsigned at = name_hash(name) & t->mask; t->slots[at]; at = (at + 1) & t->mask)
+        if (!strcmp(name_of(table, t->slots[at] - 1), name)) return t->slots[at] - 1;
+    return count;
+}
+
 uint32_t ppc_var(const char* name) {
-    for (unsigned i = 0; i < ppc_var_count; i++)
-        if (!strcmp(ppc_vars[i].name, name)) return ppc_vars[i].addr;
-    return 0;
+    static NameTable names = {INIT_ONCE_STATIC_INIT};
+    unsigned i = find_name(&names, ppc_vars, ppc_var_count, name);
+    return i < ppc_var_count ? ppc_vars[i].addr : 0;
 }
 
 static const PPCFuncEntry* find_func(uint32_t addr) {
@@ -34,21 +73,9 @@ const char* ppc_func_name_at(uint32_t addr) {
 }
 
 uint32_t ppc_func_addr(const char* name) {
-    /* AX alone looks up six names every 3 ms. Cache only immutable generated
-       entries, never the caller's string or a resolved REL call target. */
-    static _Thread_local const PPCFuncEntry* cache[256];
-    uint32_t hash = 2166136261u;
-    for (const unsigned char* p = (const unsigned char*)name; *p; ++p)
-        hash = (hash ^ *p) * 16777619u;
-    const PPCFuncEntry** slot = &cache[hash & 255u];
-    if (*slot && !strcmp((*slot)->name, name)) return (*slot)->addr;
-    for (unsigned i = 0; i < ppc_func_count; i++) {
-        if (!strcmp(ppc_funcs[i].name, name)) {
-            *slot = &ppc_funcs[i];
-            return ppc_funcs[i].addr;
-        }
-    }
-    return 0;
+    static NameTable names = {INIT_ONCE_STATIC_INIT};
+    unsigned i = find_name(&names, ppc_funcs, ppc_func_count, name);
+    return i < ppc_func_count ? ppc_funcs[i].addr : 0;
 }
 
 void ppc_call_name(PPCContext* ctx, const char* name) {
