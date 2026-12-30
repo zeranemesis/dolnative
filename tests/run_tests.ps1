@@ -79,6 +79,12 @@ if (Test-Path "$root\extern\aurora\lib\gfx\copy_encode.hpp") {
     & "$out\copy_encode.exe"
     if ($LASTEXITCODE) { exit 1 }
 }
+if (Test-Path "$root\extern\aurora\lib\gx\layout_key.hpp") {
+    clang-cl /nologo /std:c++20 /EHsc /O2 /utf-8 -DTARGET_PC "/I$root\extern\aurora\include" "$root\tests\test_layout_key.cpp" "/Fe$out\layout_key.exe" "/Fo$out\\"
+    if ($LASTEXITCODE) { exit 1 }
+    & "$out\layout_key.exe"
+    if ($LASTEXITCODE) { exit 1 }
+}
 clang-cl /nologo /std:c++20 /EHsc /O2 /utf-8 -D_CRT_SECURE_NO_WARNINGS "$root\tests\test_card.cpp" "/Fe$out\card.exe" "/Fo$out\\"
 if ($LASTEXITCODE) { exit 1 }
 & "$out\card.exe"
