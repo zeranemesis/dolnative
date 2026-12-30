@@ -12,7 +12,6 @@ import array
 import bisect
 import collections
 import copy
-import ctypes
 import hashlib
 import io
 import itertools
@@ -25,6 +24,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # disc.py
 from collections import defaultdict
 
+import pc
 import saved_registers
 
 
@@ -2036,10 +2036,7 @@ class Unchanged(io.StringIO):
 
 def processes(files):
     """How many translate at once: a processor and half a gigabyte of the memory left for each."""
-    memory = (ctypes.c_uint64 * 8)(64)  # MEMORYSTATUSEX: its size first, then the whole memory, then what is left of it
-    ctypes.windll.kernel32.GlobalMemoryStatusEx(memory)
-    cores = getattr(os, "process_cpu_count", os.cpu_count)() or 1
-    return max(1, min(cores, 6, memory[2] >> 29, files // 4))  # shortcut: beyond 6, what one process does alone is most of the time
+    return max(1, min(pc.processors(), 6, pc.memory()[1] >> 29, files // 4))  # shortcut: beyond 6, what one process does alone is most of the time
 
 
 class Part:

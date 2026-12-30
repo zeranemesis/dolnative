@@ -294,6 +294,19 @@ sur les deux cœurs lents grossit les fonctions qui réveillent un autre fil
 (12 % affichés, environ 1 % sur des cœurs ordinaires) : vérifier une telle
 piste sur des cœurs ordinaires et par les piles d’appels.
 
+## Préparer un jeu comme sur un petit PC
+
+La préparation par le paquet joueur (« engine.py build », la construction de
+menu/, puis « package.py ») se mesure en tenant le processus sur deux cœurs
+(affinité) et sous un plafond de mémoire (Job de Windows) : les outils comptent
+les processeurs permis (tools/pc.py), et non ceux du PC. DOLN_CPU=sse2 prépare
+le jeu comme pour un processeur sans AVX2.
+
+Relevé du 30 décembre 2026, deux cœurs P d’un i7-13700KF, plafond de 3 Go,
+profil avx2 : Bomberman Generation 34 s et 0,36 Go au plus, Capcom vs. SNK 2
+92 s et 0,94 Go, Mario Sunshine 82 s et 0,68 Go. Un vieux PC est plus lent :
+ces durées comparent deux versions, elles n’en promettent pas une.
+
 ## Localiser les images lentes
 
 DOLN_FRAME_TIMES enregistre les temps de présentation dans un nouveau

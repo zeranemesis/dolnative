@@ -9,6 +9,7 @@ import unittest.mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
 import dolnative
+import pc
 
 
 class Profiles(unittest.TestCase):
@@ -26,6 +27,21 @@ class Profiles(unittest.TestCase):
                 output = subprocess.check_output(
                     [compiler, "--driver-mode=gcc", *flags, "-E", "-P", probe], text=True)
                 self.assertEqual(output.strip(), expected)
+
+    def test_processors(self):
+        """a process held to two processors knows it, and what it starts too"""
+        code = ("import ctypes, subprocess, sys, pc; k = ctypes.WinDLL('kernel32'); k.GetCurrentProcess.restype = ctypes.c_void_p; "
+                "assert len(sys.argv) > 1 or k.SetProcessAffinityMask(ctypes.c_void_p(k.GetCurrentProcess()), ctypes.c_size_t(3)); "
+                "print(pc.processors(), flush=True); len(sys.argv) > 1 or subprocess.run([sys.executable, '-c', sys.orig_argv[2], 'again'])")
+        many = min(2, os.cpu_count())
+        tools = str(pathlib.Path(dolnative.ROOT) / "tools")
+        output = subprocess.check_output([sys.executable, "-c", code], text=True, env=dict(os.environ, PYTHONPATH=tools))
+        self.assertEqual(output.split(), [str(many)] * 2)
+        self.assertEqual(pc.processors(), os.cpu_count())
+        gb = 1 << 30
+        for cores, memory, jobs in [(1, 4, 1), (2, 3, 2), (2, 4, 2), (4, 4, 2), (4, 8, 4), (8, 8, 4), (16, 16, 8), (24, 64, 24)]:
+            with self.subTest(cores=cores, memory=memory):
+                self.assertEqual(pc.link_jobs(cores, memory * gb), jobs)
 
     def test_asked(self):
         known = dolnative.host_cpu_profile()

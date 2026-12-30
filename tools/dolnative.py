@@ -23,6 +23,7 @@ ENGINE, VERSION = os.path.join(ROOT, "engine"), os.path.join(ROOT, "version.txt"
 PACKAGED = os.path.isdir(ENGINE)  # the package for players: the engine and the compiler come with it (tools/package.py)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import disc  # noqa: E402
+import pc  # noqa: E402
 import port_symbols  # noqa: E402
 from texts import T  # noqa: E402
 
@@ -267,10 +268,7 @@ def unpack(path, cache):
 
 def compile_jobs():
     """How many files are compiled at once: about 1 GB of memory each, and never more than the processor's threads."""
-    import ctypes
-    memory = (ctypes.c_uint64 * 8)(64)  # MEMORYSTATUSEX: its size first, then the whole memory
-    ctypes.windll.kernel32.GlobalMemoryStatusEx(memory)
-    return max(1, min(getattr(os, "process_cpu_count", os.cpu_count)() or 1, memory[1] >> 30))
+    return max(1, min(pc.processors(), pc.memory()[0] >> 30))
 
 
 def dolphin_tool():

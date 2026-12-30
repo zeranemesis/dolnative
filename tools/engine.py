@@ -15,6 +15,8 @@ import shutil
 import subprocess
 import sys
 
+import pc
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # the C library as translated code calls it, by itself or through the compiler
 CRT = "memcpy memset memmove memcmp strlen strcmp __chkstk".split()
@@ -203,7 +205,7 @@ def compile_game(engine, cpu, gen, game, llvm, log, jobs):
         with open(answers, "w", encoding="utf-8") as f:
             f.write("\n".join(f'"{o}"' for o in objs))
         with whole_cache(os.path.join(obj, "lto")):
-            code, said = run_tool([link, "/nologo", "/dll", "/nodefaultlib", "/entry:DllMain", "/opt:ref", f"/opt:lldltojobs={max(1, jobs // 2)}",
+            code, said = run_tool([link, "/nologo", "/dll", "/nodefaultlib", "/entry:DllMain", "/opt:ref", f"/opt:lldltojobs={pc.link_jobs(pc.processors(), pc.memory()[0])}",
                                    f"/lldltocache:{os.path.join(obj, 'lto')}", f"/out:{os.path.join(game, 'game.dll.new')}",
                                    "/noimplib", f"@{answers}", os.path.join(engine, "engine.lib")], os.path.join(obj, "lto"))
             out.write(said)
