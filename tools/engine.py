@@ -30,6 +30,22 @@ FIELDS = ["funcs", "vars", "rel_sections", "rel_modules", "static_dls", "ea_soun
 DATA = "ppc_sprs ppc_rel_bases ppc_late ppc_catch_pc ppc_last_native ppc_efb ppc_efb_poked ppc_hw_ignore gx_pipe_dl_addr".split()
 
 
+# A compiler or a linker that crashed, not one that found an error: a busy PC does it now and then (0xC0000005 in clang-cl and
+# in lld-link), and the same command then passes. It is run once more.
+CRASHED = re.compile(r"PLEASE submit a bug report|Access violation|Exception Code: 0x|command failed due to signal|0xC00000", re.I)
+
+
+def run_tool(cmd):
+    """(its exit code, what it said), after a second try if it crashed"""
+    said = ""
+    for _ in range(2):
+        r = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
+        said += r.stdout + r.stderr
+        if not r.returncode or not (r.returncode & 0xC0000000 or CRASHED.search(r.stdout + r.stderr)):
+            break
+    return r.returncode, said
+
+
 def symbols(nm, files):
     """What these objects define, and what they miss."""
     have, want = set(), set()
@@ -148,9 +164,9 @@ def compile_game(engine, cpu, gen, game, llvm, log, jobs):
             return to, ""
         # game.c without LTO: _fltused is asked for once the LTO is over, too late for a definition inside it
         own = [f for f in flags if f != "-flto=thin" or os.path.dirname(source) != engine]
-        r = subprocess.run([clang, *own, source, f"/Fo{to}.part"], capture_output=True, text=True, errors="replace")
-        if r.returncode:
-            return None, r.stdout + r.stderr
+        code, said = run_tool([clang, *own, source, f"/Fo{to}.part"])
+        if code:
+            return None, said
         os.replace(to + ".part", to)
         return to, ""
 
@@ -169,11 +185,11 @@ def compile_game(engine, cpu, gen, game, llvm, log, jobs):
         answers = os.path.join(obj, "link.rsp")
         with open(answers, "w", encoding="utf-8") as f:
             f.write("\n".join(f'"{o}"' for o in objs))
-        r = subprocess.run([link, "/nologo", "/dll", "/nodefaultlib", "/entry:DllMain", "/opt:ref", f"/opt:lldltojobs={max(1, jobs // 2)}",
+        code, said = run_tool([link, "/nologo", "/dll", "/nodefaultlib", "/entry:DllMain", "/opt:ref", f"/opt:lldltojobs={max(1, jobs // 2)}",
                             f"/lldltocache:{os.path.join(obj, 'lto')}", f"/out:{os.path.join(game, 'game.dll.new')}",
-                            "/noimplib", f"@{answers}", os.path.join(engine, "engine.lib")], capture_output=True, text=True, errors="replace")
-        out.write(r.stdout + r.stderr)
-        if r.returncode:
+                            "/noimplib", f"@{answers}", os.path.join(engine, "engine.lib")])
+        out.write(said)
+        if code:
             sys.exit(f"link failed: see {log}")
     return os.path.join(game, "game.dll.new")
 

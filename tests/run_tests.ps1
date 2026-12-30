@@ -19,6 +19,8 @@ python -B "$root\tests\test_langues.py"
 if ($LASTEXITCODE) { exit 1 }
 python -B "$root\tests\test_programs.py"
 if ($LASTEXITCODE) { exit 1 }
+python -B "$root\tests\test_retry.py"
+if ($LASTEXITCODE) { exit 1 }
 python -B "$root\tests\test_cvm.py"
 if ($LASTEXITCODE) { exit 1 }
 python -B "$root\tests\test_zone_flaws.py"

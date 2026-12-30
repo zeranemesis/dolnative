@@ -1,0 +1,34 @@
+"""A compiler that crashes is run once more, one that finds an error is not."""
+import os
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
+import dolnative  # noqa: E402
+import engine  # noqa: E402
+
+TOOL = """import os, sys
+n = os.path.getsize(sys.argv[1]) if os.path.exists(sys.argv[1]) else 0
+open(sys.argv[1], "a").write("x")
+if n < int(sys.argv[2]):
+    print(sys.argv[3])
+    sys.exit(1)
+"""
+CRASH = "PLEASE submit a bug report to https://github.com/llvm/llvm-project/issues/"
+with tempfile.TemporaryDirectory() as d:
+    tool = os.path.join(d, "tool.py")
+    with open(tool, "w") as f:
+        f.write(TOOL)
+    for i, (failures, says, passes, runs) in enumerate([(0, "", True, 1), (1, CRASH, True, 2), (9, CRASH, False, 2),
+                                                        (1, "error: use of undeclared identifier", False, 1)]):
+        count, log = os.path.join(d, f"count{i}"), os.path.join(d, "log.txt")  # one log: an older crash in it does not count
+        assert (engine.run_tool([sys.executable, tool, count, str(failures), says])[0] == 0) == passes
+        assert os.path.getsize(count) == runs, (i, os.path.getsize(count))
+        os.remove(count)
+        try:
+            dolnative.step("build", [sys.executable, tool, count, str(failures), says], log=log, crashed=engine.CRASHED)
+            done = True
+        except SystemExit:
+            done = False
+        assert done == passes and os.path.getsize(count) == runs, i
+print("retry: ok")
