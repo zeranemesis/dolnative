@@ -14,6 +14,12 @@
 - GXRedirectWriteGatherPipe, GXRestoreWriteGatherPipe: the two unnamed functions after GXGetGPFifo (Metroid Prime).
 - GXInit: the unnamed function that calls __GXInitGX (or else __GXPEInit).
 - ARGetBaseAddress, ARGetSize: the two 8-byte functions right before __ARHandler (Metroid Prime).
+  In games that leave other functions in between, ARGetSize is the one that reads a variable right after ARGetBaseAddress
+  (Call of Duty: Finest Hour).
+- VMInit: the unnamed function that calls VMBASEInit (Call of Duty: Finest Hour: translated, it set the MMU up).
+- GXGetFifoPtrs: by its last words (Call of Duty 2: translated, it read the write pointer in the console's registers,
+  the breakpoint never matched and the game waited for ever for its first frame).
+- OSReport: emptied, the function that OSInit calls again and again (Chibi-Robo).
 - __OSReadROM:the unnamed function that starts with DCInvalidateRange and waits for an EXIDma (the fonts).
 - GSTaskResume, GSTaskYield: Genius Sonority's tasks (Pokemon XD; our names), the two unnamed functions that call both
   the save (stw r0,0(r3) .. stw r31,124(r3)) and the restore (lwz) of a task's registers and take r1 from +4: the
@@ -784,6 +790,13 @@ def name_functions(read, lines):
             a = cl[cl.index(sc) + 1]
             if a in info and port_symbols.UNNAMED.match(info[a][1]):
                 new[info[a][0]] = "OSInitAlarm"
+    # OSInit prints the console's description: a game that emptied OSReport for its release still calls it (Chibi-Robo)
+    if osinit and "OSReport" not in by_name:
+        said = __import__("call_names").calls(read, osinit, next(s for _, _, a, s in funcs if a == osinit))
+        often = max(said, key=said.count, default=0)
+        i, n = next(((i, n) for i, n, a, _ in funcs if a == often), (None, ""))
+        if said.count(often) >= 4 and port_symbols.UNNAMED.match(n):
+            new[i] = "OSReport"
     if "__OSReadROM" not in by_name and all(n in by_name for n in ("DCInvalidateRange", "EXIDma", "EXISync")):
         dc, dma, sync = by_name["DCInvalidateRange"], by_name["EXIDma"], by_name["EXISync"]
         hits = []
@@ -934,6 +947,16 @@ def name_functions(read, lines):
         for j, name in ((k - 1, "ARGetSize"), (k - 2, "ARGetBaseAddress")):
             if j >= 0 and funcs[j][3] == 8 and port_symbols.UNNAMED.match(funcs[j][1]) and name not in by_name:
                 new[funcs[j][0]] = name
+    if "ARGetBaseAddress" in by_name and "ARGetSize" not in by_name:  # lwz r3,d(r13), right after it
+        k = next(j for j, f in enumerate(funcs) if f[1] == "ARGetBaseAddress") + 1
+        if k < len(funcs) and funcs[k][3] == 8 and port_symbols.UNNAMED.match(funcs[k][1]) \
+                and sda_access(struct.unpack(">I", read(funcs[k][2], 4))[0], 32) is not None:
+            new[funcs[k][0]] = "ARGetSize"
+    if "VMBASEInit" in by_name and "VMInit" not in by_name:
+        hits = [i for i, n, a, s in funcs if port_symbols.UNNAMED.match(n) and s < 0x200
+                and by_name["VMBASEInit"] in __import__("call_names").calls(read, a, s)]
+        if len(hits) == 1:
+            new[hits[0]] = "VMInit"
     if "CARDSetAttributesAsync" not in by_name and "CARDSetStatusAsync" in by_name:
         st = by_name["CARDSetStatusAsync"]
         hits = [i for i, n, a, s in funcs if port_symbols.UNNAMED.match(n) and 0 < a - st < 0x800 and 0xC0 <= s <= 0x140
@@ -1111,6 +1134,11 @@ def name_functions(read, lines):
             # game's memory, 0: all at one depth, the last drawn over the rest (Budokai 2's fighters under their black outline)
             elif s == 0x58 and not jitter and port_symbols.UNNAMED.match(n) and inner in __import__("call_names").calls(read, a, s):
                 new[i] = "GXSetViewportJitter"
+    if "GXGetFifoPtrs" not in by_name:  # its last words: the two pointers of the object, read back and given to the game
+        end = struct.pack(">5I", 0x80030014, 0x90040000, 0x80030018, 0x90050000, BLR)
+        hits = [i for i, n, a, s in funcs if s == 0x98 and port_symbols.UNNAMED.match(n) and read(a + s - 20, 20) == end]
+        if len(hits) == 1:
+            new[hits[0]] = "GXGetFifoPtrs"
     for i, n, a, s in funcs:
         if 0x40 <= s <= 0xA0 and {0x3800101C, 0x3800101F} <= {w & 0xFC1FFFFF for (w,) in struct.iter_unpack(">I", (read(a, s) or b"")[:s & ~3])}:
             new[i] = "GXSetZScaleOffset"
@@ -1134,6 +1162,15 @@ def _selftest():
         "SIProbe = .text:0x80001000; // type:function size:0xC", "SIGetType = .text:0x80008F00; // type:function size:0x100",
         "fn_80009000 = .text:0x80009000; // type:function size:0xC"])
     assert [x.split(" ")[0] for x in out] == ["fn_80001000", "SIGetType", "SIProbe"], out
+    code = bytes(0x84) + struct.pack(">5I", 0x80030014, 0x90040000, 0x80030018, 0x90050000, BLR)
+    out, _ = name_functions(lambda a, s: code[a - 0x80001000:a - 0x80001000 + s], ["fn_80001000 = .text:0x80001000; // type:function size:0x98"])
+    assert out[0].startswith("GXGetFifoPtrs ="), out
+    # VMInit calls VMBASEInit; ARGetSize reads its variable right after ARGetBaseAddress
+    code = struct.pack(">8I", 0x48000009, BLR, BLR, 0, 0x38604000, BLR, 0x806D8000, BLR)
+    out, _ = name_functions(lambda a, s: code[a - 0x80001000:a - 0x80001000 + s], [
+        "fn_80001000 = .text:0x80001000; // type:function size:0x8", "VMBASEInit = .text:0x80001008; // type:function size:0x4",
+        "ARGetBaseAddress = .text:0x80001010; // type:function size:0x8", "fn_80001018 = .text:0x80001018; // type:function size:0x8"])
+    assert out[0].startswith("VMInit =") and out[3].startswith("ARGetSize ="), out
     lwz = lambda d: 0x806D0000 | d  # noqa: E731  lwz r3, d(r13)
     stw = lambda d: 0x906D0000 | d  # noqa: E731  stw r3, d(r13)
     words = [lwz(0x8000), BLR, lwz(0x7FFC), BLR, stw(0x8000), BLR, stw(0x7FFC), BLR]
