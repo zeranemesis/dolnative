@@ -43,7 +43,11 @@ python -B "$root\tests\test_saved_registers.py"
 if ($LASTEXITCODE) { exit 1 }
 python "$root\tests\test_pipe.py"
 if ($LASTEXITCODE) { exit 1 }
-clang-cl /nologo /O2 /fp:precise -Wno-unused-label -D_CRT_SECURE_NO_WARNINGS "/I$root\runtime" "$out\semantics.c" "$root\runtime\runtime.c" "/Fe$out\semantics.exe" "/Fo$out\\"
+python -B "$root\tests\test_flags.py" $out
+if ($LASTEXITCODE) { exit 1 }
+clang-cl /nologo /O2 /fp:precise -Wno-unused-label -D_CRT_SECURE_NO_WARNINGS "/I$root\runtime" "$out\flags.c" "/Fe$out\flags.exe" "/Fo$out\\"
+if ($LASTEXITCODE) { exit 1 }
+& "$out\flags.exe"
 if ($LASTEXITCODE) { exit 1 }
 $cpu = python -B -c "import sys; sys.path.insert(0, sys.argv[1]); import dolnative; print(dolnative.host_cpu_profile())" "$root\tools"
 if ($LASTEXITCODE) { exit 1 }
@@ -57,6 +61,11 @@ foreach ($profile in $profiles) {
     clang-cl /nologo /O2 /fp:precise /clang:-ffp-contract=off @flags "/I$root\runtime" "$root\tests\test_xfb.c" "/Fe$out\xfb.exe" "/Fo$out\\"
     if ($LASTEXITCODE) { exit 1 }
     & "$out\xfb.exe"
+    if ($LASTEXITCODE) { exit 1 }
+    # every instruction, as a game is compiled for this processor
+    clang-cl /nologo /O2 /fp:precise /clang:-ffp-contract=off @flags -Wno-unused-label -D_CRT_SECURE_NO_WARNINGS "/I$root\runtime" "$out\semantics.c" "$root\runtime\runtime.c" "/Fe$out\semantics.exe" "/Fo$out\\"
+    if ($LASTEXITCODE) { exit 1 }
+    & "$out\semantics.exe"
     if ($LASTEXITCODE) { exit 1 }
 }
 clang-cl /nologo /O2 "/I$root\runtime" "$root\tests\test_thread_context.c" "/Fe$out\thread_context.exe" "/Fo$out\\"
@@ -92,5 +101,4 @@ if (Test-Path "$deps\sdl3_prebuilt-src") {
     & "$out\card_engine.exe"
     if ($LASTEXITCODE) { exit 1 }
 }
-& "$out\semantics.exe"
-exit $LASTEXITCODE
+exit 0

@@ -2024,19 +2024,31 @@ class Part:
         self.rc, self.funcs, self.first, self.out, self.per_file, self.mode = rc, funcs, first, out, per_file, mode
 
     def read(self):
-        """what saved_registers.refusals() needs of each function, and whether one catches C++ exceptions"""
+        """what saved_registers.refusals() needs of each function, {function: flags it always sets}, and whether one catches C++ exceptions"""
         self.bodies = [self.rc.function(f) for f in self.funcs]
         self.names = [saved_registers.name_of(b) for b in self.bodies]
         throws = any("ppc_catch_slot" in b for b in self.bodies)
         if self.mode == "console":
-            return [], throws
+            return [], {}, throws
         self.texts = [saved_registers.Text(b) for b in self.bodies]
-        return [(n, t.needs, t.saved, t.calls) for n, t in zip(self.names, self.texts)], throws
+        return ([(n, t.needs, t.saved, t.calls) for n, t in zip(self.names, self.texts)],
+                {n: g for n, t in zip(self.names, self.texts) if (g := t.given_flags())}, throws)
 
-    def write(self, refused, throws):
+    def needs(self, given):
+        """what saved_registers.needed_flags() needs of each function"""
+        return [] if self.mode == "console" else [(n, *t.needed_flags(given)) for n, t in zip(self.names, self.texts)]
+
+    def after(self, needs):
+        """what saved_registers.wanted_flags() needs of each function"""
+        if self.mode == "console":
+            return []
+        self.wants = [t.wanted_flags(lambda n: needs.get(n, 0)) for t in self.texts]
+        return list(zip(self.names, self.wants))
+
+    def write(self, refused, wanted, throws):
         bodies = self.bodies
         if self.mode != "console":
-            bodies = saved_registers.rewritten(self.names, bodies, self.texts, refused, self.mode, throws)[0]
+            bodies = saved_registers.rewritten(self.names, bodies, self.texts, refused, self.mode, throws, self.wants, wanted)[0]
         bodies = [ON_STACK.sub(r"\1\2_sp(", b) for b in bodies]  # ppc.h
         head = '#include <stdio.h>\n#include "ppc.h"\n#include "funcs.h"\n\n'
         for i in range(0, len(bodies), self.per_file):
@@ -2051,6 +2063,8 @@ def elsewhere(pipe):
     part, OVERLAYS[:], overlays = pipe.recv()
     OVERLAY_MAP.update(overlays)
     pipe.send((*part.read(), [(f.errors, f.native_reasons) for f in part.funcs]))
+    pipe.send(part.needs(pipe.recv()))
+    pipe.send(part.after(pipe.recv()))
     part.write(*pipe.recv())
     pipe.send(True)
 
@@ -2077,21 +2091,34 @@ def translate(rc, out, per_file, natives):
         there.close()
         pipes.append(here)
         here.send((part, OVERLAYS, OVERLAY_MAP))
-    facts, throws = parts[0].read() if parts else ([], False)
+    facts, given, throws = parts[0].read() if parts else ([], {}, False)
     shares = [len(facts)]
     for part, pipe in zip(parts[1:], pipes):
-        more, catches, found = pipe.recv()  # (EOFError: it stopped, and has said why)
+        more, gives, catches, found = pipe.recv()  # (EOFError: it stopped, and has said why)
         shares.append(len(more))
         facts += more
+        given.update(gives)
         throws |= catches
         for f, (f.errors, f.native_reasons) in zip(part.funcs, found):
             pass
     refused = saved_registers.refusals(facts, natives)
+
+    def ask(question, what):
+        """what each part answers, in order"""
+        for pipe in pipes:
+            pipe.send(what)
+        found = getattr(parts[0], question)(what) if parts else []
+        for pipe in pipes:
+            found += pipe.recv()
+        return found
+    needs = saved_registers.needed_flags(ask("needs", given), natives)
+    after = ask("after", needs)
+    wanted = saved_registers.wanted_flags(after)
     at = list(itertools.accumulate(shares, initial=0))
     for k, pipe in enumerate(pipes, 1):
-        pipe.send((refused[at[k]:at[k + 1]], throws))
+        pipe.send((refused[at[k]:at[k + 1]], wanted, throws))
     if parts:
-        parts[0].write(refused[:shares[0]], throws)
+        parts[0].write(refused[:shares[0]], wanted, throws)
     for pipe in pipes:
         pipe.recv()
     return files
