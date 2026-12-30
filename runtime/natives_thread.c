@@ -479,10 +479,20 @@ void ppc_interrupt(PPCContext* c) {
 
 /* A loop that stores and calls nothing (Baten Kaitos's idle thread on its empty job queue) ends when an interrupt or
    another thread writes what it reads: after 4096 passes with no wait anywhere, every 64th lets the due interrupts
-   in, and a higher thread run, without sleeping (a long search loop loses nothing). seen: the last wait, passes since. */
+   in, and a higher thread run, without sleeping. Not more often than every 50 us: a long search loop (Pikmin's paths,
+   seconds when a map opens) spent a quarter of its time here. seen: the last wait, passes since. */
 void ppc_loop(PPCContext* c, long long* seen) {
     if (seen[0] != last_wait) seen[0] = last_wait, seen[1] = 0;
-    else if (++seen[1] > 4096 && !(seen[1] & 63)) { ppc_late = SPUN; ppc_interrupt(c); }
+    else if (++seen[1] > 4096 && !(seen[1] & 63)) {
+        static LONGLONG let_in, gap;
+        LARGE_INTEGER now;
+        if (!gap) QueryPerformanceFrequency(&now), gap = now.QuadPart / 20000;
+        QueryPerformanceCounter(&now);
+        if (now.QuadPart - let_in < gap) return;
+        let_in = now.QuadPart;
+        ppc_late = SPUN;
+        ppc_interrupt(c);
+    }
 }
 
 /* A thread's endless loop: a short pass (Sonic Mega Collection's task loop) without a wait in it polls for what only
