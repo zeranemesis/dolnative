@@ -627,10 +627,13 @@ def main():
         lock = lock_builds(os.path.join(cache, "build.lock"))
         stamp, stamp_file = dependencies_stamp(), os.path.join(build, "dependencies.stamp")
         have_libs = os.path.exists(stamp_file) and open(stamp_file).read() == stamp
-        step("configuration", ["cmake", f"-DFETCHCONTENT_FULLY_DISCONNECTED={'ON' if have_libs else 'OFF'}", "-S", ROOT, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
-                               "-DCMAKE_C_COMPILER=clang-cl", "-DCMAKE_CXX_COMPILER=clang-cl",
-                               "-DDOLN_TRAIN=OFF", "-DDOLN_PROFILE=", "-DDOLN_FAST_FLUSH=OFF", f"-DGEN_DIR={gen}", f"-DDOLN_CPU={cpu}"],
-             env=env, log=log)
+        # twice in a new folder: CMake (4.4) writes the paths of its first build file with \ and those of the next ones with /,
+        # and the second game then compiled the whole engine again
+        for libs in (have_libs,) if os.path.exists(os.path.join(build, "build.ninja")) else (have_libs, True):
+            step("configuration", ["cmake", f"-DFETCHCONTENT_FULLY_DISCONNECTED={'ON' if libs else 'OFF'}", "-S", ROOT, "-B", build, "-G", "Ninja",
+                                   "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_C_COMPILER=clang-cl", "-DCMAKE_CXX_COMPILER=clang-cl",
+                                   "-DDOLN_TRAIN=OFF", "-DDOLN_PROFILE=", "-DDOLN_FAST_FLUSH=OFF", f"-DGEN_DIR={gen}", f"-DDOLN_CPU={cpu}"],
+                 env=env, log=log)
         if not have_libs:
             with open(stamp_file, "w") as f:
                 f.write(stamp)
