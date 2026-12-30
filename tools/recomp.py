@@ -9,12 +9,16 @@ Usage: python recomp.py main.dol functions.map out_dir [--symbols symbols.txt]
 """
 import argparse
 import array
+import bisect
 import collections
+import copy
+import ctypes
 import hashlib
 import io
+import itertools
+import multiprocessing
 import os
 import re
-import bisect
 import struct
 import sys
 
@@ -2006,6 +2010,93 @@ class Unchanged(io.StringIO):
         return super().__exit__(*exc)
 
 
+def processes(files):
+    """How many translate at once: a processor and half a gigabyte of the memory left for each."""
+    memory = (ctypes.c_uint64 * 8)(64)  # MEMORYSTATUSEX: its size first, then the whole memory, then what is left of it
+    ctypes.windll.kernel32.GlobalMemoryStatusEx(memory)
+    cores = getattr(os, "process_cpu_count", os.cpu_count)() or 1
+    return max(1, min(cores, 6, memory[2] >> 29, files // 4))  # shortcut: beyond 6, what one process does alone is most of the time
+
+
+class Part:
+    """Some of the C files: translated here, then written once all the functions are known."""
+    def __init__(self, rc, funcs, first, out, per_file, mode):
+        self.rc, self.funcs, self.first, self.out, self.per_file, self.mode = rc, funcs, first, out, per_file, mode
+
+    def read(self):
+        """what saved_registers.refusals() needs of each function, and whether one catches C++ exceptions"""
+        self.bodies = [self.rc.function(f) for f in self.funcs]
+        self.names = [saved_registers.name_of(b) for b in self.bodies]
+        throws = any("ppc_catch_slot" in b for b in self.bodies)
+        if self.mode == "console":
+            return [], throws
+        self.texts = [saved_registers.Text(b) for b in self.bodies]
+        return [(n, t.needs, t.saved, t.calls) for n, t in zip(self.names, self.texts)], throws
+
+    def write(self, refused, throws):
+        bodies = self.bodies
+        if self.mode != "console":
+            bodies = saved_registers.rewritten(self.names, bodies, self.texts, refused, self.mode, throws)[0]
+        bodies = [ON_STACK.sub(r"\1\2_sp(", b) for b in bodies]  # ppc.h
+        head = '#include <stdio.h>\n#include "ppc.h"\n#include "funcs.h"\n\n'
+        for i in range(0, len(bodies), self.per_file):
+            put(os.path.join(self.out, f"code_{self.first + i // self.per_file:03d}.c"), head + "\n\n".join(bodies[i:i + self.per_file]) + "\n")
+
+
+ON_STACK = re.compile(r"(ea = c->r\[1\] \+ \(uint32_t\)-?\d+; )(st8|st16|st32|st64|psq_st|psq_stv)\(")
+
+
+def elsewhere(pipe):
+    """A Part in a process of its own: read, then written with what the others found."""
+    part, OVERLAYS[:], overlays = pipe.recv()
+    OVERLAY_MAP.update(overlays)
+    pipe.send((*part.read(), [(f.errors, f.native_reasons) for f in part.funcs]))
+    part.write(*pipe.recv())
+    pipe.send(True)
+
+
+def translate(rc, out, per_file, natives):
+    """The code_*.c files, on several processors. Their number."""
+    funcs, mode = rc.funcs, os.environ.get("DOLN_SAVED_REGISTERS", "")
+    files = -(-len(funcs) // per_file)
+    n = processes(files)
+    ends = list(itertools.accumulate(f.end - f.addr for f in funcs))  # shared out by the size of the code
+    cuts = [0] + [round(bisect.bisect_left(ends, ends[-1] * k / n) / per_file) for k in range(1, n)] + [files] if n > 1 else [0, files]
+    parts, pipes = [], []
+    for a, b in itertools.pairwise(cuts):
+        some = funcs[a * per_file:b * per_file]
+        if some:
+            parts.append(Part(rc, some, a, out, per_file, mode))
+    spawn = multiprocessing.get_context("spawn")
+    for part in parts[1:]:
+        part.rc = copy.copy(rc)
+        lo, hi = part.funcs[0].addr, max(f.end for f in part.funcs)
+        part.rc.code_relocs = {a: r for a, r in rc.code_relocs.items() if lo - 4 <= a < hi}
+        here, there = spawn.Pipe()
+        spawn.Process(target=elsewhere, args=(there,), daemon=True).start()
+        there.close()
+        pipes.append(here)
+        here.send((part, OVERLAYS, OVERLAY_MAP))
+    facts, throws = parts[0].read() if parts else ([], False)
+    shares = [len(facts)]
+    for part, pipe in zip(parts[1:], pipes):
+        more, catches, found = pipe.recv()  # (EOFError: it stopped, and has said why)
+        shares.append(len(more))
+        facts += more
+        throws |= catches
+        for f, (f.errors, f.native_reasons) in zip(part.funcs, found):
+            pass
+    refused = saved_registers.refusals(facts, natives)
+    at = list(itertools.accumulate(shares, initial=0))
+    for k, pipe in enumerate(pipes, 1):
+        pipe.send((refused[at[k]:at[k + 1]], throws))
+    if parts:
+        parts[0].write(refused[:shares[0]], throws)
+    for pipe in pipes:
+        pipe.recv()
+    return files
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("dol")
@@ -2065,16 +2156,7 @@ def main():
     rc.trace = re.compile(args.trace) if args.trace else None
     os.makedirs(args.out, exist_ok=True)
 
-    bodies = [rc.function(f) for f in funcs]
-    bodies, kept = saved_registers.in_variables(bodies, saved_registers.read_natives(args.natives) if args.natives else ((), ()),
-                                                os.environ.get("DOLN_SAVED_REGISTERS", ""))
-    bodies = [re.sub(r"(ea = c->r\[1\] \+ \(uint32_t\)-?\d+; )(st8|st16|st32|st64|psq_st|psq_stv)\(", r"\1\2_sp(", b)
-              for b in bodies]  # on the stack: ppc.h
-    head = '#include <stdio.h>\n#include "ppc.h"\n#include "funcs.h"\n\n'
-    files = 0
-    for i in range(0, len(funcs), args.per_file):
-        put(os.path.join(args.out, f"code_{i // args.per_file:03d}.c"), head + "\n\n".join(bodies[i:i + args.per_file]) + "\n")
-        files += 1
+    files = translate(rc, args.out, args.per_file, saved_registers.read_natives(args.natives) if args.natives else ((), ()))
     for name in os.listdir(args.out):  # left by a run with more functions: the build compiles every .c here
         m = re.fullmatch(r"code_(\d+)\.c", name)
         if m and int(m.group(1)) >= files:

@@ -235,7 +235,14 @@ class Text:
         returns = [i for i, l in enumerate(code) if l.ret]
         if not returns:
             return out
-        placed = [(i, l) for i, l in enumerate(code) if l.place is not None]
+        touch, gives = collections.defaultdict(list), collections.defaultdict(list)  # {place: lines}, {register: lines}
+        for i, l in enumerate(code):
+            if l.place is not None:
+                for k in {l.place, *l.load.values(), *l.store.values()}:
+                    touch[k].append(i)
+                for x in l.load:
+                    gives[x].append(i)
+        indexed = [i for i, l in enumerate(code) if l.indexed]
         for x, saves in self.saves.items():
             bit = BIT[x]
             if bit & refused:
@@ -244,14 +251,11 @@ class Text:
             if len(at) != len(saves) or len(saves) > (1 if x[0] == "r" else 2) or any(min(at) <= k < max(at) + (4 if x[0] == "r" else 8) for k in addresses):
                 continue
             back, safe, saving = [], True, {n for n, _ in saves}
-            for i, l in placed:
-                if i in saving:
-                    continue
-                if l.load.get(x) in at:  # (never None: at holds places)
-                    back.append(i)
-                elif x in l.load or l.place in at or not at.isdisjoint(l.load.values()) or not at.isdisjoint(l.store.values()):
+            for i in sorted({i for k in at for i in touch[k]}.union(gives[x]) - saving):
+                if code[i].load.get(x) not in at:  # its place used otherwise, or read from another
                     safe = False
                     break
+                back.append(i)
             # from each return back to where it is given: no label, no jump, no other use between
             reached = set()
             for r in returns if safe else ():
@@ -270,7 +274,7 @@ class Text:
                     break
                 reached |= got
             # a lmw or stmw elsewhere, whose loop names its registers by a number: rewrite() would miss them
-            if safe and any(l.indexed and bit & l.used and i not in saving and i not in back for i, l in enumerate(code)):
+            if safe and any(bit & code[i].used and i not in saving and i not in back for i in indexed):
                 safe = False
             if safe and reached == set(back) and all(i <= min(saving) or i > max(back) for i in moves):
                 out[x] = ([n for n, _ in saves], back)
@@ -373,9 +377,13 @@ def in_variables(bodies, natives=((), ()), mode=""):
     throws = any("ppc_catch_slot" in b for b in bodies)
     texts = [Text(b) for b in bodies]
     names = [name_of(b) for b in bodies]
+    return rewritten(names, bodies, texts, refusals([(n, t.needs, t.saved, t.calls) for n, t in zip(names, texts)], natives), mode, throws)
+
+
+def rewritten(names, bodies, texts, refused, mode, throws):
     out, count = [], 0
-    for name, body, t, refused in zip(names, bodies, texts, refusals([(n, t.needs, t.saved, t.calls) for n, t in zip(names, texts)], natives)):
-        kept = t.kept(refused)
+    for name, body, t, no in zip(names, bodies, texts, refused):
+        kept = t.kept(no)
         count += len(kept)
         out.append(t.rewrite(name, kept, mode == "check", throws) if kept else body)
     return out, count
