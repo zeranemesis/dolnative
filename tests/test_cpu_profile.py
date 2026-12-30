@@ -1,9 +1,11 @@
 """Exercise the launcher CPU probe without executing instructions of the simulated CPUs."""
+import os
 import pathlib
 import shutil
 import subprocess
 import sys
 import unittest
+import unittest.mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
 import dolnative
@@ -24,6 +26,12 @@ class Profiles(unittest.TestCase):
                 output = subprocess.check_output(
                     [compiler, "--driver-mode=gcc", *flags, "-E", "-P", probe], text=True)
                 self.assertEqual(output.strip(), expected)
+
+    def test_asked(self):
+        known = dolnative.host_cpu_profile()
+        for asked, expected in [("sse2", "sse2"), ("avx2", "avx2"), ("pentium", known)]:
+            with self.subTest(asked=asked), unittest.mock.patch.dict(os.environ, DOLN_CPU=asked):
+                self.assertEqual(dolnative.host_cpu_profile(), expected)
 
 
 if __name__ == "__main__":

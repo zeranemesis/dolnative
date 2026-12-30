@@ -332,6 +332,8 @@ def step(title, cmd, env=None, log=None, crashed=None):
 
 
 def host_cpu_profile():
+    if os.environ.get("DOLN_CPU") in ("sse2", "avx2", "avx512"):  # a game for an older processor than this one, to test it
+        return os.environ["DOLN_CPU"]
     # Use the same feature requirements as direct CMake builds. Older caches required AVX2 + FMA.
     llvm = llvm_bin()
     if not llvm:  # msvc_env() then compiles with the one Visual Studio ships: the same one answers here
