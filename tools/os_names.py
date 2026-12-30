@@ -150,7 +150,16 @@ TWINS = [
     {"GXSetChanAmbColor": _has((_LWZ | 0xA8, _LWZ | 0xAC)), "GXSetChanMatColor": _has((_LWZ | 0xB0, _LWZ | 0xB4))},
     {"GXPixModeSync": _has((_LWZ | 0x1DC, _FIFO)), "GXTexModeSync": _has((0x3C006300, _FIFO))},
     {"GXGetTexObjWidth": _has((_LWZ | 8, 0x540005BE)), "GXGetTexObjHeight": _has((_LWZ | 8, 0x5400B5BE)),
-     "GXInitLightPos": _has((0xD0000028, 0xD000002C, 0xD0000030))},
+     "GXInitLightPos": _has((0xD0000028, 0xD000002C, 0xD0000030)),
+     "GXInitLightAttnA": _has((0xD0000010, 0xD0000014, 0xD0000018)), "GXInitLightAttnK": _has((0xD000001C, 0xD0000020, 0xD0000024))},
+    {"GXInitLightDir": _has((0xD0000034, 0xD0000038, 0xD000003C)), "GXGetLightAttnK": _has((0xC000001C, 0xC0000020, 0xC0000024))},
+    {"GXSetTevDirect": lambda f: _ADDI in f and _ADDI | 6 not in f, "GXSetTevIndRepeat": _has((_ADDI | 6, _ADDI | 1))},
+    # bits of the console's settings: progressive scan, European 60 Hz, stereo
+    {"OSGetProgressiveMode": _has((_LBZ | 0x13, 0x5400CFFE)), "OSGetEuRgb60Mode": _has((_LBZ | 0x11, 0x5400D7FE))},
+    {"OSSetProgressiveMode": _has((_LBZ | 0x13, 0x54003E30)), "OSSetEuRgb60Mode": _has((_LBZ | 0x11, 0x54003672)),
+     "OSSetSoundMode": _has((_LBZ | 0x13, 0x5400177A))},
+    {"OSFillFPUContext": _has((0xD8000090, 0xD8000098, 0x60002000)), "OSPanic": lambda f: any(k >> 26 == 18 and k & 1 for k in f)},
+    {"DSPCheckMailToDSP": _has(_LHZ | 0x5000), "DSPCheckMailFromDSP": _has(_LHZ | 0x5004)},
     {"GXGetTexObjFmt": _has(_LWZ | 0x14), "GXGetTexObjTlut": _has(_LWZ | 0x18)},
     {"GXGetTexObjWrapS": _has((_LWZ, 0x540007BE)), "GXGetTexObjWrapT": _has((_LWZ, 0x5400F7BE))},
     {"DCFlushRange": _has((_CACHE["dcbf"], _SC)), "DCStoreRange": _has((_CACHE["dcbst"], _SC)),
@@ -185,12 +194,12 @@ def twins(read, funcs, new):
     # an unnamed one between two named functions of the same library, whose code only one of its family has (CvS2's
     # GXSetTevColor, once the wrong name is gone)
     given = set(names.values()) | set(wanted)
-    prefix = lambda k: m[0] if 0 <= k < len(funcs) and (m := re.match(r"GX|DC|LC|AI|CARD", names[funcs[k][0]])) else None  # noqa: E731
+    prefix = lambda k: m[0] if 0 <= k < len(funcs) and (m := re.match(r"GX|DC|LC|AI|CARD|OS|DSP", names[funcs[k][0]])) else None  # noqa: E731
     for k, (i, _, a, s) in enumerate(funcs):
         if port_symbols.UNNAMED.match(names[i]) and 8 < s <= 0x200 and prefix(k - 1) and prefix(k - 1) == prefix(k + 1):
             facts = _facts(words(a, s))
             hits = [n for family in TWINS for n, test in family.items() if n.startswith(prefix(k - 1)) and test(facts)]
-            if len(hits) == 1 and hits[0] not in given:
+            if len(hits) == 1 and hits[0] not in given and hits[0] not in ("OSPanic", "GXSetTevDirect"):  # any code passes those two
                 wanted[hits[0]] = [i]
     # GXFifo.c ends on three getters of three variables side by side, CPU FIFO, GP FIFO, thread, the thread's first:
     # with one left out, two in a row still tell which
@@ -1282,6 +1291,7 @@ def _selftest():
              ("GXSetAlphaUpdate", blr(0x808401D0, 0x54602536, size=0x40)), ("GXPixModeSync", blr(0x3C806300, *fifo(1), size=0x24)),
              ("DCStoreRangeNoSync", blr(0x7C001FEC, size=0x30)), ("DCZeroRange", blr(0x7C00186C, size=0x30)),
              ("GXGetCurrentGXThread", struct.pack(">2I", 0x806DAA48, BLR)), ("GXGetCPUFifo", struct.pack(">2I", 0x806DAA4C, BLR)),
+             ("OSGetProgressiveMode", blr(0x881F0011, 0x541FD7FE, size=0x70)), ("OSSetSoundMode", blr(0x887F0013, 0x547E177A, size=0xA4)),
              ("GXSetTevColorIn", blr(0x39230130, 0x54806026, size=0x80)), ("fn_80001234", blr(0x39230170, 0x54836824, size=0x84)),
              ("GXSetTevColorOp", blr(0x38630130, 0x5080935A, size=0xC0))]
     code, lines = b"", []
@@ -1291,7 +1301,7 @@ def _selftest():
     out, _ = name_functions(lambda a, s: code[a - 0x80001000:a - 0x80001000 + s], lines)
     got = [x.split(" ")[0] for x in out]
     assert got == ["GXSetTevColor", "GXSetTevKColorSel", "GXSetAlphaUpdate", "GXTexModeSync", "DCZeroRange", "DCStoreRangeNoSync",
-                   "GXGetCPUFifo", "GXGetGPFifo", "GXSetTevColorIn", "GXSetTevAlphaIn", "GXSetTevColorOp"], got
+                   "GXGetCPUFifo", "GXGetGPFifo", "OSGetEuRgb60Mode", "OSSetSoundMode", "GXSetTevColorIn", "GXSetTevAlphaIn", "GXSetTevColorOp"], got
     # GXSetViewportJitter: the unnamed 0x58-byte function that calls __GXSetViewport, right after it
     code = {0x80001000: struct.pack(">I", BLR).ljust(0x90, b"\0"), 0x80001090: struct.pack(">2I", 0x4BFFFF71, BLR).ljust(0x58, b"\0")}
     out, _ = name_functions(lambda a, s: code.get(a, b"\0" * s)[:s], [
