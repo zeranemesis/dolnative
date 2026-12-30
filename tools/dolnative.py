@@ -270,7 +270,7 @@ def compile_jobs():
     import ctypes
     memory = (ctypes.c_uint64 * 8)(64)  # MEMORYSTATUSEX: its size first, then the whole memory
     ctypes.windll.kernel32.GlobalMemoryStatusEx(memory)
-    return max(1, min(os.cpu_count() or 1, memory[1] >> 30))
+    return max(1, min(getattr(os, "process_cpu_count", os.cpu_count)() or 1, memory[1] >> 30))
 
 
 def dolphin_tool():
@@ -279,7 +279,8 @@ def dolphin_tool():
 
 
 def plain_iso(path, cache):
-    """An ISO for a compressed disc, converted once into the cache: GCZ here (gcz.py), RVZ and WIA by DolphinTool."""
+    """An ISO for a compressed disc, converted once into the cache by gcz.py or rvz.py; DolphinTool, if there is one, for
+    an RVZ that this Python cannot read (before 3.14 it has no Zstandard)."""
     if path.lower().endswith((".zip", ".7z")):
         path = unpack(path, cache)
     if os.path.splitext(path)[1].lower() not in (".rvz", ".wia", ".gcz"):
@@ -287,10 +288,15 @@ def plain_iso(path, cache):
     iso = os.path.join(cache, "discs", disc_name(path) + ".iso")
     if os.path.exists(iso) and os.path.getmtime(iso) >= os.path.getmtime(path):
         return iso
-    if path.lower().endswith(".gcz"):  # simple enough to read here: no Dolphin needed
+    import rvz
+    try:
+        own = "gcz.py" if path.lower().endswith(".gcz") else "rvz.py" if rvz.readable(path) else None
+    except ValueError as e:
+        sys.exit(str(e))
+    if own:
         os.makedirs(os.path.dirname(iso), exist_ok=True)
         need(1459978240)
-        step("disc conversion", [sys.executable, os.path.join(ROOT, "tools", "gcz.py"), path, iso + ".part"])
+        step("disc conversion", [sys.executable, os.path.join(ROOT, "tools", own), path, iso + ".part"])
         os.replace(iso + ".part", iso)
         return iso
     tool = dolphin_tool()
@@ -304,11 +310,20 @@ def plain_iso(path, cache):
     return iso
 
 
-def step(title, cmd, env=None, log=None):
+def step(title, cmd, env=None, log=None, crashed=None):
+    """crashed: what the log says of a tool that crashed; the command is then run once more (a build goes on where it was)"""
     t = time.time()
     print(f"{title}...", flush=True)
-    with open(log, "a", encoding="utf-8") if log else open(os.devnull, "w") as out:
-        r = subprocess.run(cmd, env=env, stdout=out, stderr=subprocess.STDOUT)
+    for last in (not crashed, True):
+        start = os.path.getsize(log) if log and os.path.exists(log) else 0
+        with open(log, "a", encoding="utf-8") if log else open(os.devnull, "w") as out:
+            r = subprocess.run(cmd, env=env, stdout=out, stderr=subprocess.STDOUT)
+        if last or not r.returncode:
+            break
+        with open(log, "rb") as said:
+            said.seek(start)
+            if not crashed.search(said.read().decode("utf-8", "replace")):
+                break
     if r.returncode:
         free = shutil.disk_usage(os.environ["LOCALAPPDATA"]).free >> 20
         sys.exit(f"{title} failed (exit {r.returncode})" + (f": see {log}" if log else "")
@@ -395,6 +410,12 @@ def program_dol(iso, at):
         word = lambda i: int.from_bytes(head[i:i + 4], "big")  # noqa: E731
         f.seek(at)
         return f.read(max(word(4 * i) + word(0x90 + 4 * i) for i in range(18)))
+
+
+def is_main(name, code, dol):
+    """Whether this program of the disc is the main one again (Call of Duty 2's: a .dol file with the same code): the main
+    one's folder serves for it. Not inside a TGC, that has files of its own."""
+    return name.lower().endswith(".dol") and code == dol
 
 
 def main():
@@ -621,14 +642,18 @@ def main():
         lock = lock_builds(os.path.join(cache, "build.lock"))
         stamp, stamp_file = dependencies_stamp(), os.path.join(build, "dependencies.stamp")
         have_libs = os.path.exists(stamp_file) and open(stamp_file).read() == stamp
-        step("configuration", ["cmake", f"-DFETCHCONTENT_FULLY_DISCONNECTED={'ON' if have_libs else 'OFF'}", "-S", ROOT, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
-                               "-DCMAKE_C_COMPILER=clang-cl", "-DCMAKE_CXX_COMPILER=clang-cl",
-                               "-DDOLN_TRAIN=OFF", "-DDOLN_PROFILE=", "-DDOLN_FAST_FLUSH=OFF", f"-DGEN_DIR={gen}", f"-DDOLN_CPU={cpu}"],
-             env=env, log=log)
+        # twice in a new folder: CMake (4.4) writes the paths of its first build file with \ and those of the next ones with /,
+        # and the second game then compiled the whole engine again
+        for libs in (have_libs,) if os.path.exists(os.path.join(build, "build.ninja")) else (have_libs, True):
+            step("configuration", ["cmake", f"-DFETCHCONTENT_FULLY_DISCONNECTED={'ON' if libs else 'OFF'}", "-S", ROOT, "-B", build, "-G", "Ninja",
+                                   "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_C_COMPILER=clang-cl", "-DCMAKE_CXX_COMPILER=clang-cl",
+                                   "-DDOLN_TRAIN=OFF", "-DDOLN_PROFILE=", "-DDOLN_FAST_FLUSH=OFF", f"-DGEN_DIR={gen}", f"-DDOLN_CPU={cpu}"],
+                 env=env, log=log)
         if not have_libs:
             with open(stamp_file, "w") as f:
                 f.write(stamp)
-        step("compilation", ["cmake", "--build", build], env=env, log=log)
+        import engine
+        step("compilation", ["cmake", "--build", build], env=env, log=log, crashed=engine.CRASHED)
         for f in glob.glob(os.path.join(build, "*.exe")) + glob.glob(os.path.join(build, "*.dll")) + glob.glob(os.path.join(build, "*.pdb")):
             install(f, game)
         for f in glob.glob(os.path.join(ROOT, "runtime", "data", "*")):  # replacement IPL fonts and their license
@@ -644,7 +669,7 @@ def main():
             said = os.path.join(folder, "version.txt")
             whole = os.path.exists(os.path.join(folder, "dolnative.exe")) and not unfinished(folder) and (
                 not PACKAGED or os.path.exists(said) and open(said).read() == open(VERSION).read())
-            if code in done or whole and not again:
+            if code in done or is_main(name, code, dol) or whole and not again:
                 continue
             done.add(code)
             try:
@@ -765,6 +790,7 @@ def main():
             launch_env["DOLN_BOOT"] = f"{at:x}"
         else:
             at = 0
+        own = bool(at)  # a program built in a folder of its own
         hurried = 0
         changed = os.path.join(os.path.dirname(exe), "boot.env")
         if os.path.exists(changed):
@@ -787,15 +813,18 @@ def main():
             launch_env["DOLN_BOOT"] = os.path.join(os.path.dirname(exe), "boot.next")
             with open(launch_env["DOLN_BOOT"], "rb") as f:
                 at = int.from_bytes(f.read(4), "little")
-            code = hashlib.sha1(program_dol(args.iso, at) if at else disc.dol_bytes(args.iso)).hexdigest()[:12]
+            first = disc.dol_bytes(args.iso)
+            code = program_dol(args.iso, at) if at else first
+            own = bool(at) and not is_main(programs.get(at, ""), code, first)
+            code = hashlib.sha1(code).hexdigest()[:12]
             owner = made["key"] if made else game_id
-            exe = os.path.join(cache, "games", f"{owner}.program-{code}" if at else f"{owner}{'~' if made else '-'}{code}", "dolnative.exe")
+            exe = os.path.join(cache, "games", f"{owner}.program-{code}" if own else f"{owner}{'~' if made else '-'}{code}", "dolnative.exe")
             if not os.path.exists(exe):
                 sys.exit(f"the program at 0x{at:X} of the disc is not built: --rebuild the game")
         if code == 3:  # the game made a module itself (runtime/rel.c saved it in rels): translate it, then play again
             print("the game made a module of its own: translating it", flush=True)
             argv = [a for a in sys.argv[1:] if a not in ("--rebuild", "--relink")]
-            if at and not args.program:
+            if own and not args.program:
                 argv += ["--program", os.path.basename(programs[at])]
             sys.exit(subprocess.run([sys.executable, os.path.abspath(__file__)] + argv + ["--rebuild"]).returncode)
         sys.exit(code)

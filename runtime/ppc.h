@@ -168,22 +168,23 @@ static inline float    u2f(uint32_t u) { float f; memcpy(&f, &u, 4); return f; }
 static inline uint32_t f2u(float f)    { uint32_t u; memcpy(&u, &f, 4); return u; }
 static inline double   u2d(uint64_t u) { double d; memcpy(&d, &u, 8); return d; }
 
-/* Condition register: field n holds LT GT EQ SO in bits 31-4n .. 28-4n. */
+/* Condition register: field n holds LT GT EQ SO in bits 31-4n .. 28-4n. The ..v functions give a field's value: in most
+   functions a field is a C variable (tools/saved_registers.py). */
 static inline void cr_set(PPCContext* c, int n, uint32_t bits) {
     int sh = 28 - 4 * n;
     c->cr = (c->cr & ~(0xFu << sh)) | (bits << sh);
 }
-static inline void cmp_s(PPCContext* c, int n, int32_t a, int32_t b) {
-    cr_set(c, n, (a < b ? 8u : a > b ? 4u : 2u) | c->xer_so);
-}
-static inline void cmp_u(PPCContext* c, int n, uint32_t a, uint32_t b) {
-    cr_set(c, n, (a < b ? 8u : a > b ? 4u : 2u) | c->xer_so);
-}
-static inline void cmp_f(PPCContext* c, int n, double a, double b) {
+static inline uint32_t cr_setv(PPCContext* c, uint32_t bits) { (void)c; return bits; }
+static inline uint32_t cmp_sv(PPCContext* c, int32_t a, int32_t b) { return (a < b ? 8u : a > b ? 4u : 2u) | c->xer_so; }
+static inline uint32_t cmp_uv(PPCContext* c, uint32_t a, uint32_t b) { return (a < b ? 8u : a > b ? 4u : 2u) | c->xer_so; }
+static inline uint32_t cmp_fv(PPCContext* c, double a, double b) {
     uint32_t bits = a < b ? 8u : a > b ? 4u : a == b ? 2u : 1u;
-    cr_set(c, n, bits);
     c->fpscr = (c->fpscr & ~0xF000u) | (bits << 12);
+    return bits;
 }
+static inline void cmp_s(PPCContext* c, int n, int32_t a, int32_t b) { cr_set(c, n, cmp_sv(c, a, b)); }
+static inline void cmp_u(PPCContext* c, int n, uint32_t a, uint32_t b) { cr_set(c, n, cmp_uv(c, a, b)); }
+static inline void cmp_f(PPCContext* c, int n, double a, double b) { cr_set(c, n, cmp_fv(c, a, b)); }
 static inline uint32_t cr_bit(PPCContext* c, int bi) { return (c->cr >> (31 - bi)) & 1u; }
 static inline void cr_put(PPCContext* c, int bi, uint32_t v) {
     c->cr = (c->cr & ~(1u << (31 - bi))) | ((v & 1u) << (31 - bi));
