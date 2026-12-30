@@ -35,6 +35,8 @@ python -B "$root\tests\test_camelot.py"
 if ($LASTEXITCODE) { exit 1 }
 python -B "$root\tests\test_zone_audit.py"
 if ($LASTEXITCODE) { exit 1 }
+python -B "$root\tests\test_size_names.py"
+if ($LASTEXITCODE) { exit 1 }
 python -B "$root\tests\test_saved_registers.py"
 if ($LASTEXITCODE) { exit 1 }
 python "$root\tests\test_pipe.py"

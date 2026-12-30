@@ -539,6 +539,10 @@ def main():
                 if dsy and os.path.exists(dsy):
                     step("names from Dolphin's signatures", [sys.executable, os.path.join(ROOT, "tools", "dsy_names.py"),
                          dsy, os.path.join(game, "main.dol"), symbols, symbols], log=log)
+                # the lists shipped with dolnative hold no code, but the sizes of a library's functions, one after the
+                # other, tell it as well: a disc nobody worked on starts on a PC where nothing else was translated
+                step("names from the lists", [sys.executable, os.path.join(ROOT, "tools", "size_names.py"), "--dol",
+                     os.path.join(game, "main.dol"), symbols, symbols], log=log)
                 # last, what the remaining ones call (SDK functions changed between versions keep their calls)
                 pairs = [p for ref in (open(refs, encoding="utf-8").read().splitlines() if os.path.exists(refs) else [])
                          for p in ref.split("|") if os.path.exists(ref.split("|")[0]) and os.path.exists(ref.split("|")[1])

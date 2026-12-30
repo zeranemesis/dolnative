@@ -133,8 +133,7 @@ def shift(tgt, ref):
     return len(pairs), placed
 
 
-def main():
-    dol, tgt_path, ref_path, out_path = sys.argv[1:5]
+def move(dol, tgt_path, ref_path, out_path):
     mem, tgt, ref = code_words(dol), read_funcs(tgt_path), read_funcs(ref_path)
     aligned, placed = shift(tgt, ref)
     # an SDK name the discovery found (byte signatures) beats the decomp's (MP5's calls GXInitLightAttnA "...K"; PAL
@@ -288,4 +287,4 @@ if __name__ == "__main__":
         _selftest()
         print("ok")
     else:
-        main()
+        move(*sys.argv[1:5])
