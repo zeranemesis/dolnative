@@ -82,6 +82,10 @@ clang-cl /nologo /O2 -D_CRT_SECURE_NO_WARNINGS "/I$root\runtime" "$root\tests\te
 if ($LASTEXITCODE) { exit 1 }
 & "$out\rel_stale.exe"
 if ($LASTEXITCODE) { exit 1 }
+clang-cl /nologo /O2 "/I$root\runtime" "$root\tests\test_mix16.c" "/Fe$out\mix16.exe" "/Fo$out\\"
+if ($LASTEXITCODE) { exit 1 }
+& "$out\mix16.exe"
+if ($LASTEXITCODE) { exit 1 }
 clang-cl /nologo /O2 "/I$root\runtime" "$root\tests\test_texture_flush.c" "/Fe$out\flush.exe" "/Fo$out\\"
 if ($LASTEXITCODE) { exit 1 }
 & "$out\flush.exe"

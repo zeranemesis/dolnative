@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "runtime.h"
+#include "mix16.h"
 
 extern void dsp_mail_push(uint32_t m);
 
@@ -42,11 +43,13 @@ static const int16_t afc_coef[16][2] = {
 typedef struct {
     uint32_t frac;      /* position between samples, 16.16 */
     int32_t block;      /* decoded block in dec (-1: none) */
-    int16_t dec[16], hist1, hist2, prev, cur, h[4]; /* h: the last 4 samples, oldest first */
+    int16_t dec[16], hist1, hist2, prev, cur;
+    uint64_t last; /* the last 4 samples, the oldest in the low bits */
 } Voice;
 static Voice voices[64];
 /* JAudio1's 4-tap resampler: 64 phases x 4 coefficients (Q1.15) at the start of its render tables; 0: linear */
 static uint32_t resample_taps;
+static int16_t phases[64][4]; /* the same, read once a frame */
 
 static int16_t clamp16(int32_t v) { return (int16_t)(v < -32768 ? -32768 : v > 32767 ? 32767 : v); }
 
@@ -125,7 +128,8 @@ static int render_source(uint32_t ch, Voice* v, int16_t* out, uint32_t count) {
         uint32_t pos = ld32(ch + C_POSITION);
         if (adpcm) pos &= 15; /* setWaveInfo moved the base address by the skipped blocks */
         st32(ch + C_REMAINING, end > pos ? end - pos : 0);
-        v->cur = v->h[3] = fetch(v, base, bytes, pos);
+        v->cur = fetch(v, base, bytes, pos);
+        v->last = mix_push(0, v->cur);
     }
     if (ld16(ch + C_PAUSE)) return 0;
     if (!base && bytes < 4) return 0; /* an oscillator, not a wave */
@@ -133,12 +137,8 @@ static int render_source(uint32_t ch, Voice* v, int16_t* out, uint32_t count) {
     int finished = 0;
     uint32_t i;
     for (i = 0; i < count && !finished; i++) {
-        if (resample_taps) {
-            uint32_t c = resample_taps + (v->frac >> 10) * 8;
-            int32_t acc = 0;
-            for (int k = 0; k < 4; k++) acc += v->h[k] * (int16_t)ld16(c + 2 * k);
-            out[i] = clamp16(acc >> 15);
-        } else out[i] = clamp16(v->prev + (int32_t)(((int64_t)(v->cur - v->prev) * v->frac) >> 16));
+        if (resample_taps) out[i] = mix_fir4(v->last, phases[v->frac >> 10]);
+        else out[i] = clamp16(v->prev + (int32_t)(((int64_t)(v->cur - v->prev) * v->frac) >> 16));
         for (v->frac += step; v->frac >= 0x10000; v->frac -= 0x10000) {
             if (++pos >= end) {
                 if (!ld16(ch + C_LOOP)) { finished = 1; break; }
@@ -151,8 +151,7 @@ static int render_source(uint32_t ch, Voice* v, int16_t* out, uint32_t count) {
             }
             v->prev = v->cur;
             v->cur = fetch(v, base, bytes, pos);
-            memmove(v->h, v->h + 1, 3 * sizeof *v->h);
-            v->h[3] = v->cur;
+            v->last = mix_push(v->last, v->cur);
         }
     }
     for (; i < count; i++) out[i] = 0;
@@ -206,8 +205,8 @@ static void fir8(uint32_t w, const int16_t* c) { /* in place: out[i] from in[i..
 static int32_t mix_ramp(uint32_t dst, const int16_t* x, int32_t gain, int32_t diff) {
     int32_t next = (int32_t)(((int64_t)gain * 65536 + (int64_t)diff * 2048) >> 16);
     if (!(gain || diff) || !bus_ok(dst, SUBFRAME)) return next;
-    for (int i = 0; i < SUBFRAME; i++)
-        dram[dst + i] = clamp16(dram[dst + i] + (x[i] * (i < 64 ? gain : next) >> 16));
+    mix_scaled(dram + dst, x, 64, gain);
+    mix_scaled(dram + dst + 64, x + 64, SUBFRAME - 64, next);
     return next;
 }
 
@@ -350,6 +349,7 @@ static void j1_block(uint32_t out_left, uint32_t out_right, int16_t level) {
 static void j1_frame(uint32_t subframes, uint32_t out_left, uint32_t out_right, int16_t level) {
     if (!out_left || !out_right) return;
     resample_taps = j1_tables;
+    for (int i = 0; resample_taps && i < 64 * 4; i++) phases[i / 4][i % 4] = (int16_t)ld16(resample_taps + 2 * i);
     for (uint32_t b = 0; b < subframes; b++) j1_block(out_left + 160 * b, out_right + 160 * b, level);
     static int trace = -1; /* DOLN_TRACE_SND: the effects lines and what the voices use, every 600 frames */
     if (trace < 0) trace = getenv("DOLN_TRACE_SND") != NULL;
