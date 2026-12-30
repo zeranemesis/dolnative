@@ -566,12 +566,9 @@ static void tex_no_load(uint32_t map, uint16_t no) {
     GXTexObj obj;
     memset(&obj, 0, sizeof obj);
     if (ld8(timg + 8)) { /* colour-indexed: its palette goes to the TLUT named after the map */
-        GXTlutObj tlut;
-        memset(&tlut, 0, sizeof tlut);
+        GXTlutObj* tlut = gx_palette(timg + ld32(timg + 0xC), ld8(timg + 9), ld16(timg + 0xA), map);
         GXInitTexObjCI(&obj, image, w, h, (GXCITexFmt)fmt, (GXTexWrapMode)wrap_s, (GXTexWrapMode)wrap_t, mip, map);
-        GXInitTlutObj(&tlut, ppc_host(timg + ld32(timg + 0xC)), (GXTlutFmt)ld8(timg + 9), ld16(timg + 0xA));
-        gx_canon_tlut(&tlut, timg + ld32(timg + 0xC), ld8(timg + 9), ld16(timg + 0xA));
-        GXLoadTlut(&tlut, map);
+        if (tlut) GXLoadTlut(tlut, map);
     } else {
         GXInitTexObj(&obj, image, w, h, (GXTexFmt)fmt, (GXTexWrapMode)wrap_s, (GXTexWrapMode)wrap_t, mip);
     }
