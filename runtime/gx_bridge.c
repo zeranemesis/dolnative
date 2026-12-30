@@ -227,7 +227,7 @@ typedef struct Palette {
 } Palette;
 static Palette* palettes[4096];
 static Palette* palette_at[1024]; /* by the name it was last loaded under */
-static size_t palette_bytes, palette_limit = 16 << 20;
+static size_t palette_bytes, palette_limit = 1 << 20;
 
 GXTlutObj* gx_palette(uint32_t lut, uint32_t fmt, uint32_t n, uint32_t name) {
     extern uint32_t vi_retrace_count(void);
@@ -251,7 +251,7 @@ GXTlutObj* gx_palette(uint32_t lut, uint32_t fmt, uint32_t n, uint32_t name) {
                 GXDestroyTlutObj(&old->obj);
                 free(old);
             }
-        if (full) palette_limit = palette_bytes + (4 << 20) > 16 << 20 ? palette_bytes + (4 << 20) : 16 << 20; /* the next sweep */
+        if (full) palette_limit = palette_bytes + (1 << 18) > 1 << 20 ? palette_bytes + (1 << 18) : 1 << 20; /* the next sweep, a small one: 25000 at once took 37 ms */
         size_t colours = 2 * (n < 256 ? 256 : n), size = sizeof *p + colours;
         p = calloc(1, size);
         if (!p) return NULL;
