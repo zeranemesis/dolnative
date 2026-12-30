@@ -342,25 +342,45 @@ def unset(code, registers):
     return found
 
 
+MACRO = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(\w+)((?:.*\\\n)*.*)", re.M)
+
+
+def with_macros(text, macros):
+    """This C, and after it the macros it uses, and those that these use: LIGHT_CALL reads the r3 that no GXInitLight* names
+    (left unset at the call, lights went to any address: Mario Party 5 had lost them, and memory with them)."""
+    seen, new = set(), {w for w in re.findall(r"\w+", text) if w in macros}
+    while new:
+        seen |= new
+        more = "\n".join(macros[w] for w in sorted(new))
+        text += "\n" + more
+        new = {w for w in re.findall(r"\w+", more) if w in macros} - seen
+    return text
+
+
 def read_natives(folder):
     """(natives that look at their caller's registers, translations that natives still call, {native: what it needs in the
     registers that nobody gives back}), by their C names."""
-    found, called, needs = set(), set(), {}
+    found, called, needs, shared = set(), set(), {}, {}
+    for path in glob.glob(os.path.join(folder, "**", "*.h"), recursive=True):
+        with open(path, encoding="utf-8") as f:
+            shared.update(MACRO.findall(f.read()))
     for path in glob.glob(os.path.join(folder, "**", "*.c"), recursive=True):
         with open(path, encoding="utf-8") as f:
             text = f.read()
+        macros = {**shared, **dict(MACRO.findall(text))}
         called.update(re.findall(r"\bg_\w+_orig\b", text))
         if "##_orig" in text:  # a macro makes the name
             called.update(f"g_{word}_orig" for word in re.findall(r"\w+", text))
         for m in re.finditer(r"PPC_NATIVE(?:_LATE)?\((\w+)\)(.*?)(?=\nPPC_NATIVE|\n\}|\Z)", text, re.S):
-            if re.search(r"c->r\[(?:1[4-9]|2\d|3[01])\]|int i = 1[34]; i < 32|int i = 0; i < 32|\bask\(|ppc_ask\(", m[2]):
+            body = with_macros(m[2], macros)
+            if re.search(r"c->r\[(?:1[4-9]|2\d|3[01])\]|int i = 1[34]; i < 32|int i = 0; i < 32|\bask\(|ppc_ask\(", body):
                 found.add("g_" + m[1])
-            need = temps(m[2]) & ~PLACE["ctr", 0] | (PLACE["ctr", 0] if "c->ctr" in m[2] else 0)
-            if re.search(r"c->(?:r|f|ps1)\[[^\]]*[^\]\d]", m[2]):  # a register by its number
+            need = temps(body) & ~PLACE["ctr", 0] | (PLACE["ctr", 0] if "c->ctr" in body else 0)
+            if re.search(r"c->(?:r|f|ps1)\[[^\]]*[^\]\d]", body):  # a register by its number
                 need |= TEMPS
-            if re.search(r"[(,]\s*c\s*[,)]|\*\s*c\b", m[2]):  # the context handed on
+            if re.search(r"[(,]\s*c\s*[,)]|\*\s*c\b", body):  # the context handed on
                 need |= ARGUMENTS
-            if "c->cr" in m[2] or "c->xer" in m[2]:
+            if "c->cr" in body or "c->xer" in body:
                 need |= FLAGS
             needs["g_" + m[1]] = needs.get("g_" + m[1], 0) | need
     return found, called, needs
@@ -789,7 +809,9 @@ def needed_flags(facts, natives=((), (), {})):
     needs, callers = {None: FLOATS_FOLLOW | ARGUMENTS}, collections.defaultdict(list)
     for name, need, _, bare in facts:
         # (exception handlers never run: they work on registers that only the console has)
-        needs[name] = 0 if name.endswith("_orig") and name not in natives[1] else need & ~FLAGS if name in UNSEEN or bare else need
+        needs[name] = need & ~FLAGS if name in UNSEEN or bare else need
+        if name.endswith("_orig") and name not in natives[1]:  # a native does it: the same arguments, however its source reads them
+            needs[name] &= ARGUMENTS
     named = {find(callee) for name, _, calls, _ in facts for callee, _ in calls if callee and callee != name}
     for name, _, calls, _ in facts:
         for callee, left in calls:
