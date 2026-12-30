@@ -279,7 +279,8 @@ def dolphin_tool():
 
 
 def plain_iso(path, cache):
-    """An ISO for a compressed disc, converted once into the cache: GCZ here (gcz.py), RVZ and WIA by DolphinTool."""
+    """An ISO for a compressed disc, converted once into the cache by gcz.py or rvz.py; DolphinTool, if there is one, for
+    an RVZ that this Python cannot read (before 3.14 it has no Zstandard)."""
     if path.lower().endswith((".zip", ".7z")):
         path = unpack(path, cache)
     if os.path.splitext(path)[1].lower() not in (".rvz", ".wia", ".gcz"):
@@ -287,10 +288,15 @@ def plain_iso(path, cache):
     iso = os.path.join(cache, "discs", disc_name(path) + ".iso")
     if os.path.exists(iso) and os.path.getmtime(iso) >= os.path.getmtime(path):
         return iso
-    if path.lower().endswith(".gcz"):  # simple enough to read here: no Dolphin needed
+    import rvz
+    try:
+        own = "gcz.py" if path.lower().endswith(".gcz") else "rvz.py" if rvz.readable(path) else None
+    except ValueError as e:
+        sys.exit(str(e))
+    if own:
         os.makedirs(os.path.dirname(iso), exist_ok=True)
         need(1459978240)
-        step("disc conversion", [sys.executable, os.path.join(ROOT, "tools", "gcz.py"), path, iso + ".part"])
+        step("disc conversion", [sys.executable, os.path.join(ROOT, "tools", own), path, iso + ".part"])
         os.replace(iso + ".part", iso)
         return iso
     tool = dolphin_tool()

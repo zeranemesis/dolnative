@@ -39,7 +39,7 @@ BON À SAVOIR
   - Seules certaines éditions d'un jeu sont connues (surtout les éditions européennes et françaises). Une autre édition
     peut ne pas démarrer.
   - Un jeu sur deux disques ne peut pas encore changer de disque pendant la partie.
-  - Les images .rvz et .wia ont besoin de l'émulateur Dolphin installé, seulement pour les convertir.
+  - Les images compressées (.rvz, .wia, .gcz) sont converties une fois : 1,5 Go de plus sur le disque.
   - Les sauvegardes sont dans %APPDATA%\dolnative, les jeux préparés dans %LOCALAPPDATA%\dolnative.
     Pour désinstaller : supprimez ce dossier-ci, puis ces deux-là si vous ne voulez rien garder.
   - Un souci ? https://github.com/zeranemesis/dolnative/issues : indiquez le jeu et ce qui s'est passé.
@@ -70,6 +70,6 @@ GOOD TO KNOW
   - This is a test version. Not every game works well yet: the list is on the project's page.
   - Only some editions of each game are known (mostly the European and French ones). Another edition may not start.
   - A game on two discs cannot change discs while playing yet.
-  - .rvz and .wia images need the Dolphin emulator installed, only to convert them.
+  - Compressed images (.rvz, .wia, .gcz) are converted once: 1.5 GB more on the disk.
   - Saves are in %APPDATA%\dolnative, prepared games in %LOCALAPPDATA%\dolnative.
   - A problem? https://github.com/zeranemesis/dolnative/issues

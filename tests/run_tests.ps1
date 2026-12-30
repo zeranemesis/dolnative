@@ -9,6 +9,8 @@ python "$root\tests\test_semantics.py" $out
 if ($LASTEXITCODE) { exit 1 }
 python -B "$root\tests\test_cpu_profile.py"
 if ($LASTEXITCODE) { exit 1 }
+python -B "$root\tests\test_rvz.py"
+if ($LASTEXITCODE) { exit 1 }
 python -B "$root\tests\test_xdelta.py"
 if ($LASTEXITCODE) { exit 1 }
 python -B "$root\tests\test_mods.py"

@@ -48,6 +48,8 @@ def private(folder):
 def main(out, engine, launcher, version):
     if os.path.isdir(out) and os.listdir(out):
         sys.exit(f"{out} is not empty")
+    if sys.version_info < (3, 14):
+        sys.exit("Python 3.14 or newer: the package's reads the .rvz discs with its compression.zstd")
     copy(os.path.join(launcher, "dolnative_menu.exe"), os.path.join(out, "dolnative.exe"))
     copy(os.path.join(launcher, "SDL3.dll"), os.path.join(out, "SDL3.dll"))
     shutil.copytree(engine, os.path.join(out, "engine"))
