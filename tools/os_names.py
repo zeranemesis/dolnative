@@ -67,6 +67,9 @@
   below). Away from every function of its SDK file, such a name goes, to the same code beside them if it is there
   (Sunshine's map was loaded by SIProbe's native, its file select had no wall; Pac-Man World 3's own getter answered a
   thread's priority).
+- GXSetTevColor, not GXSetTevKColor, and the other neighbours of one size that the shipped lists (size_names.py) cannot
+  tell apart when a game leaves one of them out: TWINS below, by what each one alone does (Capcom vs. SNK 2: its texts, stages
+  and portraits were black). GXGetCurrentGXThread, GXGetCPUFifo, GXGetGPFifo: by the variables they read, side by side.
 
 python os_names.py main.dol symbols.txt out_symbols.txt
 """
@@ -108,6 +111,121 @@ DVD_COMMANDS = {1: "DVDReadAbsAsyncPrio", 2: "DVDSeekAbsAsyncPrio", 4: "DVDReadA
                 10: "DVDGetStreamPlayAddrAsync", 14: "DVDInquiryAsync"}
 # the forms that sleep until the answer (Street Hoops froze at its title in DVDStopStreamAtEnd)
 DVD_WAITS = {7: "DVDCancelStream", 8: "DVDStopStreamAtEnd", 9: "DVDGetStreamErrorStatus", 10: "DVDGetStreamPlayAddr"}
+
+
+def _facts(words):
+    """What the instructions do, whatever their registers: opcode and constant (rlwinm, rlwimi: shift and mask; 31: its operation)."""
+    out = {}
+    for w in words:
+        op = w >> 26
+        k = w & (0xFC00FFFE if op in (20, 21) else 0xFC0007FE if op in (19, 31, 59, 63) else 0xFC00FFFF)
+        out[k] = out.get(k, 0) + 1
+    return out
+
+
+def _has(*sets):
+    """all the facts of one of the sets"""
+    return lambda f: any(all(k in f for k in (s if isinstance(s, tuple) else (s,))) for s in sets)
+
+
+_FIFO = 0x98008000  # stb rX, -0x8000(rY): a command to the graphics processor
+_LWZ, _LHZ, _LBZ, _LHA, _ADDI, _ORI = (n << 26 for n in (32, 40, 34, 42, 14, 24))
+_CACHE = {"dcbst": 0x7C00006C, "dcbf": 0x7C0000AC, "dcbi": 0x7C0003AC, "dcbz": 0x7C0007EC}
+_SC = 0x44000002
+# functions of one library file, of one size in some of its versions: name -> what its code has and the others' lack
+TWINS = [
+    {"GXSetTevColor": lambda f: f.get(_FIFO) == 4 and (0x5000463E in f or any(k >> 26 == 34 for k in f)),
+     "GXSetTevColorS10": lambda f: f.get(_FIFO) == 4 and not any(k >> 26 == 34 for k in f) and (0x5000857E in f or any(k >> 26 == 42 for k in f)),
+     "GXSetTevKColor": lambda f: f.get(_FIFO) == 2 and (0x64000080 in f or 0x5000A216 in f)},
+    {"GXSetTevColorIn": _has((_ADDI | 0x130, 0x54006026), (_LWZ | 0x130, 0x50006426)),
+     "GXSetTevAlphaIn": _has((_ADDI | 0x170, 0x54006824), (_LWZ | 0x170, 0x50006C24)),
+     "GXSetTevColorOp": _has((_ADDI | 0x130, 0x5000935A), (_LWZ | 0x130, 0x5000935A)),
+     "GXSetTevAlphaOp": _has((_ADDI | 0x170, 0x5000935A), (_LWZ | 0x170, 0x5000935A))},
+    {"GXSetTevKColorSel": _has((_ADDI | 0x1B0, 0x54007022), (_ADDI | 0x1B0, 0x50007362)),
+     "GXSetTevKAlphaSel": _has((_ADDI | 0x1B0, 0x54009818), (_ADDI | 0x1B0, 0x50009A18))},
+    {"GXSetColorUpdate": _has((0x54001D78, _LWZ | 0x1D0), (0x50001F38, _LWZ | 0x1D0)),
+     "GXSetAlphaUpdate": _has((0x54002536, _LWZ | 0x1D0), (0x500026F6, _LWZ | 0x1D0)),
+     "GXSetDither": _has((0x540015BA, _LWZ | 0x1D0), (0x5000177A, _LWZ | 0x1D0)),
+     "GXSetZCompLoc": _has((0x540034B2, _LWZ | 0x1DC), (0x50003672, _LWZ | 0x1DC))},
+    {"GXSetChanAmbColor": _has((_LWZ | 0xA8, _LWZ | 0xAC)), "GXSetChanMatColor": _has((_LWZ | 0xB0, _LWZ | 0xB4))},
+    {"GXPixModeSync": _has((_LWZ | 0x1DC, _FIFO)), "GXTexModeSync": _has((0x3C006300, _FIFO))},
+    {"GXGetTexObjWidth": _has((_LWZ | 8, 0x540005BE)), "GXGetTexObjHeight": _has((_LWZ | 8, 0x5400B5BE)),
+     "GXInitLightPos": _has((0xD0000028, 0xD000002C, 0xD0000030))},
+    {"GXGetTexObjFmt": _has(_LWZ | 0x14), "GXGetTexObjTlut": _has(_LWZ | 0x18)},
+    {"GXGetTexObjWrapS": _has((_LWZ, 0x540007BE)), "GXGetTexObjWrapT": _has((_LWZ, 0x5400F7BE))},
+    {"DCFlushRange": _has((_CACHE["dcbf"], _SC)), "DCStoreRange": _has((_CACHE["dcbst"], _SC)),
+     "DCFlushRangeNoSync": lambda f: _CACHE["dcbf"] in f and _SC not in f,
+     "DCStoreRangeNoSync": lambda f: _CACHE["dcbst"] in f and _SC not in f,
+     "DCInvalidateRange": _has(_CACHE["dcbi"]), "DCZeroRange": _has(_CACHE["dcbz"])},
+    {"LCLoadBlocks": _has(_ORI | 0x12), "LCStoreBlocks": _has(_ORI | 2)},
+    {"AIStartDMA": _has((_ORI | 0x8000, _LHZ | 0x36), (_ORI | 0x8000, _LHZ | 0x5036)),
+     "AIStopDMA": _has((0x5400045E, _LHZ | 0x36), (0x5400045E, _LHZ | 0x5036))},
+    {"CARDGetSectorSize": _has((_LWZ | 0x0C, _LWZ | 0x10)), "CARDGetMemSize": _has((_LHZ | 8, _LWZ | 0x10))},
+]
+
+
+def twins(read, funcs, new):
+    """The names of TWINS, each on the code that does it: {line index: name} added to new."""
+    names, wanted = {i: new.get(i, n) for i, n, _, _ in funcs}, {}
+    addr = {i: a for i, _, a, _ in funcs}
+
+    def words(a, s):
+        code = read(a, s & ~3) or b""
+        return struct.unpack(f">{len(code) // 4}I", code[:len(code) & ~3])
+    for family in TWINS:
+        for i, _, a, s in funcs:
+            if names[i] in family:
+                facts = _facts(words(a, s))
+                if family[names[i]](facts):
+                    wanted.setdefault(names[i], []).insert(0, i)  # its own: before those that would take it
+                else:
+                    others = [n for n, test in family.items() if test(facts)]
+                    if len(others) == 1:
+                        wanted.setdefault(others[0], []).append(i)
+    # an unnamed one between two named functions of the same library, whose code only one of its family has (CvS2's
+    # GXSetTevColor, once the wrong name is gone)
+    given = set(names.values()) | set(wanted)
+    prefix = lambda k: m[0] if 0 <= k < len(funcs) and (m := re.match(r"GX|DC|LC|AI|CARD", names[funcs[k][0]])) else None  # noqa: E731
+    for k, (i, _, a, s) in enumerate(funcs):
+        if port_symbols.UNNAMED.match(names[i]) and 8 < s <= 0x200 and prefix(k - 1) and prefix(k - 1) == prefix(k + 1):
+            facts = _facts(words(a, s))
+            hits = [n for family in TWINS for n, test in family.items() if n.startswith(prefix(k - 1)) and test(facts)]
+            if len(hits) == 1 and hits[0] not in given:
+                wanted[hits[0]] = [i]
+    # GXFifo.c ends on three getters of three variables side by side, CPU FIFO, GP FIFO, thread, the thread's first:
+    # with one left out, two in a row still tell which
+    getter = {}  # position: (register, offset) of `lwz r3,d(r13 or r2); blr`
+    for k, (i, _, a, s) in enumerate(funcs):
+        w = words(a, 8) if s == 8 else ()
+        if len(w) == 2 and w[1] == BLR and w[0] & 0xFFE00000 == 0x80600000 and (w[0] >> 16) & 31 in (2, 13):
+            getter[k] = (w[0] >> 16) & 31, ((w[0] & 0xFFFF) ^ 0x8000) - 0x8000
+    fifo = ("GXGetCurrentGXThread", "GXGetCPUFifo", "GXGetGPFifo")
+    at = {names[i]: (k, a, s) for k, (i, _, a, s) in enumerate(funcs)}
+    thread = None
+    if "GXSetCurrentGXThread" in at:
+        kept = {((w >> 16) & 31, ((w & 0xFFFF) ^ 0x8000) - 0x8000) for w in words(*at["GXSetCurrentGXThread"][1:]) if w >> 26 == 36 and (w >> 16) & 31 in (2, 13)}
+        thread = kept.pop() if len(kept) == 1 else None
+    for k in sorted({at[n][0] for n in fifo if n in at} & set(getter)):
+        r, d = getter[k]
+        if thread:
+            name = {0: fifo[0], -8: fifo[1], -4: fifo[2]}.get(d - thread[1]) if r == thread[0] else None
+        else:
+            before, after = getter.get(k - 1), getter.get(k + 1)
+            step = after[1] - d if after and after[0] == r else None
+            back = d - before[1] if before and before[0] == r else None
+            name = fifo[0] if step in (-8, -4) else fifo[1] if step == 4 or back == -8 else fifo[2] if back in (4, -4) else None
+        if name:
+            i = funcs[k][0]
+            wanted[name] = [i] + wanted.get(name, []) if names[i] == name else wanted.get(name, []) + [i]
+    for name, places in wanted.items():
+        for j, i in enumerate(places):
+            if j == 0 and names[i] != name:
+                new[i] = name
+            elif j:
+                new[i] = f"fn_{addr[i]:08X}"
+    for i, n in names.items():  # one that kept such a name with code no test knows, when its true holder is found
+        if n in wanted and i not in wanted[n]:
+            new[i] = new.get(i) if new.get(i) not in (None, n) else f"fn_{addr[i]:08X}"
 
 
 def sda_access(word, op):
@@ -1147,6 +1265,7 @@ def name_functions(read, lines):
         if 0x40 <= s <= 0xA0 and {0x3800101C, 0x3800101F} <= {w & 0xFC1FFFFF for (w,) in struct.iter_unpack(">I", (read(a, s) or b"")[:s & ~3])}:
             new[i] = "GXSetZScaleOffset"
     misplaced(read, funcs, by_name, new)
+    twins(read, funcs, new)
     musyx_names(read, funcs, by_name, new)
     out = list(lines)
     for i, n in new.items():
@@ -1155,6 +1274,24 @@ def name_functions(read, lines):
 
 
 def _selftest():
+    # Capcom vs. SNK 2 leaves GXSetTevKColor out, whose size GXSetTevColor has: the lists gave it that name; the same for two
+    # of GXFifo.c's getters. Here, only what tells them apart of each function's code
+    fifo = lambda n: [0x98A48000] * n  # noqa: E731
+    blr = lambda *ws, size: struct.pack(f">{size // 4}I", *ws, *[0x60000000] * (size // 4 - len(ws) - 1), BLR)  # noqa: E731
+    parts = [("GXSetTevKColor", blr(0x88040003, *fifo(4), size=0x74)), ("GXSetTevKColorSel", blr(0x38E301B0, 0x54807022, size=0x6C)),
+             ("GXSetAlphaUpdate", blr(0x808401D0, 0x54602536, size=0x40)), ("GXPixModeSync", blr(0x3C806300, *fifo(1), size=0x24)),
+             ("DCStoreRangeNoSync", blr(0x7C001FEC, size=0x30)), ("DCZeroRange", blr(0x7C00186C, size=0x30)),
+             ("GXGetCurrentGXThread", struct.pack(">2I", 0x806DAA48, BLR)), ("GXGetCPUFifo", struct.pack(">2I", 0x806DAA4C, BLR)),
+             ("GXSetTevColorIn", blr(0x39230130, 0x54806026, size=0x80)), ("fn_80001234", blr(0x39230170, 0x54836824, size=0x84)),
+             ("GXSetTevColorOp", blr(0x38630130, 0x5080935A, size=0xC0))]
+    code, lines = b"", []
+    for n, part in parts:
+        lines.append(f"{n} = .text:0x{0x80001000 + len(code):08X}; // type:function size:0x{len(part):X}")
+        code += part
+    out, _ = name_functions(lambda a, s: code[a - 0x80001000:a - 0x80001000 + s], lines)
+    got = [x.split(" ")[0] for x in out]
+    assert got == ["GXSetTevColor", "GXSetTevKColorSel", "GXSetAlphaUpdate", "GXTexModeSync", "DCZeroRange", "DCStoreRangeNoSync",
+                   "GXGetCPUFifo", "GXGetGPFifo", "GXSetTevColorIn", "GXSetTevAlphaIn", "GXSetTevColorOp"], got
     # GXSetViewportJitter: the unnamed 0x58-byte function that calls __GXSetViewport, right after it
     code = {0x80001000: struct.pack(">I", BLR).ljust(0x90, b"\0"), 0x80001090: struct.pack(">2I", 0x4BFFFF71, BLR).ljust(0x58, b"\0")}
     out, _ = name_functions(lambda a, s: code.get(a, b"\0" * s)[:s], [
