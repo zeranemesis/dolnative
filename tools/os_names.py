@@ -784,6 +784,13 @@ def name_functions(read, lines):
             a = cl[cl.index(sc) + 1]
             if a in info and port_symbols.UNNAMED.match(info[a][1]):
                 new[info[a][0]] = "OSInitAlarm"
+    # OSInit prints the console's description: a game that emptied OSReport for its release still calls it (Chibi-Robo)
+    if osinit and "OSReport" not in by_name:
+        said = __import__("call_names").calls(read, osinit, next(s for _, _, a, s in funcs if a == osinit))
+        often = max(said, key=said.count, default=0)
+        i, n = next(((i, n) for i, n, a, _ in funcs if a == often), (None, ""))
+        if said.count(often) >= 4 and port_symbols.UNNAMED.match(n):
+            new[i] = "OSReport"
     if "__OSReadROM" not in by_name and all(n in by_name for n in ("DCInvalidateRange", "EXIDma", "EXISync")):
         dc, dma, sync = by_name["DCInvalidateRange"], by_name["EXIDma"], by_name["EXISync"]
         hits = []

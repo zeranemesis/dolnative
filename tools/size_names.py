@@ -104,7 +104,7 @@ def name(tgt, refs, editions=None):
     votes = {}
     for k, (_, ref) in enumerate(refs):
         found = match(tgt, ref, bits)
-        same = len(found) > 0.6 * min(len(tgt), len(ref))
+        same = len(found) > 0.4 * max(len(tgt), len(ref))
         if same and editions is not None:
             editions.append((len(found), k))
         for t, (w, n) in found.items():
