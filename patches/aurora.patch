@@ -80,7 +80,7 @@ index c902931..557368e 100644
  void GXSetClipMode(GXClipMode mode);
  
 diff --git a/lib/aurora.cpp b/lib/aurora.cpp
-index dc5ae5b..0b3a247 100644
+index dc5ae5b..d7c9633 100644
 --- a/lib/aurora.cpp
 +++ b/lib/aurora.cpp
 @@ -1,3 +1,4 @@
@@ -367,7 +367,7 @@ index dc5ae5b..0b3a247 100644
      if (canPresent && g_surface) {
        ZoneScopedN("Present");
        auto presentStatus = g_surface.Present();
-@@ -385,8 +562,28 @@ AuroraInfo aurora_initialize(int argc, char* argv[], const AuroraConfig* config)
+@@ -385,8 +562,30 @@ AuroraInfo aurora_initialize(int argc, char* argv[], const AuroraConfig* config)
  }
  void aurora_shutdown() { aurora::shutdown(); }
  const AuroraEvent* aurora_update() { return aurora::update(); }
@@ -394,6 +394,8 @@ index dc5ae5b..0b3a247 100644
 +extern "C" void aurora_mark_copy() { s_copyDraws = draws_so_far(); }
 +extern "C" bool aurora_drawn_since_copy() { return draws_so_far() != s_copyDraws; }
 +extern "C" void aurora_carry_efb() { aurora::gfx::carry_efb(); }
++// dolnative: 1: the graphics part of the processor (or no card at all), 0: a graphics card
++extern "C" int aurora_gpu_integrated() { return aurora::webgpu::is_integrated() ? 1 : 0; }
  AuroraBackend aurora_get_backend() { return aurora::g_config.desiredBackend; }
  const AuroraBackend* aurora_get_available_backends(size_t* count) {
    if (count != nullptr) {
@@ -4442,7 +4444,7 @@ index 2f87117..1570745 100644
  
  constexpr uint32_t ClearPipelineConfigVersion = 2;
 diff --git a/lib/gfx/common.cpp b/lib/gfx/common.cpp
-index eff0c65..a21d4fc 100644
+index eff0c65..ef02802 100644
 --- a/lib/gfx/common.cpp
 +++ b/lib/gfx/common.cpp
 @@ -1,5 +1,7 @@
@@ -5024,7 +5026,20 @@ index eff0c65..a21d4fc 100644
    end_pipeline_frame();
    ++g_frameIndex;
    g_recordingFrame = nullptr;
-@@ -1177,6 +1482,10 @@ static void expire_cached_bind_groups() {
+@@ -1162,6 +1467,12 @@ void end_frame(EndFrameCallback callback) {
+       callback(encoder);
+     }
+     expire_cached_bind_groups();
++    // dolnative: tests: a card that needs so many milliseconds per image at the console's resolution (AURORA_SLOW_GPU)
++    static const char* const slow = std::getenv("AURORA_SLOW_GPU");
++    if (slow != nullptr) {
++      const auto& size = webgpu::g_frameBuffer.size;
++      std::this_thread::sleep_for(std::chrono::duration<double, std::milli>{std::atof(slow) * size.width * size.height / (640 * 480)});
++    }
+     map_staging_buffer(stagingSlot, true);
+   });
+ }
+@@ -1177,6 +1488,10 @@ static void expire_cached_bind_groups() {
    ZoneScoped;
    for (auto it = g_cachedBindGroups.begin(); it != g_cachedBindGroups.end();) {
      if (g_frameIndex - it->second.lastUsedFrame > BindGroupCacheRetainFrames) {
@@ -5035,7 +5050,7 @@ index eff0c65..a21d4fc 100644
        g_cachedBindGroups.erase(it++);
      } else {
        ++it;
-@@ -1308,7 +1617,9 @@ static void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& pa
+@@ -1308,7 +1623,9 @@ static void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& pa
    pass.End();
  
    if (passInfo.captureDepthSnapshot) {
@@ -5046,7 +5061,7 @@ index eff0c65..a21d4fc 100644
    }
  
    if (passInfo.resolveTarget) {
-@@ -1317,17 +1628,18 @@ static void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& pa
+@@ -1317,17 +1634,18 @@ static void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& pa
      const bool needsScaling = dstSize.width != static_cast<uint32_t>(passInfo.resolveRect.width) ||
                                dstSize.height != static_cast<uint32_t>(passInfo.resolveRect.height);
      const bool isDepth = gx::is_depth_format(passInfo.resolveFormat);
@@ -5070,7 +5085,7 @@ index eff0c65..a21d4fc 100644
        tex_copy_conv::run(cmd, convReq);
      } else if (needsScaling) {
        tex_copy_conv::blit(cmd, convReq);
-@@ -1350,16 +1662,124 @@ static void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& pa
+@@ -1350,16 +1668,124 @@ static void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& pa
        };
        cmd.CopyTextureToTexture(&src, &dst, &size);
      }
@@ -5100,9 +5115,10 @@ index eff0c65..a21d4fc 100644
 +  if (!g_copyToRam) { // the memory goes to the next game module: stale bytes would look like the game changed a copy
 +    std::lock_guard lock{g_readbackMutex};
 +    g_ramCopies.clear();
-+  }
-+}
-+
+   }
+ }
+ 
+-void after_submit() noexcept { depth_peek::after_submit(); }
 +// Forgets the copies done, once the late ones are in the game's memory. True: one has to be waited for
 +static bool awaited(const aurora::gfx::CopyReadback& rb) { return !rb.peek && (!rb.late || rb.age > 1); }
 +static bool copies_awaited() {
@@ -5156,10 +5172,9 @@ index eff0c65..a21d4fc 100644
 +    if (future.id != 0 && aurora::webgpu::g_instance.WaitAny(future, 100'000'000) == wgpu::WaitStatus::Success) continue;
 +    aurora::webgpu::g_instance.ProcessEvents();
 +    std::this_thread::yield();
-   }
- }
- 
--void after_submit() noexcept { depth_peek::after_submit(); }
++  }
++}
++
 +// The game changed the bytes of a copy written to its memory (so it must be drawn from them)
 +extern "C" int aurora_copy_ram_modified(const void* dest) {
 +  using namespace aurora::gfx;
@@ -5196,7 +5211,7 @@ index eff0c65..a21d4fc 100644
  #ifdef AURORA_GFX_DEBUG_GROUPS
    std::vector<std::string> lastDebugGroupStack;
  #endif
-@@ -1392,7 +1812,8 @@ static void render_pass(const wgpu::RenderPassEncoder& pass, FramePacket& frame,
+@@ -1392,7 +1818,8 @@ static void render_pass(const wgpu::RenderPassEncoder& pass, FramePacket& frame,
        const auto& vp = cmd.data.setViewport;
        const float minDepth = gx::UseReversedZ ? 1.f - vp.zfar : vp.znear;
        const float maxDepth = gx::UseReversedZ ? 1.f - vp.znear : vp.zfar;
@@ -5206,7 +5221,7 @@ index eff0c65..a21d4fc 100644
      } break;
      case CommandType::SetScissor: {
        const auto& sc = cmd.data.setScissor;
-@@ -1439,13 +1860,21 @@ void render_pass(const wgpu::RenderPassEncoder& pass, u32 idx) {
+@@ -1439,13 +1866,21 @@ void render_pass(const wgpu::RenderPassEncoder& pass, u32 idx) {
    render_pass(pass, frame, frame.renderPasses[idx]);
  }
  
@@ -5231,7 +5246,7 @@ index eff0c65..a21d4fc 100644
    }
    pass.SetPipeline(pipeline);
    g_currentPipeline = ref;
-@@ -1527,17 +1956,24 @@ std::pair<ByteBuffer, Range> map_storage(size_t length) {
+@@ -1527,17 +1962,24 @@ std::pair<ByteBuffer, Range> map_storage(size_t length) {
  
  BindGroupRef bind_group_ref(const WGPUBindGroupDescriptor& descriptor) {
    const auto id = xxh3_hash(descriptor);
@@ -15123,7 +15138,7 @@ index 02adbe1..96d5591 100644
  
  // C bindings
 diff --git a/lib/webgpu/gpu.cpp b/lib/webgpu/gpu.cpp
-index a969465..6bdf53d 100644
+index a969465..9a8ec39 100644
 --- a/lib/webgpu/gpu.cpp
 +++ b/lib/webgpu/gpu.cpp
 @@ -1,7 +1,11 @@
@@ -15786,7 +15801,30 @@ index a969465..6bdf53d 100644
    pass.SetViewport(0.f, 0.f, static_cast<float>(width), static_cast<float>(height), 0.f, 1.f);
    pass.Draw(3);
    pass.End();
-@@ -876,6 +1300,21 @@ bool initialize(AuroraBackend auroraBackend, bool allowCpu) {
+@@ -688,6 +1112,8 @@ static bool create_surface() {
+   return true;
+ }
+ 
++bool is_integrated() noexcept { return g_adapterInfo.adapterType != wgpu::AdapterType::DiscreteGPU; } // dolnative
++
+ bool initialize(AuroraBackend auroraBackend, bool allowCpu) {
+   if (!g_instance) {
+     Log.info("Creating WebGPU instance");
+@@ -747,6 +1173,13 @@ bool initialize(AuroraBackend auroraBackend, bool allowCpu) {
+       return false;
+     }
+   }
++  // dolnative: tests: as on a PC that lacks these (AURORA_REFUSE=D3D12,Vulkan)
++  if (const char* refused = std::getenv("AURORA_REFUSE");
++      refused && std::string_view{refused}.find(magic_enum::enum_name(backend)) != std::string_view::npos) {
++    Log.warn("{} refused (AURORA_REFUSE)", magic_enum::enum_name(backend));
++    g_adapter = {};
++    return false;
++  }
+   g_adapter.GetInfo(&g_adapterInfo);
+   auto adapterName = g_adapterInfo.device;
+   if (adapterName.IsUndefined()) {
+@@ -876,6 +1309,21 @@ bool initialize(AuroraBackend auroraBackend, bool allowCpu) {
          wgpu::CallbackMode::AllowSpontaneous,
          [](const wgpu::Device& device, wgpu::DeviceLostReason reason, wgpu::StringView message) {
            if (!g_shuttingDown) {
@@ -15808,7 +15846,7 @@ index a969465..6bdf53d 100644
              FATAL("Device lost: {}", message);
            }
          });
-@@ -965,10 +1404,14 @@ void shutdown() {
+@@ -965,10 +1413,14 @@ void shutdown() {
    g_CopyBindGroupLayout = {};
    g_CopyPipeline = {};
    g_CopyBindGroup = {};
@@ -15823,7 +15861,7 @@ index a969465..6bdf53d 100644
    g_frameBuffer = {};
    g_frameBufferResolved = {};
    g_depthBuffer = {};
-@@ -1019,29 +1462,36 @@ bool refresh_surface(bool recreate) {
+@@ -1019,29 +1471,36 @@ bool refresh_surface(bool recreate) {
  }
  
  void resize_swapchain(uint32_t width, uint32_t height, uint32_t native_width, uint32_t native_height, bool force) {
@@ -15877,7 +15915,7 @@ index a969465..6bdf53d 100644
  } // namespace aurora::webgpu
  
 diff --git a/lib/webgpu/gpu.hpp b/lib/webgpu/gpu.hpp
-index ed05584..ac92db3 100644
+index ed05584..86287ab 100644
 --- a/lib/webgpu/gpu.hpp
 +++ b/lib/webgpu/gpu.hpp
 @@ -6,6 +6,7 @@
@@ -15907,7 +15945,15 @@ index ed05584..ac92db3 100644
  extern wgpu::BindGroup g_CopyBindGroup;
  extern wgpu::Instance g_instance;
  extern bool g_bcTexturesSupported;
-@@ -65,9 +77,10 @@ const TextureWithSampler& present_source() noexcept;
+@@ -55,6 +67,7 @@ extern bool g_astcTexturesSupported;
+ extern bool g_textureComponentSwizzleSupported;
+ 
+ bool initialize(AuroraBackend backend, bool allowCpu);
++bool is_integrated() noexcept; // dolnative: no graphics card of its own
+ void shutdown();
+ void release_surface() noexcept;
+ bool refresh_surface(bool recreate = true);
+@@ -65,9 +78,10 @@ const TextureWithSampler& present_source() noexcept;
  wgpu::BindGroup create_copy_bind_group(const TextureWithSampler& source);
  void set_resampler(AuroraSampler sampler) noexcept;
  AuroraSampler get_resampler() noexcept;

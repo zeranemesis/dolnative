@@ -177,9 +177,17 @@ qu'il lit aussi lancé à la main :
 | Muet quand une autre fenêtre est devant | `DOLN_QUIET_AWAY` | 0, 1 |
 | Jeux PAL en 60 Hz (si le jeu le propose : Sunshine passe à 30 i/s, même vitesse de jeu) | `DOLN_PAL60` | 0, 1 |
 | Fréquence d'images : des images ajoutées entre celles du jeu, à la même vitesse. Éditions européennes de Mario Kart, Sunshine, Luigi's Mansion, The Wind Waker, Twilight Princess, Metroid Prime, Mario Party 5 à 7, et Mario Party 4 ; sans effet sur les autres. Un jeu à 25 i/s passe à 50 | `DOLN_TARGET_FPS` | 0 (console), 60, 120, 144, 240 |
+| Résolution adaptée au PC : quand la carte graphique ne suit pas, l'image est dessinée un cran moins fine, le temps de la partie | `DOLN_FIT` | rien (automatique : petits PC seulement), 1 (toujours), 0 (jamais) |
 | Compteur d'images par seconde | `DOLN_FPS` | 0, 1 |
 | RetroAchievements (connexion en jeu par F1, seul le jeton de session est gardé) | `DOLN_RA` | 1 (défaut), 0 |
 | Mode hardcore (le serveur peut le refuser : dolnative n'est pas un émulateur reconnu) | `DOLN_RA_HARDCORE` | 0, 1 |
+
+**Petits PC :** au premier lancement, les réglages sont déjà les plus légers (résolution de la console, sans
+anticrénelage ni filtrage). La « Configuration » Éco double la résolution. Un PC est tenu pour petit avec 4 fils
+d'exécution ou moins, moins de 7 Go de mémoire, ou une puce graphique intégrée au processeur : la résolution choisie y
+baisse d'un cran quand la puce ne suit plus, sans que le réglage gardé change, et remonte si cela n'a rien apporté.
+Choisir soi-même une résolution pendant la partie arrête cet ajustement. Sans Direct3D 12, le jeu essaie Vulkan, puis
+Direct3D 11. AVX2 n'est pas nécessaire.
 
 En jeu, **F1** (ou **Select + Start** à la manette, **Z + Start** sur une manette
 GameCube) met en pause et ouvre un menu par-dessus la dernière image :

@@ -86,6 +86,10 @@ clang-cl /nologo /O2 "/I$root\runtime" "$root\tests\test_mix16.c" "/Fe$out\mix16
 if ($LASTEXITCODE) { exit 1 }
 & "$out\mix16.exe"
 if ($LASTEXITCODE) { exit 1 }
+clang-cl /nologo /O2 "/I$root\runtime" "$root\tests\test_fit.c" "/Fe$out\fit.exe" "/Fo$out\\"
+if ($LASTEXITCODE) { exit 1 }
+& "$out\fit.exe"
+if ($LASTEXITCODE) { exit 1 }
 clang-cl /nologo /O2 "/I$root\runtime" "$root\tests\test_texture_flush.c" "/Fe$out\flush.exe" "/Fo$out\\"
 if ($LASTEXITCODE) { exit 1 }
 & "$out\flush.exe"

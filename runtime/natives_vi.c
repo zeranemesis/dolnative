@@ -3,13 +3,13 @@
 #include <math.h>
 #include <windows.h>
 #include <aurora/aurora.h>
+#include <aurora/gfx.h>
 #include <aurora/event.h>
 #include <SDL3/SDL_video.h>
 #include "gx_bridge.h"
 #include "xfb.h"
 
 void aurora_set_game_name(const char* id); /* aurora_region.cpp */
-
 
 static uint32_t retrace_count, pre_cb, post_cb, next_fb, current_fb;
 uint32_t vi_retrace_count(void) { return retrace_count; }
@@ -215,6 +215,22 @@ volatile LONGLONG vi_profile_present;
 LONGLONG vi_perf_pad, vi_perf_audio; /* PADRead (natives_pad.c), audio out (natives_ai_dsp.c) */
 LONGLONG qpc(void) { LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart; }
 
+/* An image was handed over, and the next begun after waiting for a free place, from `from` to `now`: the graphics card is
+   late when that is long. Told once a second (overlay.cpp: the resolution follows the card) */
+static void fit_image(LONGLONG from, LONGLONG now) {
+    extern void overlay_second(double waited, double images, int compiling);
+    static LONGLONG since, waited;
+    static unsigned images;
+    LARGE_INTEGER f;
+    QueryPerformanceFrequency(&f);
+    if (!since || now - since > 3 * f.QuadPart) since = now, waited = images = 0; /* the start, a loading */
+    waited += now - from, images++;
+    if (now - since < f.QuadPart) return;
+    const double length = (double)(now - since);
+    overlay_second(waited / length, images * (double)f.QuadPart / length, aurora_get_stats()->queuedPipelines != 0);
+    since = now, waited = images = 0;
+}
+
 static int adding; /* the image is one added between two steps (redraw.c) */
 /* Frame boundary for Aurora: present what was copied, read window events, open the next frame. */
 static void present(void) {
@@ -327,6 +343,7 @@ static void present(void) {
     window_events();
     LONGLONG t1 = qpc();
     while (!aurora_begin_frame()) window_events();
+    fit_image(t1, qpc());
     extern void aurora_wait_copy_readbacks(int step); /* copies to RAM of the frame just ended, in the game's memory */
     aurora_wait_copy_readbacks(!adding);
     perf_events += t1 - t0;
@@ -743,7 +760,6 @@ static void apply_enhancements(void) {
 
 /* DOLN_SHADERS=1 (tools/dolnative.py --shaders): compiles the shaders the game is known to use (the list merged
    into Aurora's pipeline cache) without a window, then stops; the menu's event stops it cleanly before the end. */
-#include <aurora/gfx.h>
 
 static uint32_t pending_pipelines(void) {
     return (uint32_t)InterlockedCompareExchange((volatile LONG*)&aurora_get_stats()->queuedPipelines, 0, 0);
