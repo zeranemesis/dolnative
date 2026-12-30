@@ -9155,10 +9155,10 @@ index 93feba1..ccafedb 100644
  } // namespace aurora::gx::fifo
 diff --git a/lib/gx/direct.cpp b/lib/gx/direct.cpp
 new file mode 100644
-index 0000000..4db8854
+index 0000000..e78c43d
 --- /dev/null
 +++ b/lib/gx/direct.cpp
-@@ -0,0 +1,588 @@
+@@ -0,0 +1,605 @@
 +#include "direct.hpp"
 +
 +#include "command_processor.hpp"
@@ -9398,13 +9398,19 @@ index 0000000..4db8854
 +namespace aurora::gx::vtx {
 +namespace detail {
 +bool sActive = false;
++u8 *sAt = nullptr, *sLimit = nullptr;
 +}
 +namespace {
 +GXPrimitive sPrim;
 +GXVtxFmt sFmt;
 +u16 sCount = 0;
 +u32 sExpected = 0; // bytes, 0 = until the next GX call
-+std::vector<u8> sData;
++std::vector<u8> sData(64 * 1024); // the bytes written so far: up to detail::sAt
++
++void set_limit() {
++  const size_t most = sExpected != 0 && sExpected < sData.size() ? sExpected : sData.size();
++  detail::sLimit = sData.data() + most;
++}
 +} // namespace
 +
 +std::array<u32, 4> g_lastBegin{}; // for handle_draw_overrun
@@ -9414,19 +9420,29 @@ index 0000000..4db8854
 +  sPrim = prim;
 +  sFmt = fmt;
 +  sCount = nVerts;
-+  sData.clear();
++  detail::sAt = sData.data();
 +  sExpected = 0;
 +  if (!dl::recording() && nVerts != 0xFFFF) {
 +    fifo::drain(); // the vertex descriptor set before
 +    sExpected = nVerts * vertex_size(fmt);
 +    g_lastBegin = {u32(prim), u32(fmt), nVerts, sExpected};
 +  }
++  detail::sAt = sData.data(); // (the drain may have sent another primitive)
++  set_limit();
 +  detail::sActive = nVerts != 0;
 +}
 +
-+void append(const void* data, u32 length) {
-+  sData.insert(sData.end(), static_cast<const u8*>(data), static_cast<const u8*>(data) + length);
-+  if (sExpected != 0 && sData.size() >= sExpected) {
++void append_last(const void* data, u32 length) {
++  if (detail::sAt == nullptr) detail::sAt = sData.data(); // numbers sent before any primitive
++  const size_t size = detail::sAt - sData.data();
++  if (size + length > sData.size()) {
++    sData.resize(std::max(sData.size() * 2, size + length));
++    detail::sAt = sData.data() + size;
++    set_limit();
++  }
++  std::memcpy(detail::sAt, data, length);
++  detail::sAt += length;
++  if (sExpected != 0 && size + length >= sExpected) {
 +    flush();
 +  }
 +}
@@ -9439,13 +9455,14 @@ index 0000000..4db8854
 +  // A primitive begun and no vertex written: Street Hoops' alpha clear writes them to plain memory (its GXWGFifo is
 +  // linked there). The console takes the next 56 bytes of commands for them, out of the screen.
 +  // shortcut: only the draw is dropped, not those commands; swallow them if a game shows the difference
-+  if (sData.empty()) return;
++  const auto size = static_cast<u32>(detail::sAt - sData.data());
++  if (size == 0) return;
 +  if (dl::recording()) {
-+    dl::record_draw(sPrim, sFmt, sCount, sData.data(), static_cast<u32>(sData.size()));
++    dl::record_draw(sPrim, sFmt, sCount, sData.data(), size);
 +    return;
 +  }
 +  fifo::drain();
-+  draw_vertices(sPrim, sFmt, sCount, sData.data(), static_cast<u32>(sData.size()));
++  draw_vertices(sPrim, sFmt, sCount, sData.data(), size);
 +}
 +} // namespace aurora::gx::vtx
 +
@@ -9749,10 +9766,10 @@ index 0000000..4db8854
 +extern "C" u32 dolnative_gd_end() { aurora::gx::dl::sGdList = false; return aurora::gx::fifo::end_display_list(); }
 diff --git a/lib/gx/direct.hpp b/lib/gx/direct.hpp
 new file mode 100644
-index 0000000..5d75496
+index 0000000..9bd3e1a
 --- /dev/null
 +++ b/lib/gx/direct.hpp
-@@ -0,0 +1,75 @@
+@@ -0,0 +1,86 @@
 +#pragma once
 +// dolnative: GX without command streams. Each GX call sets Aurora's state itself; a display list built by the
 +// game (GXBeginDisplayList ... GXEndDisplayList) keeps the calls themselves and GXCallDisplayList runs them
@@ -9762,6 +9779,7 @@ index 0000000..5d75496
 +#include "../internal.hpp"
 +
 +#include <dolphin/gx/GXEnum.h>
++#include <cstring>
 +#include <type_traits>
 +
 +namespace aurora::gx::dl {
@@ -9794,11 +9812,21 @@ index 0000000..5d75496
 +namespace aurora::gx::vtx {
 +namespace detail {
 +extern bool sActive;
++extern u8 *sAt, *sLimit; // where the next bytes go; as long as they end before sLimit there is nothing else to look at
 +}
 +inline bool active() noexcept { return detail::sActive; }
 +extern std::array<u32, 4> g_lastBegin;
 +void begin(GXPrimitive prim, GXVtxFmt fmt, u16 nVerts);
-+void append(const void* data, u32 length);
++void append_last(const void* data, u32 length); // the buffer is full, or the primitive whole
++inline void append(const void* data, u32 length) { // for each number of each vertex
++  if (detail::sAt + length < detail::sLimit)
++    LIKELY {
++      std::memcpy(detail::sAt, data, length);
++      detail::sAt += length;
++      return;
++    }
++  append_last(data, length);
++}
 +void flush();
 +} // namespace aurora::gx::vtx
 +
@@ -9821,15 +9849,15 @@ index 0000000..5d75496
 +// copied) and return; otherwise run the bytes queued by calls not converted yet, so that this one comes after.
 +#define GX_DIRECT(call)                                                                                                \
 +  do {                                                                                                                 \
-+    aurora::gx::vtx::flush();                                                                                          \
++    if (aurora::gx::vtx::active()) aurora::gx::vtx::flush();                                                           \
 +    if (aurora::gx::dl::recording()) {                                                                                 \
 +      aurora::gx::dl::record([=]() { call; });                                                                         \
 +      return;                                                                                                          \
 +    }                                                                                                                  \
-+    aurora::gx::fifo::drain();                                                                                         \
++    if (aurora::gx::fifo::detail::sBufferSize != 0) aurora::gx::fifo::drain();                                         \
 +  } while (0)
 diff --git a/lib/gx/fifo.cpp b/lib/gx/fifo.cpp
-index 1e986e9..d906305 100644
+index 1e986e9..04d013f 100644
 --- a/lib/gx/fifo.cpp
 +++ b/lib/gx/fifo.cpp
 @@ -1,11 +1,16 @@
@@ -9849,7 +9877,7 @@ index 1e986e9..d906305 100644
  static Module Log("aurora::gx::fifo");
  
  namespace detail {
-@@ -46,36 +51,66 @@ void patch_u32(const uint32_t offset, const uint32_t val) {
+@@ -46,36 +51,84 @@ void patch_u32(const uint32_t offset, const uint32_t val) {
    std::memcpy(detail::sBufferData + offset, &out, sizeof(out));
  }
  
@@ -9897,25 +9925,43 @@ index 1e986e9..d906305 100644
 +    __gx->dirtyState &= ~1u;
 +    __GXSetSUTexRegs();
 +  }
-+  // dolnative: taken out first, so that a drain from inside (a list run by this one) does not run it again;
-+  // a draw the last drain cut goes first
++  // dolnative: taken out first, so that a drain from inside (a list run by this one) does not run it again: the buffer
++  // itself goes, another takes its place, and it waits its turn once read (a copy of every byte sent to the GPU before).
++  // A draw the last drain cut goes first
 +  static std::vector<uint8_t> carry;
-+  std::vector<uint8_t> pending;
-+  pending.swap(carry);
-+  const bool carried = !pending.empty();
-+  pending.insert(pending.end(), detail::sBufferData, detail::sBufferData + detail::sBufferSize);
++  static struct Spare { uint8_t* data; uint32_t capacity; } spare[4]; // as many as drains inside one another, or nearly
++  static uint32_t spares = 0;
++  const bool carried = !carry.empty();
++  if (carried) {
++    const auto kept = static_cast<uint32_t>(carry.size()), written = detail::sBufferSize;
++    if (kept + written > detail::sBufferCapacity) {
++      detail::sBufferCapacity = kept + written;
++      detail::sBufferData = static_cast<uint8_t*>(realloc(detail::sBufferData, detail::sBufferCapacity));
++    }
++    std::memmove(detail::sBufferData + kept, detail::sBufferData, written);
++    std::memcpy(detail::sBufferData, carry.data(), kept);
++    detail::sBufferSize += kept;
++    carry.clear();
++  }
++  const Spare taken{detail::sBufferData, detail::sBufferCapacity};
++  const uint32_t size = detail::sBufferSize;
++  if (spares != 0) {
++    --spares;
++    detail::sBufferData = spare[spares].data, detail::sBufferCapacity = spare[spares].capacity;
++  } else {
++    detail::sBufferCapacity = 64 * 1024;
++    detail::sBufferData = static_cast<uint8_t*>(malloc(detail::sBufferCapacity));
++  }
    detail::sBufferSize = 0;
 +  g_streamCarry = UINT32_MAX;
-+  g_streamCarryOk = pending.size() >= 0x100000 ? 0 : carried ? 1 : 2;
-+  process(pending.data(), static_cast<uint32_t>(pending.size()), true);
++  g_streamCarryOk = size >= 0x100000 ? 0 : carried ? 1 : 2;
++  process(taken.data, size, true);
 +  g_streamCarryOk = 0;
-+  if (g_streamCarry < pending.size()) {
-+    carry.assign(pending.begin() + g_streamCarry, pending.end());
-+  } else if (carry.empty() && pending.capacity() <= 0x100000 && pending.capacity() > carry.capacity()) {
-+    // Reuse storage between draws. A nested drain can leave its own
-+    // incomplete command in carry, which must stay ahead of the next write.
-+    pending.clear();
-+    pending.swap(carry);
++  if (g_streamCarry < size) carry.assign(taken.data + g_streamCarry, taken.data + size);
++  if (spares < std::size(spare) && taken.capacity <= 0x100000) {
++    spare[spares++] = taken;
++  } else {
++    free(taken.data);
 +  }
 +  g_streamCarry = UINT32_MAX;
  }
