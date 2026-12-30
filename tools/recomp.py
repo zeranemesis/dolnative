@@ -1128,6 +1128,27 @@ def parse_rel(data):
     return {"id": mid, "sections": sections, "relocs": relocs, "size": len(data)}
 
 
+def exporter(rel, mid, found):
+    """Which of the modules found under that id `rel` was linked with: the one where all it calls starts right after
+    another function's end. (Capcom vs. SNK 2 leaves an older build of its game module on the disc, snk2.rel, under the
+    id of game.rel; its menu and its characters call into the latter.)"""
+    if len(found) < 2:
+        return found[0] if found else None
+    calls = {(ts, addend) for _, _, t, tm, ts, addend in rel["relocs"] if tm == mid and t == R_REL24}
+
+    def good(module):
+        r, data = module
+        n = 0
+        for ts, addend in calls:
+            off, size, _ = r["sections"][ts] if ts < len(r["sections"]) else (0, 0, 0)
+            if addend < size and (not addend or struct.unpack_from(">I", data, off + addend - 4)[0] in (0x4E800020, 0x4E800420, 0)):
+                n += 1
+        return n
+    best = sorted(found, key=good)
+    n = good(best[-1])
+    return best[-1] if n > 0.9 * len(calls) and n > good(best[-2]) else None
+
+
 def read_config_modules(config):
     """RELs of a decomp-toolkit config.yml: object, symbols, splits (paths relative to the decomp)."""
     mods, cur = [], None
@@ -1302,20 +1323,23 @@ def load_rels(iso, config, img, funcs, used, saved=None):
     missing = set()
     by_id = {}
     for rel, data in mods:
-        by_id.setdefault(rel["id"], []).append(rel)
+        by_id.setdefault(rel["id"], []).append((rel, data))
+    linked_with = {}
     for rel, data in mods:
         for sec, pos, t, tm, ts, addend in rel["relocs"]:
             if sec not in rel["vbase"]:
                 continue
             trel = rel
             if tm not in (0, rel["id"]):
-                # a link to another REL (TP): known by its module id, which must then be unique
-                if len(by_id.get(tm, [])) != 1:
+                # a link to another REL (TP): known by its module id; of several, the one it was linked with
+                if (rel["name"], tm) not in linked_with:
+                    linked_with[rel["name"], tm] = exporter(rel, tm, by_id.get(tm, []))
+                if linked_with[rel["name"], tm] is None:
                     if not rel["conf"].get("auto"):
                         raise SystemExit(f"{rel['name']} imports from module {tm}, which is not one REL of the config")
                     missing.add((rel["name"], tm))  # without a config: that link stays as the REL has it
                     continue
-                trel = by_id[tm][0]
+                trel = linked_with[rel["name"], tm][0]
             target = addend if tm == 0 else (trel["vbase"][ts] + addend if ts in trel["vbase"] else None)
             src = rel["vbase"][sec] + pos
             r = Reloc(t, 0 if tm == 0 else trel["index"], ts, addend, target)
