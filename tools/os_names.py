@@ -8,6 +8,7 @@
 - JAudio1_DSPSendCommands: the unnamed function that only waits for the mailbox and posts each word;
   JAudio1_DspBootTask: what DspBoot calls before waiting for, reading and checking a mail (our names).
 - AIGetDMALength: the unnamed 16-byte function right after AIGetDMAStartAddr.
+- GXPeekARGB, GXPeekZ: by their code, whatever their name: they differ by one bit (F-Zero GX, Paper Mario).
 - GXBeginDisplayList: the unnamed function right before GXEndDisplayList.
 - GXSetCPUFifo: the unnamed function between GXInitFifoLimits and GXSetGPFifo.
 - GXRedirectWriteGatherPipe, GXRestoreWriteGatherPipe: the two unnamed functions after GXGetGPFifo (Metroid Prime).
@@ -350,10 +351,29 @@ def name_functions(read, lines):
                 new[link[0][0]] = "OSLink"
         if len(unlink) == 1 and "OSUnlink" not in by_name:
             new[unlink[0][0]] = "OSUnlink"
+    # Link named, not its wrapper: OSLink(m, bss) is the next function, Link(m, bss, 0), a body so common that a C++
+    # constructor of a reference gave it its name (Animal Crossing, whose module was then never seen linked)
+    if "Link" in by_name and not {"OSLink", "OSLinkFixed"} & (set(by_name) | set(new.values())):
+        k = next(k for k, f in enumerate(funcs) if f[1] == "Link") + 1
+        if k < len(funcs) and funcs[k][3] == 0x24 and cn.calls(read, *funcs[k][2:]) == [by_name["Link"]] \
+                and b"\x38\xa0\x00\x00" in (read(funcs[k][2], 0x24) or b""):
+            new[funcs[k][0]] = "OSLink"
+    # a debug SDK's OSCreateThread, which fills the new thread's floating point registers too (Animal Crossing's first
+    # program): unnamed, the native OSResumeThread was given a thread it had never seen
+    if "OSCreateThread" not in by_name and "OSDisableInterrupts" in by_name and "OSRestoreInterrupts" in by_name:
+        off_on = [by_name["OSDisableInterrupts"], by_name["OSRestoreInterrupts"]]
+        hits = []
+        for i, n, a, s in funcs:
+            if port_symbols.UNNAMED.match(n) and 0x100 <= s <= 0x300 and cn.calls(read, a, s)[1:] == off_on:
+                ws = struct.unpack(f">{s // 4}I", read(a, s) or b"\0" * s)
+                if any(w & 0xFC1FFFFF == 0x3C00DEAE for w in ws) and any(w >> 26 == 14 and w & 0xFFFF == 0xBABE for w in ws):
+                    hits.append((i, a))  # 0xDEADBABE at the stack's end
+        if len(hits) == 1:
+            new[hits[0][0]], by_name["OSCreateThread"] = "OSCreateThread", hits[0][1]
     # OSThread.c and PADSetSamplingRate as an early SDK compiled them (Pac-Man World 2, Crazy Taxi, SSX Tricky): the same
     # sizes as everywhere, other registers, so no signature. Translated, OSResumeThread took the native OSCreateThread's
     # thread from the guest's run queue and loaded its empty context (rfi to 0)
-    if "OSCreateThread" in by_name and "OSResumeThread" not in by_name and "OSDisableInterrupts" in by_name \
+    if "OSCreateThread" in by_name and "OSDisableInterrupts" in by_name \
             and "OSRestoreInterrupts" in by_name:
         off_on = [by_name["OSDisableInterrupts"], by_name["OSRestoreInterrupts"]]
         sizes = {0xE4: "OSExitThread", 0x1BC: "OSCancelThread", 0x140: "OSJoinThread", 0xA0: "OSDetachThread",
@@ -862,6 +882,18 @@ def name_functions(read, lines):
         k = next(j for j, f in enumerate(funcs) if f[1] == "__OSResetSWInterruptHandler")
         if k + 2 < len(funcs) and port_symbols.UNNAMED.match(funcs[k + 1][1]) and funcs[k + 2][1].startswith("OSGetReset"):
             new[funcs[k + 1][0]] = "OSSetResetCallback"
+    # GXPokeZMode's neighbours: the same code but for the bit that asks for the depth (li r0,1). F-Zero GX's lights read
+    # the colour for the depth, and the depth in no memory at all
+    peeks = {i: "GXPeekZ" if w[3] & 1 else "GXPeekARGB" for i, n, a, s in funcs if s == 0x24
+             for w in [struct.unpack(">9I", read(a, 0x24) or b"\0" * 0x24)]
+             if w[:3] + w[4:] == (0x5460043E, 0x3C60C800, 0x5003153A, 0x508362A6, 0x5003B212, 0x80030000, 0x90050000, BLR)
+             and w[3] >> 1 == 0x38000000 >> 1}
+    if peeks:
+        for i, n, a, s in funcs:
+            if i in peeks and n != peeks[i]:
+                new[i] = peeks[i]
+            elif i not in peeks and n in peeks.values():
+                new[i] = f"fn_{a:08X}"
     misc = by_name.get("GXDrawDone") or by_name.get("GXSetDrawSync") or by_name.get("GXPixModeSync")
     if "GXReadDrawSync" not in by_name and misc:  # GXMisc.c: lwz r3,__peReg(r13); lhz r3,14(r3); blr
         hits = [i for i, n, a, s in funcs if abs(a - misc) < 0x400 and s == 12 for w in
@@ -874,6 +906,11 @@ def name_functions(read, lines):
         hits = [i for i, n, a, s in funcs if lo < a < lo + 0x1000 and (read(a, 4) or b"") == b"\x28\x03\x00\x19"]
         if hits and port_symbols.UNNAMED.match(next(n for i, n, _, _ in funcs if i == hits[0])):
             new[hits[0]] = "GXSetVtxDesc"
+    if "GXSetVtxDesc" not in by_name and "__GXSetVCD" in by_name:
+        # Harry Potter Quidditch: GXAttr.c comes before GXFifo.c there; with the list form in one piece, right before __GXSetVCD
+        k = next(j for j, f in enumerate(funcs) if f[2] == by_name["__GXSetVCD"])
+        if k and (read(funcs[k - 1][2], 4) or b"") == b"\x28\x03\x00\x19" and port_symbols.UNNAMED.match(funcs[k - 1][1]):
+            new[funcs[k - 1][0]] = "GXSetVtxDesc"
     for before, name, first in (("__GXXfVtxSpecs", "GXSetVtxDesc", 0x28030019),  # cmplwi r3,25
                                 ("GXClearVtxDesc", "GXSetVtxAttrFmt", 0x3804FFF7)):  # addi r0,r4,-9 (GX_VA_POS)
         # GXAttr.c, each right after the other: translated, Micro Machines' vertices (20 bytes) went out in a format of 10,
@@ -999,7 +1036,20 @@ def name_functions(read, lines):
         hits = [i for i, n, a, s in funcs if None not in need and port_symbols.UNNAMED.match(n) and s < 0x400
                 and need <= set(__import__("call_names").calls(read, a, s))]
         if len(hits) == 1:
-            new[hits[0]] = "__OSShutdownDevices"
+            # an older SDK's OSResetSystem does that work itself: the later function is 0x1B0 bytes, that one 0x200 or more
+            old = "OSResetSystem" not in by_name and next(s for i, n, a, s in funcs if i == hits[0]) >= 0x200
+            new[hits[0]] = "OSResetSystem" if old else "__OSShutdownDevices"
+    if "DVDOpen" not in by_name and "DVDConvertPathToEntrynum" in by_name:
+        # the function after it, that calls it first and copies the entry's place and size (a debug SDK's, Animal
+        # Crossing's first program): translated, it read the file table the native DVDInit keeps to itself
+        conv = by_name["DVDConvertPathToEntrynum"]
+        k = next(k for k, f in enumerate(funcs) if f[2] == conv) + 1
+        if k < len(funcs) and port_symbols.UNNAMED.match(funcs[k][1]) and 0x60 <= funcs[k][3] <= 0x100:
+            i, n, a, s = funcs[k]
+            ws = struct.unpack(f">{s // 4}I", read(a, s & ~3) or b"\0" * (s & ~3))
+            if __import__("call_names").calls(read, a, s)[:1] == [conv] and any(w >> 26 == 7 and w & 0xFFFF == 12 for w in ws) \
+                    and {0x30, 0x34, 0x38} <= {w & 0xFFFF for w in ws if w >> 26 == 36}:
+                new[i] = "DVDOpen"
     if "TGCBoot" not in by_name:
         words = lambda a, s: struct.unpack(f">{s // 4}I", read(a, s & ~3) or b"\0" * (s & ~3))  # noqa: E731
         magic = [a for _, _, a, s in funcs if 0x80 < s < 0x400 and {0x3C0351F1, 0x280038A2} <= set(words(a, s))]
@@ -1057,6 +1107,10 @@ def name_functions(read, lines):
                 new[i] = "GXSetViewport"
                 if vp:
                     new[next(f[0] for f in funcs if f[2] == vp)] = "AXInit" if "AXInit" not in by_name else f"fn_{vp:08X}"
+            # GXSetViewportJitter, right before it. Translated, it sent the depth range the native GXInit never put in the
+            # game's memory, 0: all at one depth, the last drawn over the rest (Budokai 2's fighters under their black outline)
+            elif s == 0x58 and not jitter and port_symbols.UNNAMED.match(n) and inner in __import__("call_names").calls(read, a, s):
+                new[i] = "GXSetViewportJitter"
     for i, n, a, s in funcs:
         if 0x40 <= s <= 0xA0 and {0x3800101C, 0x3800101F} <= {w & 0xFC1FFFFF for (w,) in struct.iter_unpack(">I", (read(a, s) or b"")[:s & ~3])}:
             new[i] = "GXSetZScaleOffset"
@@ -1069,6 +1123,11 @@ def name_functions(read, lines):
 
 
 def _selftest():
+    # GXSetViewportJitter: the unnamed 0x58-byte function that calls __GXSetViewport, right after it
+    code = {0x80001000: struct.pack(">I", BLR).ljust(0x90, b"\0"), 0x80001090: struct.pack(">2I", 0x4BFFFF71, BLR).ljust(0x58, b"\0")}
+    out, _ = name_functions(lambda a, s: code.get(a, b"\0" * s)[:s], [
+        "__GXSetViewport = .text:0x80001000; // type:function size:0x90", "fn_80001090 = .text:0x80001090; // type:function size:0x58"])
+    assert out[1].startswith("GXSetViewportJitter ="), out
     # SIProbe on a game's function with its code, far away: the one beside SIGetType gets it
     code = {0x80001000: struct.pack(">3I", 0x7C0802A6, 0x48000101, BLR), 0x80009000: struct.pack(">3I", 0x7C0802A6, 0x4BFFF001, BLR)}
     out, _ = name_functions(lambda a, s: code.get(a, b"\0" * s)[:s], [
@@ -1236,6 +1295,27 @@ def _selftest():
                                    "fn_80005088 = .text:0x80005088; // type:function size:0x288"])
     names = [line.split(" ")[0] for line in out]
     assert names[2:4] + names[5:] == ["OSDisableScheduler", "OSEnableScheduler", "OSResumeThread"], names
+    # DVDOpen: calls DVDConvertPathToEntrynum, then the entry (12 bytes each) gives the file's place and size
+    code = struct.pack(">26I", BLR, bl(0x80005004, 0x80005000), 0x1CA3000C, 0x909F0030, 0x909F0034, 0x901F0038, *[0] * 20)
+    read = lambda a, s: code[a - 0x80005000:a - 0x80005000 + s]  # noqa: E731
+    out, _ = name_functions(read, ["DVDConvertPathToEntrynum = .text:0x80005000; // type:function size:0x4",
+                                   "fn_80005004 = .text:0x80005004; // type:function size:0x64"])
+    assert out[1].startswith("DVDOpen "), out
+    # OSLink: the wrapper right after Link, whatever name its common body was given
+    code = struct.pack(">10I", BLR, 0x38A00000, bl(0x80005008, 0x80005000), *[0] * 7)
+    read = lambda a, s: code[a - 0x80005000:a - 0x80005000 + s]  # noqa: E731
+    out, _ = name_functions(read, ["Link = .text:0x80005000; // type:function size:0x4",
+                                   "__ct__1AFv = .text:0x80005004; // type:function size:0x24"])
+    assert out[1].startswith("OSLink "), out
+    # a debug SDK's OSCreateThread, by the mark it leaves at the stack's end
+    code = struct.pack(">68I", BLR, BLR, BLR, bl(0x8000500C, 0x80005008), 0x3C60DEAE, 0x3803BABE, bl(0x80005018, 0x80005000),
+                       bl(0x8000501C, 0x80005004), *[0] * 60)
+    read = lambda a, s: code[a - 0x80005000:a - 0x80005000 + s]  # noqa: E731
+    out, _ = name_functions(read, ["OSDisableInterrupts = .text:0x80005000; // type:function size:0x4",
+                                   "OSRestoreInterrupts = .text:0x80005004; // type:function size:0x4",
+                                   "OSInitContext = .text:0x80005008; // type:function size:0x4",
+                                   "fn_8000500C = .text:0x8000500C; // type:function size:0x104"])
+    assert out[3].startswith("OSCreateThread "), out
     # a delete by file number and its wrapper, both holding the names of the delete by name
     code = struct.pack(">5I", BLR, 0x2C1D007F, BLR, bl(0x8000500C, 0x80005004), BLR)
     read = lambda a, s: code[a - 0x80005000:a - 0x80005000 + s]  # noqa: E731
@@ -1243,6 +1323,14 @@ def _selftest():
                                    "CARDDeleteAsync = .text:0x80005004; // type:function size:0x8",
                                    "CARDDelete = .text:0x8000500C; // type:function size:0x8"])
     assert [line.split(" ")[0] for line in out[1:]] == ["CARDFastDeleteAsync", "CARDFastDelete"], out
+    # the two readings of the EFB: one named as the other, the other unnamed
+    peek = lambda z: (0x5460043E, 0x3C60C800, 0x5003153A, 0x38000000 | z, 0x508362A6, 0x5003B212, 0x80030000,  # noqa: E731
+                      0x90050000, BLR)
+    code = struct.pack(">18I", *peek(0), *peek(1))
+    read = lambda a, s: code[a - 0x80005000:a - 0x80005000 + s]  # noqa: E731
+    out, _ = name_functions(read, ["GXPeekZ = .text:0x80005000; // type:function size:0x24",
+                                   "fn_80005024 = .text:0x80005024; // type:function size:0x24"])
+    assert [line.split(" ")[0] for line in out] == ["GXPeekARGB", "GXPeekZ"], out
     # the depth offset under another name
     code = struct.pack(">18I", 0x3880101C, 0x3860101F, *[0x60000000] * 15, BLR)
     read = lambda a, s: code[a - 0x80005000:a - 0x80005000 + s]  # noqa: E731

@@ -81,20 +81,48 @@ static int out_rate;
 static LONGLONG next_block;
 volatile LONGLONG ai_due; /* when the next block's interrupt is due, 0: none (natives_thread.c, late_watch) */
 
+/* the volume asked in the menus (overlay.cpp), over what the game does with its own: 0 to 1, on each output as it is fed */
+static volatile float host_gain = 1;
+void host_volume(float gain) {
+    extern void salSetOutputGain(float gain); /* third_party/musyx, hw_pc.c */
+    if (gain == host_gain) return;
+    host_gain = gain;
+    salSetOutputGain(gain);
+}
+void host_volume_on(SDL_AudioStream* s) {
+    if (SDL_GetAudioStreamGain(s) != host_gain) SDL_SetAudioStreamGain(s, host_gain);
+}
+
+/* An output of the PC, or NULL. One that does not open (no device yet, Windows still starting) is asked for again a
+   second later: tried once, the game stayed silent until it was closed */
+SDL_AudioStream* host_audio_open(int rate, uint64_t* again) {
+    if (SDL_GetTicks() < *again) return NULL;
+    static int said;
+    SDL_AudioSpec spec = {SDL_AUDIO_S16LE, 2, rate};
+    SDL_AudioStream* s = SDL_InitSubSystem(SDL_INIT_AUDIO)
+        ? SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL) : NULL;
+    if (s) {
+        SDL_ResumeAudioStreamDevice(s);
+        if (said) fprintf(stderr, "dolnative: audio output found\n"), said = 0;
+    } else {
+        if (!said++) fprintf(stderr, "dolnative: no audio output (%s), asked for again every second\n", SDL_GetError());
+        SDL_QuitSubSystem(SDL_INIT_AUDIO); /* counted: once for each time it was started */
+        *again = SDL_GetTicks() + 1000;
+    }
+    return s;
+}
+
 static void play(uint32_t addr, uint32_t len, int rate) {
+    static uint64_t again;
     if (out_rate != rate) {
         if (out) SDL_DestroyAudioStream(out);
         out = NULL;
         out_rate = rate;
         if (getenv("DOLN_AUDIO_DUMP"))
             fprintf(stderr, "ai: output rate=%d Hz, block=%u bytes\n", rate, len);
-        if (!host_skips_idle() && SDL_InitSubSystem(SDL_INIT_AUDIO)) {
-            SDL_AudioSpec spec = {SDL_AUDIO_S16LE, 2, rate};
-            out = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
-            if (out) SDL_ResumeAudioStreamDevice(out);
-        }
-        if (!out && !host_skips_idle()) fprintf(stderr, "dolnative: no audio output (%s)\n", SDL_GetError());
+        again = 0;
     }
+    if (!out && !host_skips_idle()) out = host_audio_open(rate, &again);
     if ((!out && !host_skips_idle()) || !addr || !len) return;
     extern LONGLONG vi_perf_audio, qpc(void); /* DOLN_PERF (natives_vi.c) */
     LONGLONG t0 = qpc();
@@ -103,7 +131,7 @@ static void play(uint32_t addr, uint32_t len, int rate) {
     static int16_t buf[8192];
     uint32_t n = len / 2 > 8192 ? 8192 : len / 2;
     for (uint32_t i = 0; i < n; i++) buf[i] = (int16_t)ld16(addr + 2 * i);
-    if (out) SDL_PutAudioStreamData(out, buf, (int)(n * 2));
+    if (out) host_volume_on(out), SDL_PutAudioStreamData(out, buf, (int)(n * 2));
     vi_perf_audio += qpc() - t0;
     static FILE* dump; /* DOLN_AUDIO_DUMP=<file.raw>: what is played, 16-bit stereo at the AI rate (debugging) */
     static int dump_checked;

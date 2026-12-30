@@ -513,8 +513,9 @@ def main():
             aligned = os.path.join(game, "symbols.aligned.txt")
             # a disc already worked on: its function list comes with dolnative, the same on every PC (DOLN_KNOWN_NAMES=0
             # finds it again from the references of this one)
-            lists = [os.path.join(ROOT, "tools", "names", f"{game_id}{kind}-{sha1[:12]}.txt.xz") for kind in ("", ".program")]
-            known = next(filter(os.path.exists, lists), None) if os.environ.get("DOLN_KNOWN_NAMES") != "0" else None
+            # (by the program alone: the European Crash Nitro Kart holds the American one's)
+            lists = sorted(glob.glob(os.path.join(ROOT, "tools", "names", f"*-{sha1[:12]}.txt.xz")))
+            known = next(iter(lists), None) if os.environ.get("DOLN_KNOWN_NAMES") != "0" else None
             if os.path.exists(aligned):
                 shutil.copyfile(aligned, symbols)
             elif known:
@@ -680,6 +681,8 @@ def main():
             except (OSError, sqlite3.Error, ValueError) as error:
                 print(f"keeping existing shader seed: {error}", file=sys.stderr)
         shaders_env = dict(os.environ, DOLN_SHADERS="1")
+        # no game is running: a compiler per core (half of them while playing), at the low priority
+        shaders_env.setdefault("AURORA_PIPELINE_THREADS", str(max(1, min(os.cpu_count() or 1, 8))))
         if made and "DOLN_USER_DIR" not in shaders_env:
             os.makedirs(mods.user_dir(made), exist_ok=True)
             shaders_env["DOLN_USER_DIR"] = mods.user_dir(made)
@@ -697,7 +700,7 @@ def main():
             if not supports(exe, "DOLN_WAIT_SHADERS"):
                 sys.exit("this build predates --wait-shaders: use --relink")
             launch_env["DOLN_WAIT_SHADERS"] = "1"
-        elif not args.benchmark and "DOLN_USER_DIR" not in launch_env and shaders_prepared(game, exe, seed):
+        elif not args.benchmark and "DOLN_USER_DIR" not in launch_env:
             launch_env.setdefault("DOLN_WAIT_SHADERS", "1")
         if made:
             launch_env["DOLN_RA_HARDCORE"] = "0"  # not the game RetroAchievements knows
@@ -763,6 +766,9 @@ def main():
         else:
             at = 0
         hurried = 0
+        changed = os.path.join(os.path.dirname(exe), "boot.env")
+        if os.path.exists(changed):
+            os.remove(changed)
         while True:
             started = time.monotonic()
             code = subprocess.run([exe, os.path.abspath(args.iso)], cwd=os.path.dirname(exe), env=launch_env, creationflags=game_flags).returncode
@@ -772,6 +778,12 @@ def main():
             hurried = hurried + 1 if time.monotonic() - started < 3 else 0
             if hurried > 3:
                 sys.exit("the game keeps starting again")
+            changed = os.path.join(os.path.dirname(exe), "boot.env")
+            if os.path.exists(changed):  # started again from the in-game menu: with the settings chosen there
+                with open(changed, encoding="ascii") as f:
+                    launch_env.update(line.rstrip("\r\n").split("=", 1) for line in f if line.startswith("DOLN_") and "=" in line)
+                launch_env["DOLN_SMS_FPS"] = launch_env.get("DOLN_TARGET_FPS", "")
+                os.remove(changed)
             launch_env["DOLN_BOOT"] = os.path.join(os.path.dirname(exe), "boot.next")
             with open(launch_env["DOLN_BOOT"], "rb") as f:
                 at = int.from_bytes(f.read(4), "little")

@@ -32,8 +32,16 @@ uint64_t startedSampleInfoSum;
 uint64_t startedSamplePlayFrqSum;
 static u32 targetMacroTraceCount;
 
+/* dolnative: read once, not at every macro */
+static bool renderDiagnostics(void) {
+  static int on = -1;
+  if (on < 0)
+    on = getenv("PARTYBOARD_RENDER_DIAGNOSTICS") != NULL;
+  return on;
+}
+
 static bool traceTargetTrack(u16 track) {
-  return getenv("PARTYBOARD_RENDER_DIAGNOSTICS") != NULL &&
+  return renderDiagnostics() &&
          (track == 14 || track == 15 || track == 23) && targetMacroTraceCount < 8192;
 }
 #endif
@@ -437,7 +445,7 @@ static void mcmdStartSample(SYNTH_VOICE* svoice, MSTEP* cstep) {
 
   if (dataGetSample(smp, &newsmp) != 0) {
 #if MUSY_TARGET == MUSY_TARGET_PC
-    if (getenv("PARTYBOARD_RENDER_DIAGNOSTICS") != NULL &&
+    if (renderDiagnostics() &&
         (missingSampleDiagnosticCount < 64 || (missingSampleDiagnosticCount % 256) == 0)) {
       fprintf(stderr, "[MusyX] missing sample frame=%u sample=%u count=%u\n",
               salAudioDumpFrameCount, smp, missingSampleDiagnosticCount);

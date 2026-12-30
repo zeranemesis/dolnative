@@ -50,23 +50,28 @@ Elles servent à reconstruire le cache graphique après une mise à jour
 du pilote. Les profils isolés (`DOLN_USER_DIR`) sont exclus de cette fusion.
 
 `--wait-shaders` attend les pipelines graphiques connus avant de démarrer le
-jeu avec Direct3D ou Vulkan. La barre de titre indique la progression.
-Pour les lancements ordinaires, le lanceur active cette attente une fois
-la préparation des shaders terminée pour la version installée de chaque jeu.
+jeu avec Direct3D ou Vulkan. La fenêtre du jeu montre la progression, et
+Entrée ou le bouton A lance le jeu sans attendre la fin.
+Les lancements ordinaires attendent toujours ainsi : longtemps la première
+fois, quelques secondes ensuite.
 `$env:DOLN_WAIT_SHADERS = "0"` conserve la compilation en arrière-plan.
 Les essais chronométrés attendent uniquement sur demande.
-Après 15 secondes sans progression ou 180 secondes au total, la compilation
+Après 60 secondes sans progression, la compilation
 continue en arrière-plan. Les shaders inconnus peuvent toujours nécessiter
 une compilation pendant la partie. `--reuse-shaders` copie les bases de
 données graphiques locales dans le profil isolé d’un essai chronométré.
 Les deux options sont indépendantes.
 
 Sur les moteurs graphiques qui compilent dans un thread séparé, un dessin
-qui dépend d’un pipeline encore en compilation attend sa disponibilité
-pendant cinq secondes au maximum. Cette attente peut causer un ralentissement
-à la première apparition d’un effet. Elle reste active lorsque la préparation
-au démarrage est désactivée. Si le délai expire, le moteur journalise
-l’échec et le dessin peut manquer sur cette image.
+qui dépend d’un pipeline encore en compilation n’arrête plus l’image : il en
+est absent jusqu’à ce que son pipeline soit prêt, et le jeu continue à sa
+vitesse. Le moteur attend encore, cinq secondes au maximum pour toute la passe,
+quand le dessin pourrait ne jamais être refait : copie vers une texture qui
+n’est pas renouvelée à chaque image, copie relue par le jeu, effacement. Les
+deux premières images d’une nouvelle série de copies attendent donc aussi, en
+général au chargement d’une scène.
+`$env:DOLN_SHADER_WAIT = "1"` attend toujours, comme les versions jusqu’à
+v2026.12.25 : à essayer si un élément manque durablement à l’image.
 Pour repérer les effets concernés, définir
 `$env:DOLN_TRACE_PIPELINES = "1"` avant de lancer le jeu. Retirer cette
 variable pour les mesures de performance courantes.
@@ -147,7 +152,7 @@ est la moyenne par période de diagnostic, d’environ une seconde. Ces nombres
 ne mesurent ni les changements de contexte Windows ni le temps CPU. Comparer
 des séquences de même longueur avec les mêmes commandes.
 
-## PGO expérimental du moteur natif
+## Profil du moteur natif (PGO)
 
 Avec clang-cl et lld-link, ThinLTO est déjà actif. Pour tester le PGO dans
 un dossier neuf, ouvrir une session PowerShell à la racine du dépôt. Définir
@@ -170,7 +175,17 @@ cmake -S . -B $build -DDOLN_TRAIN=OFF "-DDOLN_PROFILE=$build/runtime.profdata"
 cmake --build $build --parallel 8
 ```
 
-Les compteurs couvrent le moteur et MusyX. Les sources générées ne sont pas
+Le profil livré, `runtime/profile.zip`, contient `engine.proftext` (la forme
+texte, lue par toutes les versions de LLVM). Il sert à toutes les
+constructions, sauf avec `-DDOLN_PROFILE=none`. Pour le refaire, réunir les
+compteurs de plusieurs jeux, choisis avec des bibliothèques différentes :
+
+```powershell
+llvm-profdata merge -text -o engine.proftext $raw
+Compress-Archive engine.proftext runtime/profile.zip -Force
+```
+
+Les compteurs couvrent le moteur, Aurora et MusyX. Les sources générées ne sont pas
 instrumentées. Un compteur élevé indique une fréquence, sans indiquer le temps
 CPU. Refaire le profil après modification du code. Pour revenir au témoin,
 reconfigurer avec `-DDOLN_TRAIN=OFF -DDOLN_PROFILE=` et recompiler. Les
@@ -256,6 +271,28 @@ Le contrôle exige les modules dans l’ordre et au moins deux relevés de
 performance après leur chargement. Une erreur HuMem pendant le jeu ou
 la sortie invalide le parcours avant la création du CSV. Vérifier aussi
 les captures et le son, que ce contrôle ne mesure pas.
+
+## Référence pour les petits PC
+
+Deux mesures, avec les réglages Éco (DOLN_SCALE=2, DOLN_MSAA=1,
+DOLN_ANISOTROPY=4) et les shaders de la zone déjà préparés :
+
+1. deux cœurs lents, le fil du jeu seul sur l’un et les autres fils sur
+   l’autre : « tour.py … --real --cores 2 --spread » ;
+2. deux cœurs ordinaires, sans rien placer.
+
+Sans « --spread », Windows laisse en sommeil les cœurs basse consommation
+et met presque tout le jeu sur un seul des deux. Les vitesses relevées ainsi
+sont trop basses : Metroid Prime (Sunchamber) y donne 37 à 41 images par
+seconde, et 47,5 avec un fil par cœur ; Spyro 41 à 47, et 49,7. Le temps de
+calcul par image, lui, reste comparable. Sur deux cœurs ordinaires, les deux
+jeux tiennent leurs 50 images par seconde.
+
+Une image dont le calcul dépasse un retrace (20 ms à 50 Hz) en prend deux :
+regarder la répartition des images, pas seulement la moyenne. Un profil pris
+sur les deux cœurs lents grossit les fonctions qui réveillent un autre fil
+(12 % affichés, environ 1 % sur des cœurs ordinaires) : vérifier une telle
+piste sur des cœurs ordinaires et par les piles d’appels.
 
 ## Localiser les images lentes
 

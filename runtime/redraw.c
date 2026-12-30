@@ -19,7 +19,8 @@ extern void aurora_show_stats(unsigned* timed, unsigned* late);
 extern void aurora_hold_ram_copies(int on);
 
 #define PAGE 4096u
-#define SPAN 0x01804000u /* MEM1 and the locked cache after it (ppc.h) */
+#define MEM1 0x01800000u
+#define SPAN (MEM1 + 0x4000u) /* MEM1, then the locked cache */
 #define PAGES (SPAN / PAGE)
 
 int ppc_redrawing;
@@ -31,16 +32,33 @@ static int marked;
 static uint32_t kept_step, used, now_count; /* what moves (redraw_keep) */
 static uint32_t draws = 1; /* images drawn, for redraw_nth */
 
+/* Where page p of these is in the game's memory (ppc.h) */
+static uint8_t* page(uint32_t p) { return ppc_mem + p * PAGE + (p < MEM1 / PAGE ? 0 : PPC_LOCKED_OFF - MEM1); }
+
 /* The pages written since the last call */
 static void written(void) {
     static void* at[PAGES];
-    ULONG_PTR n = PAGES;
-    DWORD size;
-    if (GetWriteWatch(WRITE_WATCH_FLAG_RESET, ppc_mem, SPAN, at, &n, &size)) ppc_fatal(ppc_current, 0, "GetWriteWatch");
-    for (ULONG_PTR i = 0; i < n; i++) stale[((uint8_t*)at[i] - ppc_mem) / PAGE] = 1;
+    for (uint32_t first = 0; first < PAGES; first += MEM1 / PAGE) {
+        uint8_t* from = page(first);
+        ULONG_PTR n = PAGES;
+        DWORD size;
+        if (GetWriteWatch(WRITE_WATCH_FLAG_RESET, from, first ? SPAN - MEM1 : MEM1, at, &n, &size)) ppc_fatal(ppc_current, 0, "GetWriteWatch");
+        for (ULONG_PTR i = 0; i < n; i++) stale[first + ((uint8_t*)at[i] - from) / PAGE] = 1;
+    }
 }
 
-int redraw_wanted(void) { return vi_target_fps() > vi_field_hz() * 1.5; }
+/* A rate near the console's own (60) only helps the games that draw one image every two retraces or more: which ones is
+   seen on their steps, and seen again every two seconds (Mario Kart: 60 alone, 30 with four players). */
+static int full, alone; /* full: as many images as asked already; alone: steps in a row with nothing to add */
+static unsigned rests, unmarked;
+static int faster(void) { return vi_target_fps() > vi_field_hz() * 1.5; }
+int redraw_wanted(void) { return faster() || (vi_target_fps() > 0 && !full); }
+void redraw_tick(void) { /* natives_vi.c, at each image shown: no step is under way */
+    if (unmarked < 1000) unmarked++;
+    if (full && ++rests >= 120) full = 0, rests = 0, alone = 7;
+}
+/* 1: images are asked for and this game never makes any (nothing in games/ for it, or a scene left as it is) */
+int redraw_absent(void) { return vi_target_fps() > 0 && !full && unmarked >= 240; }
 
 void redraw_mark(void) {
     if (!shadow) {
@@ -51,9 +69,9 @@ void redraw_mark(void) {
     }
     written();
     for (uint32_t p = 0; p < PAGES; p++)
-        if (stale[p]) memcpy(shadow + p * PAGE, ppc_mem + p * PAGE, PAGE), stale[p] = 0;
+        if (stale[p]) memcpy(shadow + p * PAGE, page(p), PAGE), stale[p] = 0;
     kept_step++, used = 0, now_count = 0, draws++;
-    marked = 1;
+    marked = 1, unmarked = 0;
 }
 
 static void go_back(void) {
@@ -62,17 +80,17 @@ static void go_back(void) {
     for (uint32_t p = 0; p < PAGES; p++)
         if (stale[p]) {
             list[listed++] = p;
-            memcpy(post + p * PAGE, ppc_mem + p * PAGE, PAGE);
-            memcpy(ppc_mem + p * PAGE, shadow + p * PAGE, PAGE);
+            memcpy(post + p * PAGE, page(p), PAGE);
+            memcpy(page(p), shadow + p * PAGE, PAGE);
         }
 }
 
 static void undo(void) {
     memset(stale, 0, sizeof stale);
     written();
-    for (uint32_t i = 0; i < listed; i++) memcpy(ppc_mem + list[i] * PAGE, post + list[i] * PAGE, PAGE), stale[list[i]] = 0;
+    for (uint32_t i = 0; i < listed; i++) memcpy(page(list[i]), post + list[i] * PAGE, PAGE), stale[list[i]] = 0;
     for (uint32_t p = 0; p < PAGES; p++)
-        if (stale[p]) memcpy(ppc_mem + p * PAGE, shadow + p * PAGE, PAGE), stale[p] = 0;
+        if (stale[p]) memcpy(page(p), shadow + p * PAGE, PAGE), stale[p] = 0;
     written();
     memset(stale, 0, sizeof stale);
     for (uint32_t i = 0; i < listed; i++) stale[list[i]] = 1;
@@ -85,12 +103,10 @@ static void check(int after) {
     static unsigned images, wrong;
     if (on < 0 && (on = getenv("DOLN_REDRAW_CHECK") != NULL)) whole = malloc(SPAN);
     if (!on) return;
-    if (!after) { memcpy(whole, ppc_mem, SPAN); return; }
-    if (memcmp(whole, ppc_mem, SPAN)) {
-        uint32_t i = 0;
-        while (whole[i] == ppc_mem[i]) i++;
-        if (wrong++ < 10) fprintf(stderr, "redraw: memory changed by an added image, first at +%08X\n", i);
-    }
+    uint32_t p = 0;
+    if (!after) { for (; p < PAGES; p++) memcpy(whole + p * PAGE, page(p), PAGE); return; }
+    while (p < PAGES && !memcmp(whole + p * PAGE, page(p), PAGE)) p++;
+    if (p < PAGES && wrong++ < 10) fprintf(stderr, "redraw: memory changed by an added image, first in the page at +%08X\n", p * PAGE);
     if (++images % 1000 == 0) fprintf(stderr, "redraw: %u images added checked, %u left a trace\n", images, wrong);
 }
 
@@ -121,7 +137,12 @@ void redraw_step_at(PPCContext* c, long long t0, long long t1, double rest, void
     int n = (int)floor(vi_target_fps() * (double)(t1 - t0) / (double)freq.QuadPart + 0.05);
     if (!marked) return;
     marked = 0;
-    if (n < 2) { vi_show_own(0, t1); return; }
+    if (n < 2) {
+        if (!faster() && ++alone >= 8) full = 1, rests = 0;
+        vi_show_own(0, t1);
+        return;
+    }
+    alone = 0;
     double gap = (double)(t1 - t0) / n, end = (double)t1 - rest, need = 0;
     if (lag > n - 1) lag = n - 1;
     LONGLONG later = (LONGLONG)(gap * lag);

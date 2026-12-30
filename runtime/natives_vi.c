@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <aurora/aurora.h>
 #include <aurora/event.h>
+#include <SDL3/SDL_video.h>
 #include "gx_bridge.h"
 #include "xfb.h"
 
@@ -67,17 +68,31 @@ PPC_NATIVE(VIInit) { (void)c; }
 static uint32_t xfb_w, xfb_h, efb_h = 480; /* the picture in memory VIConfigure describes */
 static void set_field_rate(uint32_t tv_format);
 static GXRenderModeObj vi_mode;
+static uint32_t copied_h, copied_lines; /* the last vi_disp_copy */
+static float copied_scale;
+void vi_disp_copy(uint32_t src_h, float yscale, uint32_t lines);
+static int vi_panned; /* the game shows a part of its picture only */
+static int trace_vi(void);
 PPC_NATIVE(VIConfigure) {
     GXRenderModeObj m = vi_mode = render_mode_from_guest(c->r[3]);
     xfb_w = (m.fbWidth + 15) & ~15, xfb_h = m.xfbHeight, efb_h = m.efbHeight > 528 ? 528 : m.efbHeight;
     set_field_rate((uint32_t)m.viTVmode >> 2);
+    if (trace_vi()) fprintf(stderr, "vi: mode %ux%u, %u lines shown\n", m.fbWidth, m.efbHeight, m.xfbHeight);
     VIConfigure(&m);
+    vi_panned = 0;
+    if (copied_h) vi_disp_copy(copied_h, copied_scale, copied_lines); /* Pikmin sets its copy up before the mode */
+}
+static int trace_vi(void) { /* DOLN_TRACE_VI: read once */
+    static int on = -1;
+    if (on < 0) on = getenv("DOLN_TRACE_VI") != NULL;
+    return on;
 }
 /* Fewer lines copied out, stretched over the whole picture: those are the picture (Luigi's Mansion at 50 Hz copies 480 of
    the mode's 528: shown whole, a black band stayed at the bottom) */
 void vi_disp_copy(uint32_t src_h, float yscale, uint32_t lines) {
+    copied_h = src_h, copied_scale = yscale, copied_lines = lines;
     uint32_t h = vi_mode.efbHeight > 528 ? 528 : vi_mode.efbHeight;
-    if (getenv("DOLN_TRACE_VI")) fprintf(stderr, "vi: copies %u lines, x %.4f = %u, of %u, shown %u\n", src_h, yscale, lines, h, xfb_h);
+    if (trace_vi()) fprintf(stderr, "vi: copies %u lines, x %.4f = %u, of %u, shown %u\n", src_h, yscale, lines, h, xfb_h);
     /* or stretched past it, the end never shown (Sonic Adventure 2 at 50 Hz: 480 become 593, of which 528 are) */
     if (yscale > 1.f && src_h >= 200 && src_h < h && lines > src_h && lines <= xfb_h * 5 / 4) h = (src_h * xfb_h + lines / 2) / lines;
     if (!xfb_h || h == efb_h || h > 528) return;
@@ -85,15 +100,18 @@ void vi_disp_copy(uint32_t src_h, float yscale, uint32_t lines) {
     m.efbHeight = (u16)(efb_h = h);
     VIConfigure(&m);
 }
-PPC_NATIVE(VIConfigurePan) { (void)c; }
+PPC_NATIVE(VIConfigurePan) {
+    VIConfigurePan((u16)c->r[3], (u16)c->r[4], (u16)c->r[5], (u16)c->r[6]);
+    vi_panned = (c->r[5] & 0xFFFF) < vi_mode.fbWidth;
+}
 PPC_NATIVE(VIFlush) { (void)c; }
 PPC_NATIVE(VISetBlack) {
-    if (getenv("DOLN_TRACE_VI")) fprintf(stderr, "vi: black %u at retrace %u\n", c->r[3], retrace_count);
+    if (trace_vi()) fprintf(stderr, "vi: black %u at retrace %u\n", c->r[3], retrace_count);
     black = c->r[3] != 0;
 }
 PPC_NATIVE(VISetNextFrameBuffer) {
     next_fb = c->r[3];
-    if (getenv("DOLN_TRACE_VI")) fprintf(stderr, "vi: next %08X at retrace %u\n", next_fb, retrace_count);
+    if (trace_vi()) fprintf(stderr, "vi: next %08X at retrace %u\n", next_fb, retrace_count);
 }
 PPC_NATIVE(VIGetNextFrameBuffer) { c->r[3] = next_fb; }
 PPC_NATIVE(VIGetCurrentFrameBuffer) { c->r[3] = current_fb; }
@@ -140,11 +158,13 @@ void overlay_start(SDL_Window* window);
 int overlay_event(const SDL_Event* e);
 int overlay_is_open(void);
 void overlay_close(void);
+int overlay_restarts(void);
 extern uint64_t card_written; /* natives_card.c */
 void overlay_draw(void);
 void ra_start(const char* disc_path); /* achievements.cpp */
 void ra_frame(uint32_t retraces);
 void ra_idle(void);
+void codes_frame(void); /* codes.cpp */
 
 static void window_events(void) {
     static uint64_t leaving; /* when the player asked to close */
@@ -171,6 +191,7 @@ static void window_events(void) {
         extern int __llvm_profile_write_file(void);
         (void)__llvm_profile_write_file();
 #endif
+        if (overlay_restarts()) boot_next(ppc_current, 0, 0, 0, 0, 0, 0); /* the disc from its beginning (tools/dolnative.py) */
         ExitProcess(0);
     }
     if (trace && freq.QuadPart) {
@@ -194,11 +215,14 @@ volatile LONGLONG vi_profile_present;
 LONGLONG vi_perf_pad, vi_perf_audio; /* PADRead (natives_pad.c), audio out (natives_ai_dsp.c) */
 LONGLONG qpc(void) { LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart; }
 
+static int adding; /* the image is one added between two steps (redraw.c) */
 /* Frame boundary for Aurora: present what was copied, read window events, open the next frame. */
 static void present(void) {
     static unsigned frames;
     extern volatile unsigned vi_frames_shown;
+    extern void redraw_tick(void);
     vi_frames_shown++;
+    redraw_tick();
     /* DOLN_HEAPCHECK: check the host heap once per image, to find the image where something overruns a buffer */
     static int heapcheck = -1;
     if (heapcheck < 0) heapcheck = getenv("DOLN_HEAPCHECK") != NULL;
@@ -223,7 +247,7 @@ static void present(void) {
         last_present = retrace_count;
         overlay_draw();
         LONGLONG t0 = qpc();
-        if (console_mode) { /* at the first retrace that finds it handed over (VISetNextFrameBuffer), not as soon as it is drawn */
+        if (console_mode && !host_skips_idle()) { /* (tests: that clock is ahead) at the first retrace that finds it handed over (VISetNextFrameBuffer), not as soon as it is drawn */
             extern void aurora_show_at(int64_t when);
             extern uint32_t vi_last_copy;
             extern int vi_in_retrace(void);
@@ -247,7 +271,7 @@ static void present(void) {
             if (path && *path) {
                 timings = _wfopen(path, L"wx");
                 if (!timings) fprintf(stderr, "dolnative: cannot create frame timing file\n");
-                else fputs("qpc_ticks,frequency,retrace,pad_ticks\n", timings);
+                else fputs("qpc_ticks,frequency,retrace,pad_ticks,cycles\n", timings);
             }
             perf = timings || getenv("DOLN_PERF") != NULL;
         }
@@ -256,7 +280,9 @@ static void present(void) {
             QueryPerformanceCounter(&now);
             QueryPerformanceFrequency(&f);
             if (timings) {
-                fprintf(timings, "%lld,%lld,%u,%lld\n", now.QuadPart, f.QuadPart, retrace_count, vi_last_pad);
+                ULONG64 cycles = 0; /* of the game's thread: what an image costs, its waits left out */
+                QueryThreadCycleTime(GetCurrentThread(), &cycles);
+                fprintf(timings, "%lld,%lld,%u,%lld,%llu\n", now.QuadPart, f.QuadPart, retrace_count, vi_last_pad, cycles);
                 vi_last_pad = 0; /* no new PADRead means no sample on the next frame */
             }
             if (!t_sec.QuadPart) t_sec = t_prev = now;
@@ -301,18 +327,21 @@ static void present(void) {
     window_events();
     LONGLONG t1 = qpc();
     while (!aurora_begin_frame()) window_events();
-    extern void aurora_wait_copy_readbacks(void); /* copies to RAM of the frame just ended, in the game's memory */
-    aurora_wait_copy_readbacks();
+    extern void aurora_wait_copy_readbacks(int step); /* copies to RAM of the frame just ended, in the game's memory */
+    aurora_wait_copy_readbacks(!adding);
     perf_events += t1 - t0;
     perf_render += qpc() - t1;
     if (overlay_is_open()) pause();
+    codes_frame();
     if (hud_centre) hud_centre--;
-    if (getenv("DOLN_ASPECT_REQ")) { /* tests: a file holding 0 (4:3) or 1 (wide) changes the shape now: one screen, both ways */
-        FILE* f = fopen(getenv("DOLN_ASPECT_REQ"), "rb");
+    static const char* shape = (const char*)1;
+    if (shape == (const char*)1) shape = getenv("DOLN_ASPECT_REQ");
+    if (shape) { /* tests: a file holding 0 (4:3) or 1 (wide) changes the shape now: one screen, both ways */
+        FILE* f = fopen(shape, "rb");
         if (f) {
             int mode = fgetc(f) == '1';
             fclose(f);
-            remove(getenv("DOLN_ASPECT_REQ"));
+            remove(shape);
             vi_set_aspect(mode);
         }
     }
@@ -389,14 +418,14 @@ void vi_check_frame_capacity(void) {
 static void show_again(void) { /* the last image shown, again; what is being drawn goes on into the EFB */
     extern void aurora_carry_efb(void);
     extern void aurora_keep_frame(bool keep);
-    extern void aurora_wait_copy_readbacks(void);
+    extern void aurora_wait_copy_readbacks(int step);
     aurora_keep_frame(true);
     aurora_end_frame();
     window_events();
     while (!aurora_begin_frame()) window_events();
     aurora_carry_efb();
     aurora_keep_frame(false);
-    aurora_wait_copy_readbacks();
+    aurora_wait_copy_readbacks(1);
 }
 
 /* The picture as drawn so far, to the CPU (gx_bridge.c, GXPeekARGB) */
@@ -414,7 +443,9 @@ static void pause(void) {
     QueryPerformanceCounter(&t0);
     extern void aurora_keep_frame(bool keep); /* patched Aurora: no clear of the game's image */
     aurora_keep_frame(true);
+    extern void aurora_carry_efb(void); /* the scene kept too: a filter chosen in the menu is seen at once */
     while (overlay_is_open()) {
+        aurora_carry_efb();
         ra_idle();
         overlay_draw();
         aurora_end_frame();
@@ -456,6 +487,7 @@ static void aurora_log(AuroraLogLevel level, const char* module, const char* msg
      DOLN_SCALE=1..8  render at that multiple of the console's 640x480, or "window": the window's pixels
      DOLN_ASPECT=wide-hud  the picture's shape (see vi_set_aspect)
      DOLN_SIDES=black in widescreen, a scene kept in 4:3 has black bands (else its sides are drawn from its edges)
+     DOLN_FILTER=pixels|smooth|tv  the picture's filter (overlay.cpp)
      DOLN_MSAA=2|4|8  DOLN_ANISOTROPY=2..16  DOLN_FULLSCREEN=1  DOLN_VSYNC=1  DOLN_FPS=1 (a counter) */
 static int env_int(const char* name, int fallback) {
     const char* v = getenv(name);
@@ -474,6 +506,14 @@ static int rel_tiled; /* widened, its empty sides painted over from the picture 
 static int rel_hud_3d; /* its 2D stays with the 3D it frames, at the 4:3 scale, none carried to the edges */
 extern void aurora_set_widescreen(float k, int hud);
 extern void AuroraGetRenderSize(uint32_t* width, uint32_t* height);
+/* Kirby Air Ride (Europe): its title and menus are pages modelled as far as the 4:3 picture, holes and the next page
+   past it; its scene (0x80528AEF) is 0x12 in a race, the city or a stadium, 0x13 in Top Ride: wide there only */
+int vi_kirby = -1; /* kept: a jump of the tests wipes the id */
+static SDL_Window* window;
+static void kirby_scene(void) {
+    if (vi_kirby < 0 && ld32(0x80000000)) vi_kirby = !memcmp(ppc_host(0x80000000), "GKYP", 4);
+    if (vi_kirby == 1) rel_43 = ld8(0x80528AEF) != 0x12 && ld8(0x80528AEF) != 0x13;
+}
 /* the 4:3 picture's share of the widened one's width (1: shown in 4:3) */
 float vi_wide_k(void) {
     uint32_t w = 0, h = 0;
@@ -484,12 +524,14 @@ float vi_wide_k(void) {
         rel_43 = rel_framed = o >= 0x80000000u && o < 0x817C0000u && (ld32(o + 0x38260) || !ld32(o + 0x3826C));
     }
     if (aspect_mode && !rel_43) AuroraGetRenderSize(&w, &h);
+    if (aspect_mode && vi_kirby == 1) SDL_GetWindowSizeInPixels(window, (int*)&w, (int*)&h); /* asked while a race loads, still in 4:3 */
     float k = w && h && 3 * w > 4 * h ? 4.f * (float)h / (3.f * (float)w) : 1.f;
     extern int aurora_own_wide(void); /* the game's own 16:9 mode is on: its picture is 16:9, the rest alone is widened */
     if (aurora_own_wide()) k = k * 4.f / 3.f < 1.f ? k * 4.f / 3.f : 1.f;
     return k;
 }
 void vi_hud_centre(void) { hud_centre = 2; } /* the image being drawn and the next */
+static int vi_pikmin, vi_pikmin2; /* it clears the disc's id in memory: read at the start */
 static void widescreen_update(void) {
     uint32_t w = 0, h = 0;
     if (!memcmp(ppc_host(0x80000000), "GPZ", 3)) { /* Dr. Mario: its title alone has a decor past the 4:3 edges; the menus' wood, the story's frame end there */
@@ -498,6 +540,22 @@ static void widescreen_update(void) {
         if (bss >= 0x80000000u && bss < 0x817C0000u) rel_43 = ld32(bss + 0xB164) != 3;
     }
     if (!memcmp(ppc_host(0x80000000), "GSNP8P", 6)) rel_43 = ld32(0x801CC448) == 14; /* Sonic Adventure 2: its title and menus are 4:3 pictures, their bubbles alone go past */
+    if (!memcmp(ppc_host(0x80000000), "GRSPAF", 6)) rel_43 = ld32(0x80360FC0) == 10; /* Soul Calibur 2: its choice of the fighters is one 4:3 page, its captions in frames */
+    if (vi_pikmin) rel_43 = ld32(0x803A282C) == 6; /* the map of the areas: one 4:3 picture, its title's strip past it */
+    if (vi_pikmin2) { /* its menus (card, saved games) are 4:3 pages, grids and strips ending there: those with no scene behind them */
+        extern int gx_page_projections, gx_scene_projections;
+        static int pages, scenes; /* images in a row */
+        if (gx_scene_projections) scenes++, pages = 0;
+        else if (gx_page_projections) pages++, scenes = 0;
+        gx_page_projections = gx_scene_projections = 0;
+        if (pages > 2) rel_43 = 1;
+        if (scenes > 2) rel_43 = 0;
+    }
+    kirby_scene();
+    extern void kirby_ride_shape(int racing);
+    /* Zelda Collector's Edition: its NES games, a 4:3 picture in the middle of the one drawn */
+    if (!memcmp(ppc_host(0x80000000), "PZL", 3)) rel_43 = vi_panned;
+    if (vi_kirby == 1) kirby_ride_shape(!rel_43);
     if (aspect_mode) AuroraGetRenderSize(&w, &h);
     AuroraSetViewportPolicy(aspect_mode && !rel_43); /* the window filled, its render as wide as it */
     aurora_set_widescreen(aspect_mode && !rel_43 && w && h ? 4.f * (float)h / (3.f * (float)w) : 1.f, !rel_hud_3d && !hud_centre);
@@ -506,7 +564,7 @@ static void widescreen_update(void) {
     extern void aurora_set_widescreen_fill(float k); /* no black sides around a scene kept in 4:3 */
     extern void aurora_set_side_inset(float x); /* m603 is drawn inside a black frame */
     aurora_set_side_inset(!rel_framed ? 0.f : stf ? .014f : .022f);
-    aurora_set_widescreen_fill(!aspect_mode ? 0.f : rel_43 ? .75f /* measured when shown */ : rel_tiled && w && h ? 4.f * (float)h / (3.f * (float)w) : 0.f);
+    aurora_set_widescreen_fill(!aspect_mode || vi_panned ? 0.f : rel_43 ? .75f /* measured when shown */ : rel_tiled && w && h ? 4.f * (float)h / (3.f * (float)w) : 0.f);
     extern void aurora_set_widescreen_backdrops(int on); extern void aurora_set_widescreen_hud_3d(int on);
     extern void aurora_set_widescreen_apart(int on);
     if (!memcmp(ppc_host(0x80000000), "GMS", 3)) aurora_set_widescreen_apart(1);
@@ -514,9 +572,13 @@ static void widescreen_update(void) {
     if (!memcmp(ppc_host(0x80000000), "GZE", 3)) aurora_set_widescreen_apart(3);
     if (!memcmp(ppc_host(0x80000000), "GZL", 3)) aurora_set_widescreen_apart(5);
     if (!memcmp(ppc_host(0x80000000), "G2M", 3)) aurora_set_widescreen_apart(6);
+    if (!memcmp(ppc_host(0x80000000), "GM8", 3)) aurora_set_widescreen_apart(10);
     if (!memcmp(ppc_host(0x80000000), "GFZ", 3)) aurora_set_widescreen_apart(7);
     if (!memcmp(ppc_host(0x80000000), "GSA", 3)) aurora_set_widescreen_apart(8);
     if (!memcmp(ppc_host(0x80000000), "GF7", 3)) aurora_set_widescreen_apart(9);
+    if (vi_kirby == 1) aurora_set_widescreen_apart(11);
+    extern void aurora_set_widescreen_tunnels(int on); /* MP5's mode menus */
+    aurora_set_widescreen_tunnels(!memcmp(ppc_host(0x80000000), "GP", 2) || !memcmp(ppc_host(0x80000000), "GMP", 3));
     extern void aurora_set_widescreen_corners(int on);
     if (!memcmp(ppc_host(0x80000000), "GM4", 3)) aurora_set_widescreen_corners(1);
     if (!memcmp(ppc_host(0x80000000), "GAL", 3)) aurora_set_widescreen_backdrops(-1);
@@ -532,7 +594,28 @@ static void widescreen_update(void) {
     if (!memcmp(ppc_host(0x80000000), "G5S", 3) || !memcmp(ppc_host(0x80000000), "G6S", 3)) aurora_set_widescreen_pieces(0.1f, 8, 0.12f);
     if (!memcmp(ppc_host(0x80000000), "GVC", 3)) aurora_set_widescreen_pieces(0.03f, 32, 0.03f), aurora_set_widescreen_apart(4);
     if (!memcmp(ppc_host(0x80000000), "GSN", 3)) aurora_set_widescreen_hud_3d(1), aurora_set_widescreen_pieces(0.05f, 8, 0.12f); /* the karts' "sec." by its digits */
+    if (!memcmp(ppc_host(0x80000000), "GXS", 3)) aurora_set_widescreen_hud_3d(1), aurora_set_widescreen_pieces(0.05f, 8, 0.12f); /* Sonic Adventure: as the second */
+    if (!memcmp(ppc_host(0x80000000), "GEZ", 3)) aurora_set_widescreen_hud_3d(1), aurora_set_widescreen_pieces(0.05f, 8, 0.12f); /* Billy Hatcher: its counters wait past the 4:3 edges */
     if (!memcmp(ppc_host(0x80000000), "G9S", 3)) aurora_set_widescreen_hud_3d(-1);
+    if (vi_pikmin2) {
+        aurora_set_widescreen_apart(12);
+        aurora_set_widescreen_hud_3d(836); /* as below, of 448 rows */
+        aurora_set_widescreen_pieces(0.02f, 128, 0.02f); /* two players: their health is drawn after all the rest */
+    }
+    if (vi_pikmin) { /* Pikmin: its menus' bubbles and photos wait past the 4:3 edges; only play runs at one image for two retraces */
+        aurora_set_widescreen_apart(12);
+        extern void aurora_set_widescreen_page(int on);
+        const uint32_t sys = ld32(0x803EC9CC);
+        const int menu = sys >= 0x80000000u && sys < 0x817C0000u && ld32(sys + 20) == 1;
+        aurora_set_widescreen_page(menu);
+        aurora_set_widescreen_hud_3d(menu ? 0 : 896); /* its 2D is drawn 895.7 before the eye: a pixel for a unit */
+        aurora_set_widescreen_pieces(0.02f, 32, 0.02f); /* its three counts are one row, their strokes drawn last; Olimar's health another */
+        extern void aurora_set_widescreen_crop_3d(float k);
+        uint32_t film = ld32(0x803A2814); /* the film player; +16 the film playing; +4 its name */
+        if (film >= 0x80000000u && film < 0x817C0000u) film = ld32(film + 16);
+        const int plates = film >= 0x80000000u && film < 0x817C0000u && ld32(film + 4) == 0x802AE5F8u;
+        aurora_set_widescreen_crop_3d((float)plates); /* demo02, the wreck falling: its skies are plates as wide as 4:3 */
+    }
     if (!memcmp(ppc_host(0x80000000), "GYQ", 3)) {
         extern void aurora_set_widescreen_page(int on);
         aurora_set_widescreen_hud_3d(511); /* its 2D, 511 or 2 before the eye */
@@ -649,6 +732,7 @@ void vi_set_aspect(int mode) { /* also from the in-game menu */
 
 static void apply_enhancements(void) {
     const char* aspect = getenv("DOLN_ASPECT");
+    vi_pikmin = !memcmp(ppc_host(0x80000000), "GPIP01", 6), vi_pikmin2 = !memcmp(ppc_host(0x80000000), "GPV", 3);
     /* "wide" (HUD in the middle) was folded into it; "stretch" and anything else: 4:3 */
     vi_set_aspect(aspect && (!strcmp(aspect, "wide-hud") || !strcmp(aspect, "wide")));
     extern void aurora_set_side_fill(int on); /* DOLN_SIDES=black: a 4:3 scene's sides left black, else drawn from its edges */
@@ -660,36 +744,41 @@ static void apply_enhancements(void) {
 /* DOLN_SHADERS=1 (tools/dolnative.py --shaders): compiles the shaders the game is known to use (the list merged
    into Aurora's pipeline cache) without a window, then stops; the menu's event stops it cleanly before the end. */
 #include <aurora/gfx.h>
-#include <SDL3/SDL_video.h>
 
 static uint32_t pending_pipelines(void) {
     return (uint32_t)InterlockedCompareExchange((volatile LONG*)&aurora_get_stats()->queuedPipelines, 0, 0);
 }
 
-/* Opt in to finishing known pipelines before the game starts its clocks.
+/* The shaders the game is known to use, finished before it starts its clocks: the game's window shows how far that is, and
+   lets the player start at once. A few seconds once they have been compiled, longer the first time.
    OpenGL/WebGPU build pipelines from the frame loop and cannot wait here. */
 static void wait_for_pipelines(AuroraInfo info) {
     if (info.backend != BACKEND_D3D12 && info.backend != BACKEND_D3D11 && info.backend != BACKEND_VULKAN) return;
+    extern void aurora_set_preparing(int on); /* patched Aurora */
+    extern int overlay_prepare(uint32_t done, uint32_t total, double left); /* 1: the player does not want to wait */
     uint32_t total = pending_pipelines();
     if (!total) return;
-    char title[512], progress[640];
-    snprintf(title, sizeof title, "%s", SDL_GetWindowTitle(info.window));
     ULONGLONG started = GetTickCount64(), last_progress = started;
     uint32_t previous = total, left;
-    while ((left = pending_pipelines()) != 0) {
+    int skipped = 0;
+    aurora_set_preparing(1);
+    while (!skipped && (left = pending_pipelines()) != 0) {
         ULONGLONG now = GetTickCount64();
         if (left != previous) last_progress = now;
-        if (now - last_progress >= 15000 || now - started >= 180000) break;
+        if (now - last_progress >= 60000) break;
         if (left > total) total = left;
-        snprintf(progress, sizeof progress, "%s - Shaders %u/%u", title, total - left, total);
-        SDL_SetWindowTitle(info.window, progress);
         previous = left;
         window_events();
-        Sleep(50);
+        if (aurora_begin_frame()) {
+            double done = total - left, spent = (now - started) / 1000.0;
+            skipped = overlay_prepare(total - left, total, spent > 3 && done ? spent * left / done : -1);
+            aurora_end_frame();
+        }
+        Sleep(15);
     }
-    SDL_SetWindowTitle(info.window, title);
-    fprintf(stderr, "shaders: startup_ms=%llu total=%u remaining=%u\n",
-            (unsigned long long)(GetTickCount64() - started), total, left);
+    aurora_set_preparing(0);
+    fprintf(stderr, "shaders: startup_ms=%llu total=%u remaining=%u%s\n",
+            (unsigned long long)(GetTickCount64() - started), total, pending_pipelines(), skipped ? " (skipped)" : "");
 }
 
 static void compile_shaders(void) {
@@ -751,10 +840,12 @@ void vi_start(void) {
     const char* scale = getenv("DOLN_SCALE");
     if (!scale || strcmp(scale, "window")) VISetFrameBufferScale((float)env_int("DOLN_SCALE", 1));
     AuroraInfo info = aurora_initialize(0, NULL, &config);
+    window = info.window;
     if (getenv("DOLN_SHADERS")) compile_shaders();
     apply_enhancements();
     overlay_start(info.window);
-    if (env_int("DOLN_WAIT_SHADERS", 0) == 1) wait_for_pipelines(info);
+    /* not in the tests, which have a folder of their own, unless they ask for it */
+    if (env_int("DOLN_WAIT_SHADERS", getenv("DOLN_USER_DIR") == NULL)) wait_for_pipelines(info);
     extern const char* host_disc_path;
     ra_start(host_disc_path);
     extern void aurora_set_guest_memory(const void* base, unsigned size); /* patched Aurora */
@@ -805,7 +896,7 @@ void vi_copy_to(uint32_t fb) {
     fb = 0x80000000u | (fb & 0x3FFFFFFF);
     if (!xfb_in_memory(fb)) return;
     int f = seen_slot(fb);
-    if (getenv("DOLN_TRACE_VI")) fprintf(stderr, "vi: copy to %08X at retrace %u\n", fb, retrace_count);
+    if (trace_vi()) fprintf(stderr, "vi: copy to %08X at retrace %u\n", fb, retrace_count);
     if (seen_fb[f] != fb) seen_fb[f] = fb, seen_sum[f] = xfb_hash(fb, NULL);
     seen_probe[f] = xfb_probe(fb);
 }
@@ -882,7 +973,7 @@ static void xfb_by_cpu(int copied) {
             }
         }
     }
-    if (getenv("DOLN_TRACE_VI")) fprintf(stderr, "vi: CPU picture at %08X, %u retraces without a copy (%u)\n", fb, quiet, retrace_count);
+    if (trace_vi()) fprintf(stderr, "vi: CPU picture at %08X, %u retraces without a copy (%u)\n", fb, quiet, retrace_count);
     aurora_set_cpu_picture(rgba, xfb_w, xfb_h);
     on = 1;
     gx_frame_copied = 1; /* shown at this retrace */
@@ -986,11 +1077,11 @@ PPC_NATIVE(VIWaitForRetrace) {
             return;
         }
     }
-    extern void thread_sleep_until(LONGLONG deadline);
+    extern void thread_sleep_until(PPCContext* c, LONGLONG deadline);
     clock_init();
     uint32_t target = retrace_count + 1;
     LONGLONG t0 = qpc();
-    thread_sleep_until(field_time(target)); /* lets go of the guest lock while idle */
+    thread_sleep_until(c, field_time(target)); /* lets go of the guest lock while idle */
     perf_sleep += qpc() - t0;
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
@@ -1008,12 +1099,12 @@ PPC_NATIVE(VIWaitForRetrace) {
 LONGLONG vi_field_time(uint32_t retrace) { return field_time(retrace); }
 extern void aurora_hold_frame(int what);
 void vi_hold_image(void) {
-    extern void aurora_wait_copy_readbacks(void);
+    extern void aurora_wait_copy_readbacks(int step);
     gx_frame_copied = 0;
     aurora_hold_frame(1);
     aurora_end_frame();
     while (!aurora_begin_frame()) window_events();
-    aurora_wait_copy_readbacks();
+    aurora_wait_copy_readbacks(0);
 }
 extern void aurora_show_at(int64_t when);
 /* the one drawn since goes to the render thread, which shows it at `when` */
@@ -1021,7 +1112,9 @@ void vi_show_added(LONGLONG when) {
     aurora_show_at(when);
     aurora_hold_frame(3); /* an added one, for the pictures taken in tests */
     gx_frame_copied = 1;
+    adding = 1;
     present();
+    adding = 0;
 }
 /* and the game's own after it: the one kept, or the one just copied when none was added */
 void vi_show_own(int held, LONGLONG when) {
@@ -1048,7 +1141,7 @@ double vi_sim_step(double sim_hz, double target_fps) {
    while keeping the console's VI retrace counter, callbacks, alarms and audio on the authentic 50/59.94 Hz
    real-time clock so game timers, movies and sound never speed up. */
 void vi_wait_target_fps(PPCContext* c, double target_fps) {
-    extern void thread_sleep_until(LONGLONG deadline);
+    extern void thread_sleep_until(PPCContext* c, LONGLONG deadline);
     static LARGE_INTEGER vstart;
     static uint64_t vframe;
     static double vfps;
@@ -1063,7 +1156,7 @@ void vi_wait_target_fps(PPCContext* c, double target_fps) {
     LONGLONG spin_margin = freq.QuadPart / 2500; /* 0.4 ms hybrid spin-wait for rock-solid frame pacing */
     LONGLONG t0 = qpc();
     if (deadline - t0 > spin_margin)
-        thread_sleep_until(deadline - spin_margin);
+        thread_sleep_until(c, deadline - spin_margin);
     LARGE_INTEGER now;
     do {
         QueryPerformanceCounter(&now);

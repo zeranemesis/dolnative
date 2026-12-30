@@ -1,5 +1,6 @@
 # Sonic Adventure DX (GXSP8P) : BROUILLON ecrit par lecture du code, JAMAIS joue.
-# Variables dans la bss de _Main, premier REL charge : 800030C8*+10*+30*. Tout le tour est fait avec Sonic (9494F4F0 0).
+# Variables dans la bss de _Main, premier REL charge : 800030C8*+10*+30*. Chaque zone choisit son personnage, dont le decor depend :
+# Sonic 0, Knuckles 3, Amy 5, E-102 Gamma 6. Les actes 00-1, 10-3 et 12-3 n'ont d'objets pour aucun personnage : pas des zones du jeu.
 until32 800030C8*+0 255 3600
 mash32 800030C8*+10*+30*+1D8958 12 60 start
 wait 300
@@ -23,6 +24,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 01-0-emerald-coast
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 1 0
 until16 800030C8*+10*+30*+DD7E6 1
@@ -31,6 +33,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 01-1-emerald-coast
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 1 1
 until16 800030C8*+10*+30*+DD7E6 1
@@ -39,6 +42,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 01-2-emerald-coast
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 1 2
 until16 800030C8*+10*+30*+DD7E6 1
@@ -47,22 +51,16 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 00-0-hedgehog-hammer
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 0 0
 until16 800030C8*+10*+30*+DD7E6 0
 until16 800030C8*+10*+30*+DD7E4 0
 until16 800030C8*+10*+30*+DD7DC 15
 
-zone 00-1-hedgehog-hammer
-set32 800030C8*+10*+30*+1D8958 9
-call 9494EFB8 0
-call 9494F39C 0 1
-until16 800030C8*+10*+30*+DD7E6 0
-until16 800030C8*+10*+30*+DD7E4 1
-until16 800030C8*+10*+30*+DD7DC 15
-
 zone 02-0-windy-valley
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 2 0
 until16 800030C8*+10*+30*+DD7E6 2
@@ -71,6 +69,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 02-1-windy-valley
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 2 1
 until16 800030C8*+10*+30*+DD7E6 2
@@ -79,6 +78,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 02-2-windy-valley
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 2 2
 until16 800030C8*+10*+30*+DD7E6 2
@@ -87,6 +87,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 03-0-twinkle-park
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 3 0
 until16 800030C8*+10*+30*+DD7E6 3
@@ -95,6 +96,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 03-1-twinkle-park
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 3 1
 until16 800030C8*+10*+30*+DD7E6 3
@@ -103,6 +105,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 03-2-twinkle-park
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 3 2
 until16 800030C8*+10*+30*+DD7E6 3
@@ -111,6 +114,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 04-0-speed-highway
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 4 0
 until16 800030C8*+10*+30*+DD7E6 4
@@ -119,6 +123,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 04-1-speed-highway
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 4 1
 until16 800030C8*+10*+30*+DD7E6 4
@@ -127,6 +132,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 04-2-speed-highway
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 4 2
 until16 800030C8*+10*+30*+DD7E6 4
@@ -135,6 +141,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 05-0-red-mountain
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 5 0
 until16 800030C8*+10*+30*+DD7E6 5
@@ -143,6 +150,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 05-1-red-mountain
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 5 1
 until16 800030C8*+10*+30*+DD7E6 5
@@ -151,6 +159,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 05-2-red-mountain
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 3
 call 9494EFB8 0
 call 9494F39C 5 2
 until16 800030C8*+10*+30*+DD7E6 5
@@ -159,6 +168,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 06-0-sky-deck
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 6 0
 until16 800030C8*+10*+30*+DD7E6 6
@@ -167,6 +177,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 06-1-sky-deck
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 6 1
 until16 800030C8*+10*+30*+DD7E6 6
@@ -175,6 +186,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 06-2-sky-deck
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 6 2
 until16 800030C8*+10*+30*+DD7E6 6
@@ -183,6 +195,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 07-0-lost-world
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 7 0
 until16 800030C8*+10*+30*+DD7E6 7
@@ -191,6 +204,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 07-1-lost-world
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 7 1
 until16 800030C8*+10*+30*+DD7E6 7
@@ -199,6 +213,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 07-2-lost-world
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 7 2
 until16 800030C8*+10*+30*+DD7E6 7
@@ -207,6 +222,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 08-0-ice-cap
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 8 0
 until16 800030C8*+10*+30*+DD7E6 8
@@ -215,6 +231,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 08-1-ice-cap
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 8 1
 until16 800030C8*+10*+30*+DD7E6 8
@@ -223,6 +240,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 08-2-ice-cap
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 8 2
 until16 800030C8*+10*+30*+DD7E6 8
@@ -231,6 +249,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 08-3-ice-cap
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 8 3
 until16 800030C8*+10*+30*+DD7E6 8
@@ -239,6 +258,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 09-0-casinopolis
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 9 0
 until16 800030C8*+10*+30*+DD7E6 9
@@ -247,6 +267,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 09-1-casinopolis
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 9 1
 until16 800030C8*+10*+30*+DD7E6 9
@@ -255,6 +276,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 09-2-casinopolis
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 9 2
 until16 800030C8*+10*+30*+DD7E6 9
@@ -263,6 +285,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 09-3-casinopolis
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 9 3
 until16 800030C8*+10*+30*+DD7E6 9
@@ -271,6 +294,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 10-0-final-egg
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 10 0
 until16 800030C8*+10*+30*+DD7E6 10
@@ -279,6 +303,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 10-1-final-egg
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 10 1
 until16 800030C8*+10*+30*+DD7E6 10
@@ -287,22 +312,16 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 10-2-final-egg
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 10 2
 until16 800030C8*+10*+30*+DD7E6 10
 until16 800030C8*+10*+30*+DD7E4 2
 until16 800030C8*+10*+30*+DD7DC 15
 
-zone 10-3-final-egg
-set32 800030C8*+10*+30*+1D8958 9
-call 9494EFB8 0
-call 9494F39C 10 3
-until16 800030C8*+10*+30*+DD7E6 10
-until16 800030C8*+10*+30*+DD7E4 3
-until16 800030C8*+10*+30*+DD7DC 15
-
 zone 12-0-hot-shelter
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 12 0
 until16 800030C8*+10*+30*+DD7E6 12
@@ -311,6 +330,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 12-1-hot-shelter
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 5
 call 9494EFB8 0
 call 9494F39C 12 1
 until16 800030C8*+10*+30*+DD7E6 12
@@ -319,22 +339,16 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 12-2-hot-shelter
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 6
 call 9494EFB8 0
 call 9494F39C 12 2
 until16 800030C8*+10*+30*+DD7E6 12
 until16 800030C8*+10*+30*+DD7E4 2
 until16 800030C8*+10*+30*+DD7DC 15
 
-zone 12-3-hot-shelter
-set32 800030C8*+10*+30*+1D8958 9
-call 9494EFB8 0
-call 9494F39C 12 3
-until16 800030C8*+10*+30*+DD7E6 12
-until16 800030C8*+10*+30*+DD7E4 3
-until16 800030C8*+10*+30*+DD7DC 15
-
 zone 15-0-chaos0
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 15 0
 until16 800030C8*+10*+30*+DD7E6 15
@@ -343,6 +357,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 16-0-chaos2
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 16 0
 until16 800030C8*+10*+30*+DD7E6 16
@@ -351,6 +366,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 17-0-chaos4
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 17 0
 until16 800030C8*+10*+30*+DD7E6 17
@@ -359,6 +375,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 18-0-chaos6
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 18 0
 until16 800030C8*+10*+30*+DD7E6 18
@@ -367,6 +384,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 18-1-chaos6
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 18 1
 until16 800030C8*+10*+30*+DD7E6 18
@@ -375,6 +393,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 19-0-chaos7
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 19 0
 until16 800030C8*+10*+30*+DD7E6 19
@@ -383,6 +402,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 20-0-egm1
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 20 0
 until16 800030C8*+10*+30*+DD7E6 20
@@ -391,6 +411,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 21-0-egm2
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 21 0
 until16 800030C8*+10*+30*+DD7E6 21
@@ -399,6 +420,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 22-0-egm3
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 22 0
 until16 800030C8*+10*+30*+DD7E6 22
@@ -407,14 +429,17 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 23-0-zero
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 5
 call 9494EFB8 0
 call 9494F39C 23 0
 until16 800030C8*+10*+30*+DD7E6 23
 until16 800030C8*+10*+30*+DD7E4 0
 until16 800030C8*+10*+30*+DD7DC 15
+play sleft 25/a 8/sright 25/a 8/sup 25/a 8/sdown 25
 
 zone 24-0-e101
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 6
 call 9494EFB8 0
 call 9494F39C 24 0
 until16 800030C8*+10*+30*+DD7E6 24
@@ -423,14 +448,17 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 25-0-e101r
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 6
 call 9494EFB8 0
 call 9494F39C 25 0
 until16 800030C8*+10*+30*+DD7E6 25
 until16 800030C8*+10*+30*+DD7E4 0
 until16 800030C8*+10*+30*+DD7DC 15
+play sleft 25/a 8/sright 25/a 8/sup 25/a 8/sdown 25
 
 zone 26-0-station-square
 set32 800030C8*+10*+30*+1D8958 4
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 26 0
 until16 800030C8*+10*+30*+DD7E6 26
@@ -439,6 +467,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 26-1-station-square
 set32 800030C8*+10*+30*+1D8958 4
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 26 1
 until16 800030C8*+10*+30*+DD7E6 26
@@ -447,6 +476,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 26-2-station-square
 set32 800030C8*+10*+30*+1D8958 4
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 26 2
 until16 800030C8*+10*+30*+DD7E6 26
@@ -455,6 +485,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 26-3-station-square
 set32 800030C8*+10*+30*+1D8958 4
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 26 3
 until16 800030C8*+10*+30*+DD7E6 26
@@ -463,6 +494,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 26-4-station-square
 set32 800030C8*+10*+30*+1D8958 4
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 26 4
 until16 800030C8*+10*+30*+DD7E6 26
@@ -471,6 +503,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 26-5-station-square
 set32 800030C8*+10*+30*+1D8958 4
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 26 5
 until16 800030C8*+10*+30*+DD7E6 26
@@ -479,6 +512,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 29-0-egg-carrier-exterieur
 set32 800030C8*+10*+30*+1D8958 4
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 29 0
 until16 800030C8*+10*+30*+DD7E6 29
@@ -487,6 +521,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 29-1-egg-carrier-exterieur
 set32 800030C8*+10*+30*+1D8958 4
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 29 1
 until16 800030C8*+10*+30*+DD7E6 29
@@ -495,6 +530,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 29-2-egg-carrier-exterieur
 set32 800030C8*+10*+30*+1D8958 4
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 29 2
 until16 800030C8*+10*+30*+DD7E6 29
@@ -503,6 +539,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 29-3-egg-carrier-exterieur
 set32 800030C8*+10*+30*+1D8958 4
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 29 3
 until16 800030C8*+10*+30*+DD7E6 29
@@ -511,6 +548,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 29-4-egg-carrier-exterieur
 set32 800030C8*+10*+30*+1D8958 4
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 29 4
 until16 800030C8*+10*+30*+DD7E6 29
@@ -519,6 +557,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 29-5-egg-carrier-exterieur
 set32 800030C8*+10*+30*+1D8958 4
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 29 5
 until16 800030C8*+10*+30*+DD7E6 29
@@ -527,6 +566,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 32-0-egg-carrier-interieur
 set32 800030C8*+10*+30*+1D8958 4
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 32 0
 until16 800030C8*+10*+30*+DD7E6 32
@@ -535,6 +575,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 32-1-egg-carrier-interieur
 set32 800030C8*+10*+30*+1D8958 4
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 32 1
 until16 800030C8*+10*+30*+DD7E6 32
@@ -543,6 +584,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 32-2-egg-carrier-interieur
 set32 800030C8*+10*+30*+1D8958 4
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 32 2
 until16 800030C8*+10*+30*+DD7E6 32
@@ -551,6 +593,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 32-3-egg-carrier-interieur
 set32 800030C8*+10*+30*+1D8958 4
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 32 3
 until16 800030C8*+10*+30*+DD7E6 32
@@ -559,6 +602,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 32-4-egg-carrier-interieur
 set32 800030C8*+10*+30*+1D8958 4
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 32 4
 until16 800030C8*+10*+30*+DD7E6 32
@@ -567,6 +611,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 32-5-egg-carrier-interieur
 set32 800030C8*+10*+30*+1D8958 4
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 32 5
 until16 800030C8*+10*+30*+DD7E6 32
@@ -575,6 +620,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 33-0-ruines-mystiques
 set32 800030C8*+10*+30*+1D8958 4
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 33 0
 until16 800030C8*+10*+30*+DD7E6 33
@@ -583,6 +629,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 33-1-ruines-mystiques
 set32 800030C8*+10*+30*+1D8958 4
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 33 1
 until16 800030C8*+10*+30*+DD7E6 33
@@ -591,6 +638,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 33-2-ruines-mystiques
 set32 800030C8*+10*+30*+1D8958 4
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 33 2
 until16 800030C8*+10*+30*+DD7E6 33
@@ -599,6 +647,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 33-3-ruines-mystiques
 set32 800030C8*+10*+30*+1D8958 4
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 33 3
 until16 800030C8*+10*+30*+DD7E6 33
@@ -607,6 +656,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 34-0-passe
 set32 800030C8*+10*+30*+1D8958 4
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 34 0
 until16 800030C8*+10*+30*+DD7E6 34
@@ -615,6 +665,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 34-1-passe
 set32 800030C8*+10*+30*+1D8958 4
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 34 1
 until16 800030C8*+10*+30*+DD7E6 34
@@ -623,6 +674,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 34-2-passe
 set32 800030C8*+10*+30*+1D8958 4
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 34 2
 until16 800030C8*+10*+30*+DD7E6 34
@@ -631,6 +683,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 35-0-twinkle-circuit
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 35 0
 until16 800030C8*+10*+30*+DD7E6 35
@@ -639,6 +692,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 35-1-twinkle-circuit
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 35 1
 until16 800030C8*+10*+30*+DD7E6 35
@@ -647,6 +701,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 35-2-twinkle-circuit
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 35 2
 until16 800030C8*+10*+30*+DD7E6 35
@@ -655,6 +710,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 35-3-twinkle-circuit
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 35 3
 until16 800030C8*+10*+30*+DD7E6 35
@@ -663,6 +719,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 35-4-twinkle-circuit
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 35 4
 until16 800030C8*+10*+30*+DD7E6 35
@@ -671,6 +728,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 35-5-twinkle-circuit
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 35 5
 until16 800030C8*+10*+30*+DD7E6 35
@@ -679,6 +737,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 36-0-sky-chase-1
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 36 0
 until16 800030C8*+10*+30*+DD7E6 36
@@ -687,6 +746,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 37-0-sky-chase-2
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 37 0
 until16 800030C8*+10*+30*+DD7E6 37
@@ -695,6 +755,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 38-0-planche
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 38 0
 until16 800030C8*+10*+30*+DD7E6 38
@@ -703,6 +764,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 38-1-planche
 set32 800030C8*+10*+30*+1D8958 9
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 38 1
 until16 800030C8*+10*+30*+DD7E6 38
@@ -711,6 +773,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 39-0-jardin-chao-39
 set32 800030C8*+10*+30*+1D8958 4
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 39 0
 until16 800030C8*+10*+30*+DD7E6 39
@@ -719,6 +782,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 40-0-jardin-chao-40
 set32 800030C8*+10*+30*+1D8958 4
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 40 0
 until16 800030C8*+10*+30*+DD7E6 40
@@ -727,6 +791,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 41-0-jardin-chao-41
 set32 800030C8*+10*+30*+1D8958 4
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 41 0
 until16 800030C8*+10*+30*+DD7E6 41
@@ -735,6 +800,7 @@ until16 800030C8*+10*+30*+DD7DC 15
 
 zone 42-0-course-chao
 set32 800030C8*+10*+30*+1D8958 4
+call 9494F4F0 0
 call 9494EFB8 0
 call 9494F39C 42 0
 until16 800030C8*+10*+30*+DD7E6 42

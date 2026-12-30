@@ -49,12 +49,22 @@ CASES = [
     ("mtsrin/mfsrin pick the segment by rB's top bits, tlbsync does nothing",
      [x31(3, 0, 4, 242), x31(5, 0, 4, 659), x31(0, 0, 0, 566), BLR],
      "c.r[3] = 0x12345; c.r[4] = 0x70000000;", "c.sr[7] == 0x12345 && c.r[5] == 0x12345"),
+    ("stswi then lswi: 10 bytes, from r30 on to r0, the rest of the last register cleared",
+     [x31(30, 3, 10, 725), x31(5, 3, 10, 597), BLR],
+     "c.r[3] = 0x80000700; c.r[30] = 0x01020304; c.r[31] = 0x05060708; c.r[0] = 0x090A0B0C; st32(0x80000708, 0xEEEEEEEE);",
+     "c.r[5] == 0x01020304 && c.r[6] == 0x05060708 && c.r[7] == 0x090A0000 && ld32(0x80000708) == 0x090AEEEE"),
     ("divw by zero does not trap",
      [x31(3, 4, 5, 491), BLR],
      "c.r[4] = (uint32_t)-5; c.r[5] = 0;", "c.r[3] == 0xFFFFFFFF"),
     ("stwu stores the old stack pointer",
      [(37 << 26) | (1 << 21) | (1 << 16) | (-16 & 0xFFFF), BLR],
      "c.r[1] = 0x80000600;", "c.r[1] == 0x800005F0 && ld32(0x800005F0) == 0x80000600"),
+    ("frsqrte gives Gekko's estimate, not the exact root",
+     [(63 << 26) | (3 << 21) | (4 << 11) | (26 << 1), BLR],
+     "c.f[4].d = 1.0;", "c.f[3].u == 0x3FEFFE8000000000ull"),
+    ("fres gives Gekko's estimate, sign kept",
+     [(59 << 26) | (3 << 21) | (4 << 11) | (24 << 1), BLR],
+     "c.f[4].d = -1.0;", "c.f[3].u == 0xBFEFFF0000000000ull"),
     ("fmadds rounds once to single and fills ps1",
      [(59 << 26) | (1 << 21) | (2 << 16) | (3 << 11) | (4 << 6) | (29 << 1), BLR],
      "c.f[2].d = 1.0 / 3.0; c.f[4].d = 3.0; c.f[3].d = 1e-9;",
@@ -115,6 +125,7 @@ const PPCRelModule ppc_rel_modules[1];
 const unsigned ppc_rel_module_count = 0;
 uint32_t ppc_rel_bases[256 * PPC_REL_MAX_SECTIONS];
 int ppc_rel_overlay_hit;
+int ppc_redrawing, console_mode;
 volatile long long host_skipped;
 int ppc_made_call(PPCContext* c, uint32_t a) {{ (void)c; (void)a; return 0; }}
 int ea_sound_call(PPCContext* c, uint32_t a) {{ (void)c; (void)a; return 0; }}
@@ -125,6 +136,7 @@ uint32_t ppc_rel_virtual(uint32_t a) {{ (void)a; return 0; }}
 void ppc_gx_pipe(uint32_t a, uint64_t v, int size) {{ (void)v; (void)size; ppc_hardware_access(a); }}
 /* natives_thread.c's yield at a loop's back-edge: one thread here, nothing to yield to */
 void ppc_loop(PPCContext* c, long long seen[2]) {{ (void)c; (void)seen; }}
+void ppc_clock_read(PPCContext* c, uint64_t now) {{ (void)c; (void)now; }}
 static int failed;
 static void check(int ok, const char* name) {{ printf("%s  %s\\n", ok ? "ok  " : "FAIL", name); failed += !ok; }}
 

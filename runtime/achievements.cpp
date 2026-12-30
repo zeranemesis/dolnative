@@ -30,6 +30,7 @@ extern "C" uint8_t* ppc_mem;
 
 static rc_client_t* g_client;
 static bool g_hardcore, g_logging_in, g_loading;
+extern "C" int ra_is_hardcore(void) { return g_client && g_hardcore; }
 static bool g_ask_login;
 static std::string g_error, g_user_agent;
 static char g_name[128], g_password[128]; // the login form; the password is wiped once sent
@@ -261,7 +262,7 @@ extern "C" void ra_idle(void) {
 extern "C" void ra_draw_popups(void) {
   if (g_ask_login) {
     g_ask_login = false;
-    popup("RetroAchievements", T("F1 pour vous connecter à votre compte."));
+    popup("RetroAchievements", T("F1 / Select + Start pour vous connecter à votre compte."));
   }
   const double now = ImGui::GetTime();
   while (!g_popups.empty() && g_popups.front().until < now) g_popups.pop_front();
@@ -306,8 +307,16 @@ static const char* bucket_name(const rc_client_achievement_bucket_t& b) {
 }
 
 // the RetroAchievements part of the in-game menu
+// the achievements won and to win, for the in-game menu's first page; 0: no account or none for this game
+extern "C" int ra_progress(int* won, int* all) {
+  if (!g_client || !rc_client_is_game_loaded(g_client)) return 0;
+  rc_client_user_game_summary_t s{};
+  rc_client_get_user_game_summary(g_client, &s);
+  *won = int(s.num_unlocked_achievements), *all = int(s.num_core_achievements);
+  return *all > 0;
+}
+
 extern "C" void ra_draw_menu(void (*save_setting)(const char*, const char*)) {
-  ImGui::SeparatorText("RetroAchievements");
   if (!g_client) {
     ImGui::TextDisabled("%s", T("Désactivés (DOLN_RA=0).").c_str());
     return;
@@ -358,7 +367,7 @@ extern "C" void ra_draw_menu(void (*save_setting)(const char*, const char*)) {
   if (!s.num_core_achievements) return;
   rc_client_achievement_list_t* list = rc_client_create_achievement_list(
       g_client, RC_CLIENT_ACHIEVEMENT_CATEGORY_CORE, RC_CLIENT_ACHIEVEMENT_LIST_GROUPING_PROGRESS);
-  ImGui::BeginChild("##achievements", ImVec2(ImGui::GetFontSize() * 28, ImGui::GetFontSize() * 12), ImGuiChildFlags_Borders);
+  ImGui::BeginChild("##achievements", ImVec2(0, 0), ImGuiChildFlags_Borders);
   for (uint32_t b = 0; list && b < list->num_buckets; ++b) {
     const rc_client_achievement_bucket_t& bucket = list->buckets[b];
     ImGui::TextDisabled("%s", T(bucket_name(bucket)).c_str());

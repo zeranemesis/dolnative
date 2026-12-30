@@ -3,7 +3,7 @@
    DOLN_PRESS="start@1500,a@1800" also presses a button for 10 retraces from a given retrace count:
    a test can walk through menus with no one at the keyboard.
    DOLN_INPUT=<file> drives port 1 live: lines appended to the file are played in order, one per line,
-   "a", "start", "a+b 30", "sleft 20" (stick: sleft/sright/sup/sdown), "wait 60" (retraces; default 8),
+   "a", "start", "a+b 30", "sleft 20" (stick: sleft/sright/sup/sdown, C stick: cleft/cright/cup/cdown), "wait 60" (retraces; default 8),
    each followed by 8 retraces released.
    DOLN_PADS=<n> (tests): controllers in ports 1 to n, which all do what the script does on port 1. */
 #define WIN32_LEAN_AND_MEAN
@@ -46,7 +46,7 @@ static uint16_t scripted_buttons(void) {
     return b;
 }
 
-typedef struct { uint16_t buttons; int8_t sx, sy; uint32_t frames; } Step;
+typedef struct { uint16_t buttons; int8_t sx, sy; uint32_t frames; int8_t cx, cy; } Step;
 static Step queue[256];
 static int q_head, q_tail;
 static uint32_t step_left, gap_left;
@@ -57,6 +57,12 @@ void pad_script(const char* step) { /* zones.c */
     char line[128];
     snprintf(line, sizeof line, "%s", step);
     if ((q_tail + 1) % 256 != q_head) add_step(line);
+}
+int pad_script_idle(void) { return q_head == q_tail; } /* zones.c, "play" */
+void pad_script_drop(void) { /* what is pressed is let go, what was to come forgotten */
+    q_head = q_tail;
+    step_left = 0;
+    gap_left = 8;
 }
 static void read_input_file(void) {
     static const char* path;
@@ -98,6 +104,10 @@ static void add_step(char* line) {
             if (!strcmp(tok, "sright")) st.sx = 100;
             if (!strcmp(tok, "sup")) st.sy = 100;
             if (!strcmp(tok, "sdown")) st.sy = -100;
+            if (!strcmp(tok, "cleft")) st.cx = -100;
+            if (!strcmp(tok, "cright")) st.cx = 100;
+            if (!strcmp(tok, "cup")) st.cy = 100;
+            if (!strcmp(tok, "cdown")) st.cy = -100;
         }
         queue[q_tail] = st;
         q_tail = (q_tail + 1) % 256;
@@ -173,6 +183,18 @@ void pads_poll(void) { /* also at each retrace for the original console, whose s
     vi_last_pad = qpc();
     vi_perf_pad += vi_last_pad - t0;
     cached_at = vi_last_pad;
+    /* what closed the in-game menu (B, or Select + Start) is not for the game: not seen until it is let go. Nor is a
+       Start pressed with Select held, which opens it */
+    extern int overlay_turns(void), overlay_select_held(void); /* overlay.cpp */
+    static uint16_t kept[PAD_MAX_CONTROLLERS];
+    static int turns;
+    int turned = turns != overlay_turns();
+    turns = overlay_turns();
+    for (int i = 0; i < PAD_MAX_CONTROLLERS; i++) {
+        kept[i] = turned ? cached_st[i].button : kept[i] & cached_st[i].button;
+        if (overlay_select_held()) kept[i] |= cached_st[i].button & PAD_BUTTON_START;
+        cached_st[i].button &= (uint16_t)~kept[i];
+    }
     for (int i = 0; i < PAD_MAX_CONTROLLERS; i++) plugged[i] = cached_st[i].err != PAD_ERR_NO_CONTROLLER;
 }
 
@@ -200,6 +222,8 @@ PPC_NATIVE(PADRead) {
     st[0].button |= live.buttons;
     if (live.sx) st[0].stickX = live.sx;
     if (live.sy) st[0].stickY = live.sy;
+    if (live.cx) st[0].substickX = live.cx;
+    if (live.cy) st[0].substickY = live.cy;
     if (st[0].err != PAD_ERR_NONE && (has_input_env || st[0].button)) st[0].err = PAD_ERR_NONE; /* script without a pad */
     for (int i = 1; i < test_pads() && i < PAD_MAX_CONTROLLERS; i++) st[i] = st[0];
     uint32_t s = c->r[3];

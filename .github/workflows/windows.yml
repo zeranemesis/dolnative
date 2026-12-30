@@ -1,0 +1,49 @@
+# The tests, and the package for players, on Windows. No game here: nothing of one is in the repository.
+name: windows
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+defaults: { run: { shell: pwsh } }
+jobs:
+  tests:
+    runs-on: windows-2022 # its LLVM and Visual Studio go together
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: recursive }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install numpy pillow
+      - run: git apply ../../patches/aurora.patch
+        working-directory: extern/aurora
+      - run: ./tests/run_tests.ps1
+        env: { DOLN_LANG: fr } # the messages the tests expect
+  paquet:
+    runs-on: windows-2022 # its LLVM and Visual Studio go together
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: recursive }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - name: Moteur
+        run: python tools/engine.py build ../moteur --cpu avx2 sse2
+      - name: Lanceur
+        run: |
+          . ./tools/env.ps1
+          cmake -S menu -B ../lanceur -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang-cl "-DDOLN_ROOT=." # quoted: PowerShell cuts it before the dot
+          if ($LASTEXITCODE) { exit 1 }
+          cmake --build ../lanceur
+      - name: Paquet
+        run: python tools/package.py "${{ runner.temp }}/paquet/dolnative" ../moteur ../lanceur essai-${{ github.run_number }}
+      - name: Contenu
+        run: |
+          $files = Get-ChildItem -Recurse -File "${{ runner.temp }}/paquet"
+          $files | Sort-Object Length -Descending | Select-Object -First 60 Length, FullName | Format-Table -AutoSize | Out-String -Width 220
+          $games = $files | Where-Object Extension -in ".iso", ".gcm", ".rvz", ".gcz", ".dol", ".raw", ".pdb"
+          if ($games) { $games.FullName; exit 1 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dolnative-windows
+          path: ${{ runner.temp }}/paquet
+          retention-days: 14

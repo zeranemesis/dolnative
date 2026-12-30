@@ -71,6 +71,7 @@ void ppc_stack_jump(PPCContext* ctx, uint32_t target, int saves, uint32_t sp, ui
 void ppc_lc_dma(void); /* natives_lc.c */
 void ppc_spin(PPCContext* ctx); /* one pass of a loop that waits for an interrupt (natives_thread.c) */
 void ppc_idle(PPCContext* ctx, long long seen[2]);
+void ppc_saved_register(const char* function, int reg, int context); /* a translation checked (tools/saved_registers.py) */
 void ppc_ask(PPCContext* ctx, long long seen[5]); /* the retrace count read, perhaps in a loop (natives_thread.c) */
 void ppc_poll_wait(PPCContext* ctx, long long seen[2]); /* an SDK status read that may be polled (natives_thread.c) */
 void ppc_loop(PPCContext* ctx, long long seen[2]); /* the back-edge of a loop that never returns (natives_thread.c) */
@@ -113,28 +114,27 @@ PPC_ENGINE_DATA const char* ppc_last_native; /* for crash reports: the native th
 #error "use clang-cl: the generated code relies on __builtin_bswap and __builtin_clz"
 #endif
 
-/* MEM1 (24 MiB) at 0x8/0xC, locked cache (16 KiB) at 0xE0000000 placed after it, then the VM library's
-   virtual range (0x7E000000-0x7FFFFFFF, paged from ARAM on the console) as plain memory, then ARAM itself, which
-   Spider-Man 2 maps at 0xF0000000 (its page faults bring in the ARAM page of the same offset).
+/* The game's memory lies where its addresses say, but for their two top bits: MEM1 (24 MiB) is the same at 0x0, 0x8 and
+   0xC. 1 GiB of addresses is reserved for it (host.c), and only these parts of it hold memory: MEM1, the page F-Zero GX
+   maps at 0x23800000 (games/av_native.c), the locked cache (16 KiB at 0xE0000000), ARAM, which Spider-Man 2 maps at
+   0xF0000000 (its page faults bring in the ARAM page of the same offset), and the VM library's virtual range (0x7E000000-
+   0x7FFFFFFF, paged from ARAM on the console).
    Hardware registers (0xCC00xxxx) are never emulated: touching them names the guilty function. */
-#define PPC_ARAM_OFF 0x03804000u
-#define PPC_PAGED_OFF 0x04004000u /* 0x23800000: a page F-Zero GX maps (games/av_native.c), past the ARAM */
-#define PPC_MEM_SIZE 0x06004000u
-static const uint32_t ppc_region_off[16] = {
-    0, 0, PPC_PAGED_OFF, 0, 0, 0, 0, 0x01804000u, /* 0x7: VM */
-    0, 0, 0, 0, 0, 0, 0x01800000u, PPC_ARAM_OFF /* 0xE: locked cache, 0xF: ARAM */
-};
+#define PPC_AT(a) (ppc_mem + ((a) & 0x3FFFFFFFu))
+#define PPC_MEM_SIZE 0x40000000u
+#define PPC_LOCKED_OFF 0x20000000u
+#define PPC_ARAM_OFF 0x30000000u
 uint8_t* ppc_hardware_host(uint32_t addr); /* a scratch page while ppc_hw_ignore, else ppc_hardware_access */
 PPC_ENGINE_DATA uint8_t ppc_efb[0x400000];          /* the EFB as the CPU sees it at 0xC8000000 (GXPokeARGB): x << 2 | y << 12 */
 PPC_ENGINE_DATA int ppc_efb_poked;
 PPC_ENGINE_DATA int ppc_hw_ignore;
 static inline uint8_t* ppc_host(uint32_t a) {
     if (__builtin_expect(((a >> 24) | 4) == 0xCC, 0)) return ppc_hardware_host(a); /* registers, and the EFB (0xC8) */
-    return ppc_mem + (a & 0x01FFFFFFu) + ppc_region_off[a >> 28];
+    return PPC_AT(a);
 }
 #ifdef DOLN_FAST_MEM
 static inline uint8_t* ppc_host_rd(uint32_t a) {
-    return ppc_mem + (a & 0x01FFFFFFu) + ppc_region_off[a >> 28];
+    return PPC_AT(a);
 }
 #else
 #define ppc_host_rd ppc_host
@@ -151,11 +151,18 @@ void gx_pipe_cp(uint32_t reg, uint32_t v);
 void gx_pipe_xf(uint32_t addr, uint32_t v);
 PPC_ENGINE_DATA uint32_t gx_pipe_dl_addr; /* CALL_DL: its address, kept until its size is written */
 void gx_pipe_call_dl(uint32_t addr, uint32_t size);
-#define PPC_PIPE(a) __builtin_expect((a >> 24) == 0xCC, 0)
-static inline void st8(uint32_t a, uint8_t v)   { if (PPC_PIPE(a)) { ppc_gx_pipe(a, v, 1); return; } *ppc_host(a) = v; }
-static inline void st16(uint32_t a, uint16_t v) { if (PPC_PIPE(a)) { ppc_gx_pipe(a, v, 2); return; } v = __builtin_bswap16(v); memcpy(ppc_host(a), &v, 2); }
-static inline void st32(uint32_t a, uint32_t v) { if (PPC_PIPE(a)) { ppc_gx_pipe(a, v, 4); return; } v = __builtin_bswap32(v); memcpy(ppc_host(a), &v, 4); }
-static inline void st64(uint32_t a, uint64_t v) { if (PPC_PIPE(a)) { ppc_gx_pipe(a, v, 8); return; } v = __builtin_bswap64(v); memcpy(ppc_host(a), &v, 8); }
+/* one test for both: 0xCC, and 0xC8 (the EFB), which ppc_host sends to ppc_hardware_host */
+#define PPC_PIPE(a, v, n) if (__builtin_expect(((a >> 24) | 4) == 0xCC, 0) && (a >> 24) == 0xCC) { ppc_gx_pipe(a, v, n); return; }
+static inline void st8(uint32_t a, uint8_t v)   { PPC_PIPE(a, v, 1) *ppc_host(a) = v; }
+static inline void st16(uint32_t a, uint16_t v) { PPC_PIPE(a, v, 2) v = __builtin_bswap16(v); memcpy(ppc_host(a), &v, 2); }
+static inline void st32(uint32_t a, uint32_t v) { PPC_PIPE(a, v, 4) v = __builtin_bswap32(v); memcpy(ppc_host(a), &v, 4); }
+static inline void st64(uint32_t a, uint64_t v) { PPC_PIPE(a, v, 8) v = __builtin_bswap64(v); memcpy(ppc_host(a), &v, 8); }
+
+/* The same for an address from the stack pointer (tools/recomp.py), never the registers nor the pipe: no test */
+static inline void st8_sp(uint32_t a, uint8_t v)   { *PPC_AT(a) = v; }
+static inline void st16_sp(uint32_t a, uint16_t v) { v = __builtin_bswap16(v); memcpy(PPC_AT(a), &v, 2); }
+static inline void st32_sp(uint32_t a, uint32_t v) { v = __builtin_bswap32(v); memcpy(PPC_AT(a), &v, 4); }
+static inline void st64_sp(uint32_t a, uint64_t v) { v = __builtin_bswap64(v); memcpy(PPC_AT(a), &v, 8); }
 
 static inline float    u2f(uint32_t u) { float f; memcpy(&f, &u, 4); return f; }
 static inline uint32_t f2u(float f)    { uint32_t u; memcpy(&u, &f, 4); return u; }
@@ -184,8 +191,7 @@ static inline void cr_put(PPCContext* c, int bi, uint32_t v) {
 
 static inline uint32_t rotl32(uint32_t v, uint32_t n) { n &= 31; return n ? (v << n) | (v >> (32 - n)) : v; }
 
-/* Floating point. Gekko computes single ops in double and rounds once to single.
-   shortcut: fres/frsqrte return exact values, not Gekko's table estimates; compare against the decomp if a game diverges. */
+/* Floating point. Gekko computes single ops in double and rounds once to single. */
 static inline double rs(double x) { return (double)(float)x; }
 #if !defined(__FMA__) && !defined(__cplusplus)
 /* sse2 profile: fma() is a call into the C library, 100 times the cost of the instruction. The product of two singles
@@ -202,6 +208,42 @@ static inline uint64_t fctiw(double x, int trunc) {
     else if (x <= -2147483648.0) v = INT32_MIN;
     else v = (int32_t)(trunc ? x : nearbyint(x));
     return 0xFFF8000000000000ull | (uint32_t)v;
+}
+/* Gekko's estimate, bit for bit (32 segments: start, slope). The games' own Newton step then rounds as on the console:
+   from an exact root the product of a normalised vector with itself could come out just over 1, and its acos was not a
+   number (Mario Party 7, m724: camera and characters gone, a black picture) */
+static inline double frsqrte(double x) {
+    static const struct { uint32_t base, slope; } seg[32] = {
+        {0x3FFA000, 0x7A4}, {0x3C29000, 0x700}, {0x38AA000, 0x670}, {0x3572000, 0x5F2}, {0x3279000, 0x584}, {0x2FB7000, 0x524},
+        {0x2D26000, 0x4CC}, {0x2AC0000, 0x47E}, {0x2881000, 0x43A}, {0x2665000, 0x3FA}, {0x2468000, 0x3C2}, {0x2287000, 0x38E},
+        {0x20C1000, 0x35E}, {0x1F12000, 0x332}, {0x1D79000, 0x30A}, {0x1BF4000, 0x2E6}, {0x1A7E800, 0x568}, {0x17CB800, 0x4F3},
+        {0x1552800, 0x48D}, {0x130C000, 0x435}, {0x10F2000, 0x3E7}, {0x0EFF000, 0x3A2}, {0x0D2E000, 0x365}, {0x0B7C000, 0x32E},
+        {0x09E5000, 0x2FC}, {0x0867000, 0x2D0}, {0x06FF000, 0x2A8}, {0x05AB800, 0x283}, {0x046A000, 0x261}, {0x0339800, 0x243},
+        {0x0218800, 0x226}, {0x0105800, 0x20B}};
+    if (!(x >= DBL_MIN && x <= DBL_MAX)) return 1.0 / sqrt(x); /* 0, infinite, negative, not a number, denormal */
+    uint64_t u;
+    memcpy(&u, &x, 8);
+    uint32_t e = (uint32_t)(u >> 52), i = (uint32_t)(u >> 37) & 0x7FFF, k = i >> 11 | (e & 1 ? 0 : 16);
+    u = (uint64_t)((3068 - e) >> 1) << 52 | (uint64_t)(seg[k].base - seg[k].slope * (i & 2047)) << 26;
+    memcpy(&x, &u, 8);
+    return x;
+}
+/* Its estimate of 1 / x, the same way (each segment within 1/4096 of the exact value, as the manual says) */
+static inline double fres(double x) {
+    static const struct { uint32_t base, slope; } seg[32] = {
+        {0x7FF800, 0x3E1}, {0x783800, 0x3A7}, {0x70EA00, 0x371}, {0x6A0800, 0x340}, {0x638800, 0x313}, {0x5D6200, 0x2EA},
+        {0x579000, 0x2C4}, {0x520800, 0x2A0}, {0x4CC800, 0x27F}, {0x47CA00, 0x261}, {0x430800, 0x245}, {0x3E8000, 0x22A},
+        {0x3A2C00, 0x212}, {0x360800, 0x1FB}, {0x321400, 0x1E5}, {0x2E4A00, 0x1D1}, {0x2AA800, 0x1BE}, {0x272C00, 0x1AC},
+        {0x23D600, 0x19B}, {0x209E00, 0x18B}, {0x1D8800, 0x17C}, {0x1A9000, 0x16E}, {0x17AE00, 0x15B}, {0x14F800, 0x15B},
+        {0x124400, 0x143}, {0x0FBE00, 0x143}, {0x0D3800, 0x12D}, {0x0ADE00, 0x12D}, {0x088400, 0x11A}, {0x065000, 0x11A},
+        {0x041C00, 0x108}, {0x020C00, 0x106}};
+    uint64_t u;
+    memcpy(&u, &x, 8);
+    uint32_t e = (uint32_t)(u >> 52) & 0x7FF, i = (uint32_t)(u >> 37) & 0x7FFF;
+    if (e - 898 > 250) return 1.0 / x; /* 0, infinite, not a number, or a result a normal single does not hold */
+    u = (u & 1ull << 63) | (uint64_t)(2045 - e) << 52 | (uint64_t)(seg[i >> 10].base - (seg[i >> 10].slope * (i & 1023) + 1) / 2) << 29;
+    memcpy(&x, &u, 8);
+    return x;
 }
 static inline double fsel(double a, double b, double c) { return a >= 0.0 ? b : c; }
 /* FPSCR[FPRF] (bits 15-19) from a result: C FL FG FE FU, read back by mcrfs (recomp.py's self.fprf) */
@@ -242,15 +284,34 @@ static inline void psq_st1(uint32_t a, double v, uint32_t type, uint32_t scale) 
     default: st32(a, f2u((float)v)); break;
     }
 }
-static inline void psq_l(PPCContext* c, int fd, uint32_t a, int w, int i) {
+/* (their registers given: a register its function saves and gives back is a C variable there, recomp.py) */
+static inline void psq_lv(PPCContext* c, double* d, double* d1, uint32_t a, int w, int i) {
     uint32_t g = c->gqr[i], type = (g >> 16) & 7, scale = (g >> 24) & 0x3F;
+    if (type < 4) { /* floats, nearly always: every function that saves registers */
+        double p = u2f(ld32(a));
+        *d1 = w ? 1.0 : u2f(ld32(a + 4));
+        *d = p;
+        return;
+    }
     double p0 = psq_ld1(a, type, scale);
-    double p1 = w ? 1.0 : psq_ld1(a + psq_size(type), type, scale);
-    c->f[fd].d = p0;
-    c->ps1[fd] = p1;
+    *d1 = w ? 1.0 : psq_ld1(a + psq_size(type), type, scale);
+    *d = p0;
 }
-static inline void psq_st(PPCContext* c, int fs, uint32_t a, int w, int i) {
+static inline void psq_stv(PPCContext* c, const double* d, const double* d1, uint32_t a, int w, int i) {
     uint32_t g = c->gqr[i], type = g & 7, scale = (g >> 8) & 0x3F;
-    psq_st1(a, c->f[fs].d, type, scale);
-    if (!w) psq_st1(a + psq_size(type), c->ps1[fs], type, scale);
+    if (type < 4) {
+        st32(a, f2u((float)*d));
+        if (!w) st32(a + 4, f2u((float)*d1));
+        return;
+    }
+    psq_st1(a, *d, type, scale);
+    if (!w) psq_st1(a + psq_size(type), *d1, type, scale);
 }
+static inline __attribute__((always_inline)) void psq_stv_sp(PPCContext* c, const double* d, const double* d1, uint32_t a, int w, int i) {
+    if (__builtin_expect(c->gqr[i] & 4, 0)) { psq_stv(c, d, d1, a, w, i); return; }
+    st32_sp(a, f2u((float)*d));
+    if (!w) st32_sp(a + 4, f2u((float)*d1));
+}
+static inline void psq_l(PPCContext* c, int fd, uint32_t a, int w, int i) { psq_lv(c, &c->f[fd].d, &c->ps1[fd], a, w, i); }
+static inline void psq_st(PPCContext* c, int fs, uint32_t a, int w, int i) { psq_stv(c, &c->f[fs].d, &c->ps1[fs], a, w, i); }
+static inline void psq_st_sp(PPCContext* c, int fs, uint32_t a, int w, int i) { psq_stv_sp(c, &c->f[fs].d, &c->ps1[fs], a, w, i); }

@@ -270,7 +270,7 @@ static std::vector<Game> find_games(std::vector<std::wstring> folders) {
 }
 
 // ---- the settings, kept in menu.json; each one an index into its values, 0 the console's look ----
-enum { LANGUAGE, SCALE, ASPECT, SIDES, MSAA, ANISOTROPY, FULLSCREEN, VSYNC, PAL60, TARGET_FPS, FPS, BACKEND, RA, RA_HARDCORE, CONSOLE, kChoices };
+enum { LANGUAGE, SCALE, ASPECT, SIDES, FILTER, MSAA, ANISOTROPY, FULLSCREEN, VSYNC, PAL60, TARGET_FPS, FPS, BACKEND, RA, RA_HARDCORE, CONSOLE, PRESET, VOLUME, QUIET_AWAY, kChoices };
 struct Choice {
   const char* key;                    // in menu.json
   const wchar_t* label;
@@ -289,9 +289,11 @@ static const Choice kChoiceList[kChoices] = {
    L"4:3 garde l'image d'origine avec des bandes sur les côtés. Le 16:9 adaptatif remplit l'écran large sans jamais "
    L"déformer l'image : plus de décor sur les côtés, le HUD suivant les bords de l'écran (une scène sans décor hors "
    L"cadre est recadrée, ou ses côtés sont remplis)."},
-  {"side_fill", L"Côtés des scènes en 4:3", {"fill", "black"}, {L"Prolongés depuis l'image", L"Bandes noires"},
+  {"side_fill", L"Côtés des scènes 4:3", {"fill", "black"}, {L"Prolongés depuis l'image", L"Bandes noires"},
    L"En 16:9, quand une scène ne peut pas être élargie (menus, images plein écran, flipper…) : côtés "
    L"remplis en prolongeant les bords de l'image, ou bandes noires."},
+  {"filter", L"Filtre d'image", {"none", "pixels", "smooth", "tv"}, {L"Aucun", L"Pixels nets", L"Lissé", L"Télé"},
+   L"Pixels nets : l'image découpée en gros pixels. Lissé : les bords adoucis, à peu de frais. Télé : les lignes d'une télé à tube."},
   {"msaa", L"Anticrénelage (MSAA)", {"1", "4"}, {L"Désactivé", L"4×"},
    L"Adoucit les bords en escalier des objets 3D. La carte graphique travaille nettement plus."},
   {"anisotropy", L"Filtrage anisotrope", {"1", "2", "4", "8", "16"}, {L"Désactivé", L"2×", L"4×", L"8×", L"16×"},
@@ -306,8 +308,9 @@ static const Choice kChoiceList[kChoices] = {
    L"(Super Mario Sunshine : 30 images par seconde au lieu de 25, à la même vitesse de jeu). Sans effet sur les autres jeux."},
   {"target_fps", L"Fréquence d'images", {"0", "60", "120", "144", "240"},
    {L"Natif (console)", L"60 i/s", L"120 i/s", L"144 i/s", L"240 i/s"},
-   L"Rendu haute fréquence avec interpolation (Super Mario Sunshine : simulation fixe à 30 Hz, rendu jusqu'à 240 i/s). "
-   L"Modifiable aussi en jeu via F1."},
+   L"Ajoute des images entre celles du jeu, à la même vitesse de jeu : Mario Kart, Mario Party 4 à 7, Super Mario Sunshine, "
+   L"Luigi's Mansion, The Wind Waker, Twilight Princess et Metroid Prime. Les autres jeux gardent leur fréquence d'origine. "
+   L"Un jeu à 25 i/s passe à 50 : « Jeux PAL en 60 Hz » donne 60 s'il le propose. Modifiable aussi en jeu (F1)."},
   {"fps", L"Images par seconde", {"0", "1"}, {L"Masquées", L"Affichées"},
    L"Un compteur d'images par seconde dans le coin de l'image."},
   {"backend", L"Interface graphique", {"d3d12", "d3d11", "vulkan"}, {L"Automatique", L"Direct3D 11", L"Vulkan"},
@@ -321,10 +324,26 @@ static const Choice kChoiceList[kChoices] = {
   {"console", L"Console d'origine", {"0", "1"}, {L"Non", L"Oui"},
    L"Le jeu comme sur la GameCube : image 640×480 en 4:3 avec son filtre, cadence d'origine, temps de chargement du lecteur "
    L"de disque et réactivité des manettes. Ce réglage passe avant la résolution, le format, le lissage et la fréquence d'images."},
+  {"preset", L"Configuration", {"custom", "eco", "balanced", "ultra"}, {L"Personnalisée", L"Éco (2×)", L"Équilibré (3×)", L"Ultra (4×)"},
+   L"Règle d'un coup la résolution, l'anticrénelage et le filtrage, pour tous les jeux. Éco convient aux petits PC. "
+   L"Les mêmes choix sont dans le menu en jeu (F1)."},
+  {"volume", L"Volume", {"100", "0", "10", "20", "30", "40", "50", "60", "70", "80", "90"},
+   {L"100 %", L"0 %", L"10 %", L"20 %", L"30 %", L"40 %", L"50 %", L"60 %", L"70 %", L"80 %", L"90 %"},
+   L"Le son de tous les jeux, sans toucher au volume de Windows."},
+  {"quiet_away", L"Muet en arrière-plan", {"0", "1"}, {L"Non", L"Oui"},
+   L"Coupe le son du jeu quand une autre fenêtre est devant."},
 };
+// the presets, as the in-game menu sets them (overlay.cpp): SCALE, MSAA and ANISOTROPY; 0: none of them
+// (no MSAA in Balanced: 3x with it asked more of the graphics card than Ultra, and games slowed down)
+static constexpr int kPresets[][3] = {{1, 0, 2}, {2, 0, 3}, {3, 0, 4}};
+static int preset_of(const int* choice) {
+  for (int p = 0; p < int(std::size(kPresets)); ++p)
+    if (choice[SCALE] == kPresets[p][0] && choice[MSAA] == kPresets[p][1] && choice[ANISOTROPY] == kPresets[p][2]) return p + 1;
+  return 0;
+}
 // what the original console decides by itself
 static bool console_rules(const int* choice, int o) {
-  return choice[CONSOLE] && (o == SCALE || o == ASPECT || o == SIDES || o == MSAA || o == ANISOTROPY || o == TARGET_FPS);
+  return choice[CONSOLE] && (o == PRESET || o == SCALE || o == ASPECT || o == SIDES || o == MSAA || o == ANISOTROPY || o == TARGET_FPS);
 }
 struct Settings {
   int choice[kChoices] = {}; // all 0: the game as the console shows it
@@ -368,6 +387,7 @@ static Settings load_settings() {
     for (size_t i = 0; i < kChoiceList[c].names.size(); ++i)
       if (v == kChoiceList[c].names[i]) s.choice[c] = int(i);
   }
+  s.choice[PRESET] = preset_of(s.choice);
   if (const std::string v = json_value(text, "folders"); !v.empty()) { // ';' between folders
     s.folders.clear();
     std::wstring all = widen(v);
@@ -692,8 +712,9 @@ int main(int argc, char** argv) {
   // the settings as they are shown: a title (null: under the one before), then the setting
   static const struct { const wchar_t* title; int option; } kSettingsShown[] = {
     {L"Mode de jeu", CONSOLE},
-    {L"Affichage", ASPECT}, {nullptr, SIDES}, {nullptr, SCALE}, {nullptr, MSAA}, {nullptr, ANISOTROPY}, {nullptr, FULLSCREEN},
+    {L"Affichage", PRESET}, {nullptr, ASPECT}, {nullptr, SIDES}, {nullptr, FILTER}, {nullptr, SCALE}, {nullptr, MSAA}, {nullptr, ANISOTROPY}, {nullptr, FULLSCREEN},
     {L"Fluidité", TARGET_FPS}, {nullptr, VSYNC}, {nullptr, PAL60}, {nullptr, FPS}, {nullptr, BACKEND},
+    {L"Son", VOLUME}, {nullptr, QUIET_AWAY},
     {L"Succès", RA}, {nullptr, RA_HARDCORE},
     {L"Général", LANGUAGE}, {nullptr, kChoices}, {nullptr, kChoices + 1}};
   static_assert(std::size(kSettingsShown) == kChoices + 2);
@@ -914,16 +935,20 @@ int main(int argc, char** argv) {
     pass(L"DOLN_SCALE", c[SCALE] ? kChoiceList[SCALE].names[c[SCALE]] : nullptr);
     pass(L"DOLN_ASPECT", c[ASPECT] ? kChoiceList[ASPECT].names[c[ASPECT]] : nullptr);
     pass(L"DOLN_SIDES", c[SIDES] ? "black" : nullptr);
+    pass(L"DOLN_FILTER", c[FILTER] ? kChoiceList[FILTER].names[c[FILTER]] : nullptr);
     pass(L"DOLN_MSAA", c[MSAA] ? kChoiceList[MSAA].names[c[MSAA]] : nullptr);
     pass(L"DOLN_ANISOTROPY", c[ANISOTROPY] ? kChoiceList[ANISOTROPY].names[c[ANISOTROPY]] : nullptr);
     pass(L"DOLN_FULLSCREEN", c[FULLSCREEN] ? "1" : nullptr);
     pass(L"DOLN_VSYNC", c[VSYNC] ? "1" : nullptr);
+    pass(L"DOLN_VOLUME", c[VOLUME] ? kChoiceList[VOLUME].names[c[VOLUME]] : nullptr);
+    pass(L"DOLN_QUIET_AWAY", c[QUIET_AWAY] ? "1" : nullptr);
     pass(L"DOLN_PAL60", c[PAL60] ? "1" : nullptr);
     pass(L"DOLN_TARGET_FPS", c[TARGET_FPS] ? kChoiceList[TARGET_FPS].names[c[TARGET_FPS]] : nullptr);
     pass(L"DOLN_SMS_FPS", c[TARGET_FPS] ? kChoiceList[TARGET_FPS].names[c[TARGET_FPS]] : nullptr);
     pass(L"DOLN_FPS", c[FPS] ? "1" : nullptr);
     pass(L"DOLN_BACKEND", c[BACKEND] ? kChoiceList[BACKEND].names[c[BACKEND]] : nullptr);
     pass(L"DOLN_CONSOLE", c[CONSOLE] ? "1" : nullptr);
+    SetEnvironmentVariableW(L"DOLN_TITLE", g.title.empty() ? nullptr : g.title.c_str()); // shown by the in-game menu
     pass(L"DOLN_RA", c[RA] ? "0" : nullptr);
     pass(L"DOLN_RA_HARDCORE", c[RA_HARDCORE] ? "1" : nullptr);
     std::error_code none;
@@ -950,7 +975,14 @@ int main(int argc, char** argv) {
   auto change = [&](int delta) { // the chosen setting's value
     if (option < kChoices) {
       const int n = int(kChoiceList[option].values.size());
-      settings.choice[option] = (settings.choice[option] + delta + n) % n;
+      int& value = settings.choice[option];
+      value = (value + delta + n) % n;
+      if (option == PRESET && !value) value = delta < 0 ? n - 1 : 1; // "custom" is seen, not chosen
+      if (option == PRESET) {
+        const int* p = kPresets[value - 1];
+        settings.choice[SCALE] = p[0], settings.choice[MSAA] = p[1], settings.choice[ANISOTROPY] = p[2];
+      }
+      settings.choice[PRESET] = preset_of(settings.choice);
       save_settings(settings);
       if (option == BACKEND) stop_background(), background_tried.clear(), next_background = 0; // its own shaders
       apply_language(settings);
@@ -1015,6 +1047,7 @@ int main(int argc, char** argv) {
       if (a == A) launch(selected);
       if (a == X) go(TAB_MODS);
     } else if (page == Page::Settings) {
+      if (a == Y && option >= kChoices) a = DEL; // the controller's button for it, as shown below
       if (a == B || a == Y || a == QUIT) return go(TAB_HOME);
       int at = int(std::find_if(std::begin(kSettingsShown), std::end(kSettingsShown), [&](const auto& x) { return x.option == option; }) - kSettingsShown);
       if (a == UP) at = (at + kOptions - 1) % kOptions;
@@ -1147,14 +1180,15 @@ int main(int argc, char** argv) {
       }
       if (e.type == SDL_EVENT_GAMEPAD_ADDED) SDL_OpenGamepad(e.gdevice.which);
       if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && !hidden) {
+        const bool cube = SDL_GetGamepadTypeForID(e.gbutton.which) == SDL_GAMEPAD_TYPE_GAMECUBE; // its B is on the left of its A
         switch (e.gbutton.button) {
         case SDL_GAMEPAD_BUTTON_DPAD_UP: a = hold(UP); break;
         case SDL_GAMEPAD_BUTTON_DPAD_DOWN: a = hold(DOWN); break;
         case SDL_GAMEPAD_BUTTON_DPAD_LEFT: a = hold(LEFT_); break;
         case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: a = hold(RIGHT_); break;
         case SDL_GAMEPAD_BUTTON_SOUTH: case SDL_GAMEPAD_BUTTON_START: a = A; break;
-        case SDL_GAMEPAD_BUTTON_EAST: a = B; break;
-        case SDL_GAMEPAD_BUTTON_WEST: a = X; break;
+        case SDL_GAMEPAD_BUTTON_EAST: a = cube ? X : B; break;
+        case SDL_GAMEPAD_BUTTON_WEST: a = cube ? B : X; break;
         case SDL_GAMEPAD_BUTTON_NORTH: a = Y; break;
         case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: a = TAB_BEFORE; break;
         case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: a = TAB_AFTER; break;
@@ -1410,8 +1444,8 @@ int main(int argc, char** argv) {
           panel(628, y + 6, 8, 8, used ? kAzure : 0x3A4064, 255, 4);
           text(646, y, T(kChoiceList[option].values[v]), {13.5f, used ? kText : kMuted, used}, 280);
         }
-      text(628, 424, T(L"Tout est désactivé par défaut : le jeu tel que la console l'affiche. Les réglages valent pour tous les jeux ; "
-                       L"en jeu, F1 ouvre un menu qui change l'affichage tout de suite."), {12, kMuted, false, false, true}, 300);
+      text(628, 410, T(L"Tout est désactivé par défaut : le jeu tel que la console l'affiche. Les réglages valent pour tous les jeux ; "
+                       L"en jeu, F1 (Select + Start à la manette) ouvre un menu qui change l'affichage tout de suite."), {12, kMuted, false, false, true}, 300);
       top_bar(TAB_SETTINGS);
       if (option < kChoices) bottom_bar({{RIGHT_, T(L"Changer")}, {B, T(L"Retour")}});
       else bottom_bar({{A, T(L"Choisir")}, {DEL, T(L"Retirer")}, {B, T(L"Retour")}});

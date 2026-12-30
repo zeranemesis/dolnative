@@ -22,6 +22,7 @@
 #include "musyx/musyx.h"
 #include "musyx/sal.h"
 #include "musyx/synth.h"
+#include "../../../../../runtime/dsp_taps.h"
 
 /* The PC THP player shares this MusyX/SDL buffer so transition audio uses the
  * same clock as the rest of the game. */
@@ -60,6 +61,8 @@ static u8 salOutputIndex = 0;
 
 // SDL3 audio
 static SDL_AudioStream* salAudioStream = NULL;
+static volatile float salOutputGain = 1.f; // dolnative: the volume asked by the player
+void salSetOutputGain(float gain) { salOutputGain = gain; }
 static SDL_Thread* salAudioThread = NULL;
 static SDL_AtomicInt salAudioThreadRunning;
 static SDL_Mutex* globalMutex;
@@ -150,7 +153,6 @@ static VoiceResamplerState voiceResampler[SYNTH_MAX_VOICES];
 static s16 polyphaseTable[POLYPHASE_FILTERS][POLYPHASE_PHASES][POLYPHASE_TAPS];
 static s16 sincTable[SINC_PHASES][SINC_TAPS];
 static u8 resampleTablesInitialized = 0;
-static u8 dspPolyphaseAvailable = 0;
 
 typedef enum SalAudioBackend {
   SAL_AUDIO_BACKEND_DOLPHIN_AX,
@@ -400,14 +402,8 @@ static void initResampleTables(void) {
   if (resampleTablesInitialized)
     return;
 
-  dspPolyphaseAvailable = loadDspPolyphaseTable();
-  if (!dspPolyphaseAvailable) {
-    /* Dolphin deliberately falls back from AX polyphase to AX linear when the
-     * copyrighted DSP DROM table is unavailable.  Fabricated FIR coefficients
-     * sound different from the console and were the source of audible ringing. */
-    fprintf(stderr,
-            "[MusyX] dsp_coef.bin missing or invalid; using Dolphin AX linear fallback.\n");
-  }
+  if (!loadDspPolyphaseTable()) /* dolnative: computed, within half a percent of the console's */
+    dsp_taps_compute(polyphaseTable);
 
   for (u32 phase = 0; phase < SINC_PHASES; ++phase) {
     const double frac = (double)phase / (double)SINC_PHASES;
@@ -939,7 +935,7 @@ static int resampleVoice(u32 voiceIdx, s32* out, int numSamples, u32 pitch, u16 
     srcType = 0;
 
 #if SAL_RESAMPLE_MODE == 0
-  if (srcType == 0 && dspPolyphaseAvailable) {
+  if (srcType == 0) {
   s16 temp[POLYPHASE_TAPS];
   u32 idx = 0;
   const u32 filter = dspVoice[voiceIdx].srcCoefSelect < POLYPHASE_FILTERS
@@ -977,7 +973,7 @@ static int resampleVoice(u32 voiceIdx, s32* out, int numSamples, u32 pitch, u16 
   state->lastSamples[2] = temp[--idx & 3];
   state->lastSamples[1] = temp[--idx & 3];
   state->lastSamples[0] = temp[--idx & 3];
-  } else if (srcType == 0 || srcType == 1) {
+  } else if (srcType == 1) {
     s16 temp[POLYPHASE_TAPS];
     u32 idx = 0;
 
@@ -1723,6 +1719,8 @@ static int salAudioThreadFunc(void* data) {
     /* Push rendered buffer to SDL audio stream */
     s16* buf = salOutputBuffers[salOutputIndex];
     if (salAudioStream) {
+      if (SDL_GetAudioStreamGain(salAudioStream) != salOutputGain)
+        SDL_SetAudioStreamGain(salAudioStream, salOutputGain);
       if (!SDL_PutAudioStreamData(salAudioStream, buf, SAL_BUFFER_BYTES))
         ++diagnosticPutFailures;
     }

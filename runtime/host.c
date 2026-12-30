@@ -90,6 +90,7 @@ void boot_next(PPCContext* c, uint32_t at, uint32_t reset_code, uint32_t argc, u
     ExitProcess(DOLN_EXIT_NEXT_PROGRAM);
 }
 
+uint32_t dol_code[7][2]; /* the program's instructions: first address and end of its text sections (codes.cpp) */
 uint32_t dol_end; /* end of the highest DOL section, bss included: where the arena starts */
 
 static uint32_t load_dol(void) {
@@ -108,6 +109,7 @@ static uint32_t load_dol(void) {
         if (!size) continue;
         if (!disc_read(ppc_host(addr), dol + off, size)) return 0;
         if (addr + size > dol_end) dol_end = addr + size;
+        if (i < 7) dol_code[i][0] = addr, dol_code[i][1] = addr + size;
     }
     uint32_t bss = be32(dh + 0xD8), bss_size = be32(dh + 0xDC);
     if (bss + bss_size > dol_end) dol_end = bss + bss_size;
@@ -133,11 +135,40 @@ static void setup_low_memory(void) {
         st32(0x800000F4, args); /* where __start looks for argc and argv */
         if (boot_saved) memcpy(ppc_host(boot_params.save_lo), boot_saved, boot_params.save_hi - boot_params.save_lo);
     }
-    st32(0x800000CC, memchr("PDFSIXYU", ld8(0x80000003), 8) ? 1 : 0); /* video mode of a console of the disc's region: PAL or NTSC */
-    if (ld8(0x80000003) == 'J') st16(0x8000206E, 2); /* the SDK asks the video register 0xCC00206E whether the console is Japanese (Shift-JIS system font); fast reads of a register land here, in memory no game uses */
+    disc_read(head, 0, sizeof head); /* the disc's region, not that of a program on it (Zelda Collector's Edition, American: "RELS01") */
+    st32(0x800000CC, memchr("PDFSIXYU", head[3], 8) ? 1 : 0); /* video mode of a console of that region: PAL or NTSC */
+    if (head[3] == 'J') st16(0x8000206E, 2); /* the SDK asks the video register 0xCC00206E whether the console is Japanese (Shift-JIS system font); fast reads of a register land here, in memory no game uses */
     st32(0x800000F0, 0x01800000);                /* simulated memory size */
     st32(0x800000F8, 162000000);                 /* bus clock: OS_BUS_CLOCK, read inline by OSTicksTo* */
     st32(0x800000FC, 486000000);                 /* CPU clock */
+}
+
+/* The game's memory (ppc.h): its addresses, with memory in the parts the console has. An address outside them, which the
+   console refuses, gets a page of zeros at its first use, named once: a game's stray read never stops it. */
+static LONG WINAPI on_stray(EXCEPTION_POINTERS* e) {
+    const EXCEPTION_RECORD* r = e->ExceptionRecord;
+    if (r->ExceptionCode != EXCEPTION_ACCESS_VIOLATION || r->NumberParameters < 2) return EXCEPTION_CONTINUE_SEARCH;
+    const uintptr_t at = r->ExceptionInformation[1] - (uintptr_t)ppc_mem;
+    MEMORY_BASIC_INFORMATION m;
+    if (at >= PPC_MEM_SIZE || !VirtualQuery(ppc_mem + at, &m, sizeof m)) return EXCEPTION_CONTINUE_SEARCH;
+    if (m.State == MEM_COMMIT && m.Protect == PAGE_READWRITE) return EXCEPTION_CONTINUE_EXECUTION; /* by another thread, just now */
+    if (m.State != MEM_RESERVE ||
+        !VirtualAlloc(ppc_mem + at, 1, MEM_COMMIT, PAGE_READWRITE)) return EXCEPTION_CONTINUE_SEARCH;
+    static volatile LONG said;
+    if (InterlockedIncrement(&said) <= 20)
+        fprintf(stderr, "dolnative: %s outside the console's memory, address 0x%08X (or 0x4, 0x8, 0xC), game lr 0x%08X\n",
+                r->ExceptionInformation[0] ? "write" : "read", (uint32_t)at, ppc_current ? ppc_current->lr : 0);
+    return EXCEPTION_CONTINUE_EXECUTION;
+}
+static int memory_init(void) {
+    static const struct { uint32_t at, size; } parts[] = {
+        {0, 0x01810000}, {0x23800000, 0x01000000}, {PPC_LOCKED_OFF, 0x10000}, {PPC_ARAM_OFF, 0x01010000}, {0x3E000000, 0x02010000}};
+    /* (a field read past the end of a part reads 0) watched: redraw.c */
+    ppc_mem = VirtualAlloc(NULL, PPC_MEM_SIZE + 0x10000, MEM_RESERVE | MEM_WRITE_WATCH, PAGE_READWRITE);
+    for (int i = 0; ppc_mem && i < 5; i++)
+        if (!VirtualAlloc(ppc_mem + parts[i].at, parts[i].size, MEM_COMMIT, PAGE_READWRITE)) return 0;
+    AddVectoredExceptionHandler(1, on_stray);
+    return ppc_mem != NULL;
 }
 
 /* A host crash (bad pointer in a native, guest address out of range...): say where the game was. */
@@ -149,9 +180,8 @@ static LONG WINAPI on_crash(EXCEPTION_POINTERS* e) {
             (void*)(e->ExceptionRecord->NumberParameters > 1 ? e->ExceptionRecord->ExceptionInformation[1] : 0),
             c ? c->lr : 0, c ? ppc_func_name_at(c->lr) : "?", c ? c->r[1] : 0);
     uintptr_t data = e->ExceptionRecord->NumberParameters > 1 ? e->ExceptionRecord->ExceptionInformation[1] : 0;
-    if (data - (uintptr_t)ppc_mem < 0x10000000u) /* past guest memory: which offset the game reached */
-        fprintf(stderr, "dolnative: that is guest memory offset 0x%llX (memory ends at 0x%X)\n",
-                (unsigned long long)(data - (uintptr_t)ppc_mem), PPC_MEM_SIZE);
+    if (data - (uintptr_t)ppc_mem < PPC_MEM_SIZE + 0x10000u)
+        fprintf(stderr, "dolnative: that is the game's address 0x%llX (or 0x4, 0x8, 0xC)\n", (unsigned long long)(data - (uintptr_t)ppc_mem));
     if (c) fprintf(stderr, "dolnative: r3 0x%08X r4 0x%08X r5 0x%08X r6 0x%08X\n", c->r[3], c->r[4], c->r[5], c->r[6]);
     /* the game's own calls, from its stack; a function calling itself once */
     uint32_t seen_lr = 0;
@@ -339,7 +369,7 @@ FILE* host_open_data(const char* name) {
     return fopen(path, "rb");
 }
 
-typedef struct { char name[160]; unsigned self, total; } FnSample;
+typedef struct { char name[200]; unsigned self, total; } FnSample;
 static FnSample fn_samples[4096];
 static int fn_count;
 static int by_fn_self(const void* a, const void* b) { return (int)((const FnSample*)b)->self - (int)((const FnSample*)a)->self; }
@@ -355,7 +385,14 @@ static void fn_name(uint64_t addr, char* out, size_t size) {
     sym->SizeOfStruct = sizeof(SYMBOL_INFO);
     sym->MaxNameLen = 255;
     DWORD64 disp = 0;
-    if (SymFromAddr(GetCurrentProcess(), addr, &disp, sym)) snprintf(out, size, "%s!%s", m, sym->Name);
+    if (SymFromAddr(GetCurrentProcess(), addr, &disp, sym)) {
+        DWORD64 base;
+        PRUNTIME_FUNCTION fn = RtlLookupFunctionEntry(addr, &base, NULL);
+        /* a static function is not in the PDB: the name found is that of a public one before it (chained entries of the
+           same function: named by that one too, so the offset is shown with it) */
+        if (fn && base + fn->BeginAddress > addr - disp) snprintf(out, size, "%s!%s +0x%llx", m, sym->Name, (unsigned long long)(base + fn->BeginAddress - (addr - disp)));
+        else snprintf(out, size, "%s!%s", m, sym->Name);
+    }
     else snprintf(out, size, "%s!0x%llx", m, (unsigned long long)(addr - (uintptr_t)mod));
 }
 static void profile_report(unsigned n) {
@@ -368,7 +405,7 @@ static void profile_report(unsigned n) {
     unsigned frames = 0;
     for (unsigned i = 0; i < (1u << 16); i++) {
         if (!samples[i].addr) continue;
-        char name[160];
+        char name[200];
         fn_name(samples[i].addr, name, sizeof name);
         int k = 0;
         while (k < fn_count && strcmp(fn_samples[k].name, name)) k++;
@@ -447,6 +484,27 @@ static void console_start(void) {
     for (unsigned i = 0; console_mode && i < sizeof as / sizeof *as; i++) _putenv(as[i]);
 }
 
+/* The program read from the disk ahead of its use: Windows reads a page of code the first time it runs, and a scene that
+   uses much code for the first time waited for all of it (Twilight Princess links 16 modules at once: up to 1.4 s).
+   A hint only: the pages go to the memory Windows takes back when it needs it. DOLN_CODE_AHEAD=0: without it */
+static DWORD WINAPI code_ahead(void* arg) {
+    const char* v = getenv("DOLN_CODE_AHEAD");
+    if (v && *v == '0') return 0;
+    typedef BOOL(WINAPI * Prefetch)(HANDLE, ULONG_PTR, void*, ULONG); /* Windows 8 and later */
+    union { FARPROC any; Prefetch prefetch; } f = {GetProcAddress(GetModuleHandleA("kernel32.dll"), "PrefetchVirtualMemory")};
+    HMODULE parts[2] = {GetModuleHandleA(NULL), GetModuleHandleA("game.dll")};
+    for (int i = 0; f.any && i < 2; i++) {
+        if (!parts[i]) continue;
+        uint8_t* at = (uint8_t*)parts[i];
+        size_t size = ((IMAGE_NT_HEADERS*)(at + ((IMAGE_DOS_HEADER*)at)->e_lfanew))->OptionalHeader.SizeOfImage;
+        for (size_t done = 0; done < size; done += 4 << 20) { /* 4 MB at a time: the game's own reads pass in between */
+            struct { void* at; size_t size; } range = {at + done, size - done < 4 << 20 ? size - done : 4 << 20};
+            if (!f.prefetch(GetCurrentProcess(), 1, &range, 0)) return 1;
+        }
+    }
+    return arg != NULL;
+}
+
 int main(int argc, char** argv) {
     ULONG kept = 256 * 1024; /* so that on_crash can still run after a stack overflow */
     SetThreadStackGuarantee(&kept);
@@ -471,7 +529,10 @@ int main(int argc, char** argv) {
         fprintf(stderr, "cannot open %s\n", argv[1]);
         return 1;
     }
-    ppc_mem = VirtualAlloc(NULL, PPC_MEM_SIZE + 0x10000, MEM_RESERVE | MEM_COMMIT | MEM_WRITE_WATCH, PAGE_READWRITE); /* watched: redraw.c; a field read past the end of the last region reads 0 */
+    if (!memory_init()) {
+        fprintf(stderr, "no room for the game's memory\n");
+        return 1;
+    }
 #ifdef DOLN_ENGINE
     extern uint8_t** engine_game_mem;
     *engine_game_mem = ppc_mem;
@@ -498,6 +559,7 @@ int main(int argc, char** argv) {
         CreateThread(NULL, 0, set_break, NULL, 0, NULL);
     }
     if (getenv("DOLN_PROFILE")) CreateThread(NULL, 0, profiler, NULL, 0, NULL);
+    CloseHandle(CreateThread(NULL, 0, code_ahead, NULL, 0, NULL));
     vi_start();
 
     static PPCContext main_ctx;

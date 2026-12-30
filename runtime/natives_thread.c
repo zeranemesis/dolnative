@@ -181,7 +181,7 @@ static int disc_ready(void) {
 /* The current thread can no longer run: give the CPU to another one; with none ready, wait for a timer or
    a callback, as the console idles until its next interrupt. */
 /* Every thread, where it waits (lr: the caller of the wait; then one frame further up). */
-static int inside; /* (defined below) */
+static int inside; /* interrupt handlers run: the next interrupt waits for their end, as on the console */
 void thread_dump(void) {
     fprintf(stderr, "  inside interrupts %d, scheduler off %d, deferred callbacks %u\n", inside, sched_disabled, ppc_deferred_pending());
     for (int i = 0; i < nthreads; i++) {
@@ -246,7 +246,10 @@ static void idle_wait(LONGLONG ticks, LONGLONG freq, HANDLE event) {
 }
 
 static void waited(void);
-static void block(void) {
+/* c is the sleeping thread's own context, as its natives got it: read through cur->ctx, clang took it for another object
+   than their restrict c and dropped the store of r1 before the call, so an interrupt ran over the frame of the sleeping
+   function (Sonic Gems gave its programs a garbage language) */
+static void block(PPCContext* c) {
     waited();
     static LARGE_INTEGER freq;
     if (!freq.QuadPart) QueryPerformanceFrequency(&freq);
@@ -260,20 +263,22 @@ static void block(void) {
         if (disc_ready()) continue;
         if (!cpu_idle) {
             cpu_idle = 1;
-            call_switch_cb(cur->ctx, cur->guest, 0);
+            call_switch_cb(c, cur->guest, 0);
         }
-        ppc_run_deferred(cur->ctx); /* a DVD or GX callback may wake someone, as an interrupt would */
+        inside++, sched_disabled++; /* a sound block due while the sound's own handler ran came in the middle of it (Kirby Air Ride stopped for good) */
+        ppc_run_deferred(c); /* a DVD or GX callback may wake someone, as an interrupt would */
         /* the retrace interrupt also comes while every thread waits (TP: the main loop waits for a message
            its retrace callback sends) */
         extern LONGLONG vi_idle(PPCContext* c);
-        LONGLONG field = vi_idle(cur->ctx);
+        LONGLONG field = vi_idle(c);
         if (field && (!next || field < next)) next = field;
         extern LONGLONG ai_poll(PPCContext* c);
-        LONGLONG block_at = ai_poll(cur->ctx); /* the AI interrupt (sound without MusyX) */
+        LONGLONG block_at = ai_poll(c); /* the AI interrupt (sound without MusyX) */
         if (block_at && (!next || block_at < next)) next = block_at;
         extern LONGLONG alarm_poll(PPCContext* c, uint32_t thread_context);
-        LONGLONG alarm_at = alarm_poll(cur->ctx, cur->guest); /* OSAlarm (decrementer) */
+        LONGLONG alarm_at = alarm_poll(c, cur->guest); /* OSAlarm (decrementer) */
         if (alarm_at && (!next || alarm_at < next)) next = alarm_at;
+        inside--, sched_disabled--;
         if (runnable(cur)) {
             switch_to(cur);
             return;
@@ -281,7 +286,7 @@ static void block(void) {
         if (pick(cur)) continue;
         if (!next && spins > 1000) {
             thread_dump();
-            ppc_fatal(cur->ctx, cur->guest, "every thread is waiting: deadlock");
+            ppc_fatal(c, cur->guest, "every thread is waiting: deadlock");
         }
         static int initialized;
         static HANDLE wake;
@@ -307,12 +312,12 @@ static void block(void) {
 }
 
 /* The current thread sleeps until a host time (VIWaitForRetrace): the other threads run meanwhile. */
-void thread_sleep_until(LONGLONG deadline) {
+void thread_sleep_until(PPCContext* c, LONGLONG deadline) {
     cur->state = WAITING;
     cur->wait_queue = 0;
     cur->wake_at = deadline;
     sync(cur);
-    block();
+    block(c);
     waited();
 }
 
@@ -325,7 +330,6 @@ int thread_due(void) {
 
 /* The game spins on memory that only an interrupt changes (recomp.py, is_spin): the interrupts that are due run, then
    any thread they woke; with none, a short sleep. The registers are the game's again after, as after an interrupt. */
-static int inside;
 /* runs the interrupts that are due; the host time of the next one, 0 when none is known */
 static LONGLONG interrupts(PPCContext* c, Thread* me) {
     inside = 1;
@@ -350,12 +354,12 @@ static LONGLONG interrupts(PPCContext* c, Thread* me) {
    more than the 1 ms given then). The console takes tens of milliseconds: here until they all wait, 20 ms at most. */
 void thread_disc_wait(PPCContext* c, LONGLONG due) {
     if (inside || !cur || c != cur->ctx || sched_disabled || !(c->msr & 0x8000)) return;
-    if (due) { thread_sleep_until(due); return; } /* the original console's drive */
+    if (due) { thread_sleep_until(c, due); return; } /* the original console's drive */
     LARGE_INTEGER now, freq;
     QueryPerformanceFrequency(&freq);
     QueryPerformanceCounter(&now);
     cur->disc = 1;
-    thread_sleep_until(now.QuadPart + freq.QuadPart / 50);
+    thread_sleep_until(c, now.QuadPart + freq.QuadPart / 50);
     cur->disc = 0;
 }
 
@@ -475,10 +479,20 @@ void ppc_interrupt(PPCContext* c) {
 
 /* A loop that stores and calls nothing (Baten Kaitos's idle thread on its empty job queue) ends when an interrupt or
    another thread writes what it reads: after 4096 passes with no wait anywhere, every 64th lets the due interrupts
-   in, and a higher thread run, without sleeping (a long search loop loses nothing). seen: the last wait, passes since. */
+   in, and a higher thread run, without sleeping. Not more often than every 50 us: a long search loop (Pikmin's paths,
+   seconds when a map opens) spent a quarter of its time here. seen: the last wait, passes since. */
 void ppc_loop(PPCContext* c, long long* seen) {
     if (seen[0] != last_wait) seen[0] = last_wait, seen[1] = 0;
-    else if (++seen[1] > 4096 && !(seen[1] & 63)) { ppc_late = SPUN; ppc_interrupt(c); }
+    else if (++seen[1] > 4096 && !(seen[1] & 63)) {
+        static LONGLONG let_in, gap;
+        LARGE_INTEGER now;
+        if (!gap) QueryPerformanceFrequency(&now), gap = now.QuadPart / 20000;
+        QueryPerformanceCounter(&now);
+        if (now.QuadPart - let_in < gap) return;
+        let_in = now.QuadPart;
+        ppc_late = SPUN;
+        ppc_interrupt(c);
+    }
 }
 
 /* A thread's endless loop: a short pass (Sonic Mega Collection's task loop) without a wait in it polls for what only
@@ -519,27 +533,62 @@ void ppc_poll_wait(PPCContext* c, long long* seen) {
     seen[0] = last_wait, seen[1] = 0;
 }
 
-void ppc_spin(PPCContext* c) {
+static void spin(PPCContext* c, int hz); /* sleeps a hz-th of a second at most */
+void ppc_spin(PPCContext* c) { spin(c, 1000); }
+
+/* The time read again and again, less than 3 us apart, for 0.2 ms: a loop that only waits for an hour (Sonic R holds its
+   30 images a second so, 70 % of a processor for nothing). It sleeps until 1 ms before the hour the last two such loops
+   lead to expect, and reads on from there: its end comes no later than on the console */
+void ppc_clock_read(PPCContext* c, uint64_t now) {
+    static uint64_t from, last, in, end, every; /* 40.5 MHz; in: last seen in a loop; end, every: the last one's, and how
+                                                   long after the one before */
+    if (now - last > 120) from = now;
+    last = now;
+    if (now - from < 8100) return;
+    if (now - in > 81000) every = in - end, end = in; /* 2 ms away: another loop, not an interrupt in the same one */
+    in = now;
+    if (now - end + 40500 >= every || inside || !(c->msr & 0x8000)) return;
+    spin(c, 4000);
+    in = last = ppc_clock();
+}
+
+static void spin(PPCContext* c, int hz) {
     if (inside) { ppc_park(); Sleep(0); ppc_unpark(); return; } /* an interrupt handler that spins itself */
     Thread* me = cur;
     if (!me) return;
+    unsigned run = ppc_deferred_run;
+    /* threads of one priority that hand each other the processor for nothing (Paper Mario's two for the disc: a whole
+       core): after 64 turns in a row of less than 50 us, each sleeps before it passes it on */
+    static LONGLONG given;
+    static unsigned turns;
+    LARGE_INTEGER now, freq;
+    QueryPerformanceFrequency(&freq);
+    QueryPerformanceCounter(&now);
+    if (now.QuadPart - given > freq.QuadPart / 20000) turns = 0;
     LONGLONG next = interrupts(c, me);
     waited();
     disc_ready();
     Thread* t = sched_disabled ? NULL : pick(me);
     if (t && t != me && t->prio <= me->prio) {
-        switch_to(t);
-        return;
-    }
-    LARGE_INTEGER now, freq;
-    QueryPerformanceFrequency(&freq);
+        if (t->prio < me->prio || run != ppc_deferred_run) turns = 0;
+        if (++turns < 64) {
+            QueryPerformanceCounter(&now), given = now.QuadPart;
+            switch_to(t);
+            return;
+        }
+    } else t = NULL;
+    if (run != ppc_deferred_run) return; /* a callback came: the game looks again before it sleeps (Mario Party slept 1 ms for each copy from audio memory, already over) */
     QueryPerformanceCounter(&now);
-    LONGLONG wait = next ? next - now.QuadPart : freq.QuadPart / 1000;
-    if (wait > freq.QuadPart / 1000) wait = freq.QuadPart / 1000; /* a file read or the sound may end sooner */
+    LONGLONG wait = next ? next - now.QuadPart : freq.QuadPart / hz;
+    if (wait > freq.QuadPart / hz) wait = freq.QuadPart / hz; /* a file read or the sound may end sooner */
     ppc_park();
     idle_wait(wait, freq.QuadPart, NULL);
     ppc_unpark();
     waited();
+    if (t && (t = pick(me)) && t != me && t->prio <= me->prio) {
+        QueryPerformanceCounter(&now), given = now.QuadPart;
+        switch_to(t);
+    }
 }
 
 /* After a thread became runnable or changed priority: preempt if it now outranks the current one. */
@@ -575,6 +624,11 @@ void threads_init(PPCContext* main_ctx) {
 
 PPC_NATIVE(OSGetCurrentThread) { c->r[3] = cur->guest; }
 
+static int trace_thread(void) { /* DOLN_TRACE_THREAD: read once */
+    static int on = -1;
+    if (on < 0) on = getenv("DOLN_TRACE_THREAD") != NULL;
+    return on;
+}
 /* OSCreateThread(thread, func, param, stack_top, stack_size, priority, attr) */
 PPC_NATIVE(OSCreateThread) {
     uint32_t g = c->r[3], prio = c->r[8];
@@ -616,7 +670,7 @@ PPC_NATIVE(OSCreateThread) {
     st32(g + T_STACK_BASE, c->r[6]);
     st32(g + T_STACK_END, c->r[6] - c->r[7]);
     st32(c->r[6] - c->r[7], 0xDEADBABE); /* OS_THREAD_STACK_MAGIC */
-    if (getenv("DOLN_TRACE_THREAD"))
+    if (trace_thread())
         fprintf(stderr, "thread: create %08X func %s prio %u\n", g, ppc_func_name_at(t->func), prio);
     sync(t);
     c->r[3] = 1;
@@ -637,7 +691,7 @@ PPC_NATIVE(OSSuspendThread) {
     if (!t) ppc_fatal(c, c->r[3], "OSSuspendThread on an unknown thread");
     int old = t->suspend++;
     sync(t);
-    if (t == cur) block();
+    if (t == cur) block(c);
     c->r[3] = (uint32_t)old;
 }
 
@@ -645,7 +699,7 @@ PPC_NATIVE(OSSleepThread) {
     cur->state = WAITING;
     cur->wait_queue = c->r[3];
     sync(cur);
-    block();
+    block(c);
 }
 
 PPC_NATIVE(OSWakeupThread) {
@@ -683,7 +737,7 @@ PPC_NATIVE(OSExitThread) {
     sync(cur);
     c->r[3] = cur->guest + T_JOIN;
     g_OSWakeupThread(c);
-    block();
+    block(c);
     ppc_fatal(c, cur->guest, "a finished thread was scheduled again");
 }
 

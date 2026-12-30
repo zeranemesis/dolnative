@@ -77,15 +77,18 @@ static Twin* twin_find(TwinPool* p, uint32_t guest) {
 }
 void gx_canon_tex(GXTexObj* obj, uint32_t image, uint32_t w, uint32_t h, uint32_t fmt, uint32_t mip);
 /* A GXTexObj in the SDK's own layout (Harvest Moon keeps them ready-made in its files, copied word by word):
-   mode0 wrap bits, image0 width-1/height-1/format, image3 address >> 5, fmt at 0x14, tlut name at 0x18, mipmap flag 0x1F */
+   mode0 wrap, filter and bias, mode1 first and last level, image0 width-1/height-1/format, image3 address >> 5, fmt at 0x14, tlut name at 0x18, mipmap flag 0x1F */
 static void* tex_from_sdk(uint32_t guest) {
-    uint32_t mode0 = ld32(guest) == TAG_TEX ? 0 : ld32(guest), image0 = ld32(guest + 8), /* our tag left there: clamp */ addr = 0x80000000u | (ld32(guest + 12) & 0x1FFFFFu) << 5;
+    uint32_t ours = ld32(guest) == TAG_TEX, mode0 = ours ? 0 : ld32(guest), mode1 = ours ? 0 : ld32(guest + 4); /* our tag left there: clamp */
+    uint32_t image0 = ld32(guest + 8), addr = 0x80000000u | (ld32(guest + 12) & 0x1FFFFFu) << 5;
     uint32_t w = (image0 & 0x3FF) + 1, h = (image0 >> 10 & 0x3FF) + 1, fmt = ld32(guest + 0x14), tlut = ld32(guest + 0x18);
     uint32_t mip = ld8(guest + 0x1F) & 1;
     GXTexObj* t = twin_init(&tex_pool, guest);
     if (fmt >= GX_TF_C4 && fmt <= GX_TF_C14X2)
         GXInitTexObjCI(t, ppc_host(addr), w, h, (GXCITexFmt)fmt, (GXTexWrapMode)(mode0 & 3), (GXTexWrapMode)(mode0 >> 2 & 3), mip, tlut);
     else GXInitTexObj(t, ppc_host(addr), w, h, (GXTexFmt)fmt, (GXTexWrapMode)(mode0 & 3), (GXTexWrapMode)(mode0 >> 2 & 3), mip);
+    /* the filter and the levels it says: past the last one, Soulcalibur II's floor showed the next texture's bytes */
+    if (mode0 | mode1) ((uint32_t*)t)[0] = mode0 & 0xFFFFFF, ((uint32_t*)t)[1] = mode1 & 0xFFFFFF;
     gx_canon_tex(t, addr, w, h, fmt, mip);
     Twin* tw = twin_find(&tex_pool, guest);
     tw->w0 = ld32(guest + 8), tw->w1 = ld32(guest + 12);
@@ -125,12 +128,10 @@ static void* host_or_null(uint32_t a) { return a ? ppc_host(a) : NULL; }
    init their (often stack) texture objects before every draw: left alone, each draw makes a texture that
    is never freed. So an init whose image (address, size, format and bytes) is already known takes the
    id of the first one, and Aurora finds its texture; when the bytes at an address change (a movie frame),
-   the old texture is destroyed. Same for TLUTs.
+   the old texture is destroyed.
    Field offsets of Aurora's GXTexObj_/GXTlutObj_ (lib/gfx/texture.hpp), for this Aurora version. */
 #define TEXOBJ_ID 48
 #define TEXOBJ_VERSION 52
-#define TLUTOBJ_ID 28
-#define TLUTOBJ_VERSION 32
 
 static uint64_t hash_bytes(const uint8_t* p, size_t n) {
     uint64_t h0 = 0x9E3779B97F4A7C15ull ^ n;
@@ -180,7 +181,7 @@ static void canonicalize(void* obj, uint64_t key, const uint8_t* bytes, size_t s
         Canon* e = &canon[slot];
         if (!e->key) { empty_slot = (int)slot; break; }
         if (e->key != key) continue;
-        if (e->frame == cur_frame && size > 512) { /* a palette may be rewritten within the frame (Metroid Prime 2's text) */
+        if (e->frame == cur_frame && size > 512) {
             *field(obj, id_off) = e->id;      /* already verified this frame: skip hashing */
             *field(obj, ver_off) = e->version;
             return;
@@ -212,12 +213,56 @@ static void canonicalize(void* obj, uint64_t key, const uint8_t* bytes, size_t s
 }
 
 static void destroy_tex(void* o) { GXDestroyTexObj((GXTexObj*)o); }
-static void destroy_tlut(void* o) { GXDestroyTlutObj((GXTlutObj*)o); }
-void gx_canon_tlut(GXTlutObj* obj, uint32_t lut, uint32_t fmt, uint32_t n) {
-    if (lut && (lut & 0x01FFFFFF) + 2 * n <= 0x01800000) {
-        uint64_t key = (uint64_t)lut << 32 ^ (uint64_t)n << 4 ^ fmt ^ 0x8000000000000000ull;
-        canonicalize(obj, key, ppc_host(lut), 2 * n, TLUTOBJ_ID, TLUTOBJ_VERSION, destroy_tlut, sizeof(GXTlutObj));
+
+/* The console copies a palette when it is loaded; the game may then reuse its memory at once (Billy Hatcher reads all of
+   its palettes into one buffer: every texture took the last one's colours). So one copy is kept for each content at an
+   address, and Aurora is given that: 256 colours at least, as it reads for GX_TF_C8 whatever the count (Space Raiders). */
+typedef struct Palette {
+    struct Palette* next;
+    uint64_t hash;
+    uint32_t lut, fmt, n, used;
+    size_t size;
+    GXTlutObj obj;
+    uint8_t bytes[];
+} Palette;
+static Palette* palettes[4096];
+static Palette* palette_at[1024]; /* by the name it was last loaded under */
+static size_t palette_bytes, palette_limit = 1 << 20;
+
+GXTlutObj* gx_palette(uint32_t lut, uint32_t fmt, uint32_t n, uint32_t name) {
+    extern uint32_t vi_retrace_count(void);
+    uint32_t left = 0x01800000 - (lut & 0x01FFFFFF);
+    if (!n || left > 0x01800000 || 2 * n > left || name >= 1024) return NULL;
+    const uint8_t* bytes = ppc_host(lut);
+    uint64_t hash = (hash_bytes(bytes, 2 * n) ^ lut) * 0x9E3779B97F4A7C15ull;
+    uint32_t now = vi_retrace_count();
+    Palette* p = palettes[hash >> 52];
+    while (p && (p->hash != hash || p->lut != lut || p->n != n || p->fmt != fmt)) p = p->next;
+    if (!p) {
+        const int full = palette_bytes > palette_limit;
+        for (int i = 0; full && i < 4096; i++) /* animated palettes: those of 5 s ago go */
+            for (Palette** at = &palettes[i]; *at;) {
+                Palette* old = *at;
+                int loaded = now - old->used < 250;
+                for (int k = 0; !loaded && k < 1024; k++) loaded = palette_at[k] == old;
+                if (loaded) { at = &old->next; continue; }
+                *at = old->next;
+                palette_bytes -= old->size;
+                GXDestroyTlutObj(&old->obj);
+                free(old);
+            }
+        if (full) palette_limit = palette_bytes + (1 << 18) > 1 << 20 ? palette_bytes + (1 << 18) : 1 << 20; /* the next sweep, a small one: 25000 at once took 37 ms */
+        size_t colours = 2 * (n < 256 ? 256 : n), size = sizeof *p + colours;
+        p = calloc(1, size);
+        if (!p) return NULL;
+        palette_bytes += p->size = size;
+        p->hash = hash, p->lut = lut, p->fmt = fmt, p->n = n;
+        memcpy(p->bytes, bytes, colours < left ? colours : left);
+        GXInitTlutObj(&p->obj, p->bytes, (GXTlutFmt)fmt, (u16)n);
+        p->next = palettes[hash >> 52], palettes[hash >> 52] = p;
     }
+    p->used = now;
+    return &(palette_at[name] = p)->obj;
 }
 
 /* Destinations of GXCopyTex: their pixels exist only on the GPU (Aurora finds the copy by its address), so the
@@ -533,7 +578,6 @@ PPC_NATIVE(GXLoadTexObjPreLoaded) {
 static GXTlutObj* tlut_init(uint32_t guest, uint32_t lut, uint32_t fmt, uint32_t n) {
     GXTlutObj* t = twin_init(&tlut_pool, guest);
     GXInitTlutObj(t, host_or_null(lut), (GXTlutFmt)fmt, (u16)n);
-    gx_canon_tlut(t, lut, fmt, n);
     st32(guest, (fmt & 3) << 10);
     st32(guest + 4, 0x64000000u | (lut & 0x3FFFFFFF) >> 5);
     st16(guest + 8, (uint16_t)n);
@@ -545,7 +589,11 @@ static void* tlut_from_sdk(uint32_t guest) {
     return tlut_init(guest, 0x80000000u | (ld32(guest + 4) & 0x1FFFFF) << 5, ld32(guest) >> 10 & 3, ld16(guest + 8));
 }
 PPC_NATIVE(GXInitTlutObj) { tlut_init(c->r[3], c->r[4], c->r[5], c->r[6] & 0xFFFF); }
-PPC_NATIVE(GXLoadTlut) { GXLoadTlut(twin_get(&tlut_pool, c->r[3]), c->r[4]); }
+PPC_NATIVE(GXLoadTlut) {
+    uint32_t o = c->r[3];
+    GXTlutObj* p = gx_palette(0x80000000u | (ld32(o + 4) & 0x1FFFFF) << 5, ld32(o) >> 10 & 3, ld16(o + 8), c->r[4]);
+    GXLoadTlut(p ? p : twin_get(&tlut_pool, o), c->r[4]);
+}
 
 /* Texture-cache and TLUT regions: TMEM management, which Aurora does not need. */
 static uint32_t tex_region_cb, tlut_region_cb;
@@ -791,9 +839,11 @@ PPC_NATIVE(GXLoadTexMtxImm) {
     get_f32s(m, c->r[3], c->r[5] == GX_MTX2x4 ? 8 : 12);
     GXLoadTexMtxImm((const f32(*)[4])m, c->r[4], (GXTexMtxType)c->r[5]);
 }
+int gx_page_projections, gx_scene_projections; /* since the last image: the one Pikmin 2 draws its 2D pages with (30 degrees), and others */
 PPC_NATIVE(GXSetProjection) {
     float m[16];
     get_f32s(m, c->r[3], 16);
+    if (c->r[4] == GX_PERSPECTIVE) fabsf(m[5] - 3.7320508f) < 1e-3f ? gx_page_projections++ : gx_scene_projections++;
     cover_off();
     gx_interp_persp = (c->r[4] == GX_PERSPECTIVE);
     GXSetProjection((const f32(*)[4])m, (GXProjectionType)c->r[4]);
@@ -873,8 +923,13 @@ int vi_shown_ahead;    /* the image was copied and shown by redraw.c's caller: t
 extern int vi_own_show, ppc_redrawing;
 extern void redraw_forget(void);
 uint32_t vi_last_copy; /* where the last one went */
+static int trace_vi(void) { /* DOLN_TRACE_VI: read once */
+    static int on = -1;
+    if (on < 0) on = getenv("DOLN_TRACE_VI") != NULL;
+    return on;
+}
 PPC_NATIVE(GXCopyDisp) {
-    if (getenv("DOLN_TRACE_VI")) {
+    if (trace_vi()) {
         extern int gx_color_update;
         extern bool aurora_drawn_since_copy(void);
         fprintf(stderr, "vi: GXCopyDisp to %08X, %u lines, clear %u, colours %d, drawn %d (lr %08X)\n", c->r[3], gx_disp_src_h, c->r[4], gx_color_update, aurora_drawn_since_copy(), c->lr);
@@ -1214,7 +1269,7 @@ static void sync_event(uint16_t token) {
    variable, from a GXGetCPUFifo that has another name (Sonic Heroes) */
 PPC_NATIVE_LATE(GXGetFifoPtrs) {
     uint32_t f = c->r[3], rd = ld32(f + 20), wr = ld32(f + 24);
-    if (ring_size && !decoupled && (!f || f == (cpu_fifo ? cpu_fifo : fifo_obj))) {
+    if (ring_size && !decoupled && (!f || f == fifo_obj || (f == cpu_fifo && ld32(f) == ring_lo))) { /* not Pokemon XD's own */
         wr = ring_lo + (uint32_t)(ring_pos % ring_size);
         rd = bp_holding && bp_at - ring_lo < ring_size ? bp_at : wr;
     }

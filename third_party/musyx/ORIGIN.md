@@ -11,5 +11,10 @@ Copie de la décompilation de MusyX par AxioDL (licence MIT, voir `LICENSE`) :
   (`include/port/audio_lifetime.h`) : déclarations des accroches de
   diagnostic, laissées vides par `runtime/musyx_host.c`.
 
+- `salSetOutputGain` (`hw_pc.c`) est de dolnative : le volume choisi dans les
+  menus.
+- `seq.c` et `synthmacros.c` ne cherchent les réglages de diagnostic (variables,
+  fichier témoin) qu'une fois, et non à chaque note : dolnative.
+
 Copiée le 2026-11-26. Pour la mettre à jour, recopier `src`, `include` et
 `LICENSE` depuis la source.

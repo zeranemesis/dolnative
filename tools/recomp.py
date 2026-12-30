@@ -20,6 +20,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # disc.py
 from collections import defaultdict
 
+import saved_registers
+
 
 def s16(v):
     return v - 0x10000 if v & 0x8000 else v
@@ -135,7 +137,6 @@ class Recompiler:
         hand-written assembly) gets one extra C function per entry, translated from there to the end."""
         starts = sorted(self.by_addr)
         import bisect
-        used = {f.cname for f in funcs}
         new = set()
         for f in funcs:
             for addr in range(f.addr, f.end, 4):
@@ -172,7 +173,49 @@ class Recompiler:
                 near = [n for n in range(k - 16, k + 17) if n in inside and inside[n] not in new]
                 new.update(inside[n] for n in near)
                 sure += near
-        for t, host in sorted(new, key=lambda x: x[0]):
+        self.add_entries(funcs, new)
+        if self.resumed_loops(funcs):
+            self.add_entries(funcs, self.built_handlers(funcs))
+            while back := set(self.jumps_back(funcs)):
+                self.add_entries(funcs, back)
+        funcs.sort(key=lambda f: f.addr)
+
+    def built_handlers(self, funcs):
+        """The handlers of such a loop whose address the code makes itself (lis, then ori or addi): (place, its function)"""
+        starts = sorted(self.by_addr)
+        for f in funcs:
+            high = {}
+            for addr in range(f.addr, f.end, 4) if not f.entry else ():
+                w = self.img.word(addr) or 0
+                op, d, a = w >> 26, w >> 21 & 31, w >> 16 & 31
+                if op == 15 and not a:
+                    high[d] = w << 16 & 0xFFFFFFFF
+                elif op in (14, 24) and (a if op == 14 else d) in high:
+                    t = high[a] + s16(w & 0xFFFF) if op == 14 else high[d] | w & 0xFFFF
+                    i = bisect.bisect_right(starts, t) - 1
+                    if t & 3 or t in self.by_addr or i < 0 or t >= self.by_addr[starts[i]].end:
+                        continue
+                    before = self.img.word(t - 4) or 0
+                    if before in (0x4E800020, 0x4E800420) or before >> 26 == 18 and not before & 1:
+                        yield t, self.by_addr[starts[i]]
+
+    def jumps_back(self, funcs):
+        """The places an entry's code jumps to before itself, inside its host: (place, host)"""
+        starts = sorted(f.addr for f in funcs if not f.entry)
+        for f in funcs:
+            for addr in range(f.addr, f.end, 4) if f.entry and not f.resumes else ():
+                w = self.img.word(addr)
+                if w is None or w >> 26 not in (16, 18) or w & 1:
+                    continue
+                t = self.branch_target(addr, w)
+                host = starts[bisect.bisect_right(starts, f.addr) - 1]
+                if host < t < f.addr and t not in self.by_addr:
+                    yield t, self.by_addr[host]
+
+    def add_entries(self, funcs, new):
+        """one more C function for each (place, function holding it), from there to that function's end"""
+        used = {f.cname for f in funcs}
+        for t, host in sorted(set(new), key=lambda x: x[0]):
             e = Func(t, host.end - t, f"{host.name}+0x{t - host.addr:X}", c_name(f"{host.name}_{t:08X}", t, used))
             e.entry = True
             for k in ("module", "section", "sec_vbase"):  # a REL's: its switches are on offsets too
@@ -180,7 +223,6 @@ class Recompiler:
                     setattr(e, k, getattr(host, k))
             funcs.append(e)
             self.by_addr[t] = e
-        self.resumed_loops(funcs)
         funcs.sort(key=lambda f: f.addr)
 
     def resumed_loops(self, funcs):
@@ -207,12 +249,15 @@ class Recompiler:
                 f.resumed = [e.addr for e in at]
                 for e in at:
                     e.resumes = True
+        return any(f.resumed for f in funcs)
 
     @staticmethod
-    def resume(fn):
-        """after a call or a jump out of fn: where the callee asks to go on, if it does"""
+    def resume(fn, back=None):
+        """after a call (that returns to back) or a jump out of fn: where the callee asks to go on, if it does. A handler
+        may also set lr itself to go to another one, by a blr"""
         fn.labels.update(fn.resumed)
-        return " switch (c->lr) { " + " ".join(f"case 0x{t:08X}u: goto L_{t:08X};" for t in fn.resumed) + " }" if fn.resumed else ""
+        go = " switch (c->lr) { " + " ".join(f"case 0x{t:08X}u: goto L_{t:08X};" for t in fn.resumed) + " }" if fn.resumed else ""
+        return f" while (c->lr != 0x{back:08X}u) {{{go} ppc_call_indirect(c, c->lr); }}" if go and back else go
 
     # ---- branches -------------------------------------------------------
     def branch_target(self, addr, w):
@@ -277,7 +322,7 @@ class Recompiler:
             # a hand-written subroutine may leave by its host's epilogue, straight to the host's caller (Star Fox
             # Adventures' modelAnimBuildJointMatrices): the frame is gone then, and this function is over too
             left = f" if (c->lr != 0x{addr + 4:08X}u) return;" if g.entry else ""
-            return f"c->lr = 0x{addr + 4:08X}u; {g.cname}(c);{self.resume(fn)}{left}"
+            return f"c->lr = 0x{addr + 4:08X}u; {g.cname}(c);{self.resume(fn, addr + 4)}{left}"
         if target == addr + 4:  # bl $+4 / bcl 20,31,$+4: reads its own address
             return f"c->lr = 0x{addr + 4:08X}u;"
         if any(lo <= target < hi for lo, hi in OVERLAYS):
@@ -370,14 +415,14 @@ class Recompiler:
             if xo == 16:  # bclr
                 pre, cnd = self.cond(d, a)
                 if w & 1:
-                    body = f"{{ uint32_t t = c->lr; c->lr = 0x{addr + 4:08X}u; ppc_call_indirect(c, t);{self.resume(fn)} }}"
+                    body = f"{{ uint32_t t = c->lr; c->lr = 0x{addr + 4:08X}u; ppc_call_indirect(c, t);{self.resume(fn, addr + 4)} }}"
                 else:
                     body = "ppc_catch_jump(c); return;" if getattr(fn, "catch_jump", False) else "return;"
                 return self.wrap(pre, cnd, body)
             if xo == 528:  # bcctr
                 pre, cnd = self.cond(d, a, allow_ctr=False)
                 if w & 1:
-                    body = f"c->lr = 0x{addr + 4:08X}u; ppc_call_indirect(c, c->ctr);{self.resume(fn)}"
+                    body = f"c->lr = 0x{addr + 4:08X}u; ppc_call_indirect(c, c->ctr);{self.resume(fn, addr + 4)}"
                 elif fn.jump_targets and fn.module:
                     # a REL's jump table holds addresses where the game loaded it: switch on the offset
                     cases = " ".join(f"case 0x{t - fn.sec_vbase:X}u: goto L_{t:08X};" for t in fn.jump_targets)
@@ -585,15 +630,17 @@ class Recompiler:
             return "/* cache/sync: no meaning natively */"
         if xo == 1014:
             return f"memset(ppc_host(({RA0(a)} + {B}) & ~31u), 0, 32);"
-        if xo == 597:  # lswi
-            n = b or 32
-            return (f"{{ uint32_t ea = {RA0(a)}; int r = {d}; for (int i = 0; i < {n}; i++) {{ "
-                    f"if ((i & 3) == 0) c->r[r] = 0; c->r[r] |= (uint32_t)ld8(ea + i) << (24 - 8 * (i & 3)); "
-                    f"if ((i & 3) == 3) r = (r + 1) & 31; }} }}")
-        if xo == 725:  # stswi
-            n = b or 32
-            return (f"{{ uint32_t ea = {RA0(a)}; int r = {d}; for (int i = 0; i < {n}; i++) {{ "
-                    f"st8(ea + i, (uint8_t)(c->r[r] >> (24 - 8 * (i & 3)))); if ((i & 3) == 3) r = (r + 1) & 31; }} }}")
+        if xo in (597, 725):  # lswi, stswi: each register named (saved_registers.py looks for them)
+            code = f"uint32_t ea = {RA0(a)};"
+            for at in range(0, b or 32, 4):
+                r, size = f"c->r[{(d + at // 4) & 31}]", min(4, (b or 32) - at)
+                if size == 4:
+                    code += f" {r} = ld32(ea + {at});" if xo == 597 else f" st32(ea + {at}, {r});"
+                elif xo == 597:
+                    code += f" {r} = " + " | ".join(f"(uint32_t)ld8(ea + {at + i}) << {24 - 8 * i}" for i in range(size)) + ";"
+                else:
+                    code += "".join(f" st8(ea + {at + i}, (uint8_t)({r} >> {24 - 8 * i}));" for i in range(size))
+            return "{ " + code + " }"
         if (w >> 10) & 1 and xo9 in (266, 10, 138, 234, 202, 491, 459, 235, 104, 40, 8, 136, 232, 200):
             raise Unsupported(f"overflow form xo {xo9}")
         arith = {
@@ -651,7 +698,7 @@ class Recompiler:
     def op59(self, w, d, a, b, cc, rc):
         xo = (w >> 1) & 31
         A, B, C = F(a), F(b), F(cc)
-        e = {18: f"{A} / {B}", 20: f"{A} - {B}", 21: f"{A} + {B}", 24: f"1.0 / {B}", 25: f"{A} * {C}",
+        e = {18: f"{A} / {B}", 20: f"{A} - {B}", 21: f"{A} + {B}", 24: f"fres({B})", 25: f"{A} * {C}",
              28: f"fma({A}, {C}, -{B})", 29: f"fma({A}, {C}, {B})",
              30: f"-fma({A}, {C}, -{B})", 31: f"-fma({A}, {C}, {B})"}.get(xo)
         if e is None:
@@ -663,7 +710,7 @@ class Recompiler:
         A, B, C, D = F(a), F(b), F(cc), F(d)
         if xo5 >= 18:
             e = {18: f"{A} / {B}", 20: f"{A} - {B}", 21: f"{A} + {B}", 23: f"fsel({A}, {C}, {B})",
-                 25: f"{A} * {C}", 26: f"1.0 / sqrt({B})", 28: f"fma({A}, {C}, -{B})", 29: f"fma({A}, {C}, {B})",
+                 25: f"{A} * {C}", 26: f"frsqrte({B})", 28: f"fma({A}, {C}, -{B})", 29: f"fma({A}, {C}, {B})",
                  30: f"-fma({A}, {C}, -{B})", 31: f"-fma({A}, {C}, {B})"}.get(xo5)
             if e is None:
                 raise Unsupported(f"op63 xo5 {xo5}")
@@ -714,8 +761,8 @@ class Recompiler:
                 15: (f"fma({A0}, {C1}, {B0})", f"fma({A1}, {C1}, {B1})", ""),
                 18: (f"{A0} / {B0}", f"{A1} / {B1}", ""), 20: (f"{A0} - {B0}", f"{A1} - {B1}", ""),
                 21: (f"{A0} + {B0}", f"{A1} + {B1}", ""), 23: (f"fsel({A0}, {C0}, {B0})", f"fsel({A1}, {C1}, {B1})", "x"),
-                24: (f"1.0 / {B0}", f"1.0 / {B1}", ""), 25: (f"{A0} * {C0}", f"{A1} * {C1}", ""),
-                26: (f"1.0 / sqrt({B0})", f"1.0 / sqrt({B1})", ""),
+                24: (f"fres({B0})", f"fres({B1})", ""), 25: (f"{A0} * {C0}", f"{A1} * {C1}", ""),
+                26: (f"frsqrte({B0})", f"frsqrte({B1})", ""),
                 28: (f"fma({A0}, {C0}, -{B0})", f"fma({A1}, {C1}, -{B1})", ""),
                 29: (f"fma({A0}, {C0}, {B0})", f"fma({A1}, {C1}, {B1})", ""),
                 30: (f"-fma({A0}, {C0}, -{B0})", f"-fma({A1}, {C1}, -{B1})", ""),
@@ -864,7 +911,7 @@ class Recompiler:
     def poll(self, fn, target, addr):
         """what a branch back does before it jumps: a loop that calls functions may be waiting, through them, for
         what an interrupt changes"""
-        if self.is_spin(fn, target, addr):
+        if self.is_spin(fn, target, addr) or self.is_tick_wait(target, addr):
             return "ppc_spin(c); "
         if fn.addr <= target <= addr and self.img.word(addr) is not None and self.img.word(addr) >> 26 == 18 \
                 and not self.img.word(addr) & 1 and self.endless(fn) and not self.leaves(target, addr):
@@ -876,6 +923,17 @@ class Recompiler:
                                           or self.is_spin(fn, target, addr, constants=True)):
             return "{ static long long seen_[2]; ppc_loop(c, seen_); } "  # ends only when an interrupt writes what it reads
         return ""
+
+    def is_tick_wait(self, target, addr):
+        """Soulcalibur II's wait for the next frame: it draws random numbers until a volatile s8 counter, read through a
+        copy on the stack, moves: bl, lbz, stb (r1), lbz (r1), extsb, cmpw with a saved register, beq back. It kept a core busy"""
+        if addr - target != 24:  # (a branch back to another module of Mario Golf: hundreds of MB to read)
+            return False
+        w = [self.img.word(a) for a in range(target, addr + 4, 4)]
+        return None not in w and (
+            w[0] & 0xFC000003 == 0x48000001 and w[1] >> 26 == 34 and (w[1] >> 16) & 31 >= 14
+            and w[2] >> 16 == 0x9801 and w[3] >> 16 == 0x8801 and w[2] & 0xFFFF == w[3] & 0xFFFF
+            and w[4] == 0x7C000774 and w[5] & 0xFFFF07FF == 0x7C000000 and (w[5] >> 11) & 31 >= 14 and w[6] >> 16 == 0x4182)
 
     def leaves(self, start, end):
         """a loop with a way out: work inside the endless one (Mario Superstar Baseball's list of what to draw, taken for
@@ -1524,6 +1582,7 @@ def rel_functions(rel, data, data_relocs, code_relocs, jumptables):
         if a is not None:
             run.append(a)
     relocated = set(code_relocs)
+    cases = {t for table in jumptables for t in table}
     tails = set()
     for a, w in word.items():
         if w >> 26 == 18 and w & 1 and a not in relocated:  # bl inside the section
@@ -1536,8 +1595,8 @@ def rel_functions(rel, data, data_relocs, code_relocs, jumptables):
             t = (a + (li - (1 << 26) if li & 0x02000000 else li)) & 0xFFFFFFFF
             if t in word and ENDS(word.get(t - 4, 0)) and not t - 4 <= a <= t:
                 tails.add(t)
-        if ENDS(w) and a + 4 in word and (PROLOGUE(word[a + 4]) or w == word[a + 4] == 0x4E800020):
-            starts.add(a + 4)  # (a blr after a blr: an empty callback, Tennis's cam_A_N_V)
+        if ENDS(w) and a + 4 in word and (PROLOGUE(word[a + 4]) or w == word[a + 4] == 0x4E800020 and a + 4 not in cases):
+            starts.add(a + 4)  # (a blr after a blr: an empty callback, Tennis's cam_A_N_V; not a switch's empty case: WarioWare's Tidal Cave)
         if w == 0 and a + 4 in word and word[a + 4] != 0 and ENDS(word.get(a - 4, 0)):
             starts.add(a + 4)
         # the runtime's _savevr/_restorevr (blr; li r12,-0xC0; stvx/lvx...; blr), never called on the Gekko: apart from
@@ -1585,6 +1644,19 @@ def rel_functions(rel, data, data_relocs, code_relocs, jumptables):
             e -= 4
         out.append((x, e - x))
     return out
+
+
+def _empty_cases():  # lis r3; addi r3; lwzx r0,r3,r0; mtctr; bctr; three cases: blr; blr; li r3,1 blr
+    code = [0x3C600000, 0x38630000, 0x7C03002E, 0x7C0903A6, 0x4E800420, 0x4E800020, 0x4E800020, 0x38600001, 0x4E800020]
+    data = bytes(76) + struct.pack(">9I", *code)
+    rel = {"vbase": {1: 0x90000000, 2: 0x90000100}, "sections": [(0, 0, 0), (76, 36, 1), (0, 12, 0)]}
+    tables = []
+    funcs = rel_functions(rel, data, {0x90000100 + 4 * k: Reloc(R_ADDR32, 1, 1, 0, 0x90000014 + 4 * k) for k in range(3)},
+                          {0x90000004: Reloc(R_ADDR16_LO, 1, 2, 0, 0x90000100)}, tables)
+    return funcs, tables
+
+
+assert _empty_cases() == ([(0x90000000, 36)], [[0x90000014, 0x90000018, 0x9000001C]])
 
 
 def find_jumptables(img, funcs):
@@ -1746,7 +1818,8 @@ def _resumed_loop():  # f: loop: blrl; b loop; blr. Eight handlers jump to the l
 
 
 _loop = _resumed_loop()
-assert "ppc_call_indirect(c, t); switch (c->lr) { case 0x80000004u: goto L_80000004; } }" in _loop[0]
+assert ("ppc_call_indirect(c, t); while (c->lr != 0x80000008u) { switch (c->lr) { case 0x80000004u: goto L_80000004; } "
+        "ppc_call_indirect(c, c->lr); } }") in _loop[0]
 assert "{ c->lr = 0x80000004u; }" in _loop[1] and "g_f_80000004(c); return;" in _loop[2] and "g_f" not in _loop[3]
 assert "g_f_8000000C(c); if (c->lr != 0x80000008u) return;" in _shared_epilogue()
 
@@ -1941,6 +2014,10 @@ def main():
     os.makedirs(args.out, exist_ok=True)
 
     bodies = [rc.function(f) for f in funcs]
+    bodies, kept = saved_registers.in_variables(bodies, saved_registers.read_natives(args.natives) if args.natives else ((), ()),
+                                                os.environ.get("DOLN_SAVED_REGISTERS", ""))
+    bodies = [re.sub(r"(ea = c->r\[1\] \+ \(uint32_t\)-?\d+; )(st8|st16|st32|st64|psq_st|psq_stv)\(", r"\1\2_sp(", b)
+              for b in bodies]  # on the stack: ppc.h
     head = '#include <stdio.h>\n#include "ppc.h"\n#include "funcs.h"\n\n'
     files = 0
     for i in range(0, len(funcs), args.per_file):

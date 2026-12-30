@@ -109,6 +109,8 @@ uint64_t ppc_timebase(PPCContext* ctx) {
        the game gives up (F-Zero GX gives AX's callback 100 ms, then drops its sound pack) */
     static long long seen[2];
     ppc_loop(ctx, seen);
+    extern void ppc_clock_read(PPCContext* c, uint64_t now);
+    ppc_clock_read(ctx, ppc_clock());
     return ppc_clock();
 }
 
@@ -205,6 +207,7 @@ void ppc_defer_cancel(uint32_t fn) {
 
 unsigned ppc_deferred_pending(void) { return deferred_tail - deferred_head; } /* watchdog */
 
+unsigned ppc_deferred_run; /* callbacks run so far */
 void ppc_run_deferred(PPCContext* c) {
     extern int ppc_redrawing;
     if (ppc_redrawing) return; /* an image being added: they wait for the game's own time */
@@ -220,6 +223,7 @@ void ppc_run_deferred(PPCContext* c) {
         if (!d.fn) continue;
         c->r[3] = d.a0;
         c->r[4] = d.a1;
+        ppc_deferred_run++;
         ppc_call_indirect(c, d.fn);
     }
     while (!hold && !console_mode && deferred_head != deferred_tail) {
@@ -227,6 +231,7 @@ void ppc_run_deferred(PPCContext* c) {
         if (!d.fn) continue;
         c->r[3] = d.a0;
         c->r[4] = d.a1;
+        ppc_deferred_run++;
         ppc_call_indirect(c, d.fn);
     }
     c->r[3] = r3;
@@ -242,6 +247,13 @@ void ppc_print_callers(PPCContext* ctx) {
         fprintf(stderr, "  called from %s (0x%08X)\n", ppc_func_name_at(ld32(next + 4)), ld32(next + 4));
         sp = next;
     }
+}
+
+/* A translation made with DOLN_SAVED_REGISTERS=check (tools/saved_registers.py): reg 32 and up are f0-f31 */
+void ppc_saved_register(const char* function, int reg, int context) {
+    static volatile long told;
+    if (_InterlockedIncrement(&told) > 200) return;
+    fprintf(stderr, "saved registers: %s, %c%d: %s changed under it\n", function, reg < 32 ? 'r' : 'f', reg & 31, context ? "the context" : "the stack");
 }
 
 void ppc_fatal(PPCContext* ctx, uint32_t addr, const char* what) {

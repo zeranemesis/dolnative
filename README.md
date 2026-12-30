@@ -26,24 +26,30 @@ extract it, open `dolnative.exe`, choose the folder of your own GameCube disc im
 
 ## État des jeux
 
-C'est une version d'essai. Aucun jeu n'a encore été joué du début à la fin, et les essais n'ont été faits que sur un
-seul PC. « Parcouru » veut dire : chaque zone, circuit ou mini-jeu de la liste a été chargé par téléportation et
-regardé en 4:3 et en 16:9. Les défauts d'image connus restants sont entre parenthèses.
+C'est une version d'essai. Aucun jeu n'a encore été joué du début à la fin, et les essais n'ont été faits que sur
+quelques PC. « Parcouru » veut dire : les zones, circuits ou mini-jeux de la liste ont été chargés par téléportation et
+regardés, surtout par des contrôles automatiques. Les défauts connus restants sont entre parenthèses.
 
 - **Parcourus :** Mario Kart: Double Dash!!, Mario Party 4, 5, 6 et 7 (quelques décors de mini-jeux en 16:9),
-  Mario Smash Football, Super Mario Sunshine (européen), Paper Mario : La Porte millénaire, Luigi's Mansion (côtés noirs
-  de certaines pièces en 16:9), The Wind Waker, Twilight Princess, Four Swords Adventures (côtés noirs par endroits),
-  Metroid Prime 1 et 2, Star Fox Adventures, Star Fox: Assault (fondus incomplets en 16:9, quelques zones lentes),
-  F-Zero GX, Super Smash Bros. Melee, Kirby Air Ride, Donkey Kong Jungle Beat, Wario World, Pokémon Colosseum, Nintendo
-  Puzzle Collection, Sonic Adventure 2 Battle, Sonic Heroes (affichage en 16:9), Sonic Riders, Sonic Mega Collection
-  (son), Viewtiful Joe 1, 2 et Red Hot Rumble, Spyro: A Hero's Tail, The Legend of Spyro: A New Beginning, Dragon Ball Z:
-  Sagas, Crazy Taxi, Street Hoops, Street Racing Syndicate, Space Raiders, Ace Golf.
-- **En cours :** Mario Power Tennis (courts, jeux spéciaux et menus chargés ; lent sur certains courts).
-- **Démarrent, pas encore parcourus en entier :** Donkey Konga 1 à 3, Sonic Adventure DX, Super Monkey Ball 1, 2 et
-  Adventure, Mario Superstar Baseball, Crash Nitro Kart, Soulcalibur II, SSX Tricky, 3 et On Tour, Spider-Man 1 et 2,
-  Pac-Man World 2 et 3, Puyo Pop Fever, Bomberman Generation, Jetters et Land 2, Dragon Ball Z: Budokai 1 et 2, et d'autres.
-- **Ne marchent pas encore :** Mario Golf: Toadstool Tour, Super Mario Sunshine américain, Sonic Gems Collection (trois
-  des jeux), The Legend of Zelda: Collector's Edition, WarioWare (image abîmée).
+  Mario Smash Football, Mario Power Tennis, Mario Golf: Toadstool Tour, WarioWare (pas les parties à plusieurs), Super
+  Mario Sunshine (européen), Paper Mario : La Porte millénaire, Luigi's Mansion (côtés noirs de certaines pièces en 16:9),
+  The Wind Waker, Twilight Princess, Four Swords Adventures (côtés noirs par endroits), Metroid Prime 1 et 2, Star Fox
+  Adventures, Star Fox: Assault (fondus incomplets en 16:9, quelques zones lentes), F-Zero GX, Super Smash Bros. Melee
+  (bandes sombres du titre en 16:9), Kirby Air Ride, Donkey Kong Jungle Beat, Wario World (menu un peu lent), Pokémon
+  Colosseum, Nintendo Puzzle Collection, Sonic Adventure DX, Sonic Adventure 2 Battle, Sonic Heroes (affichage en 16:9),
+  Sonic Riders, Sonic Mega Collection (son), Soulcalibur II, Viewtiful Joe 1, 2 et Red Hot Rumble, Spyro: A Hero's Tail,
+  The Legend of Spyro: A New Beginning, Dragon Ball Z: Sagas, Crazy Taxi, Street Hoops, Street Racing Syndicate, Space
+  Raiders, Ace Golf.
+- **Joués sur leur début, pas encore parcourus en entier :** Pikmin 1 et 2 (plusieurs zones), Animal Crossing (jusqu'au
+  village), Pokémon XD (jusqu'au premier combat ; petits défauts en 16:9), Billy Hatcher, Harry Potter, Astérix &
+  Obélix XXL (deux arrêts d'une seconde).
+- **Démarrent, pas encore parcourus en entier :** Baten Kaitos, Skies of Arcadia, Harvest Moon, Donkey Konga 1 à 3, Super
+  Monkey Ball 1, 2 et Adventure, Mario Superstar Baseball, Crash Nitro Kart, SSX Tricky, 3 et On Tour, Spider-Man 1 et 2,
+  Pac-Man World 2 et 3, Puyo Pop Fever, Bomberman Generation, Jetters et Land 2, Dragon Ball Z: Budokai 1 et 2,
+  Sonic Gems Collection, et d'autres.
+- **En partie :** The Legend of Zelda: Collector's Edition (les deux Zelda de la NES, l'essai de Wind Waker et les films ;
+  pas Ocarina of Time ni Majora's Mask).
+- **Ne marchent pas encore :** Super Mario Sunshine américain, Doshin the Giant.
 
 Les éditions essayées sont surtout européennes. Une autre édition du même jeu peut ne pas démarrer.
 Les jeux sur deux disques ne peuvent pas encore changer de disque pendant la partie.
@@ -155,6 +161,7 @@ qu'il lit aussi lancé à la main :
 
 | Réglage | Variable | Valeurs |
 |---|---|---|
+| Filtre d'image (pixels nets, bords lissés ou lignes d'une télé à tube) | `DOLN_FILTER` | pixels, smooth, tv |
 | Console d'origine (640×480 en 4:3 avec son filtre, cadence, chargements et manettes comme sur GameCube ; passe avant les réglages d'image) | `DOLN_CONSOLE` | 0, 1 |
 | Résolution du rendu | `DOLN_SCALE` | 1 (console 640×480) à 4, `window` |
 | Format de l'image | `DOLN_ASPECT` | 4:3 (défaut), `wide-hud` (16:9 adaptatif : écran large, HUD aux bords, jamais étiré) |
@@ -164,18 +171,26 @@ qu'il lit aussi lancé à la main :
 | Filtrage anisotrope | `DOLN_ANISOTROPY` | 1 à 16 |
 | Plein écran | `DOLN_FULLSCREEN` | 0, 1 |
 | Synchronisation verticale | `DOLN_VSYNC` | 0, 1 |
+| Volume, en pour cent | `DOLN_VOLUME` | 0 à 100 par 10 (défaut 100) |
+| Muet quand une autre fenêtre est devant | `DOLN_QUIET_AWAY` | 0, 1 |
 | Jeux PAL en 60 Hz (si le jeu le propose : Sunshine passe à 30 i/s, même vitesse de jeu) | `DOLN_PAL60` | 0, 1 |
-| Fréquence d'images (rendu haute fréquence interpolé, ex. Sunshine : simulation à 30 Hz, rendu jusqu'à 240 i/s) | `DOLN_TARGET_FPS` | 0 (console), 60, 120, 144, 240 |
+| Fréquence d'images : des images ajoutées entre celles du jeu, à la même vitesse. Éditions européennes de Mario Kart, Sunshine, Luigi's Mansion, The Wind Waker, Twilight Princess, Metroid Prime, Mario Party 5 à 7, et Mario Party 4 ; sans effet sur les autres. Un jeu à 25 i/s passe à 50 | `DOLN_TARGET_FPS` | 0 (console), 60, 120, 144, 240 |
 | Compteur d'images par seconde | `DOLN_FPS` | 0, 1 |
 | RetroAchievements (connexion en jeu par F1, seul le jeton de session est gardé) | `DOLN_RA` | 1 (défaut), 0 |
 | Mode hardcore (le serveur peut le refuser : dolnative n'est pas un émulateur reconnu) | `DOLN_RA_HARDCORE` | 0, 1 |
 
-En jeu, **F1** met en pause et ouvre un menu par-dessus la dernière image :
+En jeu, **F1** (ou **Select + Start** à la manette, **Z + Start** sur une manette
+GameCube) met en pause et ouvre un menu par-dessus la dernière image :
 reprendre, changer tout de suite la résolution, le format, le plein écran,
-la fréquence d'images et le compteur d'images, régler l'anticrénelage et l'anisotrope pour le
+la fréquence d'images, le compteur d'images et le volume, voir les commandes, régler l'anticrénelage et l'anisotrope pour le
 prochain lancement, ou quitter le jeu (retour au menu des jeux). Flèches ou
 croix pour se déplacer, ←→ pour changer une valeur, Entrée/A pour valider,
-F1 ou Échap pour reprendre. Ces changements sont gardés dans `menu.json`.
+F1, Échap ou B pour reprendre. Ces changements sont gardés dans `menu.json`.
+
+La page **Codes** du même menu active des codes de triche Gecko ou Action Replay (déchiffrés) : « Coller un code copié »
+prend celui du presse-papiers, et `%APPDATA%\dolnative\codes\<identifiant du jeu>.txt` garde ceux de chaque jeu, écrits
+comme dans Dolphin, dont les listes sont lues aussi. Un code qui modifie le programme du jeu (Gecko `C2`, `04` vers des
+instructions) ne marche pas : ce programme est traduit d'avance. **Redémarrer** relance le jeu avec les réglages choisis.
 
 Clavier (port 1) : X = A, C = B, V = X, F = Y, Entrée = Start, Z = Z,
 Q = L, E = R, flèches = stick, I/J/K/L = croix. Les manettes sont reconnues

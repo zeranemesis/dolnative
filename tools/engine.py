@@ -19,7 +19,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CRT = "memcpy memset memmove memcmp strlen strcmp __chkstk".split()
 # exported through a function of ours: lld takes a C name it is asked for as the C++ overload of the same name, sqrt(float)
 MATH = {"double x": "nearbyint sqrt floor ceil sin cos tan fabs", "double x, double y": "atan2 pow fmod",
-        "double x, double y, double z": "fma", "double x, int y": "ldexp"}
+        "double x, double y, double z": "fma", "double x, int y": "ldexp",
+        "float x": "sqrtf floorf ceilf nearbyintf fabsf"}  # the compiler's own shortening of the double ones (Metroid Prime)
 MATH = [(n, args) for args, names in MATH.items() for n in names.split()]
 TABLES = [("PPCFuncEntry", "ppc_funcs", "ppc_func_count"), ("PPCVar", "ppc_vars", "ppc_var_count"),
           ("PPCRelSection", "ppc_rel_sections", "ppc_rel_section_count"),
@@ -52,7 +53,7 @@ def glue(have, want, build):
     engine += [f"const {t}* {a}; unsigned {n};" for t, a, n in TABLES]
     engine += ["static const PPCFunc* originals;"]
     engine += [f"void {s}(PPCContext* __restrict c) {{ originals[{i}](c); }}" for i, s in enumerate(originals)]
-    engine += [f"double doln_{n}({args}) {{ return {n}({', '.join(a.split()[-1] for a in args.split(','))}); }}" for n, args in MATH]
+    engine += [f"{args.split()[0]} doln_{n}({args}) {{ return {n}({', '.join(a.split()[-1] for a in args.split(','))}); }}" for n, args in MATH]
     engine += ["uint8_t** engine_game_mem;", "int engine_load_game(void) {",
                '    HMODULE dll = LoadLibraryA("game.dll");',
                '    const DolnGame* g = dll ? (const DolnGame*)GetProcAddress(dll, "doln_game") : NULL;',
