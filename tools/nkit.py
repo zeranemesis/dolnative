@@ -17,7 +17,8 @@ from texts import T
 
 M32 = 0xFFFFFFFF
 BLOCK = 0x8000
-_KEEP, _SHIFTED = (int.from_bytes(w * (16 * 521), "big") for w in (b"\xff\x00\xff\xff", b"\x00\xff\x00\x00"))
+_MASKS = b"\xff\x00\xff\xff", b"\x00\xff\x00\x00"
+_KEEP, _SHIFTED = (int.from_bytes(m * (16 * 521), "big") for m in _MASKS)
 
 
 def is_nkit(path):
@@ -37,21 +38,28 @@ def padding_block(game, number, index):
             top = top >> 1 | s & 0x80000000
         w.append(top)
     w[16] ^= w[0] >> 9 ^ w[16] << 23 & M32
+    return padding(w, BLOCK)
+
+
+def padding(words, size):
+    """The generator's first bytes from its 17 first words (an RVZ image keeps these: rvz.py)."""
+    w = list(words)
     for i in range(1, 505):
         w.append(w[i - 1] << 23 & M32 ^ w[i] >> 9 ^ w[i + 15])
     # word n is then word n-521 ^ word n-32: 32 words at a time, in 16 integers of 32 words and one of 9
     raw = struct.pack(">521I", *w)
     n = [int.from_bytes(raw[i:i + 128], "big") for i in range(0, 2084, 128)]
-    low, out = (1 << 23 * 32) - 1, []
-    for turn in range(20):
+    low, out, whole = (1 << 23 * 32) - 1, [], -(-size // 2084)
+    for turn in range(3 + whole):
         n[0] ^= (n[15] & low) << 288 | n[16]
         for i in range(1, 16):
             n[i] ^= n[i - 1]
         n[16] ^= n[15] >> 23 * 32
         if turn >= 3:
             out += [x.to_bytes(128, "big") for x in n[:16]] + [n[16].to_bytes(36, "big")]
-    x = int.from_bytes(b"".join(out)[:16 * 2084], "big")
-    return (x & _KEEP | x >> 2 & _SHIFTED).to_bytes(16 * 2084, "big")[:BLOCK]
+    keep, shifted = (_KEEP, _SHIFTED) if whole == 16 else (int.from_bytes(m * (whole * 521), "big") for m in _MASKS)
+    x = int.from_bytes(b"".join(out), "big")
+    return (x & keep | x >> 2 & shifted).to_bytes(whole * 2084, "big")[:size]
 
 
 def restore(src, dst):

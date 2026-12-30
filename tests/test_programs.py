@@ -41,4 +41,13 @@ with tempfile.TemporaryDirectory() as d:
     assert {a: os.path.basename(n) for a, n in found.items()} == {where["other.dol"]: "other.dol", where["inner.tgc"]: "inner.tgc"}, found
     assert dolnative.program_dol(iso, where["other.dol"]) == other
     assert dolnative.program_dol(iso, where["inner.tgc"]) == inner
+    # names made while playing ("%s.dol"): each program of the disc
+    text = dol(b"exec %s.dol")
+    image[0x1000:0x1000 + 0x100 + 0x40] = text.ljust(0x140, b"\0")
+    with open(iso, "wb") as f:
+        f.write(image)
+    found = dolnative.other_programs(iso, disc.dol_bytes(iso))
+    assert sorted(os.path.basename(n) for n in found.values()) == ["other.dol", "unused.dol"], found
+assert dolnative.is_main("/sys/Main.dol", main, main)  # the same code again: built once
+assert not dolnative.is_main("other.dol", other, main) and not dolnative.is_main("inner.tgc", main, main)
 print("programs: OK")

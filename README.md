@@ -15,7 +15,7 @@ Rien à installer, aucune connaissance nécessaire :
 
 1. Téléchargez `dolnative-windows.zip` dans la [dernière version](https://github.com/zeranemesis/dolnative/releases/latest).
 2. Clic droit, « Extraire tout », puis ouvrez `dolnative.exe`.
-3. Choisissez le dossier où sont vos images de disque GameCube (`.iso`, `.gcm`, `.gcz`), puis un jeu.
+3. Choisissez le dossier où sont vos images de disque GameCube (`.iso`, `.gcm`, `.gcz`, `.rvz`), puis un jeu.
 
 La première fois, le jeu est traduit pour votre PC, ce qui prend de quelques minutes à une demi-heure. Ensuite il
 démarre tout de suite. dolnative ne fournit aucun jeu : il faut l'image d'un disque que vous possédez.
@@ -85,9 +85,11 @@ même décomp dont le DOL est dans `orig/<version>/sys`, à code identique.
 Un jeu traduit avec sa décomp sert ensuite de référence de noms pour les
 autres.
 
-Les images RVZ, WIA et GCZ sont converties une fois en ISO par le
-`DolphinTool.exe` de Dolphin (dans le PATH, `Program Files\Dolphin*` ou la
-variable `DOLPHINTOOL`), dans `%LOCALAPPDATA%\dolnative\discs`.
+Les images RVZ, WIA et GCZ sont converties une fois en ISO
+(`tools/rvz.py`, `tools/gcz.py`), dans `%LOCALAPPDATA%\dolnative\discs`. Avec
+un Python d'avant la 3.14, qui ne sait pas lire Zstandard, il faut son module
+`zstandard` ou le `DolphinTool.exe` de Dolphin (dans le PATH,
+`Program Files\Dolphin*` ou la variable `DOLPHINTOOL`).
 
 Il faut Windows, Python 3, LLVM (clang-cl), Visual Studio (SDK Windows),
 CMake et Ninja. Toute édition de Visual Studio avec les outils C++ x64
