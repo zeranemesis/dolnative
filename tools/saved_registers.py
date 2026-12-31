@@ -18,9 +18,10 @@ after a call only for those read there. The compiler then forgets the rest, such
 follows it. Which ones are read is looked up through all the functions, as hand-written code may hand over any of them:
 - needed: a path from a function's first line reads it before setting it, or calls a function that needs it;
 - wanted: some caller, after the call, may read it before setting it, or returns to one that does.
-A native needs the registers its source names, all the arguments' ones if it hands the context on. A call by address needs
-the arguments' registers, and what any function that no other names reads itself; what is read after such calls counts for
-all functions, and so do the registers of a result. But a flag so read counts only in the function that made the call, and a
+A native needs all the arguments' registers, whatever its source seems to read (it may do so in a macro, a function it hands
+the context to, a structure that holds it), and the others that its source names. A call by address needs the arguments'
+registers, and what any function that no other names reads itself; a jump by address, all that its function has; what is read
+after such calls counts for all functions, and so do the registers of a result. But a flag so read counts only in the function that made the call, and a
 copy of the whole condition register, but for known bits, counts for neither: compilers make one to give cr2 to cr4 back,
 the console's system to change threads or in its exception handlers, that never run here.
 
@@ -377,11 +378,9 @@ def read_natives(folder):
             body = with_macros(m[2], macros)
             if re.search(r"c->r\[(?:1[4-9]|2\d|3[01])\]|int i = 1[34]; i < 32|int i = 0; i < 32|\bask\(|ppc_ask\(", body):
                 found.add("g_" + m[1])
-            need = temps(body) & ~PLACE["ctr", 0] | (PLACE["ctr", 0] if "c->ctr" in body else 0)
+            need = ARGUMENTS | temps(body) & ~PLACE["ctr", 0] | (PLACE["ctr", 0] if "c->ctr" in body else 0)
             if re.search(r"c->(?:r|f|ps1)\[[^\]]*[^\]\d]", body):  # a register by its number
                 need |= TEMPS
-            if re.search(r"[(,]\s*c\s*[,)]|\*\s*c\b", body):  # the context handed on
-                need |= ARGUMENTS
             if "c->cr" in body or "c->xer" in body:
                 need |= FLAGS
             needs["g_" + m[1]] = needs.get("g_" + m[1], 0) | need
@@ -514,6 +513,8 @@ class Text:
             if l.hands:
                 after = self.after_call(i)
                 v = (after | after >> WIDTH & wanted) & (EVERYTHING if l.maybe else ~given(l.hands[0])) | sum_of(map(needed, l.hands))
+                if l.leaves and None in l.hands:  # a jump by address, that may lead further on in this very function: with all it has
+                    v = EVERYTHING
             elif l.ret or l.falls and i + 1 == len(blocks):
                 v = wanted
             gives.append(v & mine & (newer[i] | self.writes[i]))
@@ -822,8 +823,8 @@ def needed_flags(facts, natives=((), (), {})):
     for name, need, _, bare in facts:
         # (exception handlers never run: they work on registers that only the console has)
         needs[name] = need & ~FLAGS if name in UNSEEN or bare else need
-        if name.endswith("_orig") and name not in natives[1]:  # a native does it: the same arguments, however its source reads them
-            needs[name] &= ARGUMENTS
+        if name.endswith("_orig") and name not in natives[1]:  # never run: a native does it
+            needs[name] = ARGUMENTS
     named = {find(callee) for name, _, calls, _ in facts for callee, _ in calls if callee and callee != name}
     for name, _, calls, _ in facts:
         for callee, left in calls:

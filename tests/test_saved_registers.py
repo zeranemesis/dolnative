@@ -1,5 +1,7 @@
 """tools/saved_registers.py: which saved registers become C variables."""
+import glob
 import os
+import re
 import sys
 import tempfile
 
@@ -89,13 +91,76 @@ print("saved registers: ok")
 with tempfile.TemporaryDirectory() as folder:
     with open(os.path.join(folder, "a.c"), "w") as f:
         f.write("#define INNER(x) use(c->r[3], x)\n#define OUTER(x) do { \\\n    INNER(x); \\\n} while (0)\n"
-                "PPC_NATIVE(light) { OUTER((float)c->f[1].d); }\nPPC_NATIVE(other) { SHARED; }\nPPC_NATIVE(plain) { use(c->r[4]); }\n")
+                "PPC_NATIVE(light) { OUTER((float)c->f[1].d); }\nPPC_NATIVE(other) { SHARED; }\nPPC_NATIVE(plain) { use(c->r[4]); }\n"
+                "PPC_NATIVE(report) { Args a = {c, 4, 1}; format(c->r[3], &a); }\nPPC_NATIVE(odd) { use(c->r[11], c->cr); }\n")
     with open(os.path.join(folder, "a.h"), "w") as f:
-        f.write("#define SHARED use(c->r[5])\n")
+        f.write("#define SHARED use(c->r[12])\n")
     natives = read_natives(folder)
 P = saved_registers.PLACE
-assert natives[2] == {"g_light": P["r", 3] | P["f", 1], "g_other": P["r", 5], "g_plain": P["r", 4]}, natives[2]
-sets = small("sets", "c->r[3] = 0 + 1u;", "c->r[6] = 0 + 2u;", "c->lr = 0x80002004u; g_plain(c);", "c->r[3] = 0 + 0u;", "c->r[6] = 0 + 0u;")
-told = in_variables([sets, small("plain_orig", "c->r[4] = c->r[3];")], natives)[0][0]
-assert "c->r[3] = r_3; g_plain(c)" in told or "c->r[3] = r_3;" in told.split("g_plain(c)")[0], told
-assert "c->r[6] = r_6" not in told.split("g_plain(c)")[0], told
+A = saved_registers.ARGUMENTS
+assert natives[2] == {"g_light": A, "g_other": A | P["r", 12], "g_plain": A, "g_report": A, "g_odd": A | P["r", 11] | saved_registers.FLAGS}, natives[2]
+# OSReport takes its values from a structure that holds the context: whatever a native's source names, all its arguments are given,
+# with or without its translation (an empty OSReport reads none of them itself)
+for others in ([small("report_orig", "c->r[4] = c->r[3];")], [small("report_orig", "")], []):
+    sets = small("sets", "c->r[3] = 0 + 1u;", "c->r[6] = 0 + 2u;", "c->r[11] = 0 + 2u;", "c->lr = 0x80002004u; g_report(c);",
+                 "c->r[3] = 0 + 0u;", "c->r[6] = 0 + 0u;", "c->r[11] = 0 + 0u;")
+    told = in_variables([sets, *others], natives)[0][0].split("g_report(c)")[0]
+    assert "c->r[3] = r_3;" in told and "c->r[6] = r_6;" in told and "c->r[11] = r_11;" not in told, told
+
+# a jump by address may go on in a piece of this very function, that reads whatever it had: nothing stays behind in variables
+leaves = in_variables([small("leaves", "c->r[0] = 0 + 1u;", "c->f[0].d = c->f[1].d;", "cmp_u(c, 0, c->r[4], 0x2u);", "c->ctr = c->r[5];",
+                             "ppc_call_indirect(c, c->ctr); return;")])[0][0].split("ppc_call_indirect")[0]
+assert all(x in leaves for x in ("c->r[0] = r_0;", "c->f[0] = f_0;", "cr_set(c, 0, cr_0);", "c->ctr = ctr;")), leaves
+
+# the runtime's own natives, read another way: with the functions they hand the context to, whatever the name it has there. None
+# reads a register that the analysis does not know of (r0, r11, r12, f0, f9 to f13, ctr, the flags; r14 on: their caller's)
+runtime = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runtime")
+texts, shared, functions = {}, {}, {}
+for path in glob.glob(os.path.join(runtime, "**", "*.[ch]"), recursive=True):
+    with open(path, encoding="utf-8") as f:
+        texts[path] = re.sub(r"/\*.*?\*/|//[^\n]*", " ", f.read(), flags=re.S)
+    if path.endswith(".h"):
+        shared.update(saved_registers.MACRO.findall(texts[path]))
+for path, text in texts.items():
+    macros = {**shared, **dict(saved_registers.MACRO.findall(text))}
+    if "##_orig" not in text:
+        text = re.sub(r"PPC_NATIVE(?:_LATE)?\((\w+)\)", r"void g_\1(PPCContext* c)", text)
+    else:
+        text = re.sub(r"PPC_NATIVE(?:_LATE)?\((\w+)\)(?= *\{)", r"void g_\1(PPCContext* c)", text)
+    for m in re.finditer(r"^(?![#\s])[^\n;{}#=]*?\b(\w+)\(([^;{}]*)\)\s*\{", text, re.M):
+        deep, end = 1, m.end()
+        while deep and end < len(text):
+            deep += {"{": 1, "}": -1}.get(text[end], 0)
+            end += 1
+        if path.endswith("ppc.h") or m[1] in ("ppc_fatal", "ppc_watch_eval"):
+            continue  # (its registers are in the lines translated; the other two only print)
+        body = saved_registers.with_macros(text[m.end():end], macros)
+        functions.setdefault(m[1], []).append((body, "PPCContext" in m[2] or "GuestArgs" in m[2]))
+found, _, needs = read_natives(runtime)
+
+
+def looks(name, seen):
+    """what this function and those it hands the context to read of it, and whether by a number"""
+    got, callers_own, numbered = 0, False, False
+    for body, _ in functions[name]:
+        body = re.sub(r"\b\w+(?:->c)?->(?=(?:r|f|ps1)\[|ctr\b|cr\b|xer_ca\b)", "c->", body)
+        read = re.sub(r"c->(?:r|f|ps1)\[[^][]*\](?:\.[du])? = |c->(?:ctr|cr|xer_ca) = ", " = ", body)
+        got |= saved_registers.temps(read) | (saved_registers.FLAGS if re.search(r"c->(?:cr|xer_ca)\b", read) else 0)
+        callers_own |= any(int(n) >= 14 for n in re.findall(r"c->(?:r|f)\[(\d+)\]", read))
+        numbered |= bool(re.search(r"c->(?:r|f)\[i\]", read))
+        for other in set(re.findall(r"\b(\w+)\(", body)) - seen:
+            if any(with_context for _, with_context in functions.get(other, ())) and not other.startswith("g_"):
+                seen.add(other)
+                more = looks(other, seen)
+                got, callers_own, numbered = got | more[0], callers_own | more[1], numbered | more[2]
+    return got, callers_own, numbered
+
+
+count = 0
+for name in functions:
+    if name.startswith("g_"):
+        got, callers_own, numbered = looks(name, {name})
+        assert not got & ~needs.get(name, saved_registers.ARGUMENTS), name
+        assert not (callers_own or numbered) or name in found or needs[name] & saved_registers.TEMPS == saved_registers.TEMPS, name
+        count += 1
+assert count > 500, count
