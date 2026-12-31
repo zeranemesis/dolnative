@@ -85,6 +85,10 @@ clang-cl /nologo /O2 /fp:precise -Wno-unused-label -Wno-unused-parameter -D_CRT_
 if ($LASTEXITCODE) { exit 1 }
 & "$out\stack_copy.exe"
 if ($LASTEXITCODE) { exit 1 }
+clang-cl /nologo /O2 /fp:precise -D_CRT_SECURE_NO_WARNINGS "/I$root\runtime" "$root\tests\test_made_code.c" "$root\runtime\games\treyarch_vertex.c" "/Fe$out\made_code.exe" "/Fo$out\\"
+if ($LASTEXITCODE) { exit 1 }
+& "$out\made_code.exe"
+if ($LASTEXITCODE) { exit 1 }
 clang-cl /nologo /O2 -D_CRT_SECURE_NO_WARNINGS "/I$root\runtime" "$root\tests\test_rel_stale.c" "/Fe$out\rel_stale.exe" "/Fo$out\\"
 if ($LASTEXITCODE) { exit 1 }
 & "$out\rel_stale.exe"
