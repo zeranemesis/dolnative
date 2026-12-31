@@ -55,7 +55,7 @@ static void guard(uint32_t n, uint32_t stack) {
 static void* first;
 static void WINAPI elsewhere(void* p) {
     for (;;) {
-        guard((uint32_t)(uintptr_t)p, 0x80170000u);
+        guard((uint32_t)(uintptr_t)p, 0x80900000u);
         SwitchToFiber(first);
     }
 }
@@ -81,9 +81,9 @@ int main(void) {
     if (ld32(task(3) + 8) != 25) failed++, puts("FAIL  a script after the others");
     /* throws, from more stacks than are remembered, and from the same stack on another fiber */
     void* other = CreateFiber(1u << 16, elsewhere, (void*)40);
-    for (uint32_t i = 0; i < 6000; i++) {
-        guard(i & 3, 0x80170000u - 8 * (i % 5000));
-        if (i % 1000 == 0) SwitchToFiber(other), guard(9, 0x80170000u);
+    for (uint32_t i = 0; i < 80000; i++) {
+        guard(i & 3, 0x80900000u - 8 * (i % 70000));
+        if (i % 1000 == 0) SwitchToFiber(other), guard(9, 0x80900000u);
     }
     if (!failed) puts("stack copy: 300 scripts wait and go on, throws land OK");
     return failed != 0;
