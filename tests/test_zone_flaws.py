@@ -60,6 +60,17 @@ class Flaws(unittest.TestCase):
         fade = [self.scene // k for k in (1, 2, 4, 8)]
         self.assertEqual(self.flaws(self.scene, fade), "")
 
+    def test_loading_screen(self):
+        loading = np.zeros((30, 40), np.float32)
+        loading[23:27, 21:37] = 200
+        level = [np.random.default_rng(k).uniform(0, 255, (30, 40)).astype(np.float32) for k in range(4)]
+        passing = [(0, level[3]), (0, loading), (1, level[0]), (1, loading)]
+        finals = {0: level[0], 1: level[1], 2: loading}
+        self.assertTrue(tour.passing_by(2, finals[2], finals, passing))  # never left
+        self.assertFalse(tour.passing_by(1, finals[1], finals, passing))
+        self.assertFalse(tour.passing_by(3, level[0], finals, passing))  # what zone 1 was leaving is no loading screen
+        self.assertFalse(tour.passing_by(1, loading, {1: loading}, [(1, loading)]))  # its own alone proves nothing
+
 
 if __name__ == "__main__":
     unittest.main()
