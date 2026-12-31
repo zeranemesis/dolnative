@@ -1,5 +1,6 @@
 # Bomberman Generation (GBGP7D)
-# Vu : cartes 1110 a 6510 (zones 0 a 36). 6610 reste sur "Loading..." et la suite de la liste echoue apres elle : --to 36
+# Pas de carte 6610 : le fichier existe, mais c'est la seule carte de l'aventure sans point de depart (0 a la position 8 du .mdt),
+# aucune autre n'y mene et la victoire en 6510 lance le generique (80108560, programme 24). S'y rendre reste sur "Loading...".
 # 8035B0D4 = programme suivant (numeros ecrits dans /sys/system.ini : 1 titre, 12 combat demo, 22 jeu normal...)
 # 800FF3C4(carte, point) = MAP JUMP du menu de debogage ; 8035BF78 = carte chargee
 mash32 8035B0D4 1 60 start 6/a 6
@@ -123,9 +124,6 @@ until32 8035BF78 0x6410
 zone Carte 6510 (monde 6)
 call 800FF3C4 0x6510 0
 until32 8035BF78 0x6510
-zone Carte 6610 (monde 6)
-call 800FF3C4 0x6610 0
-until32 8035BF78 0x6610
 zone Carte 7110 (ouverture)
 call 800FF3C4 0x7110 0
 until32 8035BF78 0x7110
@@ -133,6 +131,7 @@ zone Carte 8110 (debut d'une nouvelle partie)
 call 800FF3C4 0x8110 0
 until32 8035BF78 0x8110
 zone Combat demo 1 (carte b110)
+#neuf
 set32 8035B0D4 1
 set32 8035BF14 7
 wait 600
@@ -233,7 +232,7 @@ free
 until32 8030BD50 3
 until32 8030BD54 0
 zone Combat demo 12 (carte b510)
-mash32 8035B0D4 1 60 start 6
+mash32 8035B0D4 1 60 start 6/left 4/a 6
 wait 600
 set32 8035BE24 11
 hold32 8035B0D4 12
@@ -241,114 +240,123 @@ mash32 80304370 6 90 start 6
 free
 until32 8030BD50 4
 until32 8030BD54 0
-# les programmes ci-dessous : la sortie de chacun est A TROUVER EN JEU, un essai par lancement (DOLN_ZONES_FROM) au besoin
+# les programmes ci-dessous partent du titre ; ceux marques "#neuf", sur un jeu relance : on ne sort pas de tous par les memes touches
 zone Mini-jeu de combat (b610) (programme 31)
-mash32 8035B0D4 1 60 start 6
+mash32 8035B0D4 1 60 start 6/left 4/a 6
 wait 600
 hold32 8035B0D4 31
 press start
-wait 60
-press a
-wait 60
+wait 120
 press start
 wait 240
 free
 zone Combat de Charaboms (programme 40)
+#neuf
+mash32 8035B0D4 1 60 start 6/left 4/a 6
+wait 600
 hold32 8035B0D4 40
 press start
-wait 60
-press a
-wait 60
+wait 120
 press start
 wait 240
 free
 zone Fusion de Charaboms (programme 41)
+#neuf
+mash32 8035B0D4 1 60 start 6/left 4/a 6
+wait 600
 hold32 8035B0D4 41
 press start
-wait 60
-press a
-wait 60
+wait 120
 press start
 wait 240
 free
 zone Fusion de bombes (programme 42)
+#neuf
+mash32 8035B0D4 1 60 start 6/left 4/a 6
+wait 600
 hold32 8035B0D4 42
 press start
-wait 60
-press a
-wait 60
+wait 120
 press start
 wait 240
 free
 zone Mini-jeu 1 (a110) (programme 50)
+#neuf
+mash32 8035B0D4 1 60 start 6/left 4/a 6
+wait 600
 hold32 8035B0D4 50
 press start
-wait 60
-press a
-wait 60
+wait 120
 press start
 wait 240
 free
 zone Mini-jeu 2 (a210) (programme 51)
+#neuf
+mash32 8035B0D4 1 60 start 6/left 4/a 6
+wait 600
 hold32 8035B0D4 51
 press start
-wait 60
-press a
-wait 60
+wait 120
 press start
 wait 240
 free
 zone Mini-jeu 3 (a310) (programme 52)
+#neuf
+mash32 8035B0D4 1 60 start 6/left 4/a 6
+wait 600
 hold32 8035B0D4 52
 press start
-wait 60
-press a
-wait 60
+wait 120
 press start
 wait 240
 free
 zone Mini-jeu 4 (a410) (programme 53)
+#neuf
+mash32 8035B0D4 1 60 start 6/left 4/a 6
+wait 600
 hold32 8035B0D4 53
 press start
-wait 60
-press a
-wait 60
+wait 120
 press start
 wait 240
 free
 zone Menu des mini-jeux (programme 58)
+#neuf
+mash32 8035B0D4 1 60 start 6/left 4/a 6
+wait 600
 hold32 8035B0D4 58
 press start
-wait 60
-press a
-wait 60
+wait 120
 press start
 wait 240
 free
 zone Menu principal (programme 20)
+#neuf
+mash32 8035B0D4 1 60 start 6/left 4/a 6
+wait 600
 hold32 8035B0D4 20
 press start
-wait 60
-press a
-wait 60
+wait 120
 press start
 wait 240
 free
 zone Choix du monde (programme 21)
+#neuf
+mash32 8035B0D4 1 60 start 6/left 4/a 6
+wait 600
 hold32 8035B0D4 21
 press start
-wait 60
-press a
-wait 60
+wait 120
 press start
 wait 240
 free
 zone Generique (programme 24)
+#neuf
+mash32 8035B0D4 1 60 start 6/left 4/a 6
+wait 600
 hold32 8035B0D4 24
 press start
-wait 60
-press a
-wait 60
+wait 120
 press start
 wait 240
 free
