@@ -113,6 +113,12 @@ if (Test-Path "$root\extern\aurora\lib\gfx\copy_history.hpp") { # the patch is a
     & "$out\copy_history.exe"
     if ($LASTEXITCODE) { exit 1 }
 }
+if (Test-Path "$root\extern\aurora\lib\gfx\copy_tiles.hpp") {
+    clang-cl /nologo /std:c++20 /EHsc /O2 /utf-8 "$root\tests\test_copy_tiles.cpp" "/Fe$out\copy_tiles.exe" "/Fo$out\\"
+    if ($LASTEXITCODE) { exit 1 }
+    & "$out\copy_tiles.exe"
+    if ($LASTEXITCODE) { exit 1 }
+}
 if (Test-Path "$root\extern\aurora\lib\gfx\copy_encode.hpp") {
     clang-cl /nologo /std:c++20 /EHsc /O2 /utf-8 -DTARGET_PC "/I$root\extern\aurora\include" "$root\tests\test_copy_encode.cpp" "/Fe$out\copy_encode.exe" "/Fo$out\\"
     if ($LASTEXITCODE) { exit 1 }

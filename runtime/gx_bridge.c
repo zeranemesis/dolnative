@@ -954,6 +954,7 @@ PPC_NATIVE(GXCopyTex) { copy_tex_to(c->r[3], (GXBool)c->r[4]); }
 /* GXCopyTex as the GPU gets it: BP 0x49 (source), 0x4A (size - 1), 0x52 (the command). Sets the copy up, returns whether
    it clears. The format: bit 3 its high bit, bits 4-6 the rest; bit 15 intensity (I4-IA8), else a copy format or, from a
    depth buffer, a Z one */
+extern void GXSetTexCopyStride(u32 bytes); /* Aurora: for the next copy only */
 static GXBool raw_copy_setup(uint32_t src, uint32_t size, uint32_t pix_fmt, uint32_t val) {
     uint32_t pe = (val >> 4 & 7) | (val >> 3 & 1) << 3, fmt;
     if (val & 0x8000 && pe < 4) fmt = pe;
@@ -1512,6 +1513,7 @@ void ppc_gx_pipe(uint32_t a, uint64_t v, int size) {
             GXCopyDisp(ppc_host(cp_dst | 0x80000000u), (GXBool)(val >> 11 & 1));
             vi_copied_disp_clear((int)(val >> 11 & 1)); /* the bytes still go to the pipe after: Aurora leaves register 0x52 alone */
         } else if (reg == 0x52 && !(val & 0x4000) && cp_dst) { /* GXCopyTex inlined, the same way */
+            GXSetTexCopyStride(cp_stride << 5);
             copy_tex = 1 + raw_copy_setup(cp_src, cp_size, pix_fmt, val); /* after the write reaches the pipe: the copy drains it */
         }
     }
