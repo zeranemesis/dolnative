@@ -40,12 +40,15 @@ regardés, surtout par des contrôles automatiques. Les défauts connus restants
   Sonic Riders, Sonic Mega Collection (son), Soulcalibur II, Viewtiful Joe 1, 2 et Red Hot Rumble, Spyro: A Hero's Tail,
   The Legend of Spyro: A New Beginning, Dragon Ball Z: Sagas, Crazy Taxi, Street Hoops, Street Racing Syndicate, Space
   Raiders, Ace Golf, Capcom vs. SNK 2 EO (menus et combat ; bords prolongés sur les menus en 16:9). Bomberman
-  Generation (les cartes des six mondes, sauf la dernière qui reste sur « Loading » ; ni les combats ni les mini-jeux).
-  Les éditions américaines de Mario Party 4 et 5 ont aussi été parcourues.
+  Generation (les cartes des six mondes, les combats de démonstration et les mini-jeux ; un combat à quatre joué en
+  entier). Les éditions américaines de Mario Party 4 et 5 ont aussi été parcourues, et une partie normale y a été
+  commencée depuis le menu (trois tours de plateau et trois mini-jeux chacune).
 - **Joués sur leur début, pas encore parcourus en entier :** Pikmin 1 et 2 (plusieurs zones), Animal Crossing (jusqu'au
   village), Pokémon XD (jusqu'au premier combat ; petits défauts en 16:9), Billy Hatcher, Harry Potter, Astérix &
-  Obélix XXL (deux arrêts d'une seconde), Chibi-Robo! (début du tutoriel), Call of
-  Duty: Finest Hour (disque français, début de la première mission, sans combat).
+  Obélix XXL (deux arrêts d'une seconde), Chibi-Robo! (jusqu'au matin du deuxième jour,
+  sauvegarde et reprise comprises), Call of Duty: Finest Hour (disque français, assaut de la première
+  mission jusqu'au bombardement, sans avoir encore tiré ; image très sombre, que le jeu demande de compenser en
+  réglant l'écran).
 - **Démarrent, pas encore parcourus en entier :** Baten Kaitos, Skies of Arcadia, Harvest Moon, Donkey Konga 1 à 3, Super
   Monkey Ball 1, 2 et Adventure, Mario Superstar Baseball, Crash Nitro Kart, SSX Tricky, 3 et On Tour, Spider-Man 1 et 2,
   Pac-Man World 2 et 3, Puyo Pop Fever, Bomberman Jetters et Land 2, Dragon Ball Z: Budokai 1 et 2,

@@ -1305,6 +1305,7 @@ def load_rels(iso, config, img, funcs, used, saved=None):
     import disc
     import fsys
     import rarc
+    import u8
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(config)))) if config else None
     files = disc.list_files(iso)
     on_disc = {f.lower(): f for f in files}
@@ -1334,6 +1335,12 @@ def load_rels(iso, config, img, funcs, used, saved=None):
                         if data not in fsys_rels.values():  # the same module in several archives
                             fsys_rels[f"{f}:{name}"] = data
         listed += [{"object": k, "auto": True, "data": v} for k, v in fsys_rels.items()]
+        with open(iso, "rb") as fh:  # the SDK's archives, whatever their name (Chibi-Robo's files/qp.bin), told by their magic
+            for f in files:
+                def read(o, k, base=files[f][0]):
+                    fh.seek(base + o)
+                    return fh.read(k)
+                listed += [{"object": f"{f}:{name}", "auto": True, "data": data} for name, data in u8.rels(read)]
         with open(iso, "rb") as fh:  # Sonic Adventure 2's Chao: modules in SEGA's compression, known by their header
             for f in files:
                 if not f.lower().endswith(".prs"):
@@ -1373,7 +1380,9 @@ def load_rels(iso, config, img, funcs, used, saved=None):
         for n in sorted(os.listdir(saved)):
             if n.lower().endswith(".rel"):
                 with open(os.path.join(saved, n), "rb") as fh:
-                    listed.append({"object": f"saved:{n[:-4]}", "auto": True, "data": fh.read()})
+                    data = fh.read()
+                if all(m.get("data") != data for m in listed):  # saved before this program knew where the disc has it
+                    listed.append({"object": f"saved:{n[:-4]}", "auto": True, "data": data})
     seen_ids = set()
     for m in listed:
         # "files/dll/x.rel" or "orig/<version>/files/dll/x.rel"; disc names are case-insensitive like the DVD API
@@ -1417,7 +1426,7 @@ def load_rels(iso, config, img, funcs, used, saved=None):
                 raise SystemExit(f"{m['object']}: not a REL")
             print(f"warning: {m['object']} is not a REL", file=sys.stderr)  # SADX has such files
             continue
-        rel["name"] = m["object"].split(":")[-1] if "data" in m else \
+        rel["name"] = os.path.basename(m["object"].split(":")[-1]) if "data" in m else \
             os.path.basename(m["object"]).split(".")[0] if not m.get("camelot") else \
             "cam_" + m["object"].split("files/", 1)[-1].replace("/", "_")
         rel["conf"] = m
