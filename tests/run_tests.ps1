@@ -47,6 +47,8 @@ python -B "$root\tests\test_rel_modules.py"
 if ($LASTEXITCODE) { exit 1 }
 python -B "$root\tests\test_saved_registers.py"
 if ($LASTEXITCODE) { exit 1 }
+python "$root\tests\test_waits.py"
+if ($LASTEXITCODE) { exit 1 }
 python "$root\tests\test_pipe.py"
 if ($LASTEXITCODE) { exit 1 }
 python -B "$root\tests\test_flags.py" $out

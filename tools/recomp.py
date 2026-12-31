@@ -1044,7 +1044,7 @@ class Recompiler:
         each pass the same as the one before. Such a loop ends only when an interrupt writes what it reads.
         constants: it may also store what never changes (Pokemon Colosseum's ARAM read clears its request's flag while it
         waits for it); such a loop may end by itself after a pass or two, so poll() does not make it wait."""
-        if not (fn.addr <= target <= addr and addr - target <= 64):
+        if not (fn.addr <= target <= addr and addr - target <= 64 and self.comes_back(target, addr)):
             return False
         written, live, loads = set(), set(), False
         stored, known = set(), set()  # registers stored; those that hold a constant here, whatever the way taken
@@ -1106,6 +1106,28 @@ class Recompiler:
             if op in (14, 15) and not ra:
                 known.add(d)
         return loads and not (live | stored) & written
+
+    def comes_back(self, target, addr):
+        """True when the code from target reaches the branch back at addr without leaving the two: a loop. A branch back to
+        an end that a function shares ("return 0" laid out before the loop that finds the difference) is none: each of
+        Call of Duty 2: Big Red One's string comparisons slept a millisecond there, and two missions never ended loading"""
+        seen, todo = set(), [target]
+        while todo:
+            a = todo.pop()
+            if a == addr:
+                return True
+            if a in seen or not target <= a < addr:
+                continue
+            seen.add(a)
+            w = self.img.word(a)
+            if w is None:
+                continue
+            op, always = w >> 26, (w >> 21) & 0x14 == 0x14
+            if op in (16, 18) and not w & 1:
+                todo.append(self.branch_target(a, w))
+            if w & 1 or not (op == 18 or op == 16 and always or op == 19 and always and (w >> 1) & 0x3FF in (16, 528)):
+                todo.append(a + 4)
+        return False
 
     def is_getter(self, f):
         """a few loads and a return (OSGetCurrentThread-like)"""
