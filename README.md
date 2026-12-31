@@ -45,8 +45,8 @@ regardés, surtout par des contrôles automatiques. Les défauts connus restants
   commencée depuis le menu (trois tours de plateau et trois mini-jeux chacune).
 - **Joués sur leur début, pas encore parcourus en entier :** Pikmin 1 et 2 (plusieurs zones), Animal Crossing (jusqu'au
   village), Pokémon XD (jusqu'au premier combat ; petits défauts en 16:9), Billy Hatcher, Harry Potter, Astérix &
-  Obélix XXL (deux arrêts d'une seconde), Chibi-Robo! (jusqu'à la première nuit
-  dans le salon, sauvegarde et reprise comprises), Call of Duty: Finest Hour (disque français, assaut de la première
+  Obélix XXL (deux arrêts d'une seconde), Chibi-Robo! (jusqu'au matin du deuxième jour,
+  sauvegarde et reprise comprises), Call of Duty: Finest Hour (disque français, assaut de la première
   mission jusqu'au bombardement, sans avoir encore tiré ; image très sombre, que le jeu demande de compenser en
   réglant l'écran).
 - **Démarrent, pas encore parcourus en entier :** Baten Kaitos, Skies of Arcadia, Harvest Moon, Donkey Konga 1 à 3, Super
