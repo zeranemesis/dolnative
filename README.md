@@ -48,15 +48,15 @@ regardés, surtout par des contrôles automatiques. Les défauts connus restants
   Obélix XXL (deux arrêts d'une seconde), Chibi-Robo! (jusqu'au matin du deuxième jour,
   sauvegarde et reprise comprises), Call of Duty: Finest Hour (disque français, assaut de la première
   mission jusqu'au bombardement, sans avoir encore tiré ; image très sombre, que le jeu demande de compenser en
-  réglant l'écran).
+  réglant l'écran), Call of Duty 2: Big Red One (disque européen, les premières minutes de chacune des quatorze missions ;
+  aucune jouée jusqu'au bout, ni l'enchaînement de l'une à l'autre).
 - **Démarrent, pas encore parcourus en entier :** Baten Kaitos, Skies of Arcadia, Harvest Moon, Donkey Konga 1 à 3, Super
   Monkey Ball 1, 2 et Adventure, Mario Superstar Baseball, Crash Nitro Kart, SSX Tricky, 3 et On Tour, Spider-Man 1 et 2,
   Pac-Man World 2 et 3, Puyo Pop Fever, Bomberman Jetters et Land 2, Dragon Ball Z: Budokai 1 et 2,
   Sonic Gems Collection, et d'autres.
 - **En partie :** The Legend of Zelda: Collector's Edition (les deux Zelda de la NES, l'essai de Wind Waker et les films ;
   pas Ocarina of Time ni Majora's Mask).
-- **Ne marchent pas encore :** Super Mario Sunshine américain, Doshin the Giant, Call of Duty 2: Big Red One (films et
-  chargement des missions, puis arrêt au moment de commencer à jouer).
+- **Ne marchent pas encore :** Super Mario Sunshine américain, Doshin the Giant.
 
 Les éditions essayées sont surtout européennes. Une autre édition du même jeu peut ne pas démarrer.
 Les jeux sur deux disques ne peuvent pas encore changer de disque pendant la partie.
