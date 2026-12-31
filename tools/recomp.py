@@ -480,7 +480,10 @@ class Recompiler:
                     cases = " ".join(f"case 0x{t:08X}u: goto L_{t:08X};" for t in fn.jump_targets)
                     fn.labels.update(fn.jump_targets)
                     body = f"switch (c->ctr) {{ {cases} default: ppc_call_indirect(c, c->ctr);{self.resume(fn)} return; }}"
-                elif (saves := self.stack_switch(fn)) is not None:
+                elif (saves := self.stack_switch(fn)) is not None and getattr(fn, "catch_pads", None):
+                    # GCC's __sjthrow: it lands in a function that called this one, which it lets catch its own throws too
+                    body = "c->lr = c->ctr; ppc_catch_jump(c); return;"
+                elif saves is not None:
                     fn.stack_switch = True
                     body = f"ppc_stack_jump(c, c->ctr, {int(saves)}, entry_sp, entry_lr); return;"
                 else:
@@ -1044,7 +1047,7 @@ class Recompiler:
         each pass the same as the one before. Such a loop ends only when an interrupt writes what it reads.
         constants: it may also store what never changes (Pokemon Colosseum's ARAM read clears its request's flag while it
         waits for it); such a loop may end by itself after a pass or two, so poll() does not make it wait."""
-        if not (fn.addr <= target <= addr and addr - target <= 64):
+        if not (fn.addr <= target <= addr and addr - target <= 64 and self.comes_back(target, addr)):
             return False
         written, live, loads = set(), set(), False
         stored, known = set(), set()  # registers stored; those that hold a constant here, whatever the way taken
@@ -1106,6 +1109,28 @@ class Recompiler:
             if op in (14, 15) and not ra:
                 known.add(d)
         return loads and not (live | stored) & written
+
+    def comes_back(self, target, addr):
+        """True when the code from target reaches the branch back at addr without leaving the two: a loop. A branch back to
+        an end that a function shares ("return 0" laid out before the loop that finds the difference) is none: each of
+        Call of Duty 2: Big Red One's string comparisons slept a millisecond there, and two missions never ended loading"""
+        seen, todo = set(), [target]
+        while todo:
+            a = todo.pop()
+            if a == addr:
+                return True
+            if a in seen or not target <= a < addr:
+                continue
+            seen.add(a)
+            w = self.img.word(a)
+            if w is None:
+                continue
+            op, always = w >> 26, (w >> 21) & 0x14 == 0x14
+            if op in (16, 18) and not w & 1:
+                todo.append(self.branch_target(a, w))
+            if w & 1 or not (op == 18 or op == 16 and always or op == 19 and always and (w >> 1) & 0x3FF in (16, 528)):
+                todo.append(a + 4)
+        return False
 
     def is_getter(self, f):
         """a few loads and a return (OSGetCurrentThread-like)"""
@@ -2028,6 +2053,37 @@ def catch_pads(img, funcs):
     return out
 
 
+def landing_pads(words, base):
+    """Where a throw lands in a function of GCC's older C++ (exceptions by setjmp and longjmp: Call of Duty 2: Big Red One).
+    Before what may throw, it keeps four words: its r31, the address to land on, its back chain, its stack pointer (lis,
+    addi rN / stw rN,4(rB) ... stw r1,12(rB)); __sjthrow puts r31 and r1 back and jumps there."""
+    out, high, low = set(), {}, {}
+    for i, w in enumerate(words):
+        op, t, a = w >> 26, w >> 21 & 31, w >> 16 & 31
+        if op == 36 and w & 0xFFFF == 4 and t in low and base < low[t] < base + 4 * len(words) and not low[t] & 3 \
+                and 0x9020000C | a << 16 in words[i + 1:i + 12]:
+            out.add(low[t])
+        if op == 15 and not a:
+            high[t] = (w & 0xFFFF) << 16
+            low.pop(t, None)
+        elif op == 14 and a in high:
+            low[t] = (high[a] + s16(w & 0xFFFF)) & 0xFFFFFFFF
+            if t != a:
+                high.pop(t, None)
+        elif op in (14, 32, 33, 34, 35, 40, 41, 42, 43, 7, 8, 12, 13):
+            high.pop(t, None), low.pop(t, None)
+        elif op in (10, 11) or 36 <= op <= 39 or 44 <= op <= 55:
+            pass
+        elif op in (16, 18):
+            if w & 1:
+                for r in (0, *range(3, 13)):
+                    high.pop(r, None), low.pop(r, None)
+        else:
+            for r in (t, a):
+                high.pop(r, None), low.pop(r, None)
+    return out
+
+
 def read_natives(directory):
     names = set()
     for root, _, files in os.walk(directory):
@@ -2242,6 +2298,10 @@ def main():
                 f.native, f.cname = False, f.cname + "_game"
     pads = catch_pads(img, funcs)
     for f in funcs:
+        if not f.native and not f.module:
+            words = [img.word(a) for a in range(f.addr, f.end, 4)]
+            if None not in words and (land := landing_pads(words, f.addr)):
+                pads.setdefault(f.addr, set()).update(land)
         if f.addr in pads:
             f.catch_pads = sorted(p for p in pads[f.addr] if f.addr <= p < f.end)
             f.labels.update(f.catch_pads)
