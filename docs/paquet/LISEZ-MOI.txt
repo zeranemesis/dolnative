@@ -18,8 +18,8 @@ COMMENT JOUER
      quand même ». Le programme n'est pas signé (cela coûte cher), c'est la seule raison.
   3. Choisissez le dossier où sont vos images de disque (elles peuvent être chacune dans son sous-dossier).
   4. Choisissez un jeu, puis Entrée (ou A à la manette).
-     La première fois, le jeu est traduit pour votre PC : comptez de quelques minutes à une demi-heure selon le jeu
-     et le processeur. Laissez faire. Les fois suivantes, il démarre tout de suite.
+     La première fois, le jeu est traduit pour votre PC : souvent moins d'une minute sur un PC récent, quelques minutes
+     ou plus sur un petit. Laissez faire. Les fois suivantes, il démarre tout de suite.
 
 LES TOUCHES EN JEU
   Manette : branchez-la avant de lancer le jeu, elle est reconnue (Xbox, PlayStation, Switch…).
@@ -63,8 +63,8 @@ HOW TO PLAY
      expensive), which is the only reason.
   3. Choose the folder that holds your disc images (each may be in a subfolder of its own).
   4. Choose a game, then Enter (or A on a controller).
-     The first time, the game is translated for your PC: from a few minutes to half an hour, depending on the game and
-     the processor. Let it work. After that it starts at once.
+     The first time, the game is translated for your PC: often under a minute on a recent PC, a few minutes or more on a
+     small one. Let it work. After that it starts at once.
 
 GOOD TO KNOW
   - This is a test version. Not every game works well yet: the list is on the project's page.

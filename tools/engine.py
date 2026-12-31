@@ -34,20 +34,23 @@ DATA = "ppc_sprs ppc_rel_bases ppc_late ppc_catch_pc ppc_last_native ppc_efb ppc
 
 
 # A compiler or a linker that crashed, not one that found an error: a busy PC does it now and then (0xC0000005 in clang-cl and
-# in lld-link), and the same command then passes. It is run once more.
+# in lld-link), and the same command then passes. A worn processor does it more often, twice in a row at times: up to three tries.
 CRASHED = re.compile(r"PLEASE submit a bug report|Access violation|Exception Code: 0x|command failed due to signal|0xC00000", re.I)
+TRIES = 3
 
 
 def run_tool(cmd, cache=None):
-    """(its exit code, what it said), after a second try if it crashed, without the files it was then writing in its cache"""
+    """(its exit code, what it said), tried again if it crashed (or failed without a word: an error says what it is), without the
+    files it was then writing in its cache"""
     said = ""
-    for again in (False, True):
+    for again in range(TRIES):
         if again and cache:
             shutil.rmtree(cache, ignore_errors=True)
         r = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
         said += r.stdout + r.stderr
-        if not r.returncode or not (r.returncode & 0xC0000000 or CRASHED.search(r.stdout + r.stderr)):
+        if not r.returncode or not (r.returncode & 0xC0000000 or not (r.stdout + r.stderr).strip() or CRASHED.search(r.stdout + r.stderr)):
             break
+        said += f"(code {r.returncode & 0xFFFFFFFF:X}, try {again + 1} of {TRIES})\n"
     return r.returncode, said
 
 
@@ -208,9 +211,10 @@ def compile_game(engine, cpu, gen, game, llvm, log, jobs):
     flags = ["/nologo", "/c", "/O2", "/GS-", "/fp:precise", "/clang:-ffp-contract=off", "-flto=thin", "-Wno-everything", "-nostdlibinc",
              "/DDOLN_GAME", "/DDOLN_FAST_MEM", "/DTARGET_PC", "/DAURORA", "/DAURORA_ENABLE_GX", "/DNDEBUG"]
     flags += {"sse2": [], "avx2": ["-mavx2", "-mfma"]}[cpu]
-    flags += [f"/I{os.path.join(ROOT, *p)}" for p in (("tools", "include"), ("runtime",), ("extern", "aurora", "include"))]
     clang, link = os.path.join(llvm, "clang-cl.exe"), os.path.join(llvm, "lld-link.exe")
-    stamp = hashlib.sha1("\n".join(flags).encode())
+    made_by = [l for l in subprocess.run([clang, "--version"], capture_output=True, text=True, errors="replace").stdout.split("\n") if "version" in l]
+    stamp = hashlib.sha1("\n".join(flags + made_by).encode())  # (without the folders: dolnative may be put in another at each version)
+    flags += [f"/I{os.path.join(ROOT, *p)}" for p in (("tools", "include"), ("runtime",), ("extern", "aurora", "include"))]
     for f in ("ppc.h", "engine_game.h", "static_dl.h", "ea_sounds.h", "gx_bridge.h"):
         stamp.update(only_code(open(os.path.join(ROOT, "runtime", f), encoding="utf-8").read()).encode())
     funcs = open(os.path.join(gen, "funcs.h"), "rb").read()
@@ -226,6 +230,9 @@ def compile_game(engine, cpu, gen, game, llvm, log, jobs):
         # the same program on another disc (Call of Duty 2 of France and of Europe) has the same C: compiled once for both
         for twin in glob.glob(os.path.join(glob.escape(os.path.dirname(game)), "*" + game[-12:], "obj", os.path.basename(to))):
             with contextlib.suppress(OSError):
+                with open(twin, "rb") as f:
+                    if not any(f.read(64)):  # emptied by a stop of the PC (drop_torn)
+                        continue
                 shutil.copy2(twin, to + ".part")
                 os.replace(to + ".part", to)
                 return to, ""
@@ -254,20 +261,23 @@ def compile_game(engine, cpu, gen, game, llvm, log, jobs):
             f.write("\n".join(f'"{o}"' for o in objs))
         # a new version of dolnative that changes nothing of this game: neither compiled nor linked again
         lib = os.path.join(engine, "engine.lib")
-        linked, made = os.path.join(obj, "linked.txt"), hashlib.sha1(open(lib, "rb").read() + "\n".join(map(os.path.basename, objs)).encode()).hexdigest()
-        if os.path.exists(os.path.join(game, "game.dll")) and os.path.exists(linked) and open(linked).read() == made:
+        options = ["/nologo", "/dll", "/nodefaultlib", "/entry:DllMain", "/opt:ref", "/noimplib"]
+        linked, dll = os.path.join(obj, "linked.txt"), os.path.join(game, "game.dll")
+        made = hashlib.sha1(open(lib, "rb").read() + "\n".join(options + made_by + [os.path.basename(o) for o in objs]).encode()).hexdigest()
+        # (the game.dll that was made then, whole: not another version's, nor one emptied by a stop of the PC)
+        if os.path.exists(dll) and os.path.exists(linked) and open(linked).read() == f"{made} {hashlib.sha1(open(dll, 'rb').read()).hexdigest()}":
             return None
         with contextlib.suppress(OSError):
             os.remove(linked)
         with whole_cache(os.path.join(obj, "lto")):
-            code, said = run_tool([link, "/nologo", "/dll", "/nodefaultlib", "/entry:DllMain", "/opt:ref", f"/opt:lldltojobs={pc.link_jobs(pc.processors(), pc.memory()[0])}",
+            code, said = run_tool([link, *options, f"/opt:lldltojobs={pc.link_jobs(pc.processors(), pc.memory()[0])}",
                                    f"/lldltocache:{os.path.join(obj, 'lto')}", f"/out:{os.path.join(game, 'game.dll.new')}",
-                                   "/noimplib", f"@{answers}", lib], os.path.join(obj, "lto"))
+                                   f"@{answers}", lib], os.path.join(obj, "lto"))
             out.write(said)
             if code:
                 sys.exit(f"link failed: see {log}")
     with open(linked + ".new", "w") as f:
-        f.write(made)
+        f.write(f"{made} {hashlib.sha1(open(dll + '.new', 'rb').read()).hexdigest()}")
     return os.path.join(game, "game.dll.new")
 
 

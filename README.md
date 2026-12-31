@@ -17,8 +17,8 @@ Rien à installer, aucune connaissance nécessaire :
 2. Clic droit, « Extraire tout », puis ouvrez `dolnative.exe`.
 3. Choisissez le dossier où sont vos images de disque GameCube (`.iso`, `.gcm`, `.gcz`, `.rvz`), puis un jeu.
 
-La première fois, le jeu est traduit pour votre PC, ce qui prend de quelques minutes à une demi-heure. Ensuite il
-démarre tout de suite. dolnative ne fournit aucun jeu : il faut l'image d'un disque que vous possédez.
+La première fois, le jeu est traduit pour votre PC : souvent moins d'une minute sur un PC récent, quelques minutes ou plus
+sur un petit. Ensuite il démarre tout de suite. dolnative ne fournit aucun jeu : il faut l'image d'un disque que vous possédez.
 Le fichier `LISEZ-MOI.txt` du paquet explique le reste.
 
 *English: download `dolnative-windows.zip` from the [latest release](https://github.com/zeranemesis/dolnative/releases/latest),

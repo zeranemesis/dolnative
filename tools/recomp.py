@@ -2216,10 +2216,22 @@ NEAR = re.compile(r"\{ uint32_t ea = (\w+|c->r\[\d+\]) \+ \(uint32_t\)(-?\d+); (
 ACCESS = re.compile(r"\b((?:ld|st)(?:8|16|32|64)|psq_(?:lv|stv))((?:_sp)?)\(((?:c, &[^,]+, &[^,]+, )?)ea\b")
 
 
+LITTLE_BEFORE = re.compile(r"(?<![\w\]])(r_\d+|c->r\[\d+\]) = (?:r_\d+|c->r\[\d+\]) (?:- |\+ \(uint32_t\)-)(\d+)u?;")
+COPIED = re.compile(r"(?<![\w\]])(r_\d+|c->r\[\d+\]) = (r_\d+|c->r\[\d+\]);")
+
+
 def near(body):
-    """An access through a register and a distance: said so to the C (ppc.h), which sees that others go through the same register"""
+    """An access through a register and a distance: said so to the C (ppc.h), which sees that others go through the same register.
+    Not the bytes after a register put a little before what it is for (a copy that starts with addi r4,r4,-4 and lwzu 4(r4)): with the
+    first address of the memory it is still under it, and only the whole address is in it."""
+    before = {m[1] for m in LITTLE_BEFORE.finditer(body) if int(m[2]) <= 64}
+    while before and (more := {m[1] for m in COPIED.finditer(body) if m[2] in before} - before):
+        before |= more
+
     def one(m):
         base, distance, rest = m.groups()
+        if base in before and int(distance) > 0:
+            return m[0]
         last = max((x.end() for x in ACCESS.finditer(rest)), default=0)
         if base.isdigit() or not last or "for (" in rest or f"{base} = " in rest[:last]:
             return m[0]

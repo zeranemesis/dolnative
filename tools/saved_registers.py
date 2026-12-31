@@ -498,7 +498,7 @@ class Text:
                 if not m:
                     return None
                 here += int(m[1])
-            if l.ret and here:
+            if l.ret and here and "switch (c->ctr" not in self.code[i]:  # (a compiler's jump table: its default is never taken)
                 return None
             for n in [labels[n] for n in l.goes if n in labels] + ([i + 1] if l.falls and i + 1 < len(code) else []):
                 if n not in at:

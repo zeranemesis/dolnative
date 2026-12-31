@@ -180,6 +180,9 @@ good = small("good", frame, "c->lr = 0x80001004u; g_leaf(c);", "if (c->r[3]) got
 moving = small("moving", "c->r[1] = c->r[1] - c->r[3];")  # an alloca
 uses = small("uses", frame, "c->lr = 0x80001004u; g_moving(c);", "ppc_call_indirect(c, c->ctr);", up)
 uneven = small("uneven", frame, "if (c->r[3]) goto L_b;", up + "\nL_b:")
+table = small("table", frame, "switch (c->ctr) { case 0x80002010u: goto L_c; default: ppc_call_indirect(c, c->ctr); return; }\nL_c:", up)
+early = small("early", frame, "ppc_call_indirect(c, c->ctr); return;")
+assert saved_registers.Text(table).stack() is not None and saved_registers.Text(early).stack() is None
 stacks = [(saved_registers.name_of(b), saved_registers.Text(b).stack()) for b in (good, leaf, moving, uses, uneven)]
 assert [s is None for _, s in stacks] == [False, False, True, False, True], stacks
 steady = saved_registers.steady(stacks)

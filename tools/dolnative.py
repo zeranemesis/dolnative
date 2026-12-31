@@ -309,11 +309,12 @@ def plain_iso(path, cache):
 
 
 def step(title, cmd, env=None, log=None, crashed=None, cache=None):
-    """crashed: what the log says of a tool that crashed; the command is then run once more (a build goes on where it was),
+    """crashed: what the log says of a tool that crashed; the command is then run again (a build goes on where it was),
     without the linker's cache: the crash may have left a file of it cut short"""
+    import engine
     t = time.time()
     print(f"{title}...", flush=True)
-    for last in (not crashed, True):
+    for last in ((True,) if not crashed else (False,) * (engine.TRIES - 1) + (True,)):
         start = os.path.getsize(log) if log and os.path.exists(log) else 0
         with open(log, "a", encoding="utf-8") if log else open(os.devnull, "w") as out:
             r = subprocess.run(cmd, env=env, stdout=out, stderr=subprocess.STDOUT)
@@ -392,9 +393,11 @@ def unfinished(folder):
         os.path.getmtime(os.path.join(rels, n)) > os.path.getmtime(built) for n in os.listdir(rels))
 
 
-def whole(folder):
-    """A program prepared to its end, by this version of dolnative."""
-    said = os.path.join(folder, "version.txt")
+def whole(folder, cpu):
+    """A program prepared to its end, by this version of dolnative and for this processor."""
+    said, profile = os.path.join(folder, "version.txt"), os.path.join(folder, "cpu-profile.txt")
+    if PACKAGED and not (os.path.exists(profile) and open(profile).read().strip() == cpu):
+        return False
     return os.path.exists(os.path.join(folder, "dolnative.exe")) and not unfinished(folder) and (
         not PACKAGED or os.path.exists(said) and open(said).read() == open(VERSION).read())
 
@@ -471,6 +474,8 @@ def main():
     ap.add_argument("--names-only", metavar="FILE", help="name the game's functions into FILE and stop: nothing is built")
     ap.add_argument("--trace", help="debugging: regex of functions that print a line when called")
     args = ap.parse_args()
+    os.environ.pop("DOLN_TGC", None)  # another program's, when this one prepares what comes after it
+    asked = args.rebuild and not os.environ.pop("DOLN_NEW_MODULE", None)  # by the player: every program of the disc
     if args.reuse_shaders and not args.benchmark_seconds:
         ap.error("--reuse-shaders requires --benchmark-seconds")
     if args.wait_shaders and (not args.iso or args.shaders or args.no_run):
@@ -694,12 +699,12 @@ def main():
         for at, name in programs.items():
             code = program_dol(args.iso, at)
             folder = os.path.join(cache, "games", f"{made['key'] if made else game_id}.program-{hashlib.sha1(code).hexdigest()[:12]}")
-            if code in done or is_main(name, code, dol) or whole(folder) and not again:
+            if code in done or is_main(name, code, dol) or whole(folder, cpu) and not again:
                 continue
             # a program not needed yet is prepared when the game first hands over to it: Call of Duty 2 has one for each of its
             # fourteen missions, each as long to compile as the game
             # (nor after an update of dolnative, for those already played: whole() says it then)
-            if not args.all_programs and (PACKAGED and not args.rebuild or not os.path.exists(os.path.join(folder, "dolnative.exe"))):
+            if not args.all_programs and (PACKAGED and not asked or not os.path.exists(os.path.join(folder, "dolnative.exe"))):
                 continue
             done.add(code)
             try:
@@ -849,7 +854,7 @@ def main():
             code = hashlib.sha1(code).hexdigest()[:12]
             owner = made["key"] if made else game_id
             exe = os.path.join(cache, "games", f"{owner}.program-{code}" if own else f"{owner}{'~' if made else '-'}{code}", "dolnative.exe")
-            if own and not whole(os.path.dirname(exe)):
+            if own and not whole(os.path.dirname(exe), cpu):
                 print("the game goes on with another program: preparing it, this once", flush=True)
                 subprocess.run([sys.executable, os.path.abspath(__file__), args.iso, "--no-run", "--program", os.path.basename(programs[at])])
             if not os.path.exists(exe):
@@ -859,7 +864,8 @@ def main():
             argv = [a for a in sys.argv[1:] if a not in ("--rebuild", "--relink")]
             if own and not args.program:
                 argv += ["--program", os.path.basename(programs[at])]
-            sys.exit(subprocess.run([sys.executable, os.path.abspath(__file__)] + argv + ["--rebuild"]).returncode)
+            sys.exit(subprocess.run([sys.executable, os.path.abspath(__file__)] + argv + ["--rebuild"],
+                                    env=dict(os.environ, DOLN_NEW_MODULE="1")).returncode)
         sys.exit(code)
 
 

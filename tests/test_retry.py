@@ -1,4 +1,4 @@
-"""A compiler that crashes is run once more, one that finds an error is not; the files of a link that was cut are not used."""
+"""A compiler that crashes is run again, twice at most, one that finds an error is not; the files of a link that was cut are not used."""
 import os
 import sys
 import tempfile
@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory() as d:
     tool = os.path.join(d, "tool.py")
     with open(tool, "w") as f:
         f.write(TOOL)
-    for i, (failures, says, passes, runs) in enumerate([(0, "", True, 1), (1, CRASH, True, 2), (9, CRASH, False, 2),
+    for i, (failures, says, passes, runs) in enumerate([(0, "", True, 1), (1, CRASH, True, 2), (2, CRASH, True, 3), (9, CRASH, False, 3),
                                                         (1, "error: use of undeclared identifier", False, 1)]):
         kept = os.path.join(d, "kept")
         os.makedirs(kept, exist_ok=True)
@@ -37,6 +37,9 @@ with tempfile.TemporaryDirectory() as d:
         except SystemExit:
             done = False
         assert done == passes and os.path.getsize(count) == runs and os.path.isdir(kept) == (runs == 1), i
+
+    count = os.path.join(d, "silent")  # a tool that fails without a word crashed too
+    assert engine.run_tool([sys.executable, "-c", TOOL.replace("print(sys.argv[3])", "pass"), count, "1"])[0] == 0 and os.path.getsize(count) == 2
 
     cache = os.path.join(d, "ltocache")
 

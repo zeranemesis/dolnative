@@ -42,4 +42,12 @@ use = body("use", "{ uint32_t ea = c->r[13] + (uint32_t)-29944; r_0 = ld32(ea); 
 assert "0x8040B960u + (uint32_t)-29944" in recomp.known_registers(use, BOTH, False) and "ppc_saved_register" not in recomp.known_registers(use, BOTH, False)
 assert 'if (c->r[13] != 0x8040B960u) ppc_saved_register("g_use", 13, 1);' in recomp.known_registers(use, BOTH, True)
 assert recomp.known_registers(START, BOTH, True) == START
+
+# an access through a register put a little before the data: the whole address, which may be the memory's first
+LOOP = "{ uint32_t ea = r_3 + (uint32_t)1; r_0 = ld8(ea); r_3 = ea; }"
+assert "ld8o(r_3, 1)" in recomp.near(body("plain", LOOP))
+for before in ("r_3 = r_3 - 1u;", "r_3 = r_4 + (uint32_t)-1;", "r_6 = r_4 - 1u;\n    r_3 = r_6;"):
+    assert "ld8o" not in recomp.near(body("before", before, LOOP)), before
+assert "ld8o(r_3, 1)" in recomp.near(body("far", "r_3 = r_3 - 16384u;", LOOP))  # the low half of an address
+assert "ld8o(r_3, -1)" in recomp.near(body("back", "r_3 = r_3 - 1u;", LOOP.replace(")1;", ")-1;")))
 print("small data: ok")
