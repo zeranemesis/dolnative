@@ -65,6 +65,41 @@ def whole_cache(folder):
     os.remove(mark)
 
 
+def drop_torn(folder):
+    """Whether files of this folder of built files held nothing but zeros at their start: a PC that stops at once (power, crash)
+    leaves those written last with their size and date but not their contents, and they then pass for up to date for ever. They are
+    removed; for one of the libraries downloaded, all of these."""
+    found = False
+    for root, _, files in os.walk(folder):
+        for name in files:
+            path = os.path.join(root, name)
+            try:
+                with open(path, "rb") as f:
+                    start = f.read(64)
+                if len(start) < 64 or any(start):
+                    continue
+                os.remove(path)
+            except OSError:
+                continue
+            found = True
+            if "_deps" in os.path.relpath(path, folder).split(os.sep):
+                shutil.rmtree(os.path.join(folder, "_deps"), ignore_errors=True)
+                with contextlib.suppress(OSError):
+                    os.remove(os.path.join(folder, "dependencies.stamp"))
+    return found
+
+
+def mended(folder, work):
+    """work(), and once more if it failed on files that a stop of the PC emptied in this folder"""
+    try:
+        return work()
+    except SystemExit:
+        if not drop_torn(folder):
+            raise
+        print("files left empty when the PC stopped: once more", flush=True)
+        return work()
+
+
 def symbols(nm, files):
     """What these objects define, and what they miss."""
     have, want = set(), set()

@@ -417,6 +417,25 @@ def program_dol(iso, at):
         return f.read(max(word(4 * i) + word(0x90 + 4 * i) for i in range(18)))
 
 
+def build_here(build, gen, cpu, env, log):
+    """The game and the runtime, compiled in this folder."""
+    import engine
+    stamp, stamp_file = dependencies_stamp(), os.path.join(build, "dependencies.stamp")
+    have_libs = os.path.exists(stamp_file) and open(stamp_file, errors="replace").read() == stamp
+    # twice in a new folder: CMake (4.4) writes the paths of its first build file with \ and those of the next ones with /,
+    # and the second game then compiled the whole engine again
+    for libs in (have_libs,) if os.path.exists(os.path.join(build, "build.ninja")) else (have_libs, True):
+        step("configuration", ["cmake", f"-DFETCHCONTENT_FULLY_DISCONNECTED={'ON' if libs else 'OFF'}", "-S", ROOT, "-B", build, "-G", "Ninja",
+                               "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_C_COMPILER=clang-cl", "-DCMAKE_CXX_COMPILER=clang-cl",
+                               "-DDOLN_TRAIN=OFF", "-DDOLN_PROFILE=", "-DDOLN_FAST_FLUSH=OFF", f"-DGEN_DIR={gen}", f"-DDOLN_CPU={cpu}"],
+             env=env, log=log)
+    if not have_libs:
+        with open(stamp_file, "w") as f:
+            f.write(stamp)
+    with engine.whole_cache(os.path.join(build, "ltocache")):
+        step("compilation", ["cmake", "--build", build], env=env, log=log, crashed=engine.CRASHED, cache=os.path.join(build, "ltocache"))
+
+
 def is_main(name, code, dol):
     """Whether this program of the disc is the main one again (Call of Duty 2's: a .dol file with the same code): the main
     one's folder serves for it. Not inside a TGC, that has files of its own."""
@@ -629,7 +648,7 @@ def main():
         lock = lock_builds(os.path.join(cache, "build.lock"))
         t = time.time()
         print("compilation...", flush=True)  # (a step of the launcher's list: menu.cpp, Run::line)
-        built = engine.compile_game(os.path.join(ENGINE, cpu), cpu, gen, game, llvm_bin(), log, compile_jobs())
+        built = engine.mended(os.path.join(game, "obj"), lambda: engine.compile_game(os.path.join(ENGINE, cpu), cpu, gen, game, llvm_bin(), log, compile_jobs()))
         print(f"compilation: {time.time() - t:.0f} s", flush=True)
         install(built, game, "game.dll")
         os.remove(built)
@@ -645,25 +664,11 @@ def main():
         unlock_builds(lock)
         print(f"ready: {exe}")
     elif (translate or args.relink or cached_cpu != cpu) and not args.translate_only:
-        env = msvc_env()
+        import engine
         build = os.path.join(cache, "build")  # shared: Aurora and MusyX are compiled once for every game
         os.makedirs(build, exist_ok=True)
         lock = lock_builds(os.path.join(cache, "build.lock"))
-        stamp, stamp_file = dependencies_stamp(), os.path.join(build, "dependencies.stamp")
-        have_libs = os.path.exists(stamp_file) and open(stamp_file).read() == stamp
-        # twice in a new folder: CMake (4.4) writes the paths of its first build file with \ and those of the next ones with /,
-        # and the second game then compiled the whole engine again
-        for libs in (have_libs,) if os.path.exists(os.path.join(build, "build.ninja")) else (have_libs, True):
-            step("configuration", ["cmake", f"-DFETCHCONTENT_FULLY_DISCONNECTED={'ON' if libs else 'OFF'}", "-S", ROOT, "-B", build, "-G", "Ninja",
-                                   "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_C_COMPILER=clang-cl", "-DCMAKE_CXX_COMPILER=clang-cl",
-                                   "-DDOLN_TRAIN=OFF", "-DDOLN_PROFILE=", "-DDOLN_FAST_FLUSH=OFF", f"-DGEN_DIR={gen}", f"-DDOLN_CPU={cpu}"],
-                 env=env, log=log)
-        if not have_libs:
-            with open(stamp_file, "w") as f:
-                f.write(stamp)
-        import engine
-        with engine.whole_cache(os.path.join(build, "ltocache")):
-            step("compilation", ["cmake", "--build", build], env=env, log=log, crashed=engine.CRASHED, cache=os.path.join(build, "ltocache"))
+        engine.mended(build, lambda: build_here(build, gen, cpu, msvc_env(), log))
         for f in glob.glob(os.path.join(build, "*.exe")) + glob.glob(os.path.join(build, "*.dll")) + glob.glob(os.path.join(build, "*.pdb")):
             install(f, game)
         for f in glob.glob(os.path.join(ROOT, "runtime", "data", "*")):  # replacement IPL fonts and their license
