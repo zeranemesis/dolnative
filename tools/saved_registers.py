@@ -34,7 +34,7 @@ import re
 
 SLOT = re.compile(r"\s*/\*\w+\*/ \{ uint32_t ea = c->r\[1\] \+ \(uint32_t\)(-?\d+); (.*) \}$")
 CALL = re.compile(r"\b(g_\w+)\(c\)")
-HAND = re.compile(r"\b(?:g_\w+\(c\)|ppc_call_indirect\(c, [^;]*\)|ppc_stack_jump\(c, [^;]*\));")
+HAND = re.compile(r"\b(?:g_\w+\(c\)|ppc_call_indirect\(c, [^;]*\)|ppc_(?:stack_jump|task_start|task_resume)\(c, [^;]*\));")
 HAND_ALL = re.compile(HAND.pattern + r"( if \(c->lr != \w+\) return;)?")
 END = re.compile(r"\*/ (?:.*\{ )?return;(?: \})?$")
 R11 = re.compile(r"\{ uint32_t ea = c->r\[11\] \+ \(uint32_t\)(-?\d+); ([^{}]*) \}")
@@ -259,10 +259,10 @@ class Line:
             self.goes = tuple(re.findall(r"goto (L_\w+);", l))
         self.falls = not self.jump or self.test or "switch (" in l  # may go on to the next line
         self.calls = tuple(CALL.findall(l)) if "(c)" in l else ()
-        self.stops = bool(self.label or self.jump or self.calls or "ppc_call" in l
+        self.stops = bool(self.label or self.jump or self.calls or "ppc_call" in l or "ppc_task_" in l
                           or ("switch" in l or "setjmp" in l) and re.search(r"\b(?:switch|setjmp)\b", l))
         self.catches = "setjmp" in l or "ppc_catch" in l
-        self.indirect = "ppc_call_indirect(" in l or "ppc_stack_jump(" in l
+        self.indirect = "ppc_call_indirect(" in l or "ppc_stack_jump(" in l or "ppc_task_" in l and "ppc_task_slot" not in l
         self.hands = self.calls + ((None,) if self.indirect else ())
         self.maybe = self.leaves = False
         if self.hands:

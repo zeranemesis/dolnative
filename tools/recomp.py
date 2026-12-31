@@ -1012,6 +1012,33 @@ class Recompiler:
         other = lambda op: any(w >> 26 == op and (w >> 21) & 31 == 1 and (w >> 16) & 31 not in (0, 1) for w in words)
         return other(36) if other(32) and 0x4E800420 in words else None
 
+    @staticmethod
+    def stack_task(words):
+        """The function that runs a game's scripts and puts back the stack of those that waited (Call of Duty 2: Big Red
+        One): it calls a script from further down the stack (addi r1,r1,-N / bl / addi r1,r1,N) and, elsewhere, reads all
+        the registers from a stack it made (lmw r14,0(r1)) and returns with them. The words' places of that call and of
+        that return, or None."""
+        back = words.index(0xB9C10000)
+        leave = next((i for i in range(back, len(words)) if words[i] == 0x4E800020), None)
+        if leave is None or not any(w & 0xFC1FFFFF == 0x7C0803A6 for w in words[max(back - 8, 0):leave]):  # its lr too
+            return None
+        for i in range(1, len(words) - 1):
+            w = words[i]
+            if w >> 26 == 18 and w & 3 == 1 and words[i + 1] >> 16 == 0x3821 and not words[i + 1] & 0x8000 and \
+                    any(0x38210000 | -words[i + 1] & 0xFFFF == x for x in words[max(i - 8, 0):i]):
+                return i, leave
+        return None
+
+    @staticmethod
+    def stack_copy(words):
+        """The function by which such a script waits: over its own frame it writes all the registers, then the condition
+        and link registers (lwz r1,0(r1) / addi r1,r1,-F / stmw r14,0(r1) ... stw r0,F-4(r1)) for them to be copied."""
+        at = words.index(0xBDC10000)
+        if at < 2 or words[at - 2] != 0x80210000 or words[at - 1] >> 16 != 0x3821 or not words[at - 1] & 0x8000:
+            return False
+        lr = 0x90010000 | (-words[at - 1] & 0xFFFF) - 4
+        return any(words[i] == 0x7C0802A6 and words[i + 1] == lr for i in range(at, len(words) - 1))
+
     def is_spin(self, fn, target, addr, constants=False):
         """True when the code from target to the branch back at addr only reads: memory, then its own registers,
         each pass the same as the one before. Such a loop ends only when an interrupt writes what it reads.
@@ -1092,9 +1119,10 @@ class Recompiler:
     def function(self, fn):
         if fn.resumes:
             return f"/* {fn.name} */\nvoid {fn.cname}(PPCContext* __restrict c) {{ c->lr = 0x{fn.addr:08X}u; }}  /* resumed_loops */"
-        lines, targets = [], None
+        lines, targets, words = [], None, []
         for addr in range(fn.addr, fn.end, 4):
             w = self.img.word(addr)
+            words.append(w)
             if w is None:
                 fn.errors.append(f"0x{addr:08X}: outside the DOL")
                 break
@@ -1118,6 +1146,14 @@ class Recompiler:
         pipe = self.pipe_commands(fn)
         if pipe:
             lines = [(a, pipe.get(a, c)) for a, c in lines]
+        task = self.stack_task(words) if 0xB9C10000 in words and None not in words else None
+        if task:
+            call, leave = (fn.addr + 4 * i for i in task)
+            over = call + 4  # where the script's end comes back, whichever call of this function it goes on from
+            fn.labels.add(over)
+            put_in = {call: f"c->lr = 0x{over:08X}u; ppc_task_start(c, task, 0x{self.branch_target(call, words[task[0]]):08X}u);",
+                      leave: f"ppc_task_resume(c, task); goto L_{over:08X};"}
+            lines = [(a, put_in.get(a, c)) for a, c in lines]
         suffix = "_orig" if fn.native else ""
         out = [f"/* {fn.name} */", f"void {fn.cname}{suffix}(PPCContext* __restrict c) {{"]
         if fn.errors:  # never half-translated: the whole function must be replaced by native code
@@ -1125,6 +1161,10 @@ class Recompiler:
             return "\n".join(out + [f'    ppc_fatal(c, 0x{fn.addr:08X}u, "untranslatable, needs native code");', "}"])
         if getattr(fn, "stack_switch", False):
             out.append("    const uint32_t entry_sp = c->r[1], entry_lr = c->lr;")
+        if task:
+            out.append("    const uint32_t task = c->r[3];")
+        elif 0xBDC10000 in words and None not in words and self.stack_copy(words):  # it returns when the script goes on
+            out.append("    { jmp_buf* hb = ppc_task_slot(c); if (setjmp(*hb)) return; PPC_SETJMP_TAKEN(hb); }")
         if getattr(fn, "catch_pads", None):  # a throw lands here: ExPPC_LongJump's host longjmp (runtime/longjmp.c)
             cases = " ".join(f"case 0x{p:08X}u: goto L_{p:08X};" for p in fn.catch_pads)
             out.append(f"    {{ jmp_buf* hb = ppc_catch_slot(c->r[1]); if (setjmp(*hb)) switch (ppc_catch_pc) {{ {cases} "

@@ -78,6 +78,13 @@ clang-cl /nologo /O2 "/I$root\runtime" "$root\tests\test_thread_context.c" "/Fe$
 if ($LASTEXITCODE) { exit 1 }
 & "$out\thread_context.exe"
 if ($LASTEXITCODE) { exit 1 }
+python -B "$root\tests\test_stack_copy.py" $out
+if ($LASTEXITCODE) { exit 1 }
+$gen = "$out\stack_copy\gen"
+clang-cl /nologo /O2 /fp:precise -Wno-unused-label -Wno-unused-parameter -D_CRT_SECURE_NO_WARNINGS "/I$root\runtime" "/I$gen" "$root\tests\test_stack_copy.c" "$gen\code_000.c" "$gen\table.c" "$root\runtime\longjmp.c" "$root\runtime\natives_setjmp.c" "$root\runtime\runtime.c" "/Fe$out\stack_copy.exe" "/Fo$out\stack_copy\\"
+if ($LASTEXITCODE) { exit 1 }
+& "$out\stack_copy.exe"
+if ($LASTEXITCODE) { exit 1 }
 clang-cl /nologo /O2 -D_CRT_SECURE_NO_WARNINGS "/I$root\runtime" "$root\tests\test_rel_stale.c" "/Fe$out\rel_stale.exe" "/Fo$out\\"
 if ($LASTEXITCODE) { exit 1 }
 & "$out\rel_stale.exe"
