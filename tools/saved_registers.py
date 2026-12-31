@@ -804,7 +804,8 @@ def spoil(places):
     """C that leaves worthless values of these places in the context."""
     out = "".join(f"c->{t}[{n}]{'.u' * (t == 'f')} = {'0x7FF8BAD0BAD00000ull' if t == 'f' else '-1.5e300' if t == 'ps1' else f'0x{0xBAD00000 + n:X}u'}; "
                   if t != "ctr" else "c->ctr = 0xBAD00040u; " for (t, n), b in PLACE.items() if places & b)
-    out += "".join(f"cr_set(c, {n}, ~cr_{n} & 0xFu); " for n in range(8) if places & field(n))
+    # (each flag for itself: the others of its field have just been given)
+    out += "".join(f"cr_set(c, {n}, cr_{n} ^ 0x{sum(8 >> b for b in range(4) if places >> 4 * n + b & 1):X}u); " for n in range(8) if places & field(n))
     return out + ("c->xer_ca = !ca; " if places & CARRY else "")
 
 
