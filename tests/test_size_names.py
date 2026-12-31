@@ -6,12 +6,14 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
+import os_names  # noqa: E402
 import port_symbols  # noqa: E402
 import shift_names  # noqa: E402
 import size_names  # noqa: E402
 
 size_names._selftest()
 shift_names._selftest()
+os_names._selftest()  # and what tells apart those of one size
 # what a game cannot start without (OSInit, different in each version, is found by its calls: os_names.py)
 BOOT = ("VIInit", "DVDInit", "PADInit", "GXInit", "GXCopyDisp", "OSCreateThread", "VIWaitForRetrace")
 for key in ("GBGP7D", "GRSPAF", "GSOP8P"):

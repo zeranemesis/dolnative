@@ -16,7 +16,8 @@ passes then is "PLANTAGE PUIS ok SEULE", not ok (what was visited before it matt
 zones.csv (verdict, images/s, retraces/s, longest gap, sound, what the widescreen picture lost), sheet-<k>.png (4:3 and wide
 side by side, 8 zones a page), run<k>/stderr.txt. Exit code: the number of zones not ok.
 A zone is "ok" when it loaded, shows a picture that is not black in both shapes and is not the previous zone's (PAS CHANGE:
-the teleport did nothing; not asked of a list that checks the level in memory), and the game still runs at its end. The sheets must still be looked at."""
+the teleport did nothing; not asked of a list that checks the level in memory), and the game still runs at its end. CHARGEMENT: it
+stayed on the loading screen other zones only passed by. The sheets must still be looked at."""
 import argparse
 import csv
 import ctypes
@@ -203,6 +204,14 @@ def same_place(a, b):
     return float(np.corrcoef(x, y)[0, 1]) > 0.93 and float(np.abs(x - y).mean()) < 12
 
 
+def passing_by(n, picture, finals, passing):
+    """Is zone n's picture one that other zones only passed by while they loaded, a "Loading..." it never left (Bomberman
+    Generation's map 6610 was called ok on it)? passing: (zone, picture seen before it was ready). What a zone ended on, and
+    what it was leaving, says nothing."""
+    return any(m != n and same_place(p, picture) and not any(k in finals and same_place(p, finals[k]) for k in (m - 1, m))
+               for m, p in passing)
+
+
 def sheets(out, rows):
     w, h = 400, 225
     for k in range(0, len(rows), 8):
@@ -308,6 +317,7 @@ def main():
     except ImportError:
         compare = None
     rows, n, run, failed = [], a.first, 0, {}
+    passing, finals = [], {}  # what each zone showed before it was ready, and the picture it is judged on
     with open(a.exe, "rb") as f:  # built before this mode: as it was
         fast = b"DOLN_ZONES_NEXT" in f.read() and not a.real
     while n < last and run < 200:
@@ -354,6 +364,11 @@ def main():
                 if re.search(rf"^zone {n} ready", open(log, encoding="utf-8", errors="replace").read(), re.M):
                     ready = True
                     break
+                seen = os.path.join(o, "passe.png")
+                if sum(m == n for m, _ in passing) < 8 and shot(o, seen, seconds=0.5, size=(160, 90)):
+                    seen = small(seen)
+                    if not any(m == n and same_place(p2, seen) for m, p2 in passing):
+                        passing.append((n, seen))
                 time.sleep(0.25)
             c0 = cpu(p)
             t0, s0 = frames.now(), os.path.getsize(dump) if os.path.exists(dump) else 0
@@ -414,6 +429,12 @@ def main():
             flaw = flaws(fit, wide, burst) if ready and all(map(os.path.exists, (fit, wide))) else ""
             if [p for p in old if os.path.exists(p) and not same_place(old[p], p)]:
                 flaw = ", ".join(filter(None, (flaw, "DIFFERENT DE LA DERNIERE VISITE")))
+            if os.path.exists(wide):
+                finals[n] = small(wide)
+                if verdict not in ("PLANTAGE", "JAMAIS CHARGEE", "NOIR") and passing_by(n, finals[n], finals, passing):
+                    flaw = ", ".join(filter(None, (flaw, "ECRAN DE PASSAGE")))
+                    if "IMAGE VIDE large" in flaw:  # else perhaps a map the others go through
+                        verdict, restart = "CHARGEMENT", True
             if verdict == "ok" and img < 15:  # no game draws so few: something is stuck
                 verdict = "LENTE"
             lost = ""
@@ -444,6 +465,10 @@ def main():
             w = csv.DictWriter(f, rows[0].keys())
             w.writeheader()
             w.writerows(rows)
+    for r in rows:  # the first ones, before another had passed by that screen
+        if r["verdict"] == "ok" and "IMAGE VIDE large" in r["flaws"] and r["n"] in finals and passing_by(r["n"], finals[r["n"]], finals, passing):
+            r["verdict"] = "CHARGEMENT"
+            print(f"{r['n']:3d} {r['name'][:34]:34} CHARGEMENT", flush=True)
     sheets(a.out, rows)
     bad = [r for r in rows if r["verdict"] != "ok"]
     print(f"{len(rows) - len(bad)} zones ok sur {len(rows)}")

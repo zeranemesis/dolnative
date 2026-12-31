@@ -72,6 +72,9 @@ PPC_ENGINE_DATA volatile int ppc_late;
 void ppc_interrupt(PPCContext* ctx);
 #define PPC_POLL(c) do { if (ppc_late) ppc_interrupt(c); } while (0)
 void ppc_stack_jump(PPCContext* ctx, uint32_t target, int saves, uint32_t sp, uint32_t lr); /* longjmp.c */
+/* scripts that wait by copying their stack away (longjmp.c) */
+void ppc_task_start(PPCContext* ctx, uint32_t task, uint32_t target);
+void ppc_task_resume(PPCContext* ctx, uint32_t task);
 void ppc_lc_dma(void); /* natives_lc.c */
 void ppc_spin(PPCContext* ctx); /* one pass of a loop that waits for an interrupt (natives_thread.c) */
 void ppc_idle(PPCContext* ctx, long long seen[2]);
@@ -88,6 +91,7 @@ jmp_buf* ppc_setjmp_slot(PPCContext* ctx, uint32_t guest_buf);
 jmp_buf* ppc_catch_slot(uint32_t entry_sp);
 PPC_ENGINE_DATA uint32_t ppc_catch_pc;
 void ppc_catch_jump(PPCContext* ctx);
+jmp_buf* ppc_task_slot(PPCContext* ctx); /* on entry of the function that writes a waiting script's registers */
 void ppc_setjmp_resumed(PPCContext* ctx);
 /* Windows' longjmp unwinds the stack when the buffer names a frame; a coroutine jump only needs the
    registers back (like the guest's), so the frame is cleared once setjmp has filled the buffer. */

@@ -1,10 +1,12 @@
 """tools/saved_registers.py: which saved registers become C variables."""
 import os
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
 import recomp  # noqa: E402
-from saved_registers import in_variables  # noqa: E402
+import saved_registers  # noqa: E402
+from saved_registers import in_variables, read_natives  # noqa: E402
 
 
 def body(name, *middle, ret=("return;",)):
@@ -81,3 +83,19 @@ calls = small("calls", "cmp_u(c, 3, c->r[4], 0x2u);", "c->lr = 0x80001004u; g_ke
 calls = in_variables([calls, keeps])[0][0]
 assert "cr_set(c, 3, cr_3);" in calls.split("g_keeps(c);")[0].split("cmp_uv")[1] and "cr_3 = c->cr >> 16" in calls.split("g_keeps(c);")[1]
 print("saved registers: ok")
+
+# a native that reads its argument through a macro of its file (GXInitLightSpot's r3 in LIGHT_CALL: the call left it unset, and the
+# light was written anywhere: Mario Party 5 in the dark), or of a header, or in a way nobody finds: its translation tells
+with tempfile.TemporaryDirectory() as folder:
+    with open(os.path.join(folder, "a.c"), "w") as f:
+        f.write("#define INNER(x) use(c->r[3], x)\n#define OUTER(x) do { \\\n    INNER(x); \\\n} while (0)\n"
+                "PPC_NATIVE(light) { OUTER((float)c->f[1].d); }\nPPC_NATIVE(other) { SHARED; }\nPPC_NATIVE(plain) { use(c->r[4]); }\n")
+    with open(os.path.join(folder, "a.h"), "w") as f:
+        f.write("#define SHARED use(c->r[5])\n")
+    natives = read_natives(folder)
+P = saved_registers.PLACE
+assert natives[2] == {"g_light": P["r", 3] | P["f", 1], "g_other": P["r", 5], "g_plain": P["r", 4]}, natives[2]
+sets = small("sets", "c->r[3] = 0 + 1u;", "c->r[6] = 0 + 2u;", "c->lr = 0x80002004u; g_plain(c);", "c->r[3] = 0 + 0u;", "c->r[6] = 0 + 0u;")
+told = in_variables([sets, small("plain_orig", "c->r[4] = c->r[3];")], natives)[0][0]
+assert "c->r[3] = r_3; g_plain(c)" in told or "c->r[3] = r_3;" in told.split("g_plain(c)")[0], told
+assert "c->r[6] = r_6" not in told.split("g_plain(c)")[0], told
