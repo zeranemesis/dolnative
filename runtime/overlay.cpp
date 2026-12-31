@@ -284,7 +284,7 @@ extern "C" void overlay_start(SDL_Window* window) {
   g_set[FIT] = index_of(kFitNames, std::getenv("DOLN_FIT"));
   g_set[PRESET] = preset_of();
   g_fps = g_set[FPS] != 0;
-  const int threads = SDL_GetNumLogicalCPUCores(), memory = SDL_GetSystemRAM(), integrated = aurora_gpu_integrated();
+  const int threads = fit_processors(), memory = SDL_GetSystemRAM(), integrated = aurora_gpu_integrated();
   g_small_pc = fit_small_pc(unsigned(threads), std::uint64_t(memory) << 20, integrated) != 0;
   std::fprintf(stderr, "dolnative: threads=%d memory=%d integrated=%d small_pc=%d\n", threads, memory, integrated, g_small_pc);
   fit_again();
