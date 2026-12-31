@@ -25,7 +25,9 @@ copy of the whole condition register, but for known bits, counts for neither: co
 the console's system to change threads or in its exception handlers, that never run here.
 
 DOLN_SAVED_REGISTERS=console at translation leaves everything as on the console; =check keeps both: the stack is written
-as before, the context holds a mark while the variable is in use, and each return says if either was changed.
+as before, the context holds a mark while the variable is in use, and each return says if either was changed. The registers
+that nobody gives back and the flags get worthless values in the context at each call and return that is said to read none
+of them: code that reads one all the same goes wrong there and then.
 """
 import collections
 import glob
@@ -470,7 +472,8 @@ class Text:
 
     def exchanges(self, mine, wanted, needed, given):
         """For the places in variables (mine): (those taken from the context at the first line, [those given to it at the
-        end of each block, by a call or a return], [those taken back after each call]). A place is given only if its variable
+        end of each block, by a call or a return], [those taken back after each call], [those that only the variable has
+        there]). A place is given only if its variable
         may be newer than the context, and taken only if a line here reads it or a later call or return must give it."""
         blocks, newer, todo = self.blocks, [0] * len(self.blocks), [0]
         seen = {0}
@@ -506,7 +509,8 @@ class Text:
                 if v != live[i]:
                     live[i] = v
                     again = True
-        return live[0] if blocks else 0, gives, takes
+        stale = [(newer[i] | self.writes[i]) & mine & ~gives[i] for i in range(len(blocks))]
+        return live[0] if blocks else 0, gives, takes, stale
 
     def after_call(self, i):
         """what is read after the call that ends block i: the last two halves of wanted_flags()'s"""
@@ -625,7 +629,7 @@ class Text:
             mine = sum_of(l.named for l in self.read)
         free = tuple(n for n in range(9) if mine & (field(n) if n < 8 else CARRY))
         flagged = mine & FLAGS
-        first, gives, takes = self.exchanges(mine, wanted, needed, given)
+        first, gives, takes, stale = self.exchanges(mine, wanted, needed, given)
         first |= self.copied & mine
         for t, n in (x for x, b in PLACE.items() if mine & b):
             from_context = first & PLACE[t, n]
@@ -680,13 +684,13 @@ class Text:
             if (l.reads | l.sets) & flagged:
                 line = with_flags(line, free)
             if mine and l.hands:
-                before = put(gives[ends[i]])
+                before = put(gives[ends[i]]) + (spoil(stale[ends[i]]) if check else "")
                 if "ppc_stack_jump(" in line and mine & PLACE["ctr", 0] and "c->ctr = ctr; " not in before:
                     before += "c->ctr = ctr; "  # where a new task starts (longjmp.c)
                 back = get(takes[ends[i]])
                 line = HAND_ALL.sub(lambda m: before + m[0] + back, line)
-            elif l.ret and gives[ends[i]]:
-                line = re.sub(r"\breturn;", f"{{ {put(gives[ends[i]])}return; }}", line)
+            elif l.ret and (before := put(gives[ends[i]]) + (spoil(stale[ends[i]]) if check else "")):
+                line = re.sub(r"\breturn;", lambda m: f"{{ {before}return; }}", line)
             out.append(line)
         if self.read and self.read[-1].falls and not self.read[-1].hands and gives[-1]:
             out.append("    " + put(gives[-1]))
@@ -773,6 +777,14 @@ def put(places):
     out = "".join(f"c->{t}[{n}] = {t}_{n}; " if t != "ctr" else "c->ctr = ctr; " for (t, n), b in PLACE.items() if places & b)
     out += "".join(f"cr_set(c, {n}, cr_{n}); " for n in range(8) if places & field(n))
     return out + ("c->xer_ca = ca; " if places & CARRY else "")
+
+
+def spoil(places):
+    """C that leaves worthless values of these places in the context."""
+    out = "".join(f"c->{t}[{n}]{'.u' * (t == 'f')} = {'0x7FF8BAD0BAD00000ull' if t == 'f' else '-1.5e300' if t == 'ps1' else f'0x{0xBAD00000 + n:X}u'}; "
+                  if t != "ctr" else "c->ctr = 0xBAD00040u; " for (t, n), b in PLACE.items() if places & b)
+    out += "".join(f"cr_set(c, {n}, ~cr_{n} & 0xFu); " for n in range(8) if places & field(n))
+    return out + ("c->xer_ca = !ca; " if places & CARRY else "")
 
 
 def get(places):
