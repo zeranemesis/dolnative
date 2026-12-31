@@ -72,6 +72,10 @@ Au premier lancement, le jeu est traduit et compilé (quelques minutes, plus
 le téléchargement des dépendances d'Aurora la toute première fois), puis
 gardé dans `%LOCALAPPDATA%\dolnative\games\<id>-<empreinte>`. Les lancements
 suivants réutilisent l’exécutable. `--rebuild` refait la traduction et la compilation.
+Un jeu n'est compilé qu'une fois : ensuite, seuls les fichiers dont le code a changé le sont, et rien ne l'est quand une
+nouvelle version de dolnative ne change pas ce jeu. Un disque à plusieurs programmes (Call of Duty 2 : un par mission) ne
+prépare d'abord que le premier ; chaque autre l'est la première fois que le jeu y arrive. `--all-programs` les prépare tous
+d'avance.
 Pour une modification du moteur qui ne change pas la traduction, `--relink`
 réutilise les sources C du cache et lance la compilation incrémentale. En
 l’absence de traduction utilisable, le lanceur la génère. `--no-run` s’arrête

@@ -5809,10 +5809,10 @@ index 6e7f888..6bcaefc 100644
    pass.DispatchWorkgroups((dstSize.x + WorkgroupSizeX - 1) / WorkgroupSizeX,
                            (dstSize.y + WorkgroupSizeY - 1) / WorkgroupSizeY);
 diff --git a/lib/gfx/pipeline_cache.cpp b/lib/gfx/pipeline_cache.cpp
-index 04a4310..b5b61ad 100644
+index 04a4310..af6adeb 100644
 --- a/lib/gfx/pipeline_cache.cpp
 +++ b/lib/gfx/pipeline_cache.cpp
-@@ -11,14 +11,21 @@
+@@ -11,14 +11,25 @@
  
  #include <algorithm>
  #include <atomic>
@@ -5823,6 +5823,8 @@ index 04a4310..b5b61ad 100644
  #include <filesystem>
  #include <limits>
  #include <mutex>
++#include <bit>
++#include <cstdint>
  #include <thread>
 +#include <vector>
  
@@ -5830,11 +5832,13 @@ index 04a4310..b5b61ad 100644
 +#include <SDL3/SDL_thread.h>
 +#ifdef _WIN32
 +extern "C" __declspec(dllimport) int __stdcall SetThreadPriority(void* thread, int priority);
++extern "C" __declspec(dllimport) void* __stdcall GetCurrentProcess();
++extern "C" __declspec(dllimport) int __stdcall GetProcessAffinityMask(void* process, std::uintptr_t* ours, std::uintptr_t* whole);
 +#endif
  #include <absl/container/flat_hash_map.h>
  #include <absl/container/flat_hash_set.h>
  #include <fmt/format.h>
-@@ -65,14 +72,25 @@ constexpr size_t BuildPipelinesPerFrame = 5;
+@@ -65,14 +76,25 @@ constexpr size_t BuildPipelinesPerFrame = 5;
  #else
  constexpr size_t BuildPipelinesPerFrame = 1;
  #endif
@@ -5862,7 +5866,7 @@ index 04a4310..b5b61ad 100644
  
  static sqlite3* g_pipelineCacheDb = nullptr;
  static sqlite3_stmt* g_pipelineCacheLoadStmt = nullptr;
-@@ -359,50 +377,58 @@ static void enqueue_pipeline_cache_write(PipelineCacheWrite write) {
+@@ -359,50 +381,58 @@ static void enqueue_pipeline_cache_write(PipelineCacheWrite write) {
    g_pipelineCacheWriterCv.notify_one();
  }
  
@@ -5945,7 +5949,7 @@ index 04a4310..b5b61ad 100644
        if (persist && firstFrameUsed < pipelineIt->second.firstFrameUsed) {
          pipelineIt->second.firstFrameUsed = firstFrameUsed;
          cacheWrite = make_pipeline_cache_write(type, hash, config, firstFrameUsed);
-@@ -418,7 +444,7 @@ static PipelineRef find_pipeline_impl(ShaderType type, const PipelineConfig& con
+@@ -418,7 +448,7 @@ static PipelineRef find_pipeline_impl(ShaderType type, const PipelineConfig& con
      } else {
        if (!g_hasPipelineThread && g_pipelinesPerFrame < BuildPipelinesPerFrame) {
          g_pipelines.try_emplace(hash, CachedPipeline{
@@ -5954,7 +5958,7 @@ index 04a4310..b5b61ad 100644
                                            .firstFrameUsed = firstFrameUsed,
                                        });
          if (persist) {
-@@ -431,9 +457,10 @@ static PipelineRef find_pipeline_impl(ShaderType type, const PipelineConfig& con
+@@ -431,9 +461,10 @@ static PipelineRef find_pipeline_impl(ShaderType type, const PipelineConfig& con
          targetQueue.emplace_back(PendingPipeline{
              .hash = hash,
              .firstFrameUsed = firstFrameUsed,
@@ -5967,7 +5971,7 @@ index 04a4310..b5b61ad 100644
          if (persist) {
            cacheWrite = make_pipeline_cache_write(type, hash, config, firstFrameUsed);
          }
-@@ -448,7 +475,13 @@ static PipelineRef find_pipeline_impl(ShaderType type, const PipelineConfig& con
+@@ -448,7 +479,13 @@ static PipelineRef find_pipeline_impl(ShaderType type, const PipelineConfig& con
  
    if (notifyWorker) {
      g_pipelineCv.notify_one();
@@ -5982,7 +5986,7 @@ index 04a4310..b5b61ad 100644
    }
  
    return hash;
-@@ -719,7 +752,12 @@ INSERT INTO aurora_schema VALUES ({});)",
+@@ -719,7 +756,12 @@ INSERT INTO aurora_schema VALUES ({});)",
        "config_version = excluded.config_version, "
        "config_size = excluded.config_size, "
        "config = excluded.config, "
@@ -5996,7 +6000,7 @@ index 04a4310..b5b61ad 100644
        -1, SQLITE_PREPARE_PERSISTENT, &g_pipelineCacheUpsertStmt, nullptr);
    if (ret != SQLITE_OK) {
      Log.error("Failed to prepare pipeline cache upsert statement: {}", sqlite3_errmsg(g_pipelineCacheDb));
-@@ -862,22 +900,25 @@ static void pipeline_cache_writer() {
+@@ -862,22 +904,25 @@ static void pipeline_cache_writer() {
    }
  }
  
@@ -6030,7 +6034,7 @@ index 04a4310..b5b61ad 100644
        } else if (g_priorityPipelines.empty() && g_backgroundPipelines.empty()) {
          return;
        }
-@@ -885,8 +926,16 @@ static void pipeline_worker() {
+@@ -885,8 +930,16 @@ static void pipeline_worker() {
          break;
        }
        auto& source = !g_priorityPipelines.empty() ? g_priorityPipelines : g_backgroundPipelines;
@@ -6047,7 +6051,7 @@ index 04a4310..b5b61ad 100644
      }
      auto result = pending.create();
      {
-@@ -896,8 +945,8 @@ static void pipeline_worker() {
+@@ -896,8 +949,8 @@ static void pipeline_worker() {
                                                  .firstFrameUsed = pending.firstFrameUsed,
                                              });
        g_pendingPipelines.erase(pending.hash);
@@ -6057,7 +6061,7 @@ index 04a4310..b5b61ad 100644
      if (!g_hasPipelineThread) {
        ++g_pipelinesPerFrame;
      }
-@@ -909,6 +958,20 @@ static void pipeline_worker() {
+@@ -909,6 +962,20 @@ static void pipeline_worker() {
    }
  }
  
@@ -6078,7 +6082,7 @@ index 04a4310..b5b61ad 100644
  template <typename PipelineConfig, typename CreateFn>
  static size_t load_pipeline_cache_entries(ShaderType type, uint32_t configVersion, CreateFn&& create) {
    if (!prepare_pipeline_cache_db()) {
-@@ -939,11 +1002,13 @@ static size_t load_pipeline_cache_entries(ShaderType type, uint32_t configVersio
+@@ -939,11 +1006,13 @@ static size_t load_pipeline_cache_entries(ShaderType type, uint32_t configVersio
  
      PipelineConfig config;
      std::memcpy(&config, configBlob, sizeof(config));
@@ -6094,7 +6098,7 @@ index 04a4310..b5b61ad 100644
      ++acceptedRows;
    }
  
-@@ -1009,19 +1074,19 @@ static void stop_pipeline_cache_writer() {
+@@ -1009,22 +1078,31 @@ static void stop_pipeline_cache_writer() {
  }
  
  template <>
@@ -6120,21 +6124,33 @@ index 04a4310..b5b61ad 100644
  }
  #endif
  
-@@ -1037,7 +1102,12 @@ void initialize_pipeline_cache() {
++// dolnative: the processors that this program may use, not all those of the PC (25 compilers on 2 of them, no image for minutes)
++static unsigned processors() {
++#ifdef _WIN32
++  std::uintptr_t ours = 0, whole = 0;
++  if (GetProcessAffinityMask(GetCurrentProcess(), &ours, &whole) && ours != 0) return static_cast<unsigned>(std::popcount(ours));
++#endif
++  return std::thread::hardware_concurrency();
++}
++
+ void initialize_pipeline_cache() {
+   g_pipelineCacheBroken = false;
+   g_pipelineCacheWriterStop = false;
+@@ -1037,7 +1115,12 @@ void initialize_pipeline_cache() {
      g_hasPipelineThread = false;
    } else {
      g_hasPipelineThread = true;
 -    g_pipelineThread = std::thread(pipeline_worker);
-+    unsigned n = std::clamp(std::thread::hardware_concurrency() / 2, 1u, 8u);
++    unsigned n = std::clamp(processors() / 2, 1u, 8u);
 +    if (const char* env = std::getenv("AURORA_PIPELINE_THREADS"); env != nullptr) n = std::clamp(std::atoi(env), 1, 16);
-+    const unsigned urgent = n + std::min(n, 2u), all = std::clamp(std::thread::hardware_concurrency(), 2u, 17u) - 1;
++    const unsigned urgent = n + std::min(n, 2u), all = std::clamp(processors(), 2u, 17u) - 1;
 +    for (unsigned i = 0; i < urgent + all - std::min(n, all); ++i) {
 +      g_pipelineThreads.emplace_back(pipeline_worker, i < n ? Compiler::Any : i < urgent ? Compiler::Urgent : Compiler::Helper);
 +    }
    }
  
    const size_t loadedCount = load_pipeline_cache();
-@@ -1052,9 +1122,16 @@ void initialize_pipeline_cache() {
+@@ -1052,9 +1135,16 @@ void initialize_pipeline_cache() {
  
  void shutdown_pipeline_cache() {
    if (g_hasPipelineThread) {
@@ -6153,7 +6169,7 @@ index 04a4310..b5b61ad 100644
    }
    g_hasPipelineThread = false;
  
-@@ -1068,6 +1145,8 @@ void shutdown_pipeline_cache() {
+@@ -1068,6 +1158,8 @@ void shutdown_pipeline_cache() {
    g_priorityPipelines.clear();
    g_backgroundPipelines.clear();
    g_pendingPipelines.clear();
@@ -6162,7 +6178,7 @@ index 04a4310..b5b61ad 100644
  
    queuedPipelines = 0;
    createdPipelines = 0;
-@@ -1087,14 +1166,52 @@ void end_pipeline_frame() {
+@@ -1087,14 +1179,52 @@ void end_pipeline_frame() {
    }
  }
  

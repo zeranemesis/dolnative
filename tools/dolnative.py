@@ -698,7 +698,8 @@ def main():
                 continue
             # a program not needed yet is prepared when the game first hands over to it: Call of Duty 2 has one for each of its
             # fourteen missions, each as long to compile as the game
-            if not args.all_programs and not os.path.exists(os.path.join(folder, "dolnative.exe")):
+            # (nor after an update of dolnative, for those already played: whole() says it then)
+            if not args.all_programs and (PACKAGED and not args.rebuild or not os.path.exists(os.path.join(folder, "dolnative.exe"))):
                 continue
             done.add(code)
             try:

@@ -195,6 +195,12 @@ def build_engine(out, cpu):
     print(f"engine ready: {dest}")
 
 
+def only_code(text):
+    """A header without its comments and spaces at the ends of lines: another word in one is no reason to compile the games again"""
+    text = re.sub(r'"(?:\\.|[^"\\\n])*"|/\*.*?\*/|//[^\n]*', lambda m: m[0] if m[0][0] == '"' else " ", text, flags=re.S)
+    return "\n".join(l for l in (re.sub(r"\s+", " ", l).strip() for l in text.split("\n")) if l)
+
+
 def compile_game(engine, cpu, gen, game, llvm, log, jobs):
     """game.dll of the C in gen, in the folder game: its place until installed() is called, or None if the one there is the same."""
     obj = os.path.join(game, "obj")
@@ -206,7 +212,7 @@ def compile_game(engine, cpu, gen, game, llvm, log, jobs):
     clang, link = os.path.join(llvm, "clang-cl.exe"), os.path.join(llvm, "lld-link.exe")
     stamp = hashlib.sha1("\n".join(flags).encode())
     for f in ("ppc.h", "engine_game.h", "static_dl.h", "ea_sounds.h", "gx_bridge.h"):
-        stamp.update(open(os.path.join(ROOT, "runtime", f), "rb").read())
+        stamp.update(only_code(open(os.path.join(ROOT, "runtime", f), encoding="utf-8").read()).encode())
     funcs = open(os.path.join(gen, "funcs.h"), "rb").read()
 
     def one(source):
