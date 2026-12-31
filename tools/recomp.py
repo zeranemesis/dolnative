@@ -480,7 +480,10 @@ class Recompiler:
                     cases = " ".join(f"case 0x{t:08X}u: goto L_{t:08X};" for t in fn.jump_targets)
                     fn.labels.update(fn.jump_targets)
                     body = f"switch (c->ctr) {{ {cases} default: ppc_call_indirect(c, c->ctr);{self.resume(fn)} return; }}"
-                elif (saves := self.stack_switch(fn)) is not None:
+                elif (saves := self.stack_switch(fn)) is not None and getattr(fn, "catch_pads", None):
+                    # GCC's __sjthrow: it lands in a function that called this one, which it lets catch its own throws too
+                    body = "c->lr = c->ctr; ppc_catch_jump(c); return;"
+                elif saves is not None:
                     fn.stack_switch = True
                     body = f"ppc_stack_jump(c, c->ctr, {int(saves)}, entry_sp, entry_lr); return;"
                 else:
@@ -2050,6 +2053,37 @@ def catch_pads(img, funcs):
     return out
 
 
+def landing_pads(words, base):
+    """Where a throw lands in a function of GCC's older C++ (exceptions by setjmp and longjmp: Call of Duty 2: Big Red One).
+    Before what may throw, it keeps four words: its r31, the address to land on, its back chain, its stack pointer (lis,
+    addi rN / stw rN,4(rB) ... stw r1,12(rB)); __sjthrow puts r31 and r1 back and jumps there."""
+    out, high, low = set(), {}, {}
+    for i, w in enumerate(words):
+        op, t, a = w >> 26, w >> 21 & 31, w >> 16 & 31
+        if op == 36 and w & 0xFFFF == 4 and t in low and base < low[t] < base + 4 * len(words) and not low[t] & 3 \
+                and 0x9020000C | a << 16 in words[i + 1:i + 12]:
+            out.add(low[t])
+        if op == 15 and not a:
+            high[t] = (w & 0xFFFF) << 16
+            low.pop(t, None)
+        elif op == 14 and a in high:
+            low[t] = (high[a] + s16(w & 0xFFFF)) & 0xFFFFFFFF
+            if t != a:
+                high.pop(t, None)
+        elif op in (14, 32, 33, 34, 35, 40, 41, 42, 43, 7, 8, 12, 13):
+            high.pop(t, None), low.pop(t, None)
+        elif op in (10, 11) or 36 <= op <= 39 or 44 <= op <= 55:
+            pass
+        elif op in (16, 18):
+            if w & 1:
+                for r in (0, *range(3, 13)):
+                    high.pop(r, None), low.pop(r, None)
+        else:
+            for r in (t, a):
+                high.pop(r, None), low.pop(r, None)
+    return out
+
+
 def read_natives(directory):
     names = set()
     for root, _, files in os.walk(directory):
@@ -2264,6 +2298,10 @@ def main():
                 f.native, f.cname = False, f.cname + "_game"
     pads = catch_pads(img, funcs)
     for f in funcs:
+        if not f.native and not f.module:
+            words = [img.word(a) for a in range(f.addr, f.end, 4)]
+            if None not in words and (land := landing_pads(words, f.addr)):
+                pads.setdefault(f.addr, set()).update(land)
         if f.addr in pads:
             f.catch_pads = sorted(p for p in pads[f.addr] if f.addr <= p < f.end)
             f.labels.update(f.catch_pads)
