@@ -172,3 +172,20 @@ for name in functions:
         assert not (callers_own or numbered) or name in found or needs[name] & saved_registers.TEMPS == saved_registers.TEMPS, name
         count += 1
 assert count > 500, count
+
+# the stack pointer in a variable, taken back after what may move it
+frame = "{ uint32_t ea = c->r[1] + (uint32_t)-16; st32(ea, c->r[1]); c->r[1] = ea; }"
+up = "c->r[1] = c->r[1] + 16u;"
+good = small("good", frame, "c->lr = 0x80001004u; g_leaf(c);", "if (c->r[3]) goto L_a;", "c->r[4] = c->r[1] + 8u;", "goto L_a;\nL_a:", up)
+moving = small("moving", "c->r[1] = c->r[1] - c->r[3];")  # an alloca
+uses = small("uses", frame, "c->lr = 0x80001004u; g_moving(c);", "ppc_call_indirect(c, c->ctr);", up)
+uneven = small("uneven", frame, "if (c->r[3]) goto L_b;", up + "\nL_b:")
+stacks = [(saved_registers.name_of(b), saved_registers.Text(b).stack()) for b in (good, leaf, moving, uses, uneven)]
+assert [s is None for _, s in stacks] == [False, False, True, False, True], stacks
+steady = saved_registers.steady(stacks)
+assert steady == {"g_good", "g_leaf"}, steady
+said = recomp.finished(good, {}, False, steady)
+assert said.count("sp = c->r[1];") == 1 and said.count("c->r[1] = sp = ") == 2 and "r_4 = " not in said and "c->r[4] = sp + 8u;" in said, said
+said = recomp.finished(uses, {}, False, steady)
+assert "g_moving(c); sp = c->r[1];" in said and "ppc_call_indirect(c, c->ctr); sp = c->r[1];" in said, said
+assert "sp" not in recomp.finished(moving, {}, False, None)

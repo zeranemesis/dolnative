@@ -134,7 +134,7 @@ def main(out):
     gen = os.path.join(out, "gen")
     subprocess.run([sys.executable, os.path.join(TOOLS, "recomp.py"), os.path.join(out, "main.dol"), os.path.join(out, "main.map"), gen,
                     "--natives", os.path.join(TOOLS, "..", "runtime")], check=True, stdout=subprocess.DEVNULL)
-    code = open(os.path.join(gen, "code_000.c"), encoding="utf-8").read()
+    code = open(os.path.join(gen, "code_80000000.c"), encoding="utf-8").read()
     for piece in ("ppc_task_start(c, task, ", "ppc_task_resume(c, task); goto L_", "ppc_task_slot(c)"):
         assert code.count(piece) == 1, (piece, code.count(piece))
     assert code.count("ppc_catch_slot(") == 2 and code.count("ppc_catch_jump(c)") == 1 and "ppc_stack_jump" not in code

@@ -475,7 +475,7 @@ def main(out):
         img.add(base, b"".join(struct.pack(">I", w) for w in words))
         fn = recomp.Func(base, len(words) * 4, f"case{i}", f"case{i}")
         rc = recomp.Recompiler(img, [fn], [])
-        body = rc.function(fn)
+        body = recomp.near(recomp.plain_stores(rc.function(fn)))
         assert not fn.errors, (name, fn.errors)
         funcs_c.append(body)
         tests_c.append(f'    {{ PPCContext c; memset(&c, 0, sizeof c); {setup} case{i}(&c); '

@@ -150,7 +150,7 @@ static LONG WINAPI on_stray(EXCEPTION_POINTERS* e) {
     if (r->ExceptionCode != EXCEPTION_ACCESS_VIOLATION || r->NumberParameters < 2) return EXCEPTION_CONTINUE_SEARCH;
     const uintptr_t at = r->ExceptionInformation[1] - (uintptr_t)ppc_mem;
     MEMORY_BASIC_INFORMATION m;
-    if (at >= PPC_MEM_SIZE || !VirtualQuery(ppc_mem + at, &m, sizeof m)) return EXCEPTION_CONTINUE_SEARCH;
+    if (at + PPC_MEM_EDGE >= PPC_MEM_SIZE + 2 * PPC_MEM_EDGE || !VirtualQuery(ppc_mem + at, &m, sizeof m)) return EXCEPTION_CONTINUE_SEARCH;
     if (m.State == MEM_COMMIT && m.Protect == PAGE_READWRITE) return EXCEPTION_CONTINUE_EXECUTION; /* by another thread, just now */
     if (m.State != MEM_RESERVE ||
         !VirtualAlloc(ppc_mem + at, 1, MEM_COMMIT, PAGE_READWRITE)) return EXCEPTION_CONTINUE_SEARCH;
@@ -164,7 +164,8 @@ static int memory_init(void) {
     static const struct { uint32_t at, size; } parts[] = {
         {0, 0x01810000}, {0x23800000, 0x01000000}, {PPC_LOCKED_OFF, 0x10000}, {PPC_ARAM_OFF, 0x01010000}, {0x3E000000, 0x02010000}};
     /* (a field read past the end of a part reads 0) watched: redraw.c */
-    ppc_mem = VirtualAlloc(NULL, PPC_MEM_SIZE + 0x10000, MEM_RESERVE | MEM_WRITE_WATCH, PAGE_READWRITE);
+    ppc_mem = VirtualAlloc(NULL, PPC_MEM_SIZE + 2 * PPC_MEM_EDGE, MEM_RESERVE | MEM_WRITE_WATCH, PAGE_READWRITE);
+    if (ppc_mem) ppc_mem += PPC_MEM_EDGE;
     for (int i = 0; ppc_mem && i < 5; i++)
         if (!VirtualAlloc(ppc_mem + parts[i].at, parts[i].size, MEM_COMMIT, PAGE_READWRITE)) return 0;
     AddVectoredExceptionHandler(1, on_stray);
@@ -180,7 +181,7 @@ static LONG WINAPI on_crash(EXCEPTION_POINTERS* e) {
             (void*)(e->ExceptionRecord->NumberParameters > 1 ? e->ExceptionRecord->ExceptionInformation[1] : 0),
             c ? c->lr : 0, c ? ppc_func_name_at(c->lr) : "?", c ? c->r[1] : 0);
     uintptr_t data = e->ExceptionRecord->NumberParameters > 1 ? e->ExceptionRecord->ExceptionInformation[1] : 0;
-    if (data - (uintptr_t)ppc_mem < PPC_MEM_SIZE + 0x10000u)
+    if (data - (uintptr_t)ppc_mem < PPC_MEM_SIZE + PPC_MEM_EDGE)
         fprintf(stderr, "dolnative: that is the game's address 0x%llX (or 0x4, 0x8, 0xC)\n", (unsigned long long)(data - (uintptr_t)ppc_mem));
     if (c) fprintf(stderr, "dolnative: r3 0x%08X r4 0x%08X r5 0x%08X r6 0x%08X\n", c->r[3], c->r[4], c->r[5], c->r[6]);
     /* the game's own calls, from its stack; a function calling itself once */

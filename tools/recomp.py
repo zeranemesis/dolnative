@@ -2144,14 +2144,26 @@ def processes(files):
     return max(1, min(pc.processors(), 6, pc.memory()[1] >> 29, files // 4))  # shortcut: beyond 6, what one process does alone is most of the time
 
 
+def file_of(f, window):
+    """The C file of a function: by its address, not by its rank. One function more (a module met while playing, a better list)
+    then changes its own file, where a rank would move every function after it to another file and compile them all again.
+    Modules are a few to a file: small, each starts at a round address (load_rels)."""
+    window *= 4 if f.addr >= REL_VBASE else 1
+    return f"code_{f.addr // window * window:08X}.c"
+
+
+CALLED = re.compile(r"\b(g_\w+)\(c\)")
+
+
 class Part:
     """Some of the C files: translated here, then written once all the functions are known."""
-    def __init__(self, rc, funcs, first, out, per_file, mode):
-        self.rc, self.funcs, self.first, self.out, self.per_file, self.mode = rc, funcs, first, out, per_file, mode
+    def __init__(self, rc, funcs, out, window, mode):
+        self.rc, self.funcs, self.out, self.window, self.mode = rc, funcs, out, window, mode
 
     def read(self):
         """what saved_registers.refusals() needs of each function, {function: flags it always sets}, and whether one catches C++ exceptions"""
         self.bodies = [self.rc.function(f) for f in self.funcs]
+        self.set = [w for b in self.bodies if (w := small_data_writes(b))]
         self.names = [saved_registers.name_of(b) for b in self.bodies]
         throws = any("ppc_catch_slot" in b for b in self.bodies)
         if self.mode == "console":
@@ -2164,6 +2176,10 @@ class Part:
         """what saved_registers.needed_flags() needs of each function"""
         return [] if self.mode == "console" else [(n, *t.needed_flags(given)) for n, t in zip(self.names, self.texts)]
 
+    def stack(self, _):
+        """what saved_registers.steady() needs of each function"""
+        return [] if self.mode == "console" else [(n, t.stack()) for n, t in zip(self.names, self.texts)]
+
     def after(self, both):
         """what saved_registers.wanted_flags() needs of each function"""
         if self.mode == "console":
@@ -2171,14 +2187,19 @@ class Part:
         self.known = saved_registers.lookups(*both)
         return [(n, t.wanted_flags(*self.known)) for n, t in zip(self.names, self.texts)]
 
-    def write(self, refused, wanted, throws):
+    def write(self, refused, wanted, throws, small_data, stacks):
         bodies = self.bodies
         if self.mode != "console":
             bodies = saved_registers.rewritten(self.names, bodies, self.texts, refused, self.mode, throws, wanted, *self.known)[0]
-        bodies = [plain_stores(b) for b in bodies]
-        head = '#include <stdio.h>\n#define PPC_GENERATED\n#include "ppc.h"\n#include "funcs.h"\n\n'
-        for i in range(0, len(bodies), self.per_file):
-            put(os.path.join(self.out, f"code_{self.first + i // self.per_file:03d}.c"), head + "\n\n".join(bodies[i:i + self.per_file]) + "\n")
+        keeps, unknown = stacks
+        bodies = [plain_stores(b) if self.mode == "console" else finished(b, small_data, self.mode == "check", None if n in unknown else keeps)
+                  for n, b in zip(self.names, bodies)]
+        no_fpcc = "" if self.rc.fprf or self.mode == "console" else "#define PPC_NO_FPCC\n"
+        for name, some in itertools.groupby(zip(self.funcs, bodies), lambda p: file_of(p[0], self.window)):
+            text = "\n\n".join(b for _, b in some)
+            # what this file calls and nothing else: a list of all the functions would compile it again for each one that changes
+            calls = "".join(f"void {n}(PPCContext* __restrict c);\n" for n in sorted(set(CALLED.findall(text))))
+            put(os.path.join(self.out, name), f'#include <stdio.h>\n#define PPC_GENERATED\n{no_fpcc}#include "ppc.h"\n{calls}\n{text}\n')
 
 
 IN_MEMORY = re.compile(r"(ea = c->r\[(1|2|13)\] \+ \(uint32_t\)-?\d+; )(st8|st16|st32|st64|psq_st|psq_stv)\(")
@@ -2191,29 +2212,101 @@ def plain_stores(body):
     return IN_MEMORY.sub(lambda m: m[0] if m[2] in other else f"{m[1]}{m[3]}_sp(", body)
 
 
+NEAR = re.compile(r"\{ uint32_t ea = (\w+|c->r\[\d+\]) \+ \(uint32_t\)(-?\d+); ([^{}]*) \}")
+ACCESS = re.compile(r"\b((?:ld|st)(?:8|16|32|64)|psq_(?:lv|stv))((?:_sp)?)\(((?:c, &[^,]+, &[^,]+, )?)ea\b")
+
+
+def near(body):
+    """An access through a register and a distance: said so to the C (ppc.h), which sees that others go through the same register"""
+    def one(m):
+        base, distance, rest = m.groups()
+        last = max((x.end() for x in ACCESS.finditer(rest)), default=0)
+        if base.isdigit() or not last or "for (" in rest or f"{base} = " in rest[:last]:
+            return m[0]
+        rest = ACCESS.sub(lambda x: f"{x[1]}o{x[2]}({x[3]}{base}, {distance}", rest)
+        return f"{{ uint32_t ea = {base} + (uint32_t){distance}; {rest} }}" if re.search(r"\bea\b", rest) else f"{{ {rest} }}"
+    return NEAR.sub(one, body)
+
+
+SMALL_DATA = 2, 13
+
+
+def small_data_writes(body):
+    """What this function does of these two registers: ({2 or 13: the constant it builds there}, those it writes as any register)"""
+    built, other = {}, set()
+    for n in SMALL_DATA:
+        value, plain = None, False
+        for t in re.findall(rf"c->r\[{n}\] = ([^;]*);", body):
+            if m := re.fullmatch(r"0 \+ 0x(\w+)0000u", t):  # lis
+                value = int(m[1], 16) << 16
+            elif value is not None and (m := re.fullmatch(rf"c->r\[{n}\] (?:\| 0x(\w+)u|\+ (?:\(uint32_t\))?(-?\d+)u?)", t)):  # ori, addi
+                value = value + (int(m[1], 16) if m[1] else int(m[2])) & 0xFFFFFFFF
+            else:
+                value, plain = None, plain or t != "ld32(ea)"  # (a context read back: OSLoadContext, longjmp)
+        if value is not None and not plain:
+            built[n] = value
+        # an exception's code, which never runs here, uses r2 as any register: it reads or writes the machine's own registers;
+        # ExPPC_LongJump gives r2 the value it saved
+        if (value is not None or plain) and "ppc_sprs[" not in body and "c->msr" not in body and "ppc_catch_jump(" not in body:
+            other.add(n)
+    return (built, other) if built or other else None
+
+
+def small_data_registers(writes):
+    """{2 or 13: its value} where the program shows that it never changes: the functions that build both (the start of the
+    program) agree, and no function writes it as any other register (a compiler that uses r2 so)"""
+    starts = [built for built, _ in writes if len(built) == 2] or [built for built, other in writes if 13 in built and 13 in other]
+    found = {}
+    for n in SMALL_DATA:
+        values = {b.get(n) for b in starts}
+        if len(values) == 1 and None not in values and 0x80000000 <= min(values) < 0x81800000 \
+                and all(built.get(n) in values for built, other in writes if n in other):
+            found[n] = values.pop()
+    return found
+
+
+def known_registers(body, small_data, check):
+    """Their value in the place of the registers that point at small data: an address known when compiling, not read from the
+    context at each use. Not in a function that sets one"""
+    for n, value in small_data.items():
+        reg = f"c->r[{n}]"
+        if reg in body and f"{reg} = " not in body:
+            body = body.replace(reg, f"0x{value:08X}u")
+            if check:
+                name = saved_registers.name_of(body)
+                body = body.replace(") {\n", f") {{\n    if ({reg} != 0x{value:08X}u) ppc_saved_register(\"{name}\", {n}, 1);\n", 1)
+    return body
+
+
+def finished(body, small_data, check=False, keeps=None):
+    """What is said to the compiler once the registers are variables. keeps: the functions that leave the stack pointer where it
+    was (None: this one's own is not understood)"""
+    body = plain_stores(body)
+    if keeps is not None and "c->r[1]" in body:
+        body = saved_registers.stack_pointer(saved_registers.name_of(body), body, keeps, check)
+    return known_registers(near(body), small_data, check)
+
+
 def elsewhere(pipe):
     """A Part in a process of its own: read, then written with what the others found."""
     part, OVERLAYS[:], overlays = pipe.recv()
     OVERLAY_MAP.update(overlays)
-    pipe.send((*part.read(), [(f.errors, f.native_reasons) for f in part.funcs]))
+    pipe.send((*part.read(), [(f.errors, f.native_reasons) for f in part.funcs], part.set))
     pipe.send(part.needs(pipe.recv()))
     pipe.send(part.after(pipe.recv()))
+    pipe.send(part.stack(pipe.recv()))
     part.write(*pipe.recv())
     pipe.send(True)
 
 
-def translate(rc, out, per_file, natives):
-    """The code_*.c files, on several processors. Their number."""
+def translate(rc, out, window, natives):
+    """The code_*.c files, on several processors. Their names."""
     funcs, mode = rc.funcs, os.environ.get("DOLN_SAVED_REGISTERS", "")
-    files = -(-len(funcs) // per_file)
-    n = processes(files)
+    first = [i for i, f in enumerate(funcs) if not i or file_of(f, window) != file_of(funcs[i - 1], window)]  # of each file
+    n = processes(len(first))
     ends = list(itertools.accumulate(f.end - f.addr for f in funcs))  # shared out by the size of the code
-    cuts = [0] + [round(bisect.bisect_left(ends, ends[-1] * k / n) / per_file) for k in range(1, n)] + [files] if n > 1 else [0, files]
-    parts, pipes = [], []
-    for a, b in itertools.pairwise(cuts):
-        some = funcs[a * per_file:b * per_file]
-        if some:
-            parts.append(Part(rc, some, a, out, per_file, mode))
+    cuts = sorted({0, len(funcs)} | {min(first, key=lambda i: abs(i - bisect.bisect_left(ends, ends[-1] * k / n))) for k in range(1, n)})
+    parts, pipes = [Part(rc, funcs[a:b], out, window, mode) for a, b in itertools.pairwise(cuts)], []
     spawn = multiprocessing.get_context("spawn")
     for part in parts[1:]:
         part.rc = copy.copy(rc)
@@ -2225,9 +2318,10 @@ def translate(rc, out, per_file, natives):
         pipes.append(here)
         here.send((part, OVERLAYS, OVERLAY_MAP))
     facts, given, throws = parts[0].read() if parts else ([], {}, False)
-    shares = [len(facts)]
+    shares, writes = [len(facts)], list(parts[0].set) if parts else []
     for part, pipe in zip(parts[1:], pipes):
-        more, gives, catches, found = pipe.recv()  # (EOFError: it stopped, and has said why)
+        more, gives, catches, found, some = pipe.recv()  # (EOFError: it stopped, and has said why)
+        writes += some
         shares.append(len(more))
         facts += more
         given.update(gives)
@@ -2235,6 +2329,7 @@ def translate(rc, out, per_file, natives):
         for f, (f.errors, f.native_reasons) in zip(part.funcs, found):
             pass
     refused = saved_registers.refusals(facts, natives)
+    small_data = {} if mode == "console" else small_data_registers(writes)
 
     def ask(question, what):
         """what each part answers, in order"""
@@ -2247,14 +2342,16 @@ def translate(rc, out, per_file, natives):
     needs = saved_registers.needed_flags(ask("needs", given), natives)
     after = ask("after", (needs, given))
     wanted = saved_registers.wanted_flags(after, natives)
+    stacks = ask("stack", None)
+    stacks = saved_registers.steady(stacks), {n for n, called in stacks if called is None}
     at = list(itertools.accumulate(shares, initial=0))
     for k, pipe in enumerate(pipes, 1):
-        pipe.send((refused[at[k]:at[k + 1]], wanted, throws))
+        pipe.send((refused[at[k]:at[k + 1]], wanted, throws, small_data, stacks))
     if parts:
-        parts[0].write(refused[:shares[0]], wanted, throws)
+        parts[0].write(refused[:shares[0]], wanted, throws, small_data, stacks)
     for pipe in pipes:
         pipe.recv()
-    return files
+    return [file_of(funcs[i], window) for i in first]
 
 
 def main():
@@ -2269,7 +2366,7 @@ def main():
     ap.add_argument("--iso", help="disc image, to translate the RELs that --config lists")
     ap.add_argument("--config", help="decomp-toolkit config.yml (REL list, their symbols and splits)")
     ap.add_argument("--saved-rels", help="folder of modules the game made itself, saved by the runtime at OSLink")
-    ap.add_argument("--per-file", type=int, default=250)
+    ap.add_argument("--window", type=lambda n: int(n, 0), default=0x10000, help="bytes of the game's addresses in each C file")
     ap.add_argument("--trace", help="regex of function names that print a line when called (debugging)")
     args = ap.parse_args()
 
@@ -2320,13 +2417,10 @@ def main():
     rc.trace = re.compile(args.trace) if args.trace else None
     os.makedirs(args.out, exist_ok=True)
 
-    files = translate(rc, args.out, args.per_file, saved_registers.read_natives(args.natives) if args.natives else ((), ()))
-    for name in os.listdir(args.out):  # left by a run with more functions: the build compiles every .c here
-        m = re.fullmatch(r"code_(\d+)\.c", name)
-        if m and int(m.group(1)) >= files:
+    files = translate(rc, args.out, args.window, saved_registers.read_natives(args.natives) if args.natives else ((), ()))
+    for name in set(os.listdir(args.out)) - set(files):  # left by an earlier run: the build compiles every .c here
+        if re.fullmatch(r"code_\w+\.c", name):
             os.remove(os.path.join(args.out, name))
-    # every code file includes funcs.h: it names no natives (a <cname>_orig needs no declaration), so making a
-    # function native rebuilds only the file that holds it
     put(os.path.join(args.out, "funcs.h"), "#pragma once\n#include \"ppc.h\"\n" + "".join(
         f"void {f.cname}(PPCContext* __restrict c); /* 0x{f.addr:08X} {f.name.replace('*/', '* /')} */\n" for f in funcs))
     with Unchanged(os.path.join(args.out, "table.c")) as out:
@@ -2383,7 +2477,7 @@ def main():
         out.write(f"\nstill need a native replacement (touch hardware or privileged state): {len(native)}\n")
         for f in native:
             out.write(f"  0x{f.addr:08X} {f.name}: {', '.join(sorted(f.native_reasons))}\n")
-    print(f"{len(funcs)} functions, {files} files, {len(bad)} untranslatable, {len(native)} need native code")
+    print(f"{len(funcs)} functions, {len(files)} files, {len(bad)} untranslatable, {len(native)} need native code")
     return 0
 
 

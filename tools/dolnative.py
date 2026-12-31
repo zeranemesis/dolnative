@@ -392,6 +392,13 @@ def unfinished(folder):
         os.path.getmtime(os.path.join(rels, n)) > os.path.getmtime(built) for n in os.listdir(rels))
 
 
+def whole(folder):
+    """A program prepared to its end, by this version of dolnative."""
+    said = os.path.join(folder, "version.txt")
+    return os.path.exists(os.path.join(folder, "dolnative.exe")) and not unfinished(folder) and (
+        not PACKAGED or os.path.exists(said) and open(said).read() == open(VERSION).read())
+
+
 def other_programs(iso, dol):
     """{place on the disc: name} of the programs this one hands over to: the .dol and .tgc of the disc it names. "%s.dol"
     in it: a name made while playing (Call of Duty 2 has a program for each mission), so any of the disc's."""
@@ -454,6 +461,8 @@ def main():
     ap.add_argument("--no-run", action="store_true")
     ap.add_argument("--shaders", action="store_true", help="prepare the game and compile its known shaders, without running it")
     ap.add_argument("--program", metavar="NAME", help="another program of the disc (a .dol or .tgc file) instead of its own")
+    ap.add_argument("--all-programs", action="store_true", help="prepare now every program of the disc (Call of Duty 2: one for each "
+                    "mission), instead of each when the game first comes to it")
     build_options = ap.add_mutually_exclusive_group()
     build_options.add_argument("--relink", action="store_true", help="rebuild native code using the existing translation")
     build_options.add_argument("--rebuild", action="store_true", help="translate and compile again")
@@ -650,8 +659,12 @@ def main():
         print("compilation...", flush=True)  # (a step of the launcher's list: menu.cpp, Run::line)
         built = engine.mended(os.path.join(game, "obj"), lambda: engine.compile_game(os.path.join(ENGINE, cpu), cpu, gen, game, llvm_bin(), log, compile_jobs()))
         print(f"compilation: {time.time() - t:.0f} s", flush=True)
-        install(built, game, "game.dll")
-        os.remove(built)
+        if built:
+            install(built, game, "game.dll")
+            os.remove(built)
+            os.replace(os.path.join(game, "obj", "linked.txt.new"), os.path.join(game, "obj", "linked.txt"))
+        else:
+            os.utime(os.path.join(game, "game.dll"))  # (unfinished() goes by its date)
         parts = glob.escape(os.path.join(ENGINE, cpu))  # "Games [PC]" is a folder, not a pattern
         for f in glob.glob(os.path.join(parts, "*.exe")) + glob.glob(os.path.join(parts, "*.dll")):
             install(f, game)
@@ -681,10 +694,11 @@ def main():
         for at, name in programs.items():
             code = program_dol(args.iso, at)
             folder = os.path.join(cache, "games", f"{made['key'] if made else game_id}.program-{hashlib.sha1(code).hexdigest()[:12]}")
-            said = os.path.join(folder, "version.txt")
-            whole = os.path.exists(os.path.join(folder, "dolnative.exe")) and not unfinished(folder) and (
-                not PACKAGED or os.path.exists(said) and open(said).read() == open(VERSION).read())
-            if code in done or is_main(name, code, dol) or whole and not again:
+            if code in done or is_main(name, code, dol) or whole(folder) and not again:
+                continue
+            # a program not needed yet is prepared when the game first hands over to it: Call of Duty 2 has one for each of its
+            # fourteen missions, each as long to compile as the game
+            if not args.all_programs and not os.path.exists(os.path.join(folder, "dolnative.exe")):
                 continue
             done.add(code)
             try:
@@ -834,6 +848,9 @@ def main():
             code = hashlib.sha1(code).hexdigest()[:12]
             owner = made["key"] if made else game_id
             exe = os.path.join(cache, "games", f"{owner}.program-{code}" if own else f"{owner}{'~' if made else '-'}{code}", "dolnative.exe")
+            if own and not whole(os.path.dirname(exe)):
+                print("the game goes on with another program: preparing it, this once", flush=True)
+                subprocess.run([sys.executable, os.path.abspath(__file__), args.iso, "--no-run", "--program", os.path.basename(programs[at])])
             if not os.path.exists(exe):
                 sys.exit(f"the program at 0x{at:X} of the disc is not built: --rebuild the game")
         if code == 3:  # the game made a module itself (runtime/rel.c saved it in rels): translate it, then play again

@@ -90,14 +90,17 @@ static struct { uint32_t addr; PPCFunc fn; } ppc_icache[PPC_ICACHE_MASK + 1];
 void ppc_icache_invalidate(void) { memset(ppc_icache, 0, sizeof ppc_icache); }
 
 /* Function pointers and computed branches: only real function entries are accepted, never an interpreter. */
+static void call_not_met(PPCContext* ctx, uint32_t addr);
 void ppc_call_indirect(PPCContext* ctx, uint32_t addr) {
+    const PPCFunc fn = ppc_icache[(addr >> 2) & PPC_ICACHE_MASK].fn;
+    if (__builtin_expect(ppc_icache[(addr >> 2) & PPC_ICACHE_MASK].addr == addr && fn != NULL, 1)) fn(ctx);
+    else call_not_met(ctx, addr);
+}
+/* (apart: the call above is then a jump, with nothing to save around it) */
+static __attribute__((noinline)) void call_not_met(PPCContext* ctx, uint32_t addr) {
     extern uint32_t ppc_rel_virtual(uint32_t addr);
     if (addr == PPC_NOP_FUNC) return;
     uint32_t slot = (addr >> 2) & PPC_ICACHE_MASK;
-    if (__builtin_expect(ppc_icache[slot].addr == addr && ppc_icache[slot].fn != NULL, 1)) {
-        ppc_icache[slot].fn(ctx);
-        return;
-    }
     const PPCFuncEntry* f = find_func(addr);
     extern int ppc_made_call(PPCContext* ctx, uint32_t addr); /* a routine the game wrote itself, known by its mark */
     if (!f && addr - 0x80000000u < 0x01800000u && ppc_made_call(ctx, addr)) return;

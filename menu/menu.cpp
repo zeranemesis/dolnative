@@ -515,7 +515,8 @@ struct Run {
   uint64_t start = 0, step_start = 0;
 
   void line(std::string text) { // under the lock
-    if (text.starts_with("the game made a module")) playing = false, steps.clear(); // dolnative.py translates it, then plays again
+    // dolnative.py translates a module or the program of the next mission, then plays again
+    if (text.starts_with("the game made a module") || text.starts_with("the game goes on with")) playing = false, steps.clear();
     if (!text.empty() && text.back() == '\r') text.pop_back();
     const std::wstring w = widen(text);
     if (text.size() > 3 && text.ends_with("...") && text.find(' ') != 0 && !playing) {

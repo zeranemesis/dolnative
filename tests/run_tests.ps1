@@ -41,6 +41,8 @@ python -B "$root\tests\test_camelot.py"
 if ($LASTEXITCODE) { exit 1 }
 python -B "$root\tests\test_zone_audit.py"
 if ($LASTEXITCODE) { exit 1 }
+python -B "$root\tests\test_small_data.py"
+if ($LASTEXITCODE) { exit 1 }
 python -B "$root\tests\test_translate.py"
 if ($LASTEXITCODE) { exit 1 }
 python -B "$root\tests\test_size_names.py"
@@ -59,13 +61,18 @@ clang-cl /nologo /O2 /fp:precise -Wno-unused-label -D_CRT_SECURE_NO_WARNINGS "/I
 if ($LASTEXITCODE) { exit 1 }
 & "$out\flags.exe"
 if ($LASTEXITCODE) { exit 1 }
+# (as a game is compiled: its accesses without a look at the registers of the machine)
+clang-cl /nologo /O2 /fp:precise -DDOLN_FAST_MEM -Wno-unused-label -D_CRT_SECURE_NO_WARNINGS "/I$root\runtime" "$out\flags.c" "/Fe$out\flags_fast.exe" "/Fo$out\\"
+if ($LASTEXITCODE) { exit 1 }
+& "$out\flags_fast.exe"
+if ($LASTEXITCODE) { exit 1 }
 $cpu = python -B -c "import sys; sys.path.insert(0, sys.argv[1]); import dolnative; print(dolnative.host_cpu_profile())" "$root\tools"
 if ($LASTEXITCODE) { exit 1 }
 $profiles = @("sse2")
 if ($cpu -in "avx2", "avx512") { $profiles += "avx2" }
 if ($cpu -eq "avx512") { $profiles += "avx512" }
 foreach ($profile in $profiles) {
-    $flags = @()
+    $flags = @("-DDOLN_FAST_MEM")  # one of them as a game is compiled, the others with a look at each address
     if ($profile -eq "avx2") { $flags = @("-mavx2", "-mfma") }
     if ($profile -eq "avx512") { $flags = @("-mavx2", "-mfma", "-mavx512f", "-mavx512bw", "-mavx512dq", "-mavx512vl", "-mavx512cd") }
     clang-cl /nologo /O2 /fp:precise /clang:-ffp-contract=off @flags "/I$root\runtime" "$root\tests\test_xfb.c" "/Fe$out\xfb.exe" "/Fo$out\\"
@@ -85,7 +92,7 @@ if ($LASTEXITCODE) { exit 1 }
 python -B "$root\tests\test_stack_copy.py" $out
 if ($LASTEXITCODE) { exit 1 }
 $gen = "$out\stack_copy\gen"
-clang-cl /nologo /O2 /fp:precise -Wno-unused-label -Wno-unused-parameter -D_CRT_SECURE_NO_WARNINGS "/I$root\runtime" "/I$gen" "$root\tests\test_stack_copy.c" "$gen\code_000.c" "$gen\table.c" "$root\runtime\longjmp.c" "$root\runtime\natives_setjmp.c" "$root\runtime\runtime.c" "/Fe$out\stack_copy.exe" "/Fo$out\stack_copy\\"
+clang-cl /nologo /O2 /fp:precise -Wno-unused-label -Wno-unused-parameter -D_CRT_SECURE_NO_WARNINGS "/I$root\runtime" "/I$gen" "$root\tests\test_stack_copy.c" "$gen\code_80000000.c" "$gen\table.c" "$root\runtime\longjmp.c" "$root\runtime\natives_setjmp.c" "$root\runtime\runtime.c" "/Fe$out\stack_copy.exe" "/Fo$out\stack_copy\\"
 if ($LASTEXITCODE) { exit 1 }
 & "$out\stack_copy.exe"
 if ($LASTEXITCODE) { exit 1 }

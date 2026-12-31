@@ -3,6 +3,7 @@
 #include <math.h>
 #include <float.h>
 #include <setjmp.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -130,6 +131,7 @@ PPC_ENGINE_DATA const char* ppc_last_native; /* for crash reports: the native th
    Hardware registers (0xCC00xxxx) are never emulated: touching them names the guilty function. */
 #define PPC_AT(a) (ppc_mem + ((a) & 0x3FFFFFFFu))
 #define PPC_MEM_SIZE 0x40000000u
+#define PPC_MEM_EDGE 0x10000u /* reserved before and after: what an instruction's distance reaches from a register at either end */
 #define PPC_LOCKED_OFF 0x20000000u
 #define PPC_ARAM_OFF 0x30000000u
 uint8_t* ppc_hardware_host(uint32_t addr); /* a scratch page while ppc_hw_ignore, else ppc_hardware_access */
@@ -160,17 +162,58 @@ void gx_pipe_xf(uint32_t addr, uint32_t v);
 PPC_ENGINE_DATA uint32_t gx_pipe_dl_addr; /* CALL_DL: its address, kept until its size is written */
 void gx_pipe_call_dl(uint32_t addr, uint32_t size);
 /* one test for both: 0xCC, and 0xC8 (the EFB), which ppc_host sends to ppc_hardware_host */
-#define PPC_PIPE(a, v, n) if (__builtin_expect(((a >> 24) | 4) == 0xCC, 0) && (a >> 24) == 0xCC) { ppc_gx_pipe(a, v, n); return; }
-static inline void st8(uint32_t a, uint8_t v)   { PPC_PIPE(a, v, 1) *ppc_host(a) = v; }
-static inline void st16(uint32_t a, uint16_t v) { PPC_PIPE(a, v, 2) v = __builtin_bswap16(v); memcpy(ppc_host(a), &v, 2); }
-static inline void st32(uint32_t a, uint32_t v) { PPC_PIPE(a, v, 4) v = __builtin_bswap32(v); memcpy(ppc_host(a), &v, 4); }
-static inline void st64(uint32_t a, uint64_t v) { PPC_PIPE(a, v, 8) v = __builtin_bswap64(v); memcpy(ppc_host(a), &v, 8); }
+#define PPC_PIPE(a, v, n) if (__builtin_expect(((a >> 24) | 4) == 0xCC, 0)) { \
+        if (__builtin_constant_p(a) && (a >> 24) == 0xCC) ppc_gx_pipe(a, v, n); else ppc_store_away(a, v, n); return; }
+/* An address only known while playing, and it is one of those: rare. A call that keeps the registers of the function around it
+   (preserve_most), which would otherwise save some on the stack for every store it holds */
+static __attribute__((noinline, cold, preserve_most, unused)) void ppc_store_away(uint32_t a, uint64_t v, int n) {
+    if ((a >> 24) == 0xCC) { ppc_gx_pipe(a, v, n); return; }
+    v = __builtin_bswap64(v << (64 - 8 * n));
+    memcpy(ppc_hardware_host(a), &v, n);
+}
+static inline void st8(uint32_t a, uint8_t v)   { PPC_PIPE(a, v, 1) *PPC_AT(a) = v; }
+static inline void st16(uint32_t a, uint16_t v) { PPC_PIPE(a, v, 2) v = __builtin_bswap16(v); memcpy(PPC_AT(a), &v, 2); }
+static inline void st32(uint32_t a, uint32_t v) { PPC_PIPE(a, v, 4) v = __builtin_bswap32(v); memcpy(PPC_AT(a), &v, 4); }
+static inline void st64(uint32_t a, uint64_t v) { PPC_PIPE(a, v, 8) v = __builtin_bswap64(v); memcpy(PPC_AT(a), &v, 8); }
 
 /* The same for an address from the stack or small data pointers (tools/recomp.py), never the registers nor the pipe: no test */
 static inline void st8_sp(uint32_t a, uint8_t v)   { *PPC_AT(a) = v; }
 static inline void st16_sp(uint32_t a, uint16_t v) { v = __builtin_bswap16(v); memcpy(PPC_AT(a), &v, 2); }
 static inline void st32_sp(uint32_t a, uint32_t v) { v = __builtin_bswap32(v); memcpy(PPC_AT(a), &v, 4); }
 static inline void st64_sp(uint32_t a, uint64_t v) { v = __builtin_bswap64(v); memcpy(PPC_AT(a), &v, 8); }
+
+/* The same for a register and the distance that the instruction holds (tools/recomp.py), as nearly all the accesses of a game:
+   only the register goes through the mask, once for all the fields read or written through it, and the distance is part of
+   the processor's instruction. What a register next to an end of the addresses reaches past it is kept too (host.c) */
+#ifdef DOLN_FAST_MEM
+static inline uint8_t* ppc_near(uint32_t b, int32_t o) { return ppc_mem + (b & 0x3FFFFFFFu) + (ptrdiff_t)o; }
+static inline uint8_t  ld8o(uint32_t b, int32_t o)  { return *ppc_near(b, o); }
+static inline uint16_t ld16o(uint32_t b, int32_t o) { uint16_t v; memcpy(&v, ppc_near(b, o), 2); return __builtin_bswap16(v); }
+static inline uint32_t ld32o(uint32_t b, int32_t o) { uint32_t v; memcpy(&v, ppc_near(b, o), 4); return __builtin_bswap32(v); }
+static inline uint64_t ld64o(uint32_t b, int32_t o) { uint64_t v; memcpy(&v, ppc_near(b, o), 8); return __builtin_bswap64(v); }
+static inline void st8o_sp(uint32_t b, int32_t o, uint8_t v)   { *ppc_near(b, o) = v; }
+static inline void st16o_sp(uint32_t b, int32_t o, uint16_t v) { v = __builtin_bswap16(v); memcpy(ppc_near(b, o), &v, 2); }
+static inline void st32o_sp(uint32_t b, int32_t o, uint32_t v) { v = __builtin_bswap32(v); memcpy(ppc_near(b, o), &v, 4); }
+static inline void st64o_sp(uint32_t b, int32_t o, uint64_t v) { v = __builtin_bswap64(v); memcpy(ppc_near(b, o), &v, 8); }
+/* (an address known when compiling is tested whole; else its register: a distance never leaves the registers' 16 MB) */
+#define PPC_PIPE_NEAR(b, o, v, n) if (__builtin_expect((((__builtin_constant_p(b) ? b + (uint32_t)o : b) >> 24) | 4) == 0xCC, 0)) { \
+        const uint32_t a = b + (uint32_t)o; \
+        if (__builtin_constant_p(b) && (a >> 24) == 0xCC) ppc_gx_pipe(a, v, n); else ppc_store_away(a, v, n); return; }
+static inline void st8o(uint32_t b, int32_t o, uint8_t v)   { PPC_PIPE_NEAR(b, o, v, 1) st8o_sp(b, o, v); }
+static inline void st16o(uint32_t b, int32_t o, uint16_t v) { PPC_PIPE_NEAR(b, o, v, 2) st16o_sp(b, o, v); }
+static inline void st32o(uint32_t b, int32_t o, uint32_t v) { PPC_PIPE_NEAR(b, o, v, 4) st32o_sp(b, o, v); }
+static inline void st64o(uint32_t b, int32_t o, uint64_t v) { PPC_PIPE_NEAR(b, o, v, 8) st64o_sp(b, o, v); }
+#else
+#define PPC_NEAR(n) \
+    static inline uint##n##_t ld##n##o(uint32_t b, int32_t o) { return ld##n(b + (uint32_t)o); } \
+    static inline void st##n##o(uint32_t b, int32_t o, uint##n##_t v) { st##n(b + (uint32_t)o, v); } \
+    static inline void st##n##o_sp(uint32_t b, int32_t o, uint##n##_t v) { st##n##_sp(b + (uint32_t)o, v); }
+PPC_NEAR(8)
+PPC_NEAR(16)
+PPC_NEAR(32)
+PPC_NEAR(64)
+#undef PPC_NEAR
+#endif
 
 static inline float    u2f(uint32_t u) { float f; memcpy(&f, &u, 4); return f; }
 static inline uint32_t f2u(float f)    { uint32_t u; memcpy(&u, &f, 4); return u; }
@@ -183,11 +226,15 @@ static inline void cr_set(PPCContext* c, int n, uint32_t bits) {
     c->cr = (c->cr & ~(0xFu << sh)) | (bits << sh);
 }
 static inline uint32_t cr_setv(PPCContext* c, uint32_t bits) { (void)c; return bits; }
-static inline uint32_t cmp_sv(PPCContext* c, int32_t a, int32_t b) { return (a < b ? 8u : a > b ? 4u : 2u) | c->xer_so; }
-static inline uint32_t cmp_uv(PPCContext* c, uint32_t a, uint32_t b) { return (a < b ? 8u : a > b ? 4u : 2u) | c->xer_so; }
+/* (& 1: xer_so is never anything else, and the compiler, once told, reads it no more where only LT, GT or EQ is tested) */
+static inline uint32_t cmp_sv(PPCContext* c, int32_t a, int32_t b) { return (a < b ? 8u : a > b ? 4u : 2u) | (c->xer_so & 1); }
+static inline uint32_t cmp_uv(PPCContext* c, uint32_t a, uint32_t b) { return (a < b ? 8u : a > b ? 4u : 2u) | (c->xer_so & 1); }
 static inline uint32_t cmp_fv(PPCContext* c, double a, double b) {
     uint32_t bits = a < b ? 8u : a > b ? 4u : a == b ? 2u : 1u;
+#ifndef PPC_NO_FPCC /* nothing in this game reads the comparison there (recomp.py's self.fprf) */
     c->fpscr = (c->fpscr & ~0xF000u) | (bits << 12);
+#endif
+    (void)c;
     return bits;
 }
 static inline void cmp_s(PPCContext* c, int n, int32_t a, int32_t b) { cr_set(c, n, cmp_sv(c, a, b)); }
@@ -306,25 +353,28 @@ static __attribute__((noinline, unused)) void psq_stq(uint32_t g, double d, doub
 }
 /* (their registers given: a register its function saves and gives back is a C variable there, recomp.py) */
 #define PSQ static inline __attribute__((always_inline)) void
-PSQ psq_lv(PPCContext* c, double* d, double* d1, uint32_t a, int w, int i) {
+PSQ psq_lvo(PPCContext* c, double* d, double* d1, uint32_t b, int32_t o, int w, int i) {
     double p0, p1 = 1.0;
-    if (__builtin_expect(c->gqr[i] & 4 << 16, 0)) p0 = psq_ldq(c->gqr[i], a, w, &p1);
+    if (__builtin_expect(c->gqr[i] & 4 << 16, 0)) p0 = psq_ldq(c->gqr[i], b + (uint32_t)o, w, &p1);
     else { /* floats, nearly always: every function that saves registers */
-        p0 = u2f(ld32(a));
-        if (!w) p1 = u2f(ld32(a + 4));
+        p0 = u2f(ld32o(b, o));
+        if (!w) p1 = u2f(ld32o(b, o + 4));
     }
     *d = p0;
     *d1 = p1;
 }
-PSQ psq_stv_sp(PPCContext* c, const double* d, const double* d1, uint32_t a, int w, int i) {
-    if (__builtin_expect(c->gqr[i] & 4, 0)) { psq_stq(c->gqr[i], *d, *d1, a, w); return; }
-    st32_sp(a, f2u((float)*d));
-    if (!w) st32_sp(a + 4, f2u((float)*d1));
+PSQ psq_stvo_sp(PPCContext* c, const double* d, const double* d1, uint32_t b, int32_t o, int w, int i) {
+    if (__builtin_expect(c->gqr[i] & 4, 0)) { psq_stq(c->gqr[i], *d, *d1, b + (uint32_t)o, w); return; }
+    st32o_sp(b, o, f2u((float)*d));
+    if (!w) st32o_sp(b, o + 4, f2u((float)*d1));
 }
-PSQ psq_stv(PPCContext* c, const double* d, const double* d1, uint32_t a, int w, int i) {
-    if (__builtin_expect(((a >> 24) | 4) != 0xCC, 1)) { psq_stv_sp(c, d, d1, a, w, i); return; }
-    psq_stq(c->gqr[i], *d, *d1, a, w); /* the registers, the GX pipe */
+PSQ psq_stvo(PPCContext* c, const double* d, const double* d1, uint32_t b, int32_t o, int w, int i) {
+    if (__builtin_expect((((b + (uint32_t)o) >> 24) | 4) != 0xCC, 1)) { psq_stvo_sp(c, d, d1, b, o, w, i); return; }
+    psq_stq(c->gqr[i], *d, *d1, b + (uint32_t)o, w); /* the registers, the GX pipe */
 }
+PSQ psq_lv(PPCContext* c, double* d, double* d1, uint32_t a, int w, int i) { psq_lvo(c, d, d1, a, 0, w, i); }
+PSQ psq_stv(PPCContext* c, const double* d, const double* d1, uint32_t a, int w, int i) { psq_stvo(c, d, d1, a, 0, w, i); }
+PSQ psq_stv_sp(PPCContext* c, const double* d, const double* d1, uint32_t a, int w, int i) { psq_stvo_sp(c, d, d1, a, 0, w, i); }
 static inline void psq_l(PPCContext* c, int fd, uint32_t a, int w, int i) { psq_lv(c, &c->f[fd].d, &c->ps1[fd], a, w, i); }
 static inline void psq_st(PPCContext* c, int fs, uint32_t a, int w, int i) { psq_stv(c, &c->f[fs].d, &c->ps1[fs], a, w, i); }
 static inline void psq_st_sp(PPCContext* c, int fs, uint32_t a, int w, int i) { psq_stv_sp(c, &c->f[fs].d, &c->ps1[fs], a, w, i); }

@@ -196,7 +196,7 @@ def build_engine(out, cpu):
 
 
 def compile_game(engine, cpu, gen, game, llvm, log, jobs):
-    """game.dll of the C in gen, in the folder game."""
+    """game.dll of the C in gen, in the folder game: its place until installed() is called, or None if the one there is the same."""
     obj = os.path.join(game, "obj")
     os.makedirs(obj, exist_ok=True)
     flags = ["/nologo", "/c", "/O2", "/GS-", "/fp:precise", "/clang:-ffp-contract=off", "-flto=thin", "-Wno-everything", "-nostdlibinc",
@@ -211,11 +211,18 @@ def compile_game(engine, cpu, gen, game, llvm, log, jobs):
 
     def one(source):
         h = stamp.copy()
-        h.update(funcs)
-        h.update(open(source, "rb").read())
+        text = open(source, "rb").read()
+        h.update(funcs if b'"funcs.h"' in text else b"")
+        h.update(text)
         to = os.path.join(obj, os.path.splitext(os.path.basename(source))[0] + "-" + h.hexdigest()[:12] + ".obj")
         if os.path.exists(to):
             return to, ""
+        # the same program on another disc (Call of Duty 2 of France and of Europe) has the same C: compiled once for both
+        for twin in glob.glob(os.path.join(glob.escape(os.path.dirname(game)), "*" + game[-12:], "obj", os.path.basename(to))):
+            with contextlib.suppress(OSError):
+                shutil.copy2(twin, to + ".part")
+                os.replace(to + ".part", to)
+                return to, ""
         # game.c without LTO: _fltused is asked for once the LTO is over, too late for a definition inside it
         own = [f for f in flags if f != "-flto=thin" or os.path.dirname(source) != engine]
         code, said = run_tool([clang, *own, source, f"/Fo{to}.part"])
@@ -239,13 +246,22 @@ def compile_game(engine, cpu, gen, game, llvm, log, jobs):
         answers = os.path.join(obj, "link.rsp")
         with open(answers, "w", encoding="utf-8") as f:
             f.write("\n".join(f'"{o}"' for o in objs))
+        # a new version of dolnative that changes nothing of this game: neither compiled nor linked again
+        lib = os.path.join(engine, "engine.lib")
+        linked, made = os.path.join(obj, "linked.txt"), hashlib.sha1(open(lib, "rb").read() + "\n".join(map(os.path.basename, objs)).encode()).hexdigest()
+        if os.path.exists(os.path.join(game, "game.dll")) and os.path.exists(linked) and open(linked).read() == made:
+            return None
+        with contextlib.suppress(OSError):
+            os.remove(linked)
         with whole_cache(os.path.join(obj, "lto")):
             code, said = run_tool([link, "/nologo", "/dll", "/nodefaultlib", "/entry:DllMain", "/opt:ref", f"/opt:lldltojobs={pc.link_jobs(pc.processors(), pc.memory()[0])}",
                                    f"/lldltocache:{os.path.join(obj, 'lto')}", f"/out:{os.path.join(game, 'game.dll.new')}",
-                                   "/noimplib", f"@{answers}", os.path.join(engine, "engine.lib")], os.path.join(obj, "lto"))
+                                   "/noimplib", f"@{answers}", lib], os.path.join(obj, "lto"))
             out.write(said)
             if code:
                 sys.exit(f"link failed: see {log}")
+    with open(linked + ".new", "w") as f:
+        f.write(made)
     return os.path.join(game, "game.dll.new")
 
 

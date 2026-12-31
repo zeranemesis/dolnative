@@ -25,6 +25,10 @@ after such calls counts for all functions, and so do the registers of a result. 
 copy of the whole condition register, but for known bits, counts for neither: compilers make one to give cr2 to cr4 back,
 the console's system to change threads or in its exception handlers, that never run here.
 
+The stack pointer is a variable too in each function that moves it as compilers do (Text.stack()): down once by a constant, up
+by as much before it returns. The context has it at all times, for what looks at it there; the variable only saves reading it
+again after each store and call. It is taken back after a call of anything that is not shown to leave it where it was.
+
 DOLN_SAVED_REGISTERS=console at translation leaves everything as on the console; =check keeps both: the stack is written
 as before, the context holds a mark while the variable is in use, and each return says if either was changed. The registers
 that nobody gives back and the flags get worthless values in the context at each call and return that is said to read none
@@ -345,6 +349,36 @@ def unset(code, registers):
     return found
 
 
+FRAME = re.compile(r"\*/ \{ uint32_t ea = c->r\[1\] \+ \(uint32_t\)(-\d+); st32(?:_sp)?\(ea, c->r\[1\]\); c->r\[1\] = ea; \}$")
+UNFRAME = re.compile(r"\*/ c->r\[1\] = c->r\[1\] \+ (\d+)u;$")
+
+
+def steady(facts):
+    """The functions that leave the stack pointer where it was. facts: (name, Text.stack()) of each"""
+    calls = dict(facts)
+    callers, wave = collections.defaultdict(list), [n for n, called in calls.items() if called is None]
+    for n, called in calls.items():
+        for k in called or ():
+            callers[k].append(n)
+    lost = set(wave)
+    while wave:
+        for up in callers[wave.pop()]:
+            if up not in lost:
+                lost.add(up)
+                wave.append(up)
+    return calls.keys() - lost
+
+
+def stack_pointer(name, body, keeps, check):
+    """The stack pointer of this function in a variable. keeps: steady()'s"""
+    out = []
+    for line in body.replace("c->r[1]", "sp").replace("sp = ", "c->r[1] = sp = ").split("\n"):
+        if "(c" in line and (check or any(n not in keeps for n in CALL.findall(line)) or "ppc_" in line):
+            line = HAND_ALL.sub(lambda m: m[0] + (f' if (c->r[1] != sp) ppc_saved_register("{name}", 1, 1);' if check else " sp = c->r[1];"), line)
+        out.append(line)
+    return re.sub(r"^(void g_\w+\(.*\) \{)$", r"\1\n    uint32_t sp = c->r[1];", "\n".join(out), count=1, flags=re.M)
+
+
 MACRO = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(\w+)((?:.*\\\n)*.*)", re.M)
 
 
@@ -447,6 +481,32 @@ class Text:
                 self.blocks.append((reads, sets, l))
                 self.writes.append(writes)
                 reads = sets = writes = 0
+
+    def stack(self):
+        """the functions called, if the stack pointer is where it was at every return as long as they leave it alone; None: not shown"""
+        if not self.read:
+            return None
+        code, at, todo = self.read, {0: 0}, [0]  # at: how far it is from where it was, before each line
+        if self.falls or any(l.catches or l.indexed and (m := FROM.search(t)) and int(m[1]) < 2 for l, t in zip(code, self.code)):
+            return None
+        labels = {l.label: i for i, l in enumerate(code) if l.label}
+        while todo:
+            i = todo.pop()
+            l, here = code[i], at[i]
+            if l.moves:
+                m = FRAME.search(self.code[i]) or UNFRAME.search(self.code[i])
+                if not m:
+                    return None
+                here += int(m[1])
+            if l.ret and here:
+                return None
+            for n in [labels[n] for n in l.goes if n in labels] + ([i + 1] if l.falls and i + 1 < len(code) else []):
+                if n not in at:
+                    at[n] = here
+                    todo.append(n)
+                elif at[n] != here:
+                    return None
+        return self.calls
 
     def given_flags(self):
         """what it sets on every path before it returns (fields given back as they came are not)"""

@@ -169,7 +169,11 @@ def main(out):
         rc = recomp.Recompiler(img, funcs, [])
         text = [rc.function(f) for f in funcs]
         assert not any(f.errors for f in funcs), [f.errors for f in funcs]
-        plain = [recomp.plain_stores(b) for b in saved_registers.in_variables(text, mode="check" if p >= PROGRAMS else "")[0]]
+        check = p >= PROGRAMS
+        stacks = [saved_registers.Text(b).stack() for b in text]
+        assert None not in stacks
+        keeps = saved_registers.steady([(f.cname, s) for f, s in zip(funcs, stacks)])
+        plain = [recomp.finished(b, {2: DATA, 13: DATA}, check, keeps) for b in saved_registers.in_variables(text, mode="check" if check else "")[0]]
         count += sum("uint32_t cr_" in b or "uint32_t ca = " in b for b in plain)
         bodies += [f"void {f.cname}(PPCContext* __restrict c);" for f in funcs] + plain
         table += [f'{{0x{places[n][0]:X}u, g_p{p}_{n}, "p{p}_{n}"}}' for n in addressed[::-1]]
