@@ -639,7 +639,8 @@ class Text:
         order = sorted(kept)
         variable = {x: f"{x[0]}_{x[1]}" for x in order}
         head = [f"uint32_t r_{n} = 0;" if t == "r" else f"__typeof__(c->f[0]) f_{n} = {{0}}; double ps1_{n} = 0;" for t, n in order]
-        mark = {x: f"0x{0xBAD00000 + x[1]:X}u" for x in order}
+        # a float's mark is a whole number that a float holds: a function called may keep it with psq_st and psq_l
+        mark = {x: f"0x{0xBAD00000 + x[1]:X}u" if x[0] == "r" else f"0x{0xC2D00000 + x[1]:X}00000000ull" for x in order}
         if check:
             for t, n in order:
                 head.append(f"uint32_t was_r{n} = c->r[{n}]; c->r[{n}] = {mark[t, n]};" if t == "r" else

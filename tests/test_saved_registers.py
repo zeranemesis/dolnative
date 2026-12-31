@@ -2,6 +2,7 @@
 import glob
 import os
 import re
+import struct
 import sys
 import tempfile
 
@@ -36,6 +37,13 @@ assert n == 1 and "r_31 = r_3;" in text[0] and "c->r[31]" not in text[0] and "+ 
 assert in_variables([plain, leaf], mode="console") == ([plain, leaf], 0)
 checked = in_variables([plain, leaf], mode="check")[0][0]
 assert checked.count("ppc_saved_register(") == 2 and "st32(c->r[1] + (uint32_t)12, was_r31);" in checked
+
+# the mark of a float stays whole through a function that keeps it with psq_st and psq_l (Finest Hour: 17 false alarms)
+floats = small("floats", "{ uint32_t ea = c->r[1] + (uint32_t)-16; st32(ea, c->r[1]); c->r[1] = ea; }",
+               "{ uint32_t ea = c->r[1] + (uint32_t)8; st64(ea, c->f[30].u); }", "c->f[30].d = 1.0;", "c->lr = 0x80001004u; g_leaf(c);",
+               "{ uint32_t ea = c->r[1] + (uint32_t)8; c->f[30].u = ld64(ea); }", "c->r[1] = c->r[1] + 16u;")
+marks = re.findall(r"c->f\[30\]\.u = 0x(\w+)u(?:ll)?;", in_variables([floats, leaf], mode="check")[0][0])
+assert marks and all(struct.unpack(">f", struct.pack(">f", d))[0] == d != 0 for m in marks for d in struct.unpack(">d", bytes.fromhex(m.zfill(16))))
 
 assert kept(body("a", "c->lr = 0x80001004u; g_piece(c);"), piece) == 0
 assert kept(body("a", "c->lr = 0x80001004u; g_between(c);"), between, piece) == 0  # through another function
