@@ -18,14 +18,17 @@ after a call only for those read there. The compiler then forgets the rest, such
 follows it. Which ones are read is looked up through all the functions, as hand-written code may hand over any of them:
 - needed: a path from a function's first line reads it before setting it, or calls a function that needs it;
 - wanted: some caller, after the call, may read it before setting it, or returns to one that does.
-A native needs the registers its source names, all the arguments' ones if it hands the context on. A call by address needs
-the arguments' registers, and what any function that no other names reads itself; what is read after such calls counts for
-all functions, and so do the registers of a result. But a flag so read counts only in the function that made the call, and a
+A native needs all the arguments' registers, whatever its source seems to read (it may do so in a macro, a function it hands
+the context to, a structure that holds it), and the others that its source names. A call by address needs the arguments'
+registers, and what any function that no other names reads itself; a jump by address, all that its function has; what is read
+after such calls counts for all functions, and so do the registers of a result. But a flag so read counts only in the function that made the call, and a
 copy of the whole condition register, but for known bits, counts for neither: compilers make one to give cr2 to cr4 back,
 the console's system to change threads or in its exception handlers, that never run here.
 
 DOLN_SAVED_REGISTERS=console at translation leaves everything as on the console; =check keeps both: the stack is written
-as before, the context holds a mark while the variable is in use, and each return says if either was changed.
+as before, the context holds a mark while the variable is in use, and each return says if either was changed. The registers
+that nobody gives back and the flags get worthless values in the context at each call and return that is said to read none
+of them: code that reads one all the same goes wrong there and then.
 """
 import collections
 import glob
@@ -375,11 +378,9 @@ def read_natives(folder):
             body = with_macros(m[2], macros)
             if re.search(r"c->r\[(?:1[4-9]|2\d|3[01])\]|int i = 1[34]; i < 32|int i = 0; i < 32|\bask\(|ppc_ask\(", body):
                 found.add("g_" + m[1])
-            need = temps(body) & ~PLACE["ctr", 0] | (PLACE["ctr", 0] if "c->ctr" in body else 0)
+            need = ARGUMENTS | temps(body) & ~PLACE["ctr", 0] | (PLACE["ctr", 0] if "c->ctr" in body else 0)
             if re.search(r"c->(?:r|f|ps1)\[[^\]]*[^\]\d]", body):  # a register by its number
                 need |= TEMPS
-            if re.search(r"[(,]\s*c\s*[,)]|\*\s*c\b", body):  # the context handed on
-                need |= ARGUMENTS
             if "c->cr" in body or "c->xer" in body:
                 need |= FLAGS
             needs["g_" + m[1]] = needs.get("g_" + m[1], 0) | need
@@ -490,7 +491,8 @@ class Text:
 
     def exchanges(self, mine, wanted, needed, given):
         """For the places in variables (mine): (those taken from the context at the first line, [those given to it at the
-        end of each block, by a call or a return], [those taken back after each call]). A place is given only if its variable
+        end of each block, by a call or a return], [those taken back after each call], [those that only the variable has
+        there]). A place is given only if its variable
         may be newer than the context, and taken only if a line here reads it or a later call or return must give it."""
         blocks, newer, todo = self.blocks, [0] * len(self.blocks), [0]
         seen = {0}
@@ -511,6 +513,8 @@ class Text:
             if l.hands:
                 after = self.after_call(i)
                 v = (after | after >> WIDTH & wanted) & (EVERYTHING if l.maybe else ~given(l.hands[0])) | sum_of(map(needed, l.hands))
+                if l.leaves and None in l.hands:  # a jump by address, that may lead further on in this very function: with all it has
+                    v = EVERYTHING
             elif l.ret or l.falls and i + 1 == len(blocks):
                 v = wanted
             gives.append(v & mine & (newer[i] | self.writes[i]))
@@ -526,7 +530,8 @@ class Text:
                 if v != live[i]:
                     live[i] = v
                     again = True
-        return live[0] if blocks else 0, gives, takes
+        stale = [(newer[i] | self.writes[i]) & mine & ~gives[i] for i in range(len(blocks))]
+        return live[0] if blocks else 0, gives, takes, stale
 
     def after_call(self, i):
         """what is read after the call that ends block i: the last two halves of wanted_flags()'s"""
@@ -634,7 +639,8 @@ class Text:
         order = sorted(kept)
         variable = {x: f"{x[0]}_{x[1]}" for x in order}
         head = [f"uint32_t r_{n} = 0;" if t == "r" else f"__typeof__(c->f[0]) f_{n} = {{0}}; double ps1_{n} = 0;" for t, n in order]
-        mark = {x: f"0x{0xBAD00000 + x[1]:X}u" for x in order}
+        # a float's mark is a whole number that a float holds: a function called may keep it with psq_st and psq_l
+        mark = {x: f"0x{0xBAD00000 + x[1]:X}u" if x[0] == "r" else f"0x{0xC2D00000 + x[1]:X}00000000ull" for x in order}
         if check:
             for t, n in order:
                 head.append(f"uint32_t was_r{n} = c->r[{n}]; c->r[{n}] = {mark[t, n]};" if t == "r" else
@@ -645,7 +651,7 @@ class Text:
             mine = sum_of(l.named for l in self.read)
         free = tuple(n for n in range(9) if mine & (field(n) if n < 8 else CARRY))
         flagged = mine & FLAGS
-        first, gives, takes = self.exchanges(mine, wanted, needed, given)
+        first, gives, takes, stale = self.exchanges(mine, wanted, needed, given)
         first |= self.copied & mine
         for t, n in (x for x, b in PLACE.items() if mine & b):
             from_context = first & PLACE[t, n]
@@ -700,13 +706,13 @@ class Text:
             if (l.reads | l.sets) & flagged:
                 line = with_flags(line, free)
             if mine and l.hands:
-                before = put(gives[ends[i]])
+                before = put(gives[ends[i]]) + (spoil(stale[ends[i]]) if check else "")
                 if "ppc_stack_jump(" in line and mine & PLACE["ctr", 0] and "c->ctr = ctr; " not in before:
                     before += "c->ctr = ctr; "  # where a new task starts (longjmp.c)
                 back = get(takes[ends[i]])
                 line = HAND_ALL.sub(lambda m: before + m[0] + back, line)
-            elif l.ret and gives[ends[i]]:
-                line = re.sub(r"\breturn;", f"{{ {put(gives[ends[i]])}return; }}", line)
+            elif l.ret and (before := put(gives[ends[i]]) + (spoil(stale[ends[i]]) if check else "")):
+                line = re.sub(r"\breturn;", lambda m: f"{{ {before}return; }}", line)
             out.append(line)
         if self.read and self.read[-1].falls and not self.read[-1].hands and gives[-1]:
             out.append("    " + put(gives[-1]))
@@ -795,6 +801,15 @@ def put(places):
     return out + ("c->xer_ca = ca; " if places & CARRY else "")
 
 
+def spoil(places):
+    """C that leaves worthless values of these places in the context."""
+    out = "".join(f"c->{t}[{n}]{'.u' * (t == 'f')} = {'0x7FF8BAD0BAD00000ull' if t == 'f' else '-1.5e300' if t == 'ps1' else f'0x{0xBAD00000 + n:X}u'}; "
+                  if t != "ctr" else "c->ctr = 0xBAD00040u; " for (t, n), b in PLACE.items() if places & b)
+    # (each flag for itself: the others of its field have just been given)
+    out += "".join(f"cr_set(c, {n}, cr_{n} ^ 0x{sum(8 >> b for b in range(4) if places >> 4 * n + b & 1):X}u); " for n in range(8) if places & field(n))
+    return out + ("c->xer_ca = !ca; " if places & CARRY else "")
+
+
 def get(places):
     """C that takes them back from it."""
     out = "".join(f" {t}_{n} = c->{t}[{n}];" if t != "ctr" else " ctr = c->ctr;" for (t, n), b in PLACE.items() if places & b)
@@ -810,8 +825,8 @@ def needed_flags(facts, natives=((), (), {})):
     for name, need, _, bare in facts:
         # (exception handlers never run: they work on registers that only the console has)
         needs[name] = need & ~FLAGS if name in UNSEEN or bare else need
-        if name.endswith("_orig") and name not in natives[1]:  # a native does it: the same arguments, however its source reads them
-            needs[name] &= ARGUMENTS
+        if name.endswith("_orig") and name not in natives[1]:  # never run: a native does it
+            needs[name] = ARGUMENTS
     named = {find(callee) for name, _, calls, _ in facts for callee, _ in calls if callee and callee != name}
     for name, _, calls, _ in facts:
         for callee, left in calls:

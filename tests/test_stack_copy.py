@@ -13,7 +13,7 @@ TOOLS = os.path.join(os.path.dirname(__file__), "..", "tools")
 sys.path.insert(0, TOOLS)
 import recomp  # noqa: E402
 
-BASE, BUFFER, CURRENT = 0x80003000, 0x80100000, 0x80100200
+BASE, BUFFER, CURRENT, HANDLER = 0x80003000, 0x80100000, 0x80100200, 0x80100204
 
 
 def d(op, t, a, v): return op << 26 | t << 21 | a << 16 | v & 0xFFFF
@@ -73,6 +73,18 @@ CODE = {
         mr(3, 1), addi(1, 1, -0x80), "bl keep", addi(1, 1, 0x80)] + leave(30),
     "keep": [lis(9, 0x8010), lwz(10, CURRENT & 0xFFFF, 9), lwz(9, 12, 10), subf(9, 3, 9), stw(9, 16, 10), addi(8, 10, 0x40)]
     + copy(8, 3, 9, "more") + [lis(3, 0x8010), "bl __longjmp", BLR],
+    # GCC's older C++ exceptions: guard(n) is n + 7 when what it calls threw, else 1; throw is __sjthrow
+    "guard": enter(144, 14) + [
+        mr(31, 1), stw(3, 8, 31), addi(9, 31, 32), addi(5, 31, 24), stw(5, 0, 9), "lis 11 pad", "addi 11 pad", lwz(7, 0, 1),
+        stw(11, 4, 9), stw(7, 8, 9), stw(1, 12, 9), "b try",
+        "pad:", addi(31, 31, -24), lwz(3, 8, 31), addi(3, 3, 7), "b caught",
+        "try:", lis(8, 0x8010), stw(9, HANDLER & 0xFFFF, 8), "bl throw", addi(3, 0, 1),
+        "caught:", lwz(0, 148, 1), lmw(14, 72, 1), MTLR0, addi(1, 1, 144), BLR],
+    "throw": enter(144, 14) + [
+        mr(31, 1), cmpwi(3, 0), "beq calm", addi(9, 31, 32), addi(5, 31, 24), stw(5, 0, 9), "lis 11 mine", "addi 11 mine",
+        stw(11, 4, 9), stw(1, 12, 9), *(addi(r, 0, 99) for r in range(14, 31)),
+        lis(8, 0x8010), lwz(9, HANDLER & 0xFFFF, 8), lwz(31, 0, 9), lwz(11, 4, 9), lwz(0, 8, 9), lwz(1, 12, 9),
+        0x7D6903A6, stw(0, 0, 1), 0x4E800420, "mine:", BLR, "calm:", lwz(0, 148, 1), lmw(14, 72, 1), MTLR0, addi(1, 1, 144), BLR],
 }
 
 
@@ -93,10 +105,14 @@ def assemble():
         if not isinstance(w, str):
             words.append(w)
         elif not w.endswith(":"):
-            op, to = w.split()
+            op, *reg, to = w.split()
+            if reg:  # lis, addi: a label's address
+                high = names[to] + 0x8000 >> 16
+                words.append(lis(int(reg[0]), high) if op == "lis" else addi(int(reg[0]), int(reg[0]), names[to]))
+                continue
             far = names[to] - BASE - 4 * len(words)
             words.append({"b": 0x48000000, "bl": 0x48000001}[op] | far & 0x3FFFFFC if op in ("b", "bl") else
-                         {"bne": 0x40820000, "blt": 0x41800000, "bgt": 0x41810000}[op] | far & 0xFFFC)
+                         {"beq": 0x41820000, "bne": 0x40820000, "blt": 0x41800000, "bgt": 0x41810000}[op] | far & 0xFFFC)
     return words, funcs
 
 
@@ -121,6 +137,7 @@ def main(out):
     code = open(os.path.join(gen, "code_000.c"), encoding="utf-8").read()
     for piece in ("ppc_task_start(c, task, ", "ppc_task_resume(c, task); goto L_", "ppc_task_slot(c)"):
         assert code.count(piece) == 1, (piece, code.count(piece))
+    assert code.count("ppc_catch_slot(") == 2 and code.count("ppc_catch_jump(c)") == 1 and "ppc_stack_jump" not in code
     assert "r_29" in code  # the script's numbers are in its C frame, not only on the console's stack
 
     # the shapes, not only their first instruction: neither a function that only writes its registers low on the stack,

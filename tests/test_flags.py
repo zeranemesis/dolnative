@@ -12,6 +12,7 @@ import recomp  # noqa: E402
 import saved_registers  # noqa: E402
 
 PROGRAMS, FUNCTIONS, INPUTS = 900, 7, 4
+CHECKED = 600  # more, with worthless values in the context wherever nothing is said to read it (DOLN_SAVED_REGISTERS=check)
 DATA, REALS, STACK = 0x80100000, 0x80110000, 0x80200000  # sixteen words, sixteen singles
 some = random.Random(2026)
 
@@ -160,7 +161,7 @@ def program(base):
 
 def main(out):
     bodies, table, checks, base, count = [], [], [], 0x80010000, 0
-    for p in range(PROGRAMS):
+    for p in range(PROGRAMS + CHECKED):
         words, places, addressed = program(base)
         img = recomp.Image()
         img.add(base, struct.pack(f">{len(words)}I", *words))
@@ -168,7 +169,7 @@ def main(out):
         rc = recomp.Recompiler(img, funcs, [])
         text = [rc.function(f) for f in funcs]
         assert not any(f.errors for f in funcs), [f.errors for f in funcs]
-        plain = [recomp.plain_stores(b) for b in saved_registers.in_variables(text)[0]]
+        plain = [recomp.plain_stores(b) for b in saved_registers.in_variables(text, mode="check" if p >= PROGRAMS else "")[0]]
         count += sum("uint32_t cr_" in b or "uint32_t ca = " in b for b in plain)
         bodies += [f"void {f.cname}(PPCContext* __restrict c);" for f in funcs] + plain
         table += [f'{{0x{places[n][0]:X}u, g_p{p}_{n}, "p{p}_{n}"}}' for n in addressed[::-1]]
@@ -202,7 +203,10 @@ void ppc_call_indirect(PPCContext* c, uint32_t a) {{
     for (unsigned i = 0; i < ppc_func_count; i++) if (ppc_funcs[i].addr == a) {{ ppc_funcs[i].fn(c); return; }}
     printf("FAIL  call of %08X\\n", a); exit(1);
 }}
+void ppc_gx_pipe(uint32_t a, uint64_t v, int size) {{ (void)v, (void)size; ppc_hardware_host(a); }}
 void ppc_loop(PPCContext* c, long long seen[2]) {{ (void)c; (void)seen; }}
+static int changed;
+void ppc_saved_register(const char* f, int reg, int context) {{ if (changed++ < 20) printf("FAIL  %s: register %d changed in %s\\n", f, reg, context ? "the context" : "the stack"); }}
 int main(void) {{
     ppc_mem = calloc(1, 0x01900000);
     int failed = 0;
@@ -220,7 +224,7 @@ int main(void) {{
             printf("FAIL  program %u, input %u: word %d differs\\n", i / {INPUTS}, i % {INPUTS}, k);
     }}
     printf("flags: %u programs, %d differences\\n", (unsigned)(sizeof checks / sizeof *checks) / {INPUTS}, failed);
-    return failed != 0;
+    return failed || changed;
 }}
 """)
 

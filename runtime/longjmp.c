@@ -296,22 +296,47 @@ void ppc_task_resume(PPCContext* c, uint32_t task) {
     ppc_fatal(c, c->lr, "a script goes on that never waited");
 }
 
-/* C++ exceptions: see ppc_catch_slot in ppc.h. A live frame's entry stack pointer is unique on its fiber, and a
-   newer record for the same one is from a later call: the newest match wins. */
-typedef struct { uint32_t sp; void* fiber; jmp_buf hb; } CatchRec;
-static CatchRec catches[256];
+/* C++ exceptions: see ppc_catch_slot in ppc.h. A live frame's entry stack pointer is unique on its fiber, and a newer
+   record for the same one is from a later call: one record for each pair, found by its place in catch_first. A script that
+   waits (above) may keep its first frame for minutes while hundreds of others come and go: the oldest pairs only make room
+   once there are CATCHES of them. */
+enum { CATCHES = 1 << 16, CATCH_BLOCK = 256, CATCH_CHAINS = 1 << 14 };
+typedef struct { uint32_t sp; int next; void* fiber; jmp_buf hb; } CatchRec;
+static CatchRec* catch_blocks[CATCHES / CATCH_BLOCK];
+static int catch_first[CATCH_CHAINS]; /* the record's number + 1 */
 static unsigned ncatch;
 uint32_t ppc_catch_pc;
 
+static CatchRec* catch_rec(int number) { return &catch_blocks[(number - 1) / CATCH_BLOCK][(number - 1) % CATCH_BLOCK]; }
+static int* catch_chain(uint32_t sp, void* fiber) {
+    const uint64_t key = (sp ^ (uint64_t)(uintptr_t)fiber) * 0x9E3779B97F4A7C15ull;
+    return &catch_first[key >> 50];
+}
+static CatchRec* catch_find(uint32_t sp, void* fiber) {
+    for (int i = *catch_chain(sp, fiber); i;) {
+        CatchRec* r = catch_rec(i);
+        if (r->sp == sp && r->fiber == fiber) return r;
+        i = r->next;
+    }
+    return NULL;
+}
+
 jmp_buf* ppc_catch_slot(uint32_t entry_sp) {
     void* f = GetCurrentFiber();
-    for (unsigned i = 0; i < 256 && i < ncatch; i++) {  /* again the same frame (a loop calling it): reuse */
-        CatchRec* r = &catches[(ncatch - 1 - i) % 256];
-        if (r->sp == entry_sp && r->fiber == f) return &r->hb;
+    CatchRec* r = catch_find(entry_sp, f);
+    if (r) return &r->hb;
+    const int at = (int)(ncatch % CATCHES) + 1;
+    CatchRec** block = &catch_blocks[(at - 1) / CATCH_BLOCK];
+    if (!*block && !(*block = calloc(CATCH_BLOCK, sizeof **block))) ppc_fatal(ppc_current, entry_sp, "no memory for a catch block");
+    r = catch_rec(at);
+    if (ncatch++ >= CATCHES) {
+        int* i = catch_chain(r->sp, r->fiber);
+        while (*i != at) i = &catch_rec(*i)->next;
+        *i = r->next;
     }
-    CatchRec* r = &catches[ncatch++ % 256];  /* shortcut: 256 nested catching frames at most, plenty for a game */
-    r->sp = entry_sp;
-    r->fiber = f;
+    r->sp = entry_sp, r->fiber = f;
+    int* first = catch_chain(entry_sp, f);
+    r->next = *first, *first = at;
     return &r->hb;
 }
 
@@ -321,13 +346,9 @@ static int trace_jmp(void) { /* DOLN_TRACE_JMP: read once */
     return on;
 }
 void ppc_catch_jump(PPCContext* c) {
-    uint32_t sp = ld32(c->r[1]);  /* the catching frame's back chain: its caller's stack pointer */
-    void* f = GetCurrentFiber();
     ppc_catch_pc = c->lr;
-    if (trace_jmp()) fprintf(stderr, "catch: to %08X sp %08X\n", c->lr, c->r[1]);
-    for (unsigned i = 0; i < 256 && i < ncatch; i++) {
-        CatchRec* r = &catches[(ncatch - 1 - i) % 256];
-        if (r->sp == sp && r->fiber == f) longjmp(r->hb, 1);
-    }
+    if (trace_jmp()) fprintf(stderr, "catch: to %08X sp %08X (%u frames known)\n", c->lr, c->r[1], ncatch);
+    CatchRec* r = catch_find(ld32(c->r[1]), GetCurrentFiber()); /* the frame's back chain: its caller's stack pointer */
+    if (r) longjmp(r->hb, 1);
     ppc_fatal(c, c->lr, "no frame for this catch block");
 }

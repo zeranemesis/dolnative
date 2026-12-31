@@ -56,4 +56,33 @@ with tempfile.TemporaryDirectory() as d:
     except SystemExit:
         pass
     assert [link(), link()] == [0, 1]
+
+    # a PC that stopped at once left files with their size and nothing in them: they go, and the build is tried again, once
+    built = os.path.join(d, "built")
+    for name in ("sub/a.obj", "b.obj", "short.txt", "dependencies.stamp"):
+        os.makedirs(os.path.dirname(os.path.join(built, name)), exist_ok=True)
+        with open(os.path.join(built, name), "wb") as f:
+            f.write({"sub/a.obj": bytes(5000), "short.txt": bytes(8)}.get(name, b"\x64\x86" + bytes(500)))
+    tries = []
+
+    def build(passes_at):
+        tries.append(sorted(os.listdir(built)))
+        if len(tries) < passes_at:
+            sys.exit("undefined symbol")
+        return "built"
+
+    assert engine.mended(built, lambda: build(2)) == "built" and len(tries) == 2
+    assert not os.path.exists(os.path.join(built, "sub", "a.obj")) and {"b.obj", "short.txt", "dependencies.stamp"} < set(os.listdir(built))
+    tries.clear()
+    try:
+        engine.mended(built, lambda: build(2))
+        raise AssertionError("an error of the program itself is not hidden")
+    except SystemExit:
+        assert len(tries) == 1
+    for name in ("_deps/png-src/CMakeLists.txt", "_deps/zlib-src/zlib.h"):  # a library downloaded: all of them again
+        os.makedirs(os.path.dirname(os.path.join(built, name)))
+        with open(os.path.join(built, name), "wb") as f:
+            f.write(bytes(900) if "png" in name else b"#define ZLIB" * 9)
+    assert engine.drop_torn(built) and not os.path.exists(os.path.join(built, "_deps")) and not os.path.exists(os.path.join(built, "dependencies.stamp"))
+    assert not engine.drop_torn(built)
 print("retry: ok")

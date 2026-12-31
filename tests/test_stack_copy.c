@@ -44,8 +44,24 @@ static void start(int i, uint32_t seed) {
     run(i, 0);
 }
 
+static void guard(uint32_t n, uint32_t stack) {
+    c.r[1] = stack, c.r[3] = n;
+    for (int r = 14; r < 32; r++) c.r[r] = 0x5A5A0000u + (uint32_t)r;
+    ppc_call_name(&c, "guard");
+    int kept = c.r[1] == stack && c.r[3] == (n ? n + 7 : 1);
+    for (int r = 14; r < 32; r++) kept &= c.r[r] == 0x5A5A0000u + (uint32_t)r;
+    if (!kept && !failed++) printf("FAIL  a throw from %08X: %u gives %u, or the registers\n", stack, n, c.r[3]);
+}
+static void* first;
+static void WINAPI elsewhere(void* p) {
+    for (;;) {
+        guard((uint32_t)(uintptr_t)p, 0x80900000u);
+        SwitchToFiber(first);
+    }
+}
+
 int main(void) {
-    ConvertThreadToFiber(NULL);
+    first = ConvertThreadToFiber(NULL);
     ppc_mem = calloc(1, 0x01900000);
     ppc_current = &c;
     for (int i = 0; i < TASKS; i++) start(i, i == 9 ? 0xFFFFFFFFu : 100u + (uint32_t)i);
@@ -63,6 +79,12 @@ int main(void) {
     start(3, 1); /* the fibers serve again */
     for (int k = 0; k < 5; k++) run(3, 2);
     if (ld32(task(3) + 8) != 25) failed++, puts("FAIL  a script after the others");
-    if (!failed) puts("stack copy: 300 scripts wait and go on OK");
+    /* throws, from more stacks than are remembered, and from the same stack on another fiber */
+    void* other = CreateFiber(1u << 16, elsewhere, (void*)40);
+    for (uint32_t i = 0; i < 80000; i++) {
+        guard(i & 3, 0x80900000u - 8 * (i % 70000));
+        if (i % 1000 == 0) SwitchToFiber(other), guard(9, 0x80900000u);
+    }
+    if (!failed) puts("stack copy: 300 scripts wait and go on, throws land OK");
     return failed != 0;
 }

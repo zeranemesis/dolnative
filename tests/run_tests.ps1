@@ -23,6 +23,8 @@ python -B "$root\tests\test_retry.py"
 if ($LASTEXITCODE) { exit 1 }
 python -B "$root\tests\test_cvm.py"
 if ($LASTEXITCODE) { exit 1 }
+python -B "$root\tests\test_u8.py"
+if ($LASTEXITCODE) { exit 1 }
 python -B "$root\tests\test_zone_flaws.py"
 if ($LASTEXITCODE) { exit 1 }
 python -B "$root\tests\test_ea_sounds.py"
@@ -46,6 +48,8 @@ if ($LASTEXITCODE) { exit 1 }
 python -B "$root\tests\test_rel_modules.py"
 if ($LASTEXITCODE) { exit 1 }
 python -B "$root\tests\test_saved_registers.py"
+if ($LASTEXITCODE) { exit 1 }
+python "$root\tests\test_waits.py"
 if ($LASTEXITCODE) { exit 1 }
 python "$root\tests\test_pipe.py"
 if ($LASTEXITCODE) { exit 1 }
@@ -85,6 +89,10 @@ clang-cl /nologo /O2 /fp:precise -Wno-unused-label -Wno-unused-parameter -D_CRT_
 if ($LASTEXITCODE) { exit 1 }
 & "$out\stack_copy.exe"
 if ($LASTEXITCODE) { exit 1 }
+clang-cl /nologo /O2 /fp:precise -D_CRT_SECURE_NO_WARNINGS "/I$root\runtime" "$root\tests\test_made_code.c" "$root\runtime\games\treyarch_vertex.c" "/Fe$out\made_code.exe" "/Fo$out\\"
+if ($LASTEXITCODE) { exit 1 }
+& "$out\made_code.exe"
+if ($LASTEXITCODE) { exit 1 }
 clang-cl /nologo /O2 -D_CRT_SECURE_NO_WARNINGS "/I$root\runtime" "$root\tests\test_rel_stale.c" "/Fe$out\rel_stale.exe" "/Fo$out\\"
 if ($LASTEXITCODE) { exit 1 }
 & "$out\rel_stale.exe"
@@ -105,6 +113,12 @@ if (Test-Path "$root\extern\aurora\lib\gfx\copy_history.hpp") { # the patch is a
     clang-cl /nologo /std:c++20 /EHsc /O2 /utf-8 "$root\tests\test_copy_history.cpp" "/Fe$out\copy_history.exe" "/Fo$out\\"
     if ($LASTEXITCODE) { exit 1 }
     & "$out\copy_history.exe"
+    if ($LASTEXITCODE) { exit 1 }
+}
+if (Test-Path "$root\extern\aurora\lib\gfx\copy_tiles.hpp") {
+    clang-cl /nologo /std:c++20 /EHsc /O2 /utf-8 "$root\tests\test_copy_tiles.cpp" "/Fe$out\copy_tiles.exe" "/Fo$out\\"
+    if ($LASTEXITCODE) { exit 1 }
+    & "$out\copy_tiles.exe"
     if ($LASTEXITCODE) { exit 1 }
 }
 if (Test-Path "$root\extern\aurora\lib\gfx\copy_encode.hpp") {
