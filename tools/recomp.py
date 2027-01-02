@@ -1243,6 +1243,21 @@ def parse_rel(data):
     return {"id": mid, "sections": sections, "relocs": relocs, "size": len(data)}
 
 
+def settle_branches(rel, data):
+    """The conditional branches relocated inside their own section (R_PPC_REL14 and its two hinted kinds), written in the
+    code now: how far they go does not depend on where the game loads the module (Metroid Prime's NES, in assembly)"""
+    data, left = bytearray(data), []
+    for r in rel["relocs"]:
+        sec, pos, t, tm, ts, addend = r
+        if t in (11, 12, 13) and tm == rel["id"] and ts == sec:
+            at = rel["sections"][sec][0] + pos
+            struct.pack_into(">I", data, at, struct.unpack_from(">I", data, at)[0] & ~0xFFFC | (addend - pos) & 0xFFFC)
+        else:
+            left.append(r)
+    rel["relocs"] = left
+    return bytes(data)
+
+
 def exporter(rel, mid, found):
     """Which of the modules found under that id `rel` was linked with: the one where all it calls starts right after
     another function's end. (Capcom vs. SNK 2 leaves an older build of its game module on the disc, snk2.rel, under the
@@ -1441,6 +1456,7 @@ def load_rels(iso, config, img, funcs, used, saved=None):
             data = rarc.sacomp(rarc.yaz0(data))
             try:
                 rel = parse_rel(data)
+                data = settle_branches(rel, data)
             except struct.error:
                 rel = None
         if rel is None or not 0 < len(rel["sections"]) <= 32:
