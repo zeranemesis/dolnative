@@ -10946,7 +10946,7 @@ index 9ca9036..3f1a5d9 100644
      return wgpu::AddressMode::ClampToEdge;
    case GX_REPEAT:
 diff --git a/lib/gx/gx.hpp b/lib/gx/gx.hpp
-index 287bbd7..416ef9c 100644
+index 287bbd7..78c5a38 100644
 --- a/lib/gx/gx.hpp
 +++ b/lib/gx/gx.hpp
 @@ -1,4 +1,6 @@
@@ -11130,7 +11130,7 @@ index 287bbd7..416ef9c 100644
    std::array<AttrConfig, MaxVtxAttr> attrs;
    std::array<TevSwap, MaxTevSwap> tevSwapTable;
    std::array<TevStage, MaxTevStages> tevStages;
-@@ -458,6 +515,7 @@ struct ShaderConfig {
+@@ -458,11 +515,25 @@ struct ShaderConfig {
    AlphaCompare alphaCompare;
    std::array<IndStage, MaxIndStages> indStages{};
    u32 numIndStages = 0;
@@ -11138,7 +11138,25 @@ index 287bbd7..416ef9c 100644
  
    bool operator==(const ShaderConfig& rhs) const { return memcmp(this, &rhs, sizeof(*this)) == 0; }
  };
-@@ -481,19 +539,29 @@ struct ShaderInfo {
+ static_assert(std::has_unique_object_representations_v<ShaderConfig>);
+ 
++// dolnative: whether this stage's texture coordinate is added to, or is itself added to the next one's (GXSetTevIndirect's
++// add previous). The console keeps it for a stage without a texture too: Metroid Prime's NES game gives there the row of
++// its sprites' tiles, and those of the second row (digits, stars) were read in the first
++inline bool adds_coords(const ShaderConfig& config, u32 stage) {
++  return config.tevStages[stage].indTexAddPrev || (stage + 1 < config.tevStageCount && config.tevStages[stage + 1].indTexAddPrev);
++}
++inline bool adds_coords(const ShaderConfig& config) {
++  for (u32 i = 0; i < config.tevStageCount; ++i) {
++    if (config.tevStages[i].indTexAddPrev) return true;
++  }
++  return false;
++}
++
+ struct PipelineConfig;
+ 
+ struct GXBindGroups {
+@@ -481,19 +552,29 @@ struct ShaderInfo {
    std::bitset<MaxIndStages> usedIndStages;
    std::bitset<MaxTextures> sampledIndTextures;
    std::bitset<MaxIndTexMtxs> usedIndTexMtxs;
@@ -11325,7 +11343,7 @@ index 0000000..4270a0a
 +
 +} // namespace aurora::gx::fifo
 diff --git a/lib/gx/shader.cpp b/lib/gx/shader.cpp
-index 3671ed5..822f8ec 100644
+index 3671ed5..5f11edd 100644
 --- a/lib/gx/shader.cpp
 +++ b/lib/gx/shader.cpp
 @@ -174,7 +174,8 @@ static std::string color_arg_reg(GXTevColorArg arg, size_t stageIdx, const Shade
@@ -12543,7 +12561,7 @@ index 3671ed5..822f8ec 100644
    let raw = load_u32_raw(p, byte_off);
    return vec4u(
      extractBits(raw, 0u, 8u),
-@@ -1677,274 +1034,1208 @@ fn raw_fetch_u8_4(p: ptr<storage, array<u32>>, byte_off: u32) -> vec4u {{
+@@ -1677,274 +1034,1209 @@ fn raw_fetch_u8_4(p: ptr<storage, array<u32>>, byte_off: u32) -> vec4u {{
      extractBits(raw, 16u, 8u),
      extractBits(raw, 24u, 8u),
    );
@@ -13400,7 +13418,8 @@ index 3671ed5..822f8ec 100644
 +        "ubuf.tex{1}_size_bias.z).abg;",
 +        i, texMapId, scaleExpr);
 +  }
-+  if (info.usedIndStages.any()) {
++  const bool keepsCoord = info.usedIndStages.any() || adds_coords(config);
++  if (keepsCoord) {
 +    fragmentFnPre += "\n    var t_TexCoord = vec2f(0.0);";
 +  }
 +  for (int i = 0; i < config.tevStageCount; ++i) {
@@ -13408,14 +13427,14 @@ index 3671ed5..822f8ec 100644
 +    const bool needsIndirectCoord = stage.indTexMtxId != GX_ITM_OFF;
 +    const bool hasIndirectStage = stage.indTexStage < config.numIndStages;
 +    const bool needsTevTexCoord =
-+        needsIndirectCoord || stage.indTexWrapS != GX_ITW_OFF || stage.indTexWrapT != GX_ITW_OFF || stage.indTexAddPrev;
++        needsIndirectCoord || stage.indTexWrapS != GX_ITW_OFF || stage.indTexWrapT != GX_ITW_OFF || adds_coords(config, i);
 +    const bool needsTextureSample = uses_texture_sample(stage);
 +    if (!needsTevTexCoord && !needsTextureSample) {
 +      continue;
 +    }
 +    const bool hasBaseTexCoord = stage.texCoordId != GX_TEXCOORD_NULL;
 +    const bool hasBaseTexture = stage.texMapId != GX_TEXMAP_NULL;
-+    const bool hasBaseCoord = hasBaseTexCoord && hasBaseTexture;
++    const bool hasBaseCoord = hasBaseTexCoord && (hasBaseTexture || adds_coords(config, i));
 +    std::string uvIn;
 +    if (needsTevTexCoord) {
 +      fragmentFnPre += fmt::format("\n    // TEV stage {} indirect", i);
@@ -13524,7 +13543,7 @@ index 3671ed5..822f8ec 100644
 -  );
 -}}
 +      // Don't convert to/from texel space if we can avoid it
-+      const bool useSimpleCoords = stage.indTexMtxId == GX_ITM_OFF && !stage.indTexAddPrev;
++      const bool useSimpleCoords = stage.indTexMtxId == GX_ITM_OFF && !adds_coords(config, i);
  
 -fn fetch_rgba6(p: ptr<storage, array<u32>>, byte_off: u32, le: bool) -> vec4f {{
 -  let v = load_u24(p, byte_off, le);
@@ -13591,7 +13610,7 @@ index 3671ed5..822f8ec 100644
 -  let byte_space = in * 255.0;
 -  return (byte_space - floor(byte_space / 256.0) * 256.0) / 255.0;
 -}}
-+      if (info.usedIndStages.any() && !finalCoord.empty()) {
++      if (keepsCoord && !finalCoord.empty()) {
 +        if (stage.indTexAddPrev) {
 +          fragmentFnPre += fmt::format("\n    t_TexCoord += {};", finalCoord);
 +        } else {
@@ -13918,7 +13937,7 @@ index 3671ed5..822f8ec 100644
 +}
  } // namespace aurora::gx
 diff --git a/lib/gx/shader_info.cpp b/lib/gx/shader_info.cpp
-index bb9ddec..28846e1 100644
+index bb9ddec..997d66a 100644
 --- a/lib/gx/shader_info.cpp
 +++ b/lib/gx/shader_info.cpp
 @@ -1,9 +1,614 @@
@@ -14746,7 +14765,7 @@ index bb9ddec..28846e1 100644
  
      // Alpha pass
      alpha_arg_reg_info(stage.alphaPass.a, stage, info);
-@@ -219,8 +830,8 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -219,12 +830,13 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      if (!info.writesTevReg.test(stage.alphaOp.outReg)) {
        // If we're writing alpha to a register that's not been
        // written to in the shader, load from uniform buffer
@@ -14757,7 +14776,12 @@ index bb9ddec..28846e1 100644
      }
    }
    for (int i = 0; i < config.tevStageCount; ++i) {
-@@ -233,27 +844,40 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+     const auto& stage = config.tevStages[i];
++    if (adds_coords(config, i) && stage.texCoordId != GX_TEXCOORD_NULL) SETCHK(info.sampledTexCoords, stage.texCoordId);
+     // Skip if not enabled
+     if (stage.indTexStage >= config.numIndStages) {
+       continue;
+@@ -233,27 +845,40 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      const bool usesTevTexCoord = stage.indTexMtxId != GX_ITM_OFF || stage.indTexWrapS != GX_ITW_OFF ||
                                   stage.indTexWrapT != GX_ITW_OFF || stage.indTexAddPrev;
      if (usesTevTexCoord && stage.texCoordId != GX_TEXCOORD_NULL) {
@@ -14807,7 +14831,7 @@ index bb9ddec..28846e1 100644
      }
    }
  
-@@ -264,10 +888,39 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -264,10 +889,39 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      }
      const auto& tcg = config.tcgs[i];
      if (tcg.type >= GX_TG_BUMP0 && tcg.type <= GX_TG_BUMP7) {
@@ -14848,7 +14872,7 @@ index bb9ddec..28846e1 100644
  
    info.uniformSize += info.loadsTevReg.count() * sizeof(Vec4<float>);
    for (int i = 0; i < info.sampledColorChannels.size(); ++i) {
-@@ -309,20 +962,24 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -309,20 +963,24 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
      const auto& tcg = config.tcgs[i];
      if (tcg.postMtx != GX_PTIDENTITY) {
        u32 postMtxIdx = (tcg.postMtx - GX_PTTEXMTX0) / 3;
@@ -14877,7 +14901,7 @@ index bb9ddec..28846e1 100644
    info.uniformSize = gfx::align_uniform(info.uniformSize);
    if (info.uniformSize > MaxUniformSize) {
      Log.fatal("Uniform size exceeds maximum: {} > {}", info.uniformSize, MaxUniformSize);
-@@ -332,7 +989,8 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
+@@ -332,7 +990,8 @@ ShaderInfo build_shader_info(const ShaderConfig& config) noexcept {
  
  static f32 tex_offset(GXTexOffset offs) noexcept {
    switch (offs) {
@@ -14887,7 +14911,7 @@ index bb9ddec..28846e1 100644
    case GX_TO_ZERO:
      return 0.f;
    case GX_TO_SIXTEENTH:
-@@ -368,6 +1026,21 @@ static u32 line_texcoord_mask() noexcept {
+@@ -368,6 +1027,21 @@ static u32 line_texcoord_mask() noexcept {
    return mask;
  }
  
@@ -14909,7 +14933,7 @@ index bb9ddec..28846e1 100644
  gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRanges& ranges) noexcept {
    ZoneScoped;
  
-@@ -376,15 +1049,64 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
+@@ -376,15 +1050,64 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
    buf.reserve_extra(info.uniformSize);
  
    buf.append(vtxStart);
@@ -14976,7 +15000,7 @@ index bb9ddec..28846e1 100644
    if (info.lineMode != 0) {
      if (info.lineMode == 3) { // GX_POINTS
        buf.append<f32>(static_cast<f32>(g_gxState.pointSize) / 6.f);
-@@ -398,25 +1120,147 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
+@@ -398,25 +1121,147 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
        buf.append<u32>(line_texcoord_mask());
      }
    }
@@ -15137,7 +15161,7 @@ index bb9ddec..28846e1 100644
    if (info.lightingEnabled) {
      // Lights
      static_assert(sizeof(g_gxState.lights) == 80 * GX::MaxLights);
-@@ -447,41 +1291,36 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
+@@ -447,41 +1292,36 @@ gfx::Range build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGroupRa
        buf.append(ccsa.matColor);
      }
    }
