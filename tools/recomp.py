@@ -136,8 +136,8 @@ ALONE = frozenset([4, 7, 8, 10, 11, 12, 13, 14, 20, 21, 23, *range(24, 30), *ran
 
 
 class Recompiler:
-    def __init__(self, img, funcs, jumptables, setjmp_names=(), code_relocs=None):
-        """jumptables: lists of target addresses; code_relocs: {instruction address: Reloc} (RELs)."""
+    def __init__(self, img, funcs, jumptables, setjmp_names=(), code_relocs=None, pointers=None):
+        """jumptables: lists of target addresses; code_relocs: {instruction address: Reloc} (RELs); pointers: code_pointers()."""
         self.img = img
         self.trace = None  # regex: matching functions print their name on entry (--trace)
         self.setjmp_names = set(setjmp_names)
@@ -149,7 +149,7 @@ class Recompiler:
         # gets FPRF written after every scalar FP op; the others never read it
         self.fprf = any((w := img.word(a)) is not None and w >> 26 == 63 and (w >> 1) & 0x3FF == 64 and (w >> 18) & 7 in (3, 4)
                         for f in funcs for a in range(f.addr, f.end, 4))
-        self.add_entry_points(funcs, jumptables)
+        self.add_entry_points(funcs, jumptables, pointers or {})
         import bisect
         addrs = [f.addr for f in funcs]  # funcs are sorted by address
         targets = {}
@@ -166,7 +166,7 @@ class Recompiler:
         for f, es in targets.values():
             f.jump_targets = sorted(set(f.jump_targets) | es)
 
-    def add_entry_points(self, funcs, jumptables=()):
+    def add_entry_points(self, funcs, jumptables=(), pointers={}):
         """Code entered in the middle from another function (CodeWarrior's _savegpr_N / _restgpr_N,
         hand-written assembly) gets one extra C function per entry, translated from there to the end."""
         starts = sorted(self.by_addr)
@@ -190,10 +190,14 @@ class Recompiler:
         # leaves it inside the function before, as it cannot tell it from the first case of a switch it does not know
         # (once one is known, the words around it too, wherever they point)
         cases = {t for table in jumptables for t in table}
-        for base, seg in self.img.segs:
+        tables = [(base, ((k, t) for k, (t,) in enumerate(struct.iter_unpack(">I", bytes(seg[:len(seg) // 4 * 4]))) if t >> 24 in (0x80, 0x81)))
+                  for base, seg in self.img.segs if base < REL_VBASE]
+        for base, words in [*tables, (0, [(a, t) for a, t in pointers.items() if a - 1 not in pointers and a + 1 not in pointers])]:
+            # (the same interpreter in a REL, Metroid Prime's NES game: pointers with no other beside them, fields of a table
+            # of records. A switch's stand in a row: what its cases are was settled in rel_functions)
             inside = {}  # place of the word: (target, its function)
-            for k, (t,) in enumerate(struct.iter_unpack(">I", bytes(seg[:len(seg) // 4 * 4]))) if base < REL_VBASE else ():
-                if t >> 24 not in (0x80, 0x81) or t & 3 or t in self.by_addr or t in cases:
+            for k, t in words:
+                if t & 3 or t in self.by_addr or t in cases:
                     continue
                 i = bisect.bisect_right(starts, t) - 1
                 if i >= 0 and t < self.by_addr[starts[i]].end:
@@ -210,6 +214,14 @@ class Recompiler:
         self.add_entries(funcs, new)
         if self.resumed_loops(funcs):
             self.add_entries(funcs, self.built_handlers(funcs))
+            # its other tables, in a row as a switch's (one handler for each register of the machine), are read by handlers
+            # outside the function they lead to
+            loops = {f.module for f in funcs if f.resumed} - {0}
+            starts = sorted(self.by_addr)
+            hosts = ((t, self.by_addr[starts[bisect.bisect_right(starts, t) - 1]]) for t in pointers.values()
+                     if t not in self.by_addr and t >= starts[0])
+            self.add_entries(funcs, [(t, h) for t, h in hosts if t < h.end and h.module in loops])
+            self.resumed_loops(funcs)
             while back := set(self.jumps_back(funcs)):
                 self.add_entries(funcs, back)
         funcs.sort(key=lambda f: f.addr)
@@ -222,10 +234,11 @@ class Recompiler:
             for addr in range(f.addr, f.end, 4) if not f.entry else ():
                 w = self.img.word(addr) or 0
                 op, d, a = w >> 26, w >> 21 & 31, w >> 16 & 31
+                rel = self.code_relocs.get(addr)  # in a REL the two halves are still empty, the address is here
                 if op == 15 and not a:
                     high[d] = w << 16 & 0xFFFFFFFF
-                elif op in (14, 24) and (a if op == 14 else d) in high:
-                    t = high[a] + s16(w & 0xFFFF) if op == 14 else high[d] | w & 0xFFFF
+                elif op in (14, 24) and (a if op == 14 else d) in high and (not rel or rel.target is not None):
+                    t = rel.target if rel else high[a] + s16(w & 0xFFFF) if op == 14 else high[d] | w & 0xFFFF
                     i = bisect.bisect_right(starts, t) - 1
                     if t & 3 or t in self.by_addr or i < 0 or t >= self.by_addr[starts[i]].end:
                         continue
@@ -1143,7 +1156,9 @@ class Recompiler:
     # ---- one function ---------------------------------------------------
     def function(self, fn):
         if fn.resumes:
-            return f"/* {fn.name} */\nvoid {fn.cname}(PPCContext* __restrict c) {{ c->lr = 0x{fn.addr:08X}u; }}  /* resumed_loops */"
+            # on lines of its own, as every function: saved_registers.py reads lines, and took one without any for a function that
+            # sets every register (Metroid Prime's NES emulator; its translation stopped there)
+            return f"/* {fn.name} */\nvoid {fn.cname}(PPCContext* __restrict c) {{ /* resumed_loops */\n    /*{fn.addr:08X}*/ c->lr = 0x{fn.addr:08X}u;\n    /*{fn.addr:08X}*/ return;\n}}"
         lines, targets, words = [], None, []
         for addr in range(fn.addr, fn.end, 4):
             w = self.img.word(addr)
@@ -1241,6 +1256,21 @@ def parse_rel(data):
     return {"id": mid, "sections": sections, "relocs": relocs, "size": len(data)}
 
 
+def settle_branches(rel, data):
+    """The conditional branches relocated inside their own section (R_PPC_REL14 and its two hinted kinds), written in the
+    code now: how far they go does not depend on where the game loads the module (Metroid Prime's NES, in assembly)"""
+    data, left = bytearray(data), []
+    for r in rel["relocs"]:
+        sec, pos, t, tm, ts, addend = r
+        if t in (11, 12, 13) and tm == rel["id"] and ts == sec:
+            at = rel["sections"][sec][0] + pos
+            struct.pack_into(">I", data, at, struct.unpack_from(">I", data, at)[0] & ~0xFFFC | (addend - pos) & 0xFFFC)
+        else:
+            left.append(r)
+    rel["relocs"] = left
+    return bytes(data)
+
+
 def exporter(rel, mid, found):
     """Which of the modules found under that id `rel` was linked with: the one where all it calls starts right after
     another function's end. (Capcom vs. SNK 2 leaves an older build of its game module on the disc, snk2.rel, under the
@@ -1260,6 +1290,26 @@ def exporter(rel, mid, found):
     best = sorted(found, key=good)
     n = good(best[-1])
     return best[-1] if n > 0.9 * len(calls) and n > good(best[-2]) else None
+
+
+def of_this_program(mods, starts):
+    """Without the builds of a module linked with another edition's program, when one linked with this one (functions at
+    `starts`) is there too: under the same id and sizes the runtime took the first for the one the game loads. (Metroid
+    Prime Europe: NESPALemu.rel, the American program's calls in it, beside NESPALemuP.rel.)"""
+    twins = {}
+    for rel, data in mods:
+        if not rel["conf"].get("camelot"):
+            text = next((size for off, size, ex in rel["sections"] if ex and size), 0)
+            twins.setdefault((rel["id"], text, data[0x20:0x24]), []).append(rel)
+    out = []
+    for found in twins.values():
+        good = {}
+        for rel in found if len(found) > 1 else []:
+            calls = {addend for _, _, t, tm, _, addend in rel["relocs"] if tm == 0 and t == R_REL24}
+            good[id(rel)] = sum(a in starts for a in calls) / len(calls) if calls else 1
+        if good and max(good.values()) > 0.9:
+            out += [k for k, v in good.items() if v < 0.5]
+    return [m for m in mods if id(m[0]) not in out]
 
 
 def read_config_modules(config):
@@ -1419,6 +1469,7 @@ def load_rels(iso, config, img, funcs, used, saved=None):
             data = rarc.sacomp(rarc.yaz0(data))
             try:
                 rel = parse_rel(data)
+                data = settle_branches(rel, data)
             except struct.error:
                 rel = None
         if rel is None or not 0 < len(rel["sections"]) <= 32:
@@ -1441,6 +1492,10 @@ def load_rels(iso, config, img, funcs, used, saved=None):
         if next_vb > 0xFFFF0000:
             raise SystemExit("the RELs do not fit in the translation's address space")
         mods.append((rel, data))
+    if not config:
+        mods = of_this_program(mods, {f.addr for f in funcs})
+        for i, (rel, _) in enumerate(mods):
+            rel["index"] = i + 1
     code_relocs, data_relocs, jumptables, sections, modules = {}, {}, [], [], []
     missing = set()
     by_id = {}
@@ -1611,7 +1666,12 @@ def load_rels(iso, config, img, funcs, used, saved=None):
                 if all(e is not None and e.target is not None for e in entries):
                     jumptables.append([e.target for e in entries])
     funcs.sort(key=lambda f: f.addr)
-    return code_relocs, jumptables, sections, modules
+    return code_relocs, jumptables, sections, modules, code_pointers(data_relocs)
+
+
+def code_pointers(data_relocs):
+    """{word index: target} of the RELs' pointers"""
+    return {a // 4: r.target for a, r in data_relocs.items() if r.type == R_ADDR32 and r.target is not None and not a & 3}
 
 
 def jumps_on(word, x):
@@ -1974,7 +2034,7 @@ def _resumed_loop():  # f: loop: blrl; b loop; blr. Eight handlers jump to the l
 _loop = _resumed_loop()
 assert ("ppc_call_indirect(c, t); while (c->lr != 0x80000008u) { switch (c->lr) { case 0x80000004u: goto L_80000004; } "
         "ppc_call_indirect(c, c->lr); } }") in _loop[0]
-assert "{ c->lr = 0x80000004u; }" in _loop[1] and "g_f_80000004(c); return;" in _loop[2] and "g_f" not in _loop[3]
+assert "c->lr = 0x80000004u;\n" in _loop[1] and "g_f_80000004(c); return;" in _loop[2] and "g_f" not in _loop[3]
 assert "g_f_8000000C(c); if (c->lr != 0x80000008u) return;" in _shared_epilogue()
 
 
@@ -2398,9 +2458,9 @@ def main():
     jumptables = []
     for base, size in (read_jumptables(args.symbols) if args.symbols else []):
         jumptables.append([img.word(base + i) for i in range(0, size, 4)])
-    code_relocs, rel_sections, rel_modules = {}, [], []
+    code_relocs, rel_sections, rel_modules, pointers = {}, [], [], {}
     if args.iso:  # with a config, the RELs it lists; without, every REL on the disc
-        code_relocs, rel_jt, rel_sections, rel_modules = load_rels(args.iso, args.config, img, funcs, used, args.saved_rels)
+        code_relocs, rel_jt, rel_sections, rel_modules, pointers = load_rels(args.iso, args.config, img, funcs, used, args.saved_rels)
         jumptables += rel_jt
     jumptables += find_jumptables(img, funcs)
     natives = read_natives(args.natives) if args.natives else set()
@@ -2425,7 +2485,7 @@ def main():
             f.labels.update(f.catch_pads)
         # ExPPC_LongJump: puts back the catching function's registers and returns to its handler (mr r8,r5; mr r2,r4)
         f.catch_jump = img.word(f.addr) == 0x7CA82B78 and img.word(f.addr + 4) == 0x7C822378
-    rc = Recompiler(img, funcs, jumptables, args.setjmp.split(","), code_relocs)
+    rc = Recompiler(img, funcs, jumptables, args.setjmp.split(","), code_relocs, pointers)
     rc.trace = re.compile(args.trace) if args.trace else None
     os.makedirs(args.out, exist_ok=True)
 

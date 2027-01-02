@@ -558,6 +558,11 @@ static void widescreen_update(void) {
     }
     if (!memcmp(ppc_host(0x80000000), "GSNP8P", 6)) rel_43 = ld32(0x801CC448) == 14; /* Sonic Adventure 2: its title and menus are 4:3 pictures, their bubbles alone go past */
     if (!memcmp(ppc_host(0x80000000), "GRSPAF", 6)) rel_43 = ld32(0x80360FC0) == 10; /* Soul Calibur 2: its choice of the fighters is one 4:3 page, its captions in frames */
+    if (!memcmp(ppc_host(0x80000000), "GM8", 3)) { /* Metroid Prime: its only modules are its NES game, a 4:3 picture of indexed colours */
+        extern int ppc_rel_linked(unsigned module);
+        rel_43 = 0;
+        for (unsigned i = 0; i < ppc_rel_module_count; i++) rel_43 |= ppc_rel_linked(ppc_rel_modules[i].index);
+    }
     if (vi_pikmin) rel_43 = ld32(0x803A282C) == 6; /* the map of the areas: one 4:3 picture, its title's strip past it */
     if (vi_pikmin2) { /* its menus (card, saved games) are 4:3 pages, grids and strips ending there: those with no scene behind them */
         extern int gx_page_projections, gx_scene_projections;
@@ -742,6 +747,7 @@ void vi_rel_linked(const char* name) {
 }
 
 int vi_wide(void) { return aspect_mode; }
+void vi_page_43(int on) { rel_43 = on, widescreen_update(); } /* a scene that is one 4:3 page (runtime/games) */
 void vi_set_aspect(int mode) { /* also from the in-game menu */
     aspect_mode = mode;
     widescreen_update();
