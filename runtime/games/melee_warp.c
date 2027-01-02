@@ -83,6 +83,22 @@ void melee_warp_tick(uint32_t retrace) {
     fprintf(stderr, "melee warp: mode %d state %d stage %d\n", mode, state, n == 7 ? stage : -1);
 }
 
+/* The files of the scene left: a selection screen empties their list as it opens, and frees those already relocated, which
+   the heap would otherwise move for the next ones: the fight then reads a broken file, and the game stops ("Cannot find
+   symbol"). The list of the scene asked for, written by the zones list, is kept.
+   shortcut: a fight right after a selection screen still fails, that screen rewriting the list at each image; pass by another zone. */
+static void forget_files(PPCContext* c) {
+    uint32_t arg = c->r[3], scene, list[21];
+    ppc_call_name(c, "lbDvd_GetPreloadCacheScene");
+    scene = c->r[3];
+    if (ld32(scene - 4) == 3) { /* fighters and stage in it: PreloadCache.persistent_heaps */
+        for (uint32_t i = 0; i < 21; i++) list[i] = ld32(scene + 4 * i);
+        ppc_call_name(c, "lbDvd_SetupVsPreloadCache");
+        for (uint32_t i = 0; i < 21; i++) st32(scene + 4 * i, list[i]);
+    }
+    c->r[3] = arg;
+}
+
 extern void g_gm_801A4014_orig(PPCContext* c); /* runs one scene of the current mode */
 PPC_NATIVE(gm_801A4014) {
     if (c->r[3] < 0x80000000u) { /* a zones list's */
@@ -101,6 +117,7 @@ PPC_NATIVE(gm_801A4014) {
     if (machine && want_mode == ld8(c->r[3] + 1)) { /* not the memory card's mode, which may come first */
         st8(machine + 3, (uint8_t)want_state);
         want_mode = -1;
+        forget_files(c);
         if (afresh && solo[0] >= 0x80000000u) {
             uint32_t mode = c->r[3];
             st8(solo[0], (uint8_t)solo[1]);
