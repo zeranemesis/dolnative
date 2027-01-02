@@ -1143,7 +1143,9 @@ class Recompiler:
     # ---- one function ---------------------------------------------------
     def function(self, fn):
         if fn.resumes:
-            return f"/* {fn.name} */\nvoid {fn.cname}(PPCContext* __restrict c) {{ c->lr = 0x{fn.addr:08X}u; }}  /* resumed_loops */"
+            # on lines of its own, as every function: saved_registers.py reads lines, and took one without any for a function that
+            # sets every register (Metroid Prime's NES emulator; its translation stopped there)
+            return f"/* {fn.name} */\nvoid {fn.cname}(PPCContext* __restrict c) {{ /* resumed_loops */\n    /*{fn.addr:08X}*/ c->lr = 0x{fn.addr:08X}u;\n    /*{fn.addr:08X}*/ return;\n}}"
         lines, targets, words = [], None, []
         for addr in range(fn.addr, fn.end, 4):
             w = self.img.word(addr)
@@ -1974,7 +1976,7 @@ def _resumed_loop():  # f: loop: blrl; b loop; blr. Eight handlers jump to the l
 _loop = _resumed_loop()
 assert ("ppc_call_indirect(c, t); while (c->lr != 0x80000008u) { switch (c->lr) { case 0x80000004u: goto L_80000004; } "
         "ppc_call_indirect(c, c->lr); } }") in _loop[0]
-assert "{ c->lr = 0x80000004u; }" in _loop[1] and "g_f_80000004(c); return;" in _loop[2] and "g_f" not in _loop[3]
+assert "c->lr = 0x80000004u;\n" in _loop[1] and "g_f_80000004(c); return;" in _loop[2] and "g_f" not in _loop[3]
 assert "g_f_8000000C(c); if (c->lr != 0x80000008u) return;" in _shared_epilogue()
 
 

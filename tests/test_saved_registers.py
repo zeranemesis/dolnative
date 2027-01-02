@@ -5,6 +5,7 @@ import re
 import struct
 import sys
 import tempfile
+import types
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
 import recomp  # noqa: E402
@@ -192,3 +193,12 @@ assert said.count("sp = c->r[1];") == 1 and said.count("c->r[1] = sp = ") == 2 a
 said = recomp.finished(uses, {}, False, steady)
 assert "g_moving(c); sp = c->r[1];" in said and "ppc_call_indirect(c, c->ctr); sp = c->r[1];" in said, said
 assert "sp" not in recomp.finished(moving, {}, False, None)
+
+# a function that only tells its caller to go on elsewhere (resumed_loops: the NES emulator of Metroid Prime, whose translation
+# stopped here): it sets no register, so its caller's value goes through it
+resumed = recomp.Recompiler(recomp.Image(), [], []).function(types.SimpleNamespace(name="resumed", cname="g_resumed", addr=0x90006020, resumes=True))
+caller = small("caller", "c->r[3] = c->r[4] + 1u;", "c->lr = 0x80001004u; g_resumed(c);", "c->r[3] = c->r[3] + 1u;")
+assert saved_registers.Text(resumed).given_flags() == 0
+for mode in ("", "check"):
+    said, through = in_variables([caller, resumed], mode=mode)[0]
+    assert "c->lr = 0x90006020u;" in through and re.search(r"c->r\[3\] = r_3;.* g_resumed\(c\);.*r_3 = c->r\[3\];", said), said
