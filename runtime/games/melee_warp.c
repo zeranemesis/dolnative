@@ -99,6 +99,16 @@ static void forget_files(PPCContext* c) {
     c->r[3] = arg;
 }
 
+/* The results are a page as wide as the 4:3 picture: its labels wait just past the left side, and their bands stop there.
+   Until the scene ends, in the scenes' loop below (the scene's own end is skipped by a reset). */
+extern void vi_page_43(int on);
+extern void g_gm_Scene_Results_OnEnter_orig(PPCContext* c);
+static int page;
+PPC_NATIVE_LATE(gm_Scene_Results_OnEnter) {
+    vi_page_43(page = 1);
+    g_gm_Scene_Results_OnEnter_orig(c);
+}
+
 extern void g_gm_801A4014_orig(PPCContext* c); /* runs one scene of the current mode */
 PPC_NATIVE(gm_801A4014) {
     if (c->r[3] < 0x80000000u) { /* a zones list's */
@@ -132,6 +142,7 @@ PPC_NATIVE(gm_801A4014) {
         }
     }
     g_gm_801A4014_orig(c);
+    if (page) vi_page_43(page = 0);
     if (want_mode >= 0 && afresh) { /* the scene left may have asked for another mode as it ended */
         st8(machine + 1, (uint8_t)want_mode);
         st8(machine + 0x0C, 1);

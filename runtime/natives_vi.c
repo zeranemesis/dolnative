@@ -742,6 +742,7 @@ void vi_rel_linked(const char* name) {
 }
 
 int vi_wide(void) { return aspect_mode; }
+void vi_page_43(int on) { rel_43 = on, widescreen_update(); } /* a scene that is one 4:3 page (runtime/games) */
 void vi_set_aspect(int mode) { /* also from the in-game menu */
     aspect_mode = mode;
     widescreen_update();
