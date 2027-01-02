@@ -1264,6 +1264,26 @@ def exporter(rel, mid, found):
     return best[-1] if n > 0.9 * len(calls) and n > good(best[-2]) else None
 
 
+def of_this_program(mods, starts):
+    """Without the builds of a module linked with another edition's program, when one linked with this one (functions at
+    `starts`) is there too: under the same id and sizes the runtime took the first for the one the game loads. (Metroid
+    Prime Europe: NESPALemu.rel, the American program's calls in it, beside NESPALemuP.rel.)"""
+    twins = {}
+    for rel, data in mods:
+        if not rel["conf"].get("camelot"):
+            text = next((size for off, size, ex in rel["sections"] if ex and size), 0)
+            twins.setdefault((rel["id"], text, data[0x20:0x24]), []).append(rel)
+    out = []
+    for found in twins.values():
+        good = {}
+        for rel in found if len(found) > 1 else []:
+            calls = {addend for _, _, t, tm, _, addend in rel["relocs"] if tm == 0 and t == R_REL24}
+            good[id(rel)] = sum(a in starts for a in calls) / len(calls) if calls else 1
+        if good and max(good.values()) > 0.9:
+            out += [k for k, v in good.items() if v < 0.5]
+    return [m for m in mods if id(m[0]) not in out]
+
+
 def read_config_modules(config):
     """RELs of a decomp-toolkit config.yml: object, symbols, splits (paths relative to the decomp)."""
     mods, cur = [], None
@@ -1443,6 +1463,10 @@ def load_rels(iso, config, img, funcs, used, saved=None):
         if next_vb > 0xFFFF0000:
             raise SystemExit("the RELs do not fit in the translation's address space")
         mods.append((rel, data))
+    if not config:
+        mods = of_this_program(mods, {f.addr for f in funcs})
+        for i, (rel, _) in enumerate(mods):
+            rel["index"] = i + 1
     code_relocs, data_relocs, jumptables, sections, modules = {}, {}, [], [], []
     missing = set()
     by_id = {}

@@ -18,4 +18,16 @@ menu = {"name": "menu", "relocs": [(1, 0, recomp.R_REL24, 1, 1, 8), (1, 4, recom
 assert recomp.exporter(menu, 1, [old, new]) is new and recomp.exporter(menu, 1, [new, old]) is new
 assert recomp.exporter(menu, 1, [old]) is old and recomp.exporter(menu, 1, []) is None
 assert recomp.exporter(menu, 1, [new, new]) is None  # nothing tells them apart: left as the REL has it
+
+
+def build(*calls):  # of one module, each calling the program at these places
+    rel = {"id": 1, "conf": {"auto": True}, "sections": [(0, 0, 0), (0x4C, 16, 1)], "relocs": [(1, 4 * i, recomp.R_REL24, 0, 0, a) for i, a in enumerate(calls)]}
+    return rel, bytes(0x4C)
+
+
+here, american = build(0x80003100, 0x80003200), build(0x803B6C30, 0x803B6C40)
+starts = {0x80003100, 0x80003200}
+assert recomp.of_this_program([american, here], starts) == [here]
+assert recomp.of_this_program([american], starts) == [american]  # alone: kept
+assert recomp.of_this_program([here, build(0x80003100)], starts) == [here, build(0x80003100)]  # both could be it
 print("modules under one id: ok")
